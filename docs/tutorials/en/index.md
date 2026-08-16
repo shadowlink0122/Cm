@@ -7,10 +7,10 @@ has_children: true
 
 [日本語](../ja/)
 
-# Cm Language Tutorials v0.17.2
+# Cm Language Tutorials v0.17.3
 
-**Target Version:** v0.17.2  
-**Last Updated:** v0.17.2 (2026-08-15)
+**Target Version:** v0.17.3  
+**Last Updated:** v0.17.3 (2026-08-16)
 
 A comprehensive collection of tutorials to learn all features of the Cm language step-by-step.
 
@@ -128,11 +128,11 @@ Estimated Time: 3 hours
 
 **Total Tutorials:** 43 files  
 **Estimated Time:** 18-22 hours  
-**Target Version:** v0.17.2
+**Target Version:** v0.17.3
 
 ---
 
-**Last Updated:** v0.17.2 (2026-08-15)  
+**Last Updated:** v0.17.3 (2026-08-16)  
 **Author:** Cm Language Development Team
 
 

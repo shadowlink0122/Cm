@@ -19,6 +19,12 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 | [v1.0.0ロードマップ](roadmap_v1.0.0.html) | v1.0.0までのマイルストーン別計画 |
 | [v0.16.0 SVバックエンド拡充（アーカイブ）](../archive/v0.16.0/roadmap.html) | v0.16.0開発時のロードマップ（Verilogギャップ分析・tcl/cst統合検討） |
 
+## v0.17.3 設計（実装済み・アーカイブ済み）
+
+| ドキュメント | 内容 |
+|---|---|
+| [セルフホストコンパイラ骨格](../archive/v0.17.3/selfhost-compiler-skeleton.html) | selfhost/srcのMIR/LIR/Codegenレイヤー構成・対応サブセット・既存テスト流用の検証方式（第1段実装完了） |
+
 ## v0.17.2 設計（実装済み・アーカイブ済み）
 
 | ドキュメント | 内容 |
@@ -33,7 +39,6 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 | [セルフホスティング補強: 文字列ハッシュ・フォーマッタ・ソート・Interner](../archive/v0.17.2/stdlib-hardening.html) | StringMap/StringSet（内容ハッシュ）・to_radix/pad・ヒープソート・Interner・書き込み性能検証の実装計画（実装完了） |
 | [バグ修正: 総称ヘルパー連鎖の既定int汚染](../archive/v0.17.2/bugfix-mono-generic-helper.html) | 総称本体スキャンの偽特殊化がclone前の本体を汚染しint版ヘルパーが呼ばれる問題の記録（修正完了） |
 | [dtor持ち構造体の暗黙コピー診断](../archive/v0.17.2/dtor-copy-diagnostic.html) | 二重解放ハザードの言語側対策（受理サイトでの場所式コピー警告・--strictエラー・move代入の確認）（実装完了） |
-| [セルフホストコンパイラ骨格](../archive/v0.17.2/selfhost-compiler-skeleton.html) | selfhost/srcのMIR/LIR/Codegenレイヤー構成・対応サブセット・既存テスト流用の検証方式（第1段実装完了） |
 
 ## v0.17.1 設計（実装済み・アーカイブ済み）
 
