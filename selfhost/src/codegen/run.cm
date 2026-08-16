@@ -149,67 +149,67 @@ export impl Evaluator {
 
 // 二項演算の評価（演算コードはast.OP_*）
 long eval_bin(int code, long x, long y) {
-    if (code == OP_ADD) {
+    if (code == (OpCode::Add as int)) {
         return x + y;
     }
-    if (code == OP_SUB) {
+    if (code == (OpCode::Sub as int)) {
         return x - y;
     }
-    if (code == OP_MUL) {
+    if (code == (OpCode::Mul as int)) {
         return x * y;
     }
-    if (code == OP_DIV) {
+    if (code == (OpCode::Div as int)) {
         return x / y;
     }
-    if (code == OP_MOD) {
+    if (code == (OpCode::Mod as int)) {
         return x % y;
     }
-    if (code == OP_EQ) {
+    if (code == (OpCode::Eq as int)) {
         if (x == y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_NE) {
+    if (code == (OpCode::Ne as int)) {
         if (x != y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_LT) {
+    if (code == (OpCode::Lt as int)) {
         if (x < y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_LE) {
+    if (code == (OpCode::Le as int)) {
         if (x <= y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_GT) {
+    if (code == (OpCode::Gt as int)) {
         if (x > y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_GE) {
+    if (code == (OpCode::Ge as int)) {
         if (x >= y) {
             return 1;
         }
         return 0;
     }
-    if (code == OP_BAND) {
+    if (code == (OpCode::BitAnd as int)) {
         return x & y;
     }
-    if (code == OP_BOR) {
+    if (code == (OpCode::BitOr as int)) {
         return x | y;
     }
-    if (code == OP_BXOR) {
+    if (code == (OpCode::BitXor as int)) {
         return x ^ y;
     }
-    if (code == OP_SHL) {
+    if (code == (OpCode::Shl as int)) {
         return x << y;
     }
     return x >> y;

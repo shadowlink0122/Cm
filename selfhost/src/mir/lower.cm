@@ -306,7 +306,7 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
             if (operand.is_none()) {
                 return Option::None;
             }
-            if (a->eop[ei] == OP_NOT) {
+            if (a->eop[ei] == OpCode::Not) {
                 const int dst = m->new_reg_typed(1);
                 m->emit(M_NOT, dst, operand.unwrap(), -1, 0);
                 return Option::Some(dst);
@@ -446,10 +446,10 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
 
 // 二項演算（&&/||は短絡評価、文字列は連結・比較の専用命令へ）
 Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
-    const int code = a->eop[ei];
+    const OpCode code = a->eop[ei];
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    if (code == OP_AND || code == OP_OR) {
+    if (code == OpCode::And || code == OpCode::Or) {
         const Option<int> lhs = lower_expr(m, a, a->ea[ei], -1);
         if (lhs.is_none()) {
             return Option::None;
@@ -458,7 +458,7 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
         const int l_rhs = m->new_label();
         const int l_short = m->new_label();
         const int l_end = m->new_label();
-        if (code == OP_AND) {
+        if (code == OpCode::And) {
             m->emit(M_BR, lhs.unwrap(), l_rhs, l_short, 0);
         } else {
             m->emit(M_BR, lhs.unwrap(), l_short, l_rhs, 0);
@@ -472,7 +472,7 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
         m->emit(M_JMP, l_end, -1, -1, 0);
         m->place_label(l_short);
         long short_value = 0;
-        if (code == OP_OR) {
+        if (code == OpCode::Or) {
             short_value = 1;
         }
         m->emit(M_CONST, dst, -1, -1, short_value);
@@ -491,7 +491,7 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
     const int rrt = m->reg_type_of(rhs.unwrap());
     if (lrt == 2 || rrt == 2) {
         // 文字列が絡む演算: + は連結（数値側はITOSで文字列化）、==/!= は内容比較
-        if (code == OP_ADD) {
+        if (code == OpCode::Add) {
             int ls = lhs.unwrap();
             int rs = rhs.unwrap();
             if (lrt != 2) {
@@ -516,10 +516,10 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
             m->emit(M_SCONCAT, dst, ls, rs, 0);
             return Option::Some(dst);
         }
-        if ((code == OP_EQ || code == OP_NE) && lrt == 2 && rrt == 2) {
+        if ((code == OpCode::Eq || code == OpCode::Ne) && lrt == 2 && rrt == 2) {
             const int dst = m->new_reg_typed(1);
             long mode = 0;
-            if (code == OP_NE) {
+            if (code == OpCode::Ne) {
                 mode = 1;
             }
             m->emit(M_SCMP, dst, lhs.unwrap(), rhs.unwrap(), mode);
@@ -534,14 +534,15 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
             line, col);
         return Option::None;
     }
-    const bool is_cmp = code == OP_EQ || code == OP_NE || code == OP_LT || code == OP_LE ||
-        code == OP_GT || code == OP_GE;
+    const bool is_cmp = code == OpCode::Eq || code == OpCode::Ne || code == OpCode::Lt || code
+        == OpCode::Le ||
+        code == OpCode::Gt || code == OpCode::Ge;
     int dst_rt = 0;
     if (is_cmp) {
         dst_rt = 1;
     }
     const int dst = m->new_reg_typed(dst_rt);
-    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), code as long);
+    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), (code as int) as long);
     return Option::Some(dst);
 }
 
@@ -555,7 +556,7 @@ Option<int> lower_method(MirLower* m, Ast* a, int ei) {
         return Option::None;
     }
     const int ort = m->reg_type_of(obj.unwrap());
-    const int argc = a->eop[ei];
+    const int argc = a->eval_[ei] as int;
     const int start = a->eb[ei];
     if (ort == 2) {
         if ((name == "len" || name == "byte_len") && argc == 0) {
@@ -845,13 +846,13 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             if (r.is_none()) {
                 return Option::None;
             }
-            if (a->sb[si] < 0) {
+            if (a->sop[si] == OpCode::None) {
                 emit_place_store(m, &pl, r.unwrap());
                 return Option::Some(true);
             }
             // 複合代入: 読み出し→演算→書き戻し（文字列の += 連結にも対応）
             const int cur = emit_place_load(m, &pl);
-            if (pl.rt == 2 && a->sb[si] == OP_ADD) {
+            if (pl.rt == 2 && a->sop[si] == OpCode::Add) {
                 int rs = r.unwrap();
                 if (m->reg_type_of(rs) != 2) {
                     const int conv = m->new_reg_typed(2);
@@ -868,7 +869,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
                 return Option::Some(true);
             }
             const int dst = m->new_reg_typed(pl.rt);
-            m->emit(M_BIN, dst, cur, r.unwrap(), a->sb[si] as long);
+            m->emit(M_BIN, dst, cur, r.unwrap(), (a->sop[si] as int) as long);
             emit_place_store(m, &pl, dst);
             return Option::Some(true);
         }
@@ -879,13 +880,13 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             }
             const int one = m->new_reg_typed(0);
             m->emit(M_CONST, one, -1, -1, 1);
-            int code = OP_ADD;
+            OpCode code = OpCode::Add;
             if (a->sb[si] < 0) {
-                code = OP_SUB;
+                code = OpCode::Sub;
             }
             const int cur = emit_place_load(m, &pl);
             const int dst = m->new_reg_typed(pl.rt);
-            m->emit(M_BIN, dst, cur, one, code as long);
+            m->emit(M_BIN, dst, cur, one, (code as int) as long);
             emit_place_store(m, &pl, dst);
             return Option::Some(true);
         }
@@ -1001,7 +1002,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->push_loop(l_end, l_step);
             m->place_label(l_cond);
             const int cmp = m->new_reg_typed(1);
-            m->emit(M_BIN, cmp, idx_reg, len_reg, OP_LT as long);
+            m->emit(M_BIN, cmp, idx_reg, len_reg, (OpCode::Lt as int) as long);
             m->emit(M_BR, cmp, l_body, l_end, 0);
             m->place_label(l_body);
             m->emit(M_AGET, elem_reg, arr.unwrap(), idx_reg, 0);
@@ -1011,7 +1012,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->place_label(l_step);
             const int one = m->new_reg_typed(0);
             m->emit(M_CONST, one, -1, -1, 1);
-            m->emit(M_BIN, idx_reg, idx_reg, one, OP_ADD as long);
+            m->emit(M_BIN, idx_reg, idx_reg, one, (OpCode::Add as int) as long);
             m->emit(M_JMP, l_cond, -1, -1, 0);
             m->place_label(l_end);
             m->pop_loop();
@@ -1039,7 +1040,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
                     // 文字列switch（case("module")等）は内容比較で分岐する
                     m->emit(M_SCMP, hit, subject.unwrap(), cv.unwrap(), 0);
                 } else {
-                    m->emit(M_BIN, hit, subject.unwrap(), cv.unwrap(), OP_EQ as long);
+                    m->emit(M_BIN, hit, subject.unwrap(), cv.unwrap(), (OpCode::Eq as int) as long);
                 }
                 const int l_body = m->new_label();
                 const int l_next = m->new_label();

@@ -1,0 +1,18 @@
+// セルフホストコンパイラ: バックエンドインターフェースの骨格（TODO: 第8段で接続する）
+// 現状の codegen/backend.cm は名前分岐の関数だが、バックエンドが増えたら本インターフェースの
+// 動的ディスパッチへ移行する（C++実装の参照点: src/cmd/cm/backend の run/llvm/js/sv 分岐）。
+// 段階計画: docs/design/selfhost-roadmap.md
+module codegen.iface;
+
+// バックエンドの共通契約
+// TODO(第8段): MirProgram/LirProgramを引数に取るemit/runを追加する（import循環を避けるため、
+// 接続時に mir/inst・lir/inst への依存方向を整理してから導入する）
+// TODO(第8段): 出力先（標準出力/ファイル）と対象（実行/コード生成）の区別を追加する
+export interface Backend {
+    // バックエンド名（CLIの--backend選択キー）
+    string name();
+    // 実行系か（run系はtrue、SV等のコード生成系はfalse）
+    bool is_executor();
+    // 対応する言語機能水準（selfhost-roadmapの段階番号。未対応構文の事前判定に使う）
+    int supported_stage();
+}

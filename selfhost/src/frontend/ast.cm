@@ -9,14 +9,14 @@ export enum ExprKind {
     Bool,       // 真偽リテラル: eval_=0/1
     Str,        // 文字列リテラル（デコード済み・補間なし）: etext=本文
     Ident,      // 変数参照: etext=名前
-    Unary,      // 単項演算: eop=OP_NEG/OP_NOT, ea=被演算子
-    Binary,     // 二項演算: eop=OP_*, ea=左, eb=右
+    Unary,      // 単項演算: eop=OpCode::Neg/Not, ea=被演算子
+    Binary,     // 二項演算: eop=OpCode, ea=左, eb=右
     Call,       // 関数呼び出し: etext=関数名, ea=elistの開始, eb=引数個数
     Interp,     // 補間付き文字列: ea=isegの開始, eb=セグメント個数
     Cast,       // 符号付き幅キャスト（as int等）: ea=被演算子, eb=ビット幅(8/16/32/64)
     Index,      // 要素参照: ea=対象, eb=添字式
     Field,      // フィールド参照: ea=対象, etext=フィールド名
-    MethodCall,  // メソッド呼び出し: ea=対象, etext=名前, eb=elist開始, eop=引数個数
+    MethodCall,  // メソッド呼び出し: ea=対象, etext=名前, eb=elist開始, eval_=引数個数
     ArrayLit,   // 配列リテラル: ea=elist開始, eb=要素個数
     StructLit   // 構造体リテラル: etext=型名(""=文脈推論), ea=sflプール開始, eb=フィールド個数
 }
@@ -24,7 +24,7 @@ export enum ExprKind {
 // 文の種別
 export enum StmtKind {
     Decl,      // 変数宣言: stext=名前, stype=型タグ, sa=初期化式(-1=なし)
-    Assign,    // 代入: sa=左辺値式, sc=右辺式, sb=複合演算OP_*(-1=単純代入)
+    Assign,    // 代入: sa=左辺値式, sc=右辺式, sop=複合演算OpCode(None=単純代入)
     IncDec,    // 後置++/--文: sa=左辺値式, sb=+1/-1
     ExprStmt,  // 式文（関数呼び出し等）: sa=式
     If,        // if: sa=条件式, sb=then文, sc=else文(-1=なし)
@@ -47,27 +47,30 @@ export const int TYPE_STR = 3;
 export const int TYPE_SLICE_BASE = 100;
 export const int TYPE_STRUCT_BASE = 1000;
 
-// 演算子コード（eop/sbに格納する。intで持ちif連鎖で判定する）
-export const int OP_ADD = 0;
-export const int OP_SUB = 1;
-export const int OP_MUL = 2;
-export const int OP_DIV = 3;
-export const int OP_MOD = 4;
-export const int OP_EQ = 5;
-export const int OP_NE = 6;
-export const int OP_LT = 7;
-export const int OP_LE = 8;
-export const int OP_GT = 9;
-export const int OP_GE = 10;
-export const int OP_AND = 11;   // &&（短絡）
-export const int OP_OR = 12;    // ||（短絡）
-export const int OP_BAND = 13;  // &
-export const int OP_BOR = 14;   // |
-export const int OP_BXOR = 15;  // ^
-export const int OP_SHL = 16;   // <<
-export const int OP_SHR = 17;   // >>
-export const int OP_NEG = 18;   // 単項-
-export const int OP_NOT = 19;   // 単項!
+// 演算子コード（式のeop・複合代入のsopに格納する。MIRのimmへは as int で写す）
+export enum OpCode {
+    None,    // 演算なし（単純代入・演算子を持たないノードの番兵）
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,     // &&（短絡）
+    Or,      // ||（短絡）
+    BitAnd,  // &
+    BitOr,   // |
+    BitXor,  // ^
+    Shl,     // <<
+    Shr,     // >>
+    Neg,     // 単項-
+    Not      // 単項!
+}
 
 // ASTアリーナ本体
 export struct Ast {
@@ -75,7 +78,7 @@ export struct Ast {
     ExprKind[] ekind;
     int[] ea;
     int[] eb;
-    int[] eop;
+    OpCode[] eop;
     long[] eval_;
     string[] etext;
     int[] eline;
@@ -97,6 +100,7 @@ export struct Ast {
     int[] sc;
     int[] sd;
     int[] stype;
+    OpCode[] sop;
     string[] stext;
     int[] sline;
     int[] scol;
@@ -149,6 +153,7 @@ export impl Ast {
         self.sc = [];
         self.sd = [];
         self.stype = [];
+        self.sop = [];
         self.stext = [];
         self.sline = [];
         self.scol = [];
@@ -172,7 +177,8 @@ export impl Ast {
     }
 
     // 式ノードを追加して添字を返す（各フィールドは用途に応じて呼び出し側が意味づける）
-    int push_expr(ExprKind kind, int a, int b, int op, long v, string text, int line, int col) {
+    int push_expr(ExprKind kind, int a, int b, OpCode op, long v, string text, int line,
+        int col) {
         self.ekind.push(kind);
         self.ea.push(a);
         self.eb.push(b);
@@ -185,14 +191,15 @@ export impl Ast {
     }
 
     // 文ノードを追加して添字を返す
-    int push_stmt(StmtKind kind, int a, int b, int c, int d, int type_tag, string text,
-        int line, int col) {
+    int push_stmt(StmtKind kind, int a, int b, int c, int d, int type_tag, OpCode op,
+        string text, int line, int col) {
         self.skind.push(kind);
         self.sa.push(a);
         self.sb.push(b);
         self.sc.push(c);
         self.sd.push(d);
         self.stype.push(type_tag);
+        self.sop.push(op);
         self.stext.push(text);
         self.sline.push(line);
         self.scol.push(col);

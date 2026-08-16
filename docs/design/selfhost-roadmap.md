@@ -25,6 +25,14 @@ frontend→MIR→LIR→codegen（run=LIR評価器）のレイヤー分離、`--e
 
 既存テスト50件（misc/const/global-var/control-flow/functions/strings/structs/types等）が通る。
 
+## 骨格ファイル（全体像のTODO）
+
+未実装層は定義だけの骨格ファイルとしてソースツリーに置き、TODOコメントでC++実装の参照点と既知バグの注意を示す。
+
+- `selfhost/src/sema/types.cm` — 型検査層（TypeKind/TypeInfo・enum表・メソッド表・単相化要求・TypeChecker）
+- `selfhost/src/codegen/iface.cm` — Backendインターフェース（バックエンド追加時の共通契約）
+- `selfhost/src/codegen/sv.cm` — SVバックエンド（SvOptions/SvBackend・SV002/SV005/SV008制約の移植方針）
+
 ## 未対応（今後の段階）
 
 | 段階 | 対象構文 | 実装方針・注意（C++実装の参照点） |

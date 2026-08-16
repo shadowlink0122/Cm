@@ -9,52 +9,52 @@ import ./inst::*;
 
 // 演算コードの表示名
 string bin_name(int code) {
-    if (code == OP_ADD) {
+    if (code == (OpCode::Add as int)) {
         return "add";
     }
-    if (code == OP_SUB) {
+    if (code == (OpCode::Sub as int)) {
         return "sub";
     }
-    if (code == OP_MUL) {
+    if (code == (OpCode::Mul as int)) {
         return "mul";
     }
-    if (code == OP_DIV) {
+    if (code == (OpCode::Div as int)) {
         return "div";
     }
-    if (code == OP_MOD) {
+    if (code == (OpCode::Mod as int)) {
         return "mod";
     }
-    if (code == OP_EQ) {
+    if (code == (OpCode::Eq as int)) {
         return "eq";
     }
-    if (code == OP_NE) {
+    if (code == (OpCode::Ne as int)) {
         return "ne";
     }
-    if (code == OP_LT) {
+    if (code == (OpCode::Lt as int)) {
         return "lt";
     }
-    if (code == OP_LE) {
+    if (code == (OpCode::Le as int)) {
         return "le";
     }
-    if (code == OP_GT) {
+    if (code == (OpCode::Gt as int)) {
         return "gt";
     }
-    if (code == OP_GE) {
+    if (code == (OpCode::Ge as int)) {
         return "ge";
     }
-    if (code == OP_BAND) {
+    if (code == (OpCode::BitAnd as int)) {
         return "and";
     }
-    if (code == OP_BOR) {
+    if (code == (OpCode::BitOr as int)) {
         return "or";
     }
-    if (code == OP_BXOR) {
+    if (code == (OpCode::BitXor as int)) {
         return "xor";
     }
-    if (code == OP_SHL) {
+    if (code == (OpCode::Shl as int)) {
         return "shl";
     }
-    if (code == OP_SHR) {
+    if (code == (OpCode::Shr as int)) {
         return "shr";
     }
     return "op" + to_radix(code, 10);

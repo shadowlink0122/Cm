@@ -27,7 +27,10 @@ src/
   frontend/          字句解析・ASTアリーナ・構文解析（補間は字句・構文解析器を再帰適用）
   mir/               ターゲット非依存の基本ブロック表現（ラベル・分岐・仮想レジスタ）と AST→MIR lowering
   lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
-  codegen/           バックエンド入口（現状はrun=LIR評価器。SV等の構造的生成はMIRを入力に追加する）
+  sema/              型検査層の骨格（TODO付き定義のみ。第3段でMIR loweringから型付けを分離する）
+  codegen/           バックエンド入口（現状はrun=LIR評価器）
+    iface.cm         Backendインターフェースの骨格（TODO: 第8段で動的ディスパッチへ移行）
+    sv.cm            SVバックエンドの骨格（TODO: 第8段でMIR入力の構造的生成を実装）
 ```
 
 - ASTとIRはインデックス参照のパラレルスライス（スライスバック構造・dtorなし）で保持し、ポインタ木を作りません。
