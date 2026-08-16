@@ -25,6 +25,13 @@ frontend→MIR→LIR→codegen（run=LIR評価器）のレイヤー分離、`--e
 
 既存テスト50件（misc/const/global-var/control-flow/functions/strings/structs/types等）が通る。
 
+### AST・演算子のタグ付きユニオン化（v0.17.3）
+
+ASTノードを「全種別共通の幅広い行（未使用フィールド含む）」から、ペイロード付きenum（`enum Expr { Num(NumLit), Binary(BinaryEx), ... }` / `enum Stmt`）へ移行し、種別ごとに必要な情報だけを持つ表現にした。
+演算子コードも `enum OpCode` として型付けされ、matchによる網羅的な分解でloweringを書く。
+子ノード参照はアリーナ添字のままで、位置情報（行・桁）は全種別共通のためパラレルスライスに保持する。
+この移行の検証で発見したペイロード付きenumのスライス格納バグ（要素ストライド不足）はC++側を修正済み（bugfix-union-slice-elem-size）。
+
 ## 骨格ファイル（全体像のTODO）
 
 未実装層は定義だけの骨格ファイルとしてソースツリーに置き、TODOコメントでC++実装の参照点と既知バグの注意を示す。

@@ -1,6 +1,6 @@
 // セルフホストコンパイラ: AST→MIR lowering
-// スコープ解決（名前→仮想レジスタ）・&&/||の短絡評価・ループ/switchのラベル解決を行い、
-// printlnは印字命令列へ、スライス/構造体は専用命令へ展開する。
+// タグ付きユニオンのASTノードをmatchで分解し、スコープ解決（名前→仮想レジスタ）・&&/||の短絡評価・
+// ループ/switchのラベル解決を行う。printlnは印字命令列へ、スライス/構造体は専用命令へ展開する。
 // 実行時型コード: 0=long, 1=bool, 2=str, 100+要素=スライス, 1000+番号=構造体。
 // 値意味論: 構造体の代入・引数・返却はRCOPY（深いコピー）、スライスはACOPY（ディスクリプタ複製・データ共有）で
 // C++コンパイラと同じ挙動に合わせる。エラーは最初の位置とメッセージをMirLower側に保持する
@@ -260,53 +260,67 @@ int emit_value_copy(MirLower* m, int src) {
     return src;
 }
 
+// long/boolのレジスタをstrへ変換する（文字列連結の自動文字列化）
+int emit_to_str(MirLower* m, int src) {
+    if (m->reg_type_of(src) == 2) {
+        return src;
+    }
+    const int conv = m->new_reg_typed(2);
+    int is_bool = 0;
+    if (m->reg_type_of(src) == 1) {
+        is_bool = 1;
+    }
+    m->emit(M_ITOS, conv, src, is_bool, 0);
+    return conv;
+}
+
 // ---- 式のlowering（結果を保持するレジスタ番号を返す） ----
 // expected_rt: 文脈から期待される実行時型コード（不明は-1。型なし構造体リテラル・空配列の型付けに使う）
 
 Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
-    const ExprKind kind = a->ekind[ei];
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    match (kind) {
-        ExprKind::Num => {
+    match (a->exprs[ei]) {
+        Expr::Num(n) => {
             const int r = m->new_reg_typed(0);
-            m->emit(M_CONST, r, -1, -1, a->eval_[ei]);
+            m->emit(M_CONST, r, -1, -1, n.value);
             return Option::Some(r);
         }
-        ExprKind::Bool => {
+        Expr::Bool(bl) => {
             const int r = m->new_reg_typed(1);
-            m->emit(M_CONST, r, -1, -1, a->eval_[ei]);
+            m->emit(M_CONST, r, -1, -1, bl.value);
             return Option::Some(r);
         }
-        ExprKind::Str => {
+        Expr::Str(sl) => {
             const int r = m->new_reg_typed(2);
-            m->emit(M_CONST, r, -1, -1, m->add_str(a->etext[ei]) as long);
+            m->emit(M_CONST, r, -1, -1, m->add_str(sl.text) as long);
             return Option::Some(r);
         }
-        ExprKind::Interp => {
-            m->set_error(msgf(MsgId::Unsupported, ["interpolation outside println"]), line, col);
+        Expr::Interp(ip) => {
+            m->set_error(msgf(MsgId::Unsupported, ["interpolation outside println"]), line,
+                col);
             return Option::None;
         }
-        ExprKind::Ident => {
-            const int reg = m->lookup_var(a->etext[ei]);
+        Expr::Ident(v) => {
+            const int reg = m->lookup_var(v.name);
             if (reg >= 0) {
                 return Option::Some(reg);
             }
-            const int slot = m->find_global(a->etext[ei]);
+            const int slot = m->find_global(v.name);
             if (slot < 0) {
-                m->set_error(msgf(MsgId::UnknownVariable, [a->etext[ei]]), line, col);
+                m->set_error(msgf(MsgId::UnknownVariable, [v.name]), line, col);
                 return Option::None;
             }
             const int dst = m->new_reg_typed(m->global_type(slot));
             m->emit(M_GLOAD, dst, slot, -1, 0);
             return Option::Some(dst);
         }
-        ExprKind::Unary => {
-            const Option<int> operand = lower_expr(m, a, a->ea[ei], -1);
+        Expr::Unary(u) => {
+            const Option<int> operand = lower_expr(m, a, u.operand, -1);
             if (operand.is_none()) {
                 return Option::None;
             }
-            if (a->eop[ei] == OpCode::Not) {
+            if (u.op == OpCode::Not) {
                 const int dst = m->new_reg_typed(1);
                 m->emit(M_NOT, dst, operand.unwrap(), -1, 0);
                 return Option::Some(dst);
@@ -315,26 +329,27 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
             m->emit(M_NEG, dst, operand.unwrap(), -1, 0);
             return Option::Some(dst);
         }
-        ExprKind::Binary => {
-            return lower_binary(m, a, ei);
+        Expr::Binary(b) => {
+            return lower_binary(m, a, ei, b);
         }
-        ExprKind::Call => {
-            return lower_call(m, a, ei);
+        Expr::Call(c) => {
+            return lower_call(m, a, ei, c);
         }
-        ExprKind::Cast => {
-            const Option<int> operand = lower_expr(m, a, a->ea[ei], -1);
+        Expr::Cast(cs) => {
+            const Option<int> operand = lower_expr(m, a, cs.operand, -1);
             if (operand.is_none()) {
                 return Option::None;
             }
-            if (a->eb[ei] >= 64) {
+            if (cs.bits >= 64) {
+                // long幅への拡大は値表現が変わらない
                 return operand;
             }
             const int dst = m->new_reg_typed(0);
-            m->emit(M_SEXT, dst, operand.unwrap(), -1, a->eb[ei] as long);
+            m->emit(M_SEXT, dst, operand.unwrap(), -1, cs.bits as long);
             return Option::Some(dst);
         }
-        ExprKind::Index => {
-            const Option<int> obj = lower_expr(m, a, a->ea[ei], -1);
+        Expr::Index(ix) => {
+            const Option<int> obj = lower_expr(m, a, ix.object, -1);
             if (obj.is_none()) {
                 return Option::None;
             }
@@ -344,7 +359,7 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
                     col);
                 return Option::None;
             }
-            const Option<int> idx = lower_expr(m, a, a->eb[ei], -1);
+            const Option<int> idx = lower_expr(m, a, ix.index, -1);
             if (idx.is_none()) {
                 return Option::None;
             }
@@ -352,8 +367,8 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
             m->emit(M_AGET, dst, obj.unwrap(), idx.unwrap(), 0);
             return Option::Some(dst);
         }
-        ExprKind::Field => {
-            const Option<int> obj = lower_expr(m, a, a->ea[ei], -1);
+        Expr::Field(fx) => {
+            const Option<int> obj = lower_expr(m, a, fx.object, -1);
             if (obj.is_none()) {
                 return Option::None;
             }
@@ -364,28 +379,26 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
                 return Option::None;
             }
             const int si = ort - TYPE_STRUCT_BASE;
-            const int off = a->struct_field_offset(si, a->etext[ei]);
+            const int off = a->struct_field_offset(si, fx.field);
             if (off < 0) {
-                m->set_error(msgf(MsgId::UnknownVariable, [a->etext[ei]]), line, col);
+                m->set_error(msgf(MsgId::UnknownVariable, [fx.field]), line, col);
                 return Option::None;
             }
             const int dst = m->new_reg_typed(rt_of_decl(a->struct_field_type(si, off)));
             m->emit(M_RGET, dst, obj.unwrap(), -1, off as long);
             return Option::Some(dst);
         }
-        ExprKind::MethodCall => {
-            return lower_method(m, a, ei);
+        Expr::Method(mc) => {
+            return lower_method(m, a, ei, mc);
         }
-        ExprKind::ArrayLit => {
+        Expr::ArrayLit(al) => {
             int elem_rt = -1;
             if (expected_rt >= 0 && rt_is_slice(expected_rt)) {
                 elem_rt = expected_rt - 100;
             }
-            const int start = a->ea[ei];
-            const int count = a->eb[ei];
             int[] elem_regs = [];
-            for (int i = 0; i < count; i++) {
-                const Option<int> e = lower_expr(m, a, a->elist[start + i], elem_rt);
+            for (int i = 0; i < al.elem_count; i++) {
+                const Option<int> e = lower_expr(m, a, a->elist[al.elem_start + i], elem_rt);
                 if (e.is_none()) {
                     return Option::None;
                 }
@@ -408,10 +421,10 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
             }
             return Option::Some(dst);
         }
-        ExprKind::StructLit => {
+        Expr::StructLit(st) => {
             int si = -1;
-            if (a->etext[ei] != "") {
-                si = a->struct_index(a->etext[ei]);
+            if (st.type_name != "") {
+                si = a->struct_index(st.type_name);
             } else if (expected_rt >= TYPE_STRUCT_BASE) {
                 si = expected_rt - TYPE_STRUCT_BASE;
             }
@@ -422,21 +435,19 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
             }
             const int dst = m->new_reg_typed(TYPE_STRUCT_BASE + si);
             m->emit(M_RNEW, dst, -1, -1, si as long);
-            const int start = a->ea[ei];
-            const int count = a->eb[ei];
-            for (int i = 0; i < count; i++) {
-                const int off = a->struct_field_offset(si, a->sfl_names[start + i]);
+            for (int i = 0; i < st.field_count; i++) {
+                const int off = a->struct_field_offset(si, a->sfl_names[st.field_start + i]);
                 if (off < 0) {
-                    m->set_error(msgf(MsgId::UnknownVariable, [a->sfl_names[start + i]]), line,
-                        col);
+                    m->set_error(msgf(MsgId::UnknownVariable,
+                            [a->sfl_names[st.field_start + i]]), line, col);
                     return Option::None;
                 }
                 const int frt = rt_of_decl(a->struct_field_type(si, off));
-                const Option<int> v = lower_expr(m, a, a->sfl_exprs[start + i], frt);
-                if (v.is_none()) {
+                const Option<int> fv = lower_expr(m, a, a->sfl_exprs[st.field_start + i], frt);
+                if (fv.is_none()) {
                     return Option::None;
                 }
-                m->emit(M_RSET, dst, v.unwrap(), -1, off as long);
+                m->emit(M_RSET, dst, fv.unwrap(), -1, off as long);
             }
             return Option::Some(dst);
         }
@@ -445,12 +456,11 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
 }
 
 // 二項演算（&&/||は短絡評価、文字列は連結・比較の専用命令へ）
-Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
-    const OpCode code = a->eop[ei];
+Option<int> lower_binary(MirLower* m, Ast* a, int ei, BinaryEx b) {
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    if (code == OpCode::And || code == OpCode::Or) {
-        const Option<int> lhs = lower_expr(m, a, a->ea[ei], -1);
+    if (b.op == OpCode::And || b.op == OpCode::Or) {
+        const Option<int> lhs = lower_expr(m, a, b.lhs, -1);
         if (lhs.is_none()) {
             return Option::None;
         }
@@ -458,13 +468,15 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
         const int l_rhs = m->new_label();
         const int l_short = m->new_label();
         const int l_end = m->new_label();
-        if (code == OpCode::And) {
+        if (b.op == OpCode::And) {
+            // lhsが偽なら右辺を評価せずfalse
             m->emit(M_BR, lhs.unwrap(), l_rhs, l_short, 0);
         } else {
+            // lhsが真なら右辺を評価せずtrue
             m->emit(M_BR, lhs.unwrap(), l_short, l_rhs, 0);
         }
         m->place_label(l_rhs);
-        const Option<int> rhs = lower_expr(m, a, a->eb[ei], -1);
+        const Option<int> rhs = lower_expr(m, a, b.rhs, -1);
         if (rhs.is_none()) {
             return Option::None;
         }
@@ -472,18 +484,18 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
         m->emit(M_JMP, l_end, -1, -1, 0);
         m->place_label(l_short);
         long short_value = 0;
-        if (code == OpCode::Or) {
+        if (b.op == OpCode::Or) {
             short_value = 1;
         }
         m->emit(M_CONST, dst, -1, -1, short_value);
         m->place_label(l_end);
         return Option::Some(dst);
     }
-    const Option<int> lhs = lower_expr(m, a, a->ea[ei], -1);
+    const Option<int> lhs = lower_expr(m, a, b.lhs, -1);
     if (lhs.is_none()) {
         return Option::None;
     }
-    const Option<int> rhs = lower_expr(m, a, a->eb[ei], -1);
+    const Option<int> rhs = lower_expr(m, a, b.rhs, -1);
     if (rhs.is_none()) {
         return Option::None;
     }
@@ -491,35 +503,17 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
     const int rrt = m->reg_type_of(rhs.unwrap());
     if (lrt == 2 || rrt == 2) {
         // 文字列が絡む演算: + は連結（数値側はITOSで文字列化）、==/!= は内容比較
-        if (code == OpCode::Add) {
-            int ls = lhs.unwrap();
-            int rs = rhs.unwrap();
-            if (lrt != 2) {
-                const int conv = m->new_reg_typed(2);
-                int lb = 0;
-                if (lrt == 1) {
-                    lb = 1;
-                }
-                m->emit(M_ITOS, conv, ls, lb, 0);
-                ls = conv;
-            }
-            if (rrt != 2) {
-                const int conv = m->new_reg_typed(2);
-                int rb = 0;
-                if (rrt == 1) {
-                    rb = 1;
-                }
-                m->emit(M_ITOS, conv, rs, rb, 0);
-                rs = conv;
-            }
+        if (b.op == OpCode::Add) {
+            const int ls = emit_to_str(m, lhs.unwrap());
+            const int rs = emit_to_str(m, rhs.unwrap());
             const int dst = m->new_reg_typed(2);
             m->emit(M_SCONCAT, dst, ls, rs, 0);
             return Option::Some(dst);
         }
-        if ((code == OpCode::Eq || code == OpCode::Ne) && lrt == 2 && rrt == 2) {
+        if ((b.op == OpCode::Eq || b.op == OpCode::Ne) && lrt == 2 && rrt == 2) {
             const int dst = m->new_reg_typed(1);
             long mode = 0;
-            if (code == OpCode::Ne) {
+            if (b.op == OpCode::Ne) {
                 mode = 1;
             }
             m->emit(M_SCMP, dst, lhs.unwrap(), rhs.unwrap(), mode);
@@ -534,38 +528,34 @@ Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
             line, col);
         return Option::None;
     }
-    const bool is_cmp = code == OpCode::Eq || code == OpCode::Ne || code == OpCode::Lt || code
-        == OpCode::Le ||
-        code == OpCode::Gt || code == OpCode::Ge;
+    const bool is_cmp = b.op == OpCode::Eq || b.op == OpCode::Ne || b.op == OpCode::Lt ||
+        b.op == OpCode::Le || b.op == OpCode::Gt || b.op == OpCode::Ge;
     int dst_rt = 0;
     if (is_cmp) {
         dst_rt = 1;
     }
     const int dst = m->new_reg_typed(dst_rt);
-    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), (code as int) as long);
+    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), (b.op as int) as long);
     return Option::Some(dst);
 }
 
 // 組み込みメソッド（str: len/byte_len/byte_at、slice: len/push/pop）
-Option<int> lower_method(MirLower* m, Ast* a, int ei) {
+Option<int> lower_method(MirLower* m, Ast* a, int ei, MethodEx mc) {
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    const string name = a->etext[ei];
-    const Option<int> obj = lower_expr(m, a, a->ea[ei], -1);
+    const Option<int> obj = lower_expr(m, a, mc.object, -1);
     if (obj.is_none()) {
         return Option::None;
     }
     const int ort = m->reg_type_of(obj.unwrap());
-    const int argc = a->eval_[ei] as int;
-    const int start = a->eb[ei];
     if (ort == 2) {
-        if ((name == "len" || name == "byte_len") && argc == 0) {
+        if ((mc.name == "len" || mc.name == "byte_len") && mc.arg_count == 0) {
             const int dst = m->new_reg_typed(0);
             m->emit(M_SLEN, dst, obj.unwrap(), -1, 0);
             return Option::Some(dst);
         }
-        if (name == "byte_at" && argc == 1) {
-            const Option<int> idx = lower_expr(m, a, a->elist[start], -1);
+        if (mc.name == "byte_at" && mc.arg_count == 1) {
+            const Option<int> idx = lower_expr(m, a, a->elist[mc.arg_start], -1);
             if (idx.is_none()) {
                 return Option::None;
             }
@@ -573,17 +563,17 @@ Option<int> lower_method(MirLower* m, Ast* a, int ei) {
             m->emit(M_SBYTE, dst, obj.unwrap(), idx.unwrap(), 0);
             return Option::Some(dst);
         }
-        m->set_error(msgf(MsgId::UnknownFunction, ["string." + name]), line, col);
+        m->set_error(msgf(MsgId::UnknownFunction, ["string." + mc.name]), line, col);
         return Option::None;
     }
     if (rt_is_slice(ort)) {
-        if (name == "len" && argc == 0) {
+        if (mc.name == "len" && mc.arg_count == 0) {
             const int dst = m->new_reg_typed(0);
             m->emit(M_ALEN, dst, obj.unwrap(), -1, 0);
             return Option::Some(dst);
         }
-        if (name == "push" && argc == 1) {
-            const Option<int> v = lower_expr(m, a, a->elist[start], ort - 100);
+        if (mc.name == "push" && mc.arg_count == 1) {
+            const Option<int> v = lower_expr(m, a, a->elist[mc.arg_start], ort - 100);
             if (v.is_none()) {
                 return Option::None;
             }
@@ -592,52 +582,52 @@ Option<int> lower_method(MirLower* m, Ast* a, int ei) {
             m->emit(M_CONST, dummy, -1, -1, 0);
             return Option::Some(dummy);
         }
-        if (name == "pop" && argc == 0) {
+        if (mc.name == "pop" && mc.arg_count == 0) {
             const int dst = m->new_reg_typed(ort - 100);
             m->emit(M_APOP, dst, obj.unwrap(), -1, 0);
             return Option::Some(dst);
         }
-        m->set_error(msgf(MsgId::UnknownFunction, ["slice." + name]), line, col);
+        m->set_error(msgf(MsgId::UnknownFunction, ["slice." + mc.name]), line, col);
         return Option::None;
     }
-    m->set_error(msgf(MsgId::UnknownFunction, [name]), line, col);
+    m->set_error(msgf(MsgId::UnknownFunction, [mc.name]), line, col);
     return Option::None;
 }
 
 // 関数呼び出し（printlnは印字命令列へ展開する）
-Option<int> lower_call(MirLower* m, Ast* a, int ei) {
-    const string name = a->etext[ei];
+Option<int> lower_call(MirLower* m, Ast* a, int ei, CallEx c) {
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    const int argc = a->eb[ei];
-    if (name == "println") {
-        if (argc != 1) {
-            m->set_error(msgf(MsgId::ArgCountMismatch, ["println", "1", to_radix(argc, 10)]),
-                line, col);
+    if (c.name == "println") {
+        if (c.arg_count != 1) {
+            m->set_error(msgf(MsgId::ArgCountMismatch,
+                    ["println", "1", to_radix(c.arg_count, 10)]), line, col);
             return Option::None;
         }
-        if (lower_println(m, a, a->elist[a->ea[ei]]).is_none()) {
+        if (lower_println(m, a, a->elist[c.arg_start]).is_none()) {
             return Option::None;
         }
+        // println式の値は使われない前提で0を返す
         const int dummy = m->new_reg_typed(0);
         m->emit(M_CONST, dummy, -1, -1, 0);
         return Option::Some(dummy);
     }
-    const int fi = m->prog.func_index(name);
+    const int fi = m->prog.func_index(c.name);
     if (fi < 0) {
-        m->set_error(msgf(MsgId::UnknownFunction, [name]), line, col);
+        m->set_error(msgf(MsgId::UnknownFunction, [c.name]), line, col);
         return Option::None;
     }
-    if (m->prog.fnparams[fi] != argc) {
+    if (m->prog.fnparams[fi] != c.arg_count) {
         m->set_error(msgf(MsgId::ArgCountMismatch,
-                [name, to_radix(m->prog.fnparams[fi], 10), to_radix(argc, 10)]), line, col);
+                [c.name, to_radix(m->prog.fnparams[fi], 10), to_radix(c.arg_count, 10)]), line,
+            col);
         return Option::None;
     }
     // 引数を評価し、値意味論の複製（構造体=RCOPY・スライス=ACOPY）を挟んでargpoolへ積む
     int[] arg_regs = [];
-    for (int i = 0; i < argc; i++) {
+    for (int i = 0; i < c.arg_count; i++) {
         const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + i]);
-        const Option<int> r = lower_expr(m, a, a->elist[a->ea[ei] + i], prt);
+        const Option<int> r = lower_expr(m, a, a->elist[c.arg_start + i], prt);
         if (r.is_none()) {
             return Option::None;
         }
@@ -648,55 +638,62 @@ Option<int> lower_call(MirLower* m, Ast* a, int ei) {
         m->prog.argpool.push(arg_regs[i]);
     }
     const int dst = m->new_reg_typed(rt_of_decl(m->prog.fret[fi]));
-    m->emit(M_CALL, dst, pool_start, argc, fi as long);
+    m->emit(M_CALL, dst, pool_start, c.arg_count, fi as long);
     return Option::Some(dst);
+}
+
+// 式のレジスタを印字する（集約型は診断で拒否＝C++実装のG3と同等）
+Option<bool> emit_print_reg(MirLower* m, int reg, int line, int col) {
+    const int rt = m->reg_type_of(reg);
+    if (rt >= 100) {
+        m->set_error(msgf(MsgId::Unsupported, ["formatting an aggregate value"]), line, col);
+        return Option::None;
+    }
+    m->emit(M_PRINT_VAL, reg, rt, -1, 0);
+    return Option::Some(true);
 }
 
 // printlnの引数を印字命令列へ展開する（文字列/補間/値）
 Option<bool> lower_println(MirLower* m, Ast* a, int ei) {
-    const ExprKind kind = a->ekind[ei];
-    if (kind == ExprKind::Str) {
-        m->emit(M_PRINT_STR, m->add_str(a->etext[ei]), -1, -1, 0);
-        m->emit(M_PRINT_NL, -1, -1, -1, 0);
-        return Option::Some(true);
-    }
-    if (kind == ExprKind::Interp) {
-        const int start = a->ea[ei];
-        const int count = a->eb[ei];
-        for (int i = 0; i < count; i++) {
-            if (a->iseg_is_expr[start + i] == 1) {
-                const Option<int> r = lower_expr(m, a, a->iseg_expr[start + i], -1);
-                if (r.is_none()) {
-                    return Option::None;
-                }
-                const int rt = m->reg_type_of(r.unwrap());
-                if (rt >= 100) {
-                    // 集約型のprint/補間直接整形はC++実装と同じく診断で拒否する（G3）
-                    m->set_error(msgf(MsgId::Unsupported, ["formatting an aggregate value"]),
-                        a->eline[ei], a->ecol[ei]);
-                    return Option::None;
-                }
-                m->emit(M_PRINT_VAL, r.unwrap(), rt, -1, 0);
-            } else {
-                m->emit(M_PRINT_STR, m->add_str(a->iseg_text[start + i]), -1, -1, 0);
-            }
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    match (a->exprs[ei]) {
+        Expr::Str(sl) => {
+            m->emit(M_PRINT_STR, m->add_str(sl.text), -1, -1, 0);
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
         }
-        m->emit(M_PRINT_NL, -1, -1, -1, 0);
-        return Option::Some(true);
+        Expr::Interp(ip) => {
+            for (int i = 0; i < ip.seg_count; i++) {
+                if (a->iseg_is_expr[ip.seg_start + i] == 1) {
+                    const Option<int> r = lower_expr(m, a, a->iseg_expr[ip.seg_start + i], -1);
+                    if (r.is_none()) {
+                        return Option::None;
+                    }
+                    if (emit_print_reg(m, r.unwrap(), line, col).is_none()) {
+                        return Option::None;
+                    }
+                } else {
+                    m->emit(M_PRINT_STR, m->add_str(a->iseg_text[ip.seg_start + i]), -1, -1,
+                        0);
+                }
+            }
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
+        }
+        _ => {
+            const Option<int> r = lower_expr(m, a, ei, -1);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            if (emit_print_reg(m, r.unwrap(), line, col).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
+        }
     }
-    const Option<int> r = lower_expr(m, a, ei, -1);
-    if (r.is_none()) {
-        return Option::None;
-    }
-    const int rt = m->reg_type_of(r.unwrap());
-    if (rt >= 100) {
-        m->set_error(msgf(MsgId::Unsupported, ["formatting an aggregate value"]), a->eline[ei],
-            a->ecol[ei]);
-        return Option::None;
-    }
-    m->emit(M_PRINT_VAL, r.unwrap(), rt, -1, 0);
-    m->emit(M_PRINT_NL, -1, -1, -1, 0);
-    return Option::Some(true);
+    return Option::None;
 }
 
 // ---- 左辺値のlowering ----
@@ -710,73 +707,78 @@ struct Place {
 }
 
 Option<bool> lower_place(MirLower* m, Ast* a, int ei, Place* out) {
-    const ExprKind kind = a->ekind[ei];
     const int line = a->eline[ei];
     const int col = a->ecol[ei];
-    if (kind == ExprKind::Ident) {
-        const int reg = m->lookup_var(a->etext[ei]);
-        if (reg >= 0) {
-            out->kind = 0;
-            out->base = reg;
+    match (a->exprs[ei]) {
+        Expr::Ident(v) => {
+            const int reg = m->lookup_var(v.name);
+            if (reg >= 0) {
+                out->kind = 0;
+                out->base = reg;
+                out->index = -1;
+                out->rt = m->reg_type_of(reg);
+                return Option::Some(true);
+            }
+            const int slot = m->find_global(v.name);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [v.name]), line, col);
+                return Option::None;
+            }
+            out->kind = 1;
+            out->base = slot;
             out->index = -1;
-            out->rt = m->reg_type_of(reg);
+            out->rt = m->global_type(slot);
             return Option::Some(true);
         }
-        const int slot = m->find_global(a->etext[ei]);
-        if (slot < 0) {
-            m->set_error(msgf(MsgId::UnknownVariable, [a->etext[ei]]), line, col);
+        Expr::Index(ix) => {
+            const Option<int> obj = lower_expr(m, a, ix.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_slice(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["indexing a non-slice value"]), line,
+                    col);
+                return Option::None;
+            }
+            const Option<int> idx = lower_expr(m, a, ix.index, -1);
+            if (idx.is_none()) {
+                return Option::None;
+            }
+            out->kind = 2;
+            out->base = obj.unwrap();
+            out->index = idx.unwrap();
+            out->rt = ort - 100;
+            return Option::Some(true);
+        }
+        Expr::Field(fx) => {
+            const Option<int> obj = lower_expr(m, a, fx.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_struct(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["field access on a non-struct value"]),
+                    line, col);
+                return Option::None;
+            }
+            const int si = ort - TYPE_STRUCT_BASE;
+            const int off = a->struct_field_offset(si, fx.field);
+            if (off < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [fx.field]), line, col);
+                return Option::None;
+            }
+            out->kind = 3;
+            out->base = obj.unwrap();
+            out->index = off;
+            out->rt = rt_of_decl(a->struct_field_type(si, off));
+            return Option::Some(true);
+        }
+        _ => {
+            m->set_error(msgf(MsgId::Unsupported, ["assignment target"]), line, col);
             return Option::None;
         }
-        out->kind = 1;
-        out->base = slot;
-        out->index = -1;
-        out->rt = m->global_type(slot);
-        return Option::Some(true);
     }
-    if (kind == ExprKind::Index) {
-        const Option<int> obj = lower_expr(m, a, a->ea[ei], -1);
-        if (obj.is_none()) {
-            return Option::None;
-        }
-        const int ort = m->reg_type_of(obj.unwrap());
-        if (!rt_is_slice(ort)) {
-            m->set_error(msgf(MsgId::Unsupported, ["indexing a non-slice value"]), line, col);
-            return Option::None;
-        }
-        const Option<int> idx = lower_expr(m, a, a->eb[ei], -1);
-        if (idx.is_none()) {
-            return Option::None;
-        }
-        out->kind = 2;
-        out->base = obj.unwrap();
-        out->index = idx.unwrap();
-        out->rt = ort - 100;
-        return Option::Some(true);
-    }
-    if (kind == ExprKind::Field) {
-        const Option<int> obj = lower_expr(m, a, a->ea[ei], -1);
-        if (obj.is_none()) {
-            return Option::None;
-        }
-        const int ort = m->reg_type_of(obj.unwrap());
-        if (!rt_is_struct(ort)) {
-            m->set_error(msgf(MsgId::Unsupported, ["field access on a non-struct value"]),
-                line, col);
-            return Option::None;
-        }
-        const int si = ort - TYPE_STRUCT_BASE;
-        const int off = a->struct_field_offset(si, a->etext[ei]);
-        if (off < 0) {
-            m->set_error(msgf(MsgId::UnknownVariable, [a->etext[ei]]), line, col);
-            return Option::None;
-        }
-        out->kind = 3;
-        out->base = obj.unwrap();
-        out->index = off;
-        out->rt = rt_of_decl(a->struct_field_type(si, off));
-        return Option::Some(true);
-    }
-    m->set_error(msgf(MsgId::Unsupported, ["assignment target"]), line, col);
     return Option::None;
 }
 
@@ -813,15 +815,14 @@ void emit_place_store(MirLower* m, Place* pl, int src) {
 // ---- 文のlowering ----
 
 Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
-    const StmtKind kind = a->skind[si];
     const int line = a->sline[si];
     const int col = a->scol[si];
-    match (kind) {
-        StmtKind::Decl => {
-            const int rt = rt_of_decl(a->stype[si]);
+    match (a->stmts[si]) {
+        Stmt::Decl(d) => {
+            const int rt = rt_of_decl(d.type_tag);
             const int reg = m->new_reg_typed(rt);
-            if (a->sa[si] >= 0) {
-                const Option<int> r = lower_expr(m, a, a->sa[si], rt);
+            if (d.init >= 0) {
+                const Option<int> r = lower_expr(m, a, d.init, rt);
                 if (r.is_none()) {
                     return Option::None;
                 }
@@ -834,54 +835,45 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             } else {
                 m->emit(M_CONST, reg, -1, -1, 0);
             }
-            m->define_var(a->stext[si], reg);
+            m->define_var(d.name, reg);
             return Option::Some(true);
         }
-        StmtKind::Assign => {
+        Stmt::Assign(asn) => {
             Place pl;
-            if (lower_place(m, a, a->sa[si], &pl).is_none()) {
+            if (lower_place(m, a, asn.target, &pl).is_none()) {
                 return Option::None;
             }
-            const Option<int> r = lower_expr(m, a, a->sc[si], pl.rt);
+            const Option<int> r = lower_expr(m, a, asn.value, pl.rt);
             if (r.is_none()) {
                 return Option::None;
             }
-            if (a->sop[si] == OpCode::None) {
+            if (asn.op == OpCode::None) {
                 emit_place_store(m, &pl, r.unwrap());
                 return Option::Some(true);
             }
             // 複合代入: 読み出し→演算→書き戻し（文字列の += 連結にも対応）
             const int cur = emit_place_load(m, &pl);
-            if (pl.rt == 2 && a->sop[si] == OpCode::Add) {
-                int rs = r.unwrap();
-                if (m->reg_type_of(rs) != 2) {
-                    const int conv = m->new_reg_typed(2);
-                    int rb = 0;
-                    if (m->reg_type_of(rs) == 1) {
-                        rb = 1;
-                    }
-                    m->emit(M_ITOS, conv, rs, rb, 0);
-                    rs = conv;
-                }
+            if (pl.rt == 2 && asn.op == OpCode::Add) {
+                const int rs = emit_to_str(m, r.unwrap());
                 const int dst = m->new_reg_typed(2);
                 m->emit(M_SCONCAT, dst, cur, rs, 0);
                 emit_place_store(m, &pl, dst);
                 return Option::Some(true);
             }
             const int dst = m->new_reg_typed(pl.rt);
-            m->emit(M_BIN, dst, cur, r.unwrap(), (a->sop[si] as int) as long);
+            m->emit(M_BIN, dst, cur, r.unwrap(), (asn.op as int) as long);
             emit_place_store(m, &pl, dst);
             return Option::Some(true);
         }
-        StmtKind::IncDec => {
+        Stmt::IncDec(idc) => {
             Place pl;
-            if (lower_place(m, a, a->sa[si], &pl).is_none()) {
+            if (lower_place(m, a, idc.target, &pl).is_none()) {
                 return Option::None;
             }
             const int one = m->new_reg_typed(0);
             m->emit(M_CONST, one, -1, -1, 1);
             OpCode code = OpCode::Add;
-            if (a->sb[si] < 0) {
+            if (idc.step < 0) {
                 code = OpCode::Sub;
             }
             const int cur = emit_place_load(m, &pl);
@@ -890,15 +882,15 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             emit_place_store(m, &pl, dst);
             return Option::Some(true);
         }
-        StmtKind::ExprStmt => {
-            const Option<int> r = lower_expr(m, a, a->sa[si], -1);
+        Stmt::ExprStmt(es) => {
+            const Option<int> r = lower_expr(m, a, es.expr, -1);
             if (r.is_none()) {
                 return Option::None;
             }
             return Option::Some(true);
         }
-        StmtKind::If => {
-            const Option<int> cond = lower_expr(m, a, a->sa[si], -1);
+        Stmt::If(ifs) => {
+            const Option<int> cond = lower_expr(m, a, ifs.cond, -1);
             if (cond.is_none()) {
                 return Option::None;
             }
@@ -907,32 +899,32 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             const int l_end = m->new_label();
             m->emit(M_BR, cond.unwrap(), l_then, l_else, 0);
             m->place_label(l_then);
-            if (lower_stmt(m, a, a->sb[si]).is_none()) {
+            if (lower_stmt(m, a, ifs.then_stmt).is_none()) {
                 return Option::None;
             }
             m->emit(M_JMP, l_end, -1, -1, 0);
             m->place_label(l_else);
-            if (a->sc[si] >= 0) {
-                if (lower_stmt(m, a, a->sc[si]).is_none()) {
+            if (ifs.else_stmt >= 0) {
+                if (lower_stmt(m, a, ifs.else_stmt).is_none()) {
                     return Option::None;
                 }
             }
             m->place_label(l_end);
             return Option::Some(true);
         }
-        StmtKind::While => {
+        Stmt::While(ws) => {
             const int l_cond = m->new_label();
             const int l_body = m->new_label();
             const int l_end = m->new_label();
             m->push_loop(l_end, l_cond);
             m->place_label(l_cond);
-            const Option<int> cond = lower_expr(m, a, a->sa[si], -1);
+            const Option<int> cond = lower_expr(m, a, ws.cond, -1);
             if (cond.is_none()) {
                 return Option::None;
             }
             m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
             m->place_label(l_body);
-            if (lower_stmt(m, a, a->sb[si]).is_none()) {
+            if (lower_stmt(m, a, ws.body).is_none()) {
                 return Option::None;
             }
             m->emit(M_JMP, l_cond, -1, -1, 0);
@@ -940,10 +932,11 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->pop_loop();
             return Option::Some(true);
         }
-        StmtKind::For => {
+        Stmt::For(fs) => {
+            // init変数のスコープはfor全体
             m->push_scope();
-            if (a->sa[si] >= 0) {
-                if (lower_stmt(m, a, a->sa[si]).is_none()) {
+            if (fs.init >= 0) {
+                if (lower_stmt(m, a, fs.init).is_none()) {
                     return Option::None;
                 }
             }
@@ -953,20 +946,20 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             const int l_end = m->new_label();
             m->push_loop(l_end, l_step);
             m->place_label(l_cond);
-            if (a->sb[si] >= 0) {
-                const Option<int> cond = lower_expr(m, a, a->sb[si], -1);
+            if (fs.cond >= 0) {
+                const Option<int> cond = lower_expr(m, a, fs.cond, -1);
                 if (cond.is_none()) {
                     return Option::None;
                 }
                 m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
             }
             m->place_label(l_body);
-            if (lower_stmt(m, a, a->sd[si]).is_none()) {
+            if (lower_stmt(m, a, fs.body).is_none()) {
                 return Option::None;
             }
             m->place_label(l_step);
-            if (a->sc[si] >= 0) {
-                if (lower_stmt(m, a, a->sc[si]).is_none()) {
+            if (fs.step >= 0) {
+                if (lower_stmt(m, a, fs.step).is_none()) {
                     return Option::None;
                 }
             }
@@ -976,9 +969,9 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->pop_scope();
             return Option::Some(true);
         }
-        StmtKind::ForIn => {
+        Stmt::ForIn(fis) => {
             // for (x in arr) を添字ループへ脱糖する（要素は各周回でAGETし直す）
-            const Option<int> arr = lower_expr(m, a, a->sa[si], -1);
+            const Option<int> arr = lower_expr(m, a, fis.iter, -1);
             if (arr.is_none()) {
                 return Option::None;
             }
@@ -994,7 +987,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             const int idx_reg = m->new_reg_typed(0);
             m->emit(M_CONST, idx_reg, -1, -1, 0);
             const int elem_reg = m->new_reg_typed(art - 100);
-            m->define_var(a->stext[si], elem_reg);
+            m->define_var(fis.name, elem_reg);
             const int l_cond = m->new_label();
             const int l_body = m->new_label();
             const int l_step = m->new_label();
@@ -1006,7 +999,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->emit(M_BR, cmp, l_body, l_end, 0);
             m->place_label(l_body);
             m->emit(M_AGET, elem_reg, arr.unwrap(), idx_reg, 0);
-            if (lower_stmt(m, a, a->sb[si]).is_none()) {
+            if (lower_stmt(m, a, fis.body).is_none()) {
                 return Option::None;
             }
             m->place_label(l_step);
@@ -1019,19 +1012,17 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->pop_scope();
             return Option::Some(true);
         }
-        StmtKind::Switch => {
+        Stmt::Switch(sw) => {
             // if-else連鎖として展開する（case値は実行時比較のため、C++実装で値が解決されない
             // 「case(const変数)」もここでは正しく動く）
-            const Option<int> subject = lower_expr(m, a, a->sa[si], -1);
+            const Option<int> subject = lower_expr(m, a, sw.subject, -1);
             if (subject.is_none()) {
                 return Option::None;
             }
             const int srt = m->reg_type_of(subject.unwrap());
             const int l_end = m->new_label();
-            const int start = a->sb[si];
-            const int count = a->sc[si];
-            for (int i = 0; i < count; i++) {
-                const Option<int> cv = lower_expr(m, a, a->swc_expr[start + i], srt);
+            for (int i = 0; i < sw.arm_count; i++) {
+                const Option<int> cv = lower_expr(m, a, a->swc_expr[sw.arm_start + i], srt);
                 if (cv.is_none()) {
                     return Option::None;
                 }
@@ -1040,29 +1031,30 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
                     // 文字列switch（case("module")等）は内容比較で分岐する
                     m->emit(M_SCMP, hit, subject.unwrap(), cv.unwrap(), 0);
                 } else {
-                    m->emit(M_BIN, hit, subject.unwrap(), cv.unwrap(), (OpCode::Eq as int) as long);
+                    m->emit(M_BIN, hit, subject.unwrap(), cv.unwrap(),
+                        (OpCode::Eq as int) as long);
                 }
                 const int l_body = m->new_label();
                 const int l_next = m->new_label();
                 m->emit(M_BR, hit, l_body, l_next, 0);
                 m->place_label(l_body);
-                if (lower_stmt(m, a, a->swc_body[start + i]).is_none()) {
+                if (lower_stmt(m, a, a->swc_body[sw.arm_start + i]).is_none()) {
                     return Option::None;
                 }
                 m->emit(M_JMP, l_end, -1, -1, 0);
                 m->place_label(l_next);
             }
-            if (a->sd[si] >= 0) {
-                if (lower_stmt(m, a, a->sd[si]).is_none()) {
+            if (sw.else_body >= 0) {
+                if (lower_stmt(m, a, sw.else_body).is_none()) {
                     return Option::None;
                 }
             }
             m->place_label(l_end);
             return Option::Some(true);
         }
-        StmtKind::Return => {
-            if (a->sa[si] >= 0) {
-                const Option<int> r = lower_expr(m, a, a->sa[si], -1);
+        Stmt::Return(rs) => {
+            if (rs.value >= 0) {
+                const Option<int> r = lower_expr(m, a, rs.value, -1);
                 if (r.is_none()) {
                     return Option::None;
                 }
@@ -1073,7 +1065,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             }
             return Option::Some(true);
         }
-        StmtKind::Break => {
+        Stmt::Break(np) => {
             if (!m->in_loop()) {
                 m->set_error(msgf(MsgId::Unsupported, ["break outside loop"]), line, col);
                 return Option::None;
@@ -1081,7 +1073,7 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->emit(M_JMP, m->current_break_label(), -1, -1, 0);
             return Option::Some(true);
         }
-        StmtKind::Continue => {
+        Stmt::Continue(np) => {
             if (!m->in_loop()) {
                 m->set_error(msgf(MsgId::Unsupported, ["continue outside loop"]), line, col);
                 return Option::None;
@@ -1089,12 +1081,10 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
             m->emit(M_JMP, m->current_continue_label(), -1, -1, 0);
             return Option::Some(true);
         }
-        StmtKind::Block => {
+        Stmt::Block(bs) => {
             m->push_scope();
-            const int start = a->sa[si];
-            const int count = a->sb[si];
-            for (int i = 0; i < count; i++) {
-                if (lower_stmt(m, a, a->slist[start + i]).is_none()) {
+            for (int i = 0; i < bs.stmt_count; i++) {
+                if (lower_stmt(m, a, a->slist[bs.stmt_start + i]).is_none()) {
                     return Option::None;
                 }
             }
@@ -1105,14 +1095,27 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
     return Option::None;
 }
 
+// gdeclsのDecl文からペイロードを取り出す（パーサはDecl文だけを積む）
+DeclSt global_decl_of(Ast* a, int si) {
+    match (a->stmts[si]) {
+        Stmt::Decl(d) => {
+            return d;
+        }
+        _ => {
+            return DeclSt{name: "", type_tag: TYPE_LONG, init: -1};
+        }
+    }
+    return DeclSt{name: "", type_tag: TYPE_LONG, init: -1};
+}
+
 // グローバル変数の初期化をmainの入口で宣言順に行う（共有ストレージはM_GSTOREで書く）
 Option<bool> lower_global_init(MirLower* m, Ast* a) {
     for (int i = 0; i < a->gdecls.len(); i++) {
-        const int si = a->gdecls[i];
-        const int slot = m->find_global(a->stext[si]);
+        const DeclSt d = global_decl_of(a, a->gdecls[i]);
+        const int slot = m->find_global(d.name);
         const int rt = m->global_type(slot);
-        if (a->sa[si] >= 0) {
-            const Option<int> r = lower_expr(m, a, a->sa[si], rt);
+        if (d.init >= 0) {
+            const Option<int> r = lower_expr(m, a, d.init, rt);
             if (r.is_none()) {
                 return Option::None;
             }
@@ -1191,8 +1194,8 @@ export Option<bool> lower_program(MirLower* m, Ast* a) {
     }
     // グローバル変数のスロット割り当て（宣言順）
     for (int i = 0; i < a->gdecls.len(); i++) {
-        const int si = a->gdecls[i];
-        m->define_global(a->stext[si], rt_of_decl(a->stype[si]));
+        const DeclSt d = global_decl_of(a, a->gdecls[i]);
+        m->define_global(d.name, rt_of_decl(d.type_tag));
     }
     m->prog.nglobals = a->gdecls.len();
     for (int i = 0; i < a->fname.len(); i++) {
