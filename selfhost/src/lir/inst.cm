@@ -1,0 +1,46 @@
+// セルフホストコンパイラ: LIR定義
+// MIRのラベルをアドレス（命令アリーナ内の絶対インデックス）へ解決した線形表現。
+// 逐次実行系・機械語系バックエンドはこの層を入力にする。命令コードはMIRと共有し、
+// M_LABELだけが存在しない（ジャンプ先のa/b/cは命令インデックスを指す）
+module lir.inst;
+
+// LIRプログラム（関数表＋線形命令アリーナ＋文字列表・引数プール）
+export struct LirProgram {
+    // 関数表
+    string[] fname;
+    int[] fnparams;
+    int[] fret;
+    int[] fnregs;
+    int[] finst_start;
+    int[] finst_len;
+    // 線形命令アリーナ（ジャンプ先は絶対インデックス）
+    int[] op;
+    int[] a;
+    int[] b;
+    int[] c;
+    long[] imm;
+    // 文字列表と呼び出し引数プール
+    string[] strtab;
+    int[] argpool;
+    // グローバル変数のスロット数
+    int nglobals;
+}
+
+export impl LirProgram {
+    self() {
+        self.fname = [];
+        self.fnparams = [];
+        self.fret = [];
+        self.fnregs = [];
+        self.finst_start = [];
+        self.finst_len = [];
+        self.op = [];
+        self.a = [];
+        self.b = [];
+        self.c = [];
+        self.imm = [];
+        self.strtab = [];
+        self.argpool = [];
+        self.nglobals = 0;
+    }
+}

@@ -1,0 +1,156 @@
+// セルフホストコンパイラ: MIRテキストダンプ（--emit=mir）
+// 人間とバックエンド開発者向けの確認出力。ラベルはL番号、レジスタはr番号で表示する
+module mir.printer;
+
+import std::io::println;
+import std::strings::format::*;
+import ../frontend/ast::*;
+import ./inst::*;
+
+// 演算コードの表示名
+string bin_name(int code) {
+    if (code == OP_ADD) {
+        return "add";
+    }
+    if (code == OP_SUB) {
+        return "sub";
+    }
+    if (code == OP_MUL) {
+        return "mul";
+    }
+    if (code == OP_DIV) {
+        return "div";
+    }
+    if (code == OP_MOD) {
+        return "mod";
+    }
+    if (code == OP_EQ) {
+        return "eq";
+    }
+    if (code == OP_NE) {
+        return "ne";
+    }
+    if (code == OP_LT) {
+        return "lt";
+    }
+    if (code == OP_LE) {
+        return "le";
+    }
+    if (code == OP_GT) {
+        return "gt";
+    }
+    if (code == OP_GE) {
+        return "ge";
+    }
+    if (code == OP_BAND) {
+        return "and";
+    }
+    if (code == OP_BOR) {
+        return "or";
+    }
+    if (code == OP_BXOR) {
+        return "xor";
+    }
+    if (code == OP_SHL) {
+        return "shl";
+    }
+    if (code == OP_SHR) {
+        return "shr";
+    }
+    return "op" + to_radix(code, 10);
+}
+
+string reg_name(int r) {
+    return "r" + to_radix(r, 10);
+}
+
+// 1命令を整形する
+string format_inst(MirProgram* p, int i) {
+    const int op_code = p->op[i];
+    const int aa = p->a[i];
+    const int bb = p->b[i];
+    const int cc = p->c[i];
+    const long ii = p->imm[i];
+    if (op_code == M_CONST) {
+        return "  " + reg_name(aa) + " = const " + to_radix(ii, 10);
+    }
+    if (op_code == M_BIN) {
+        return "  " + reg_name(aa) + " = " + bin_name(ii as int) + " " + reg_name(bb) + ", " +
+            reg_name(cc);
+    }
+    if (op_code == M_NEG) {
+        return "  " + reg_name(aa) + " = neg " + reg_name(bb);
+    }
+    if (op_code == M_NOT) {
+        return "  " + reg_name(aa) + " = not " + reg_name(bb);
+    }
+    if (op_code == M_COPY) {
+        return "  " + reg_name(aa) + " = copy " + reg_name(bb);
+    }
+    if (op_code == M_CALL) {
+        string args = "";
+        for (int k = 0; k < cc; k++) {
+            if (k > 0) {
+                args = args + ", ";
+            }
+            args = args + reg_name(p->argpool[bb + k]);
+        }
+        return "  " + reg_name(aa) + " = call " + p->fname[ii as int] + "(" + args + ")";
+    }
+    if (op_code == M_PRINT_VAL) {
+        if (bb == 1) {
+            return "  print_bool " + reg_name(aa);
+        }
+        if (bb == 2) {
+            return "  print_strreg " + reg_name(aa);
+        }
+        return "  print_val " + reg_name(aa);
+    }
+    if (op_code == M_GLOAD) {
+        return "  " + reg_name(aa) + " = gload @g" + to_radix(bb, 10);
+    }
+    if (op_code == M_GSTORE) {
+        return "  gstore @g" + to_radix(aa, 10) + ", " + reg_name(bb);
+    }
+    if (op_code == M_PRINT_STR) {
+        return "  print_str #" + to_radix(aa, 10);
+    }
+    if (op_code == M_PRINT_NL) {
+        return "  print_nl";
+    }
+    if (op_code == M_JMP) {
+        return "  jmp L" + to_radix(aa, 10);
+    }
+    if (op_code == M_BR) {
+        return "  br " + reg_name(aa) + " ? L" + to_radix(bb, 10) + " : L" + to_radix(cc, 10);
+    }
+    if (op_code == M_RET) {
+        if (aa < 0) {
+            return "  ret";
+        }
+        return "  ret " + reg_name(aa);
+    }
+    if (op_code == M_SEXT) {
+        return "  " + reg_name(aa) + " = sext" + to_radix(ii, 10) + " " + reg_name(bb);
+    }
+    if (op_code == M_LABEL) {
+        return "L" + to_radix(aa, 10) + ":";
+    }
+    return "  ?";
+}
+
+// MIR全体をダンプする
+export void print_mir(MirProgram* p) {
+    for (int fi = 0; fi < p->fname.len(); fi++) {
+        println("func " + p->fname[fi] + "(params=" + to_radix(p->fnparams[fi], 10) +
+            ", regs=" + to_radix(p->fnregs[fi], 10) + ") {");
+        const int start = p->finst_start[fi];
+        for (int i = 0; i < p->finst_len[fi]; i++) {
+            println(format_inst(p, start + i));
+        }
+        println("}");
+    }
+    for (int si = 0; si < p->strtab.len(); si++) {
+        println("str #" + to_radix(si, 10) + " = \"" + p->strtab[si] + "\"");
+    }
+}

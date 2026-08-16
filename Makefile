@@ -491,6 +491,12 @@ test-regression:
 test-integration: test-regression
 
 # cm test コマンドのE2Eテスト（JIT/SVディスパッチ）
+# セルフホストコンパイラ（selfhost/src）の検証（既存tests/のテストを.expect比較で実行）
+.PHONY: test-selfhost
+test-selfhost:
+	@echo "Running selfhost compiler tests..."
+	@scripts/ci/check_selfhost.sh
+
 .PHONY: test-cm-test
 test-cm-test:
 	@echo "Running cm test command E2E tests..."
@@ -771,7 +777,7 @@ format:
 	@find src tests -type f \( -name "*.cpp" -o -name "*.hpp" -o -name "*.h" \) \
 		-exec clang-format -i -style=file {} \;
 	@echo "Formatting Cm code..."
-	@find tests/common libs -type f -name "*.cm" -exec ./cm fmt -q {} \;
+	@find tests/common libs selfhost -type f -name "*.cm" -exec ./cm fmt -q {} \;
 	@echo "✅ Format complete!"
 
 .PHONY: format-check
@@ -782,7 +788,7 @@ format-check:
 		echo "✅ C++ format check passed!" || \
 		(echo "❌ C++ format check failed! Run 'make format' to fix." && exit 1)
 	@echo "Checking Cm code formatting..."
-	@find tests/common libs -type f -name "*.cm" | xargs ./cm fmt --check -q && \
+	@find tests/common libs selfhost -type f -name "*.cm" | xargs ./cm fmt --check -q && \
 		echo "✅ Cm format check passed!" || \
 		(echo "❌ Cm format check failed! Run 'make format' to fix." && exit 1)
 

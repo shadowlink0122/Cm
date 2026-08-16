@@ -1,0 +1,749 @@
+// セルフホストコンパイラ: AST→MIR lowering
+// スコープ解決（名前→仮想レジスタ）・&&/||の短絡評価・ループのラベル解決を行い、
+// println はテキスト/値セグメントの印字命令列へ展開する。
+// エラーはOption型で伝え、最初のエラーの位置とメッセージをMirLower側に保持する
+module mir.lower;
+
+import std::strings::format::*;
+import ../frontend/ast::*;
+import ./inst::*;
+import ../diag/messages::*;
+
+// lowering状態（出力のMirProgramと、現在関数のレジスタ・スコープ・ループ文脈）
+export struct MirLower {
+    MirProgram prog;
+    // 診断（最初のエラーを保持）
+    private bool failed;
+    private string err_msg;
+    private int err_line;
+    private int err_col;
+    // グローバル変数（名前→スロット。型はREG_*）
+    private string[] gnames;
+    private int[] gtypes;
+    // 現在関数の状態
+    private int nregs;
+    private int[] reg_types;     // レジスタ番号 → REG_*（0=long, 1=bool, 2=str）
+    private string[] var_names;  // スコープ中の変数（宣言順に積み、スコープ末尾で切り戻す）
+    private int[] var_regs;
+    private int[] var_depths;
+    private int scope_depth;
+    private int[] break_labels;     // ループ文脈（内側が末尾）
+    private int[] continue_labels;
+}
+
+export impl MirLower {
+    self() {
+        MirProgram mp();
+        self.prog = move mp;
+        self.failed = false;
+        self.err_msg = "";
+        self.err_line = 0;
+        self.err_col = 0;
+        self.gnames = [];
+        self.gtypes = [];
+        self.nregs = 0;
+        self.reg_types = [];
+        self.var_names = [];
+        self.var_regs = [];
+        self.var_depths = [];
+        self.scope_depth = 0;
+        self.break_labels = [];
+        self.continue_labels = [];
+    }
+
+    // ---- 診断 ----
+
+    string error_message() {
+        return self.err_msg;
+    }
+
+    int error_line() {
+        return self.err_line;
+    }
+
+    int error_col() {
+        return self.err_col;
+    }
+
+    void set_error(string msg, int line, int col) {
+        if (!self.failed) {
+            self.failed = true;
+            self.err_msg = msg;
+            self.err_line = line;
+            self.err_col = col;
+        }
+    }
+
+    // ---- 命令発行 ----
+
+    void emit(int op_code, int aa, int bb, int cc, long ii) {
+        self.prog.op.push(op_code);
+        self.prog.a.push(aa);
+        self.prog.b.push(bb);
+        self.prog.c.push(cc);
+        self.prog.imm.push(ii);
+    }
+
+    // 型付きレジスタの確保（REG_LONG=0 / REG_BOOL=1 / REG_STR=2）
+    int new_reg_typed(int reg_type) {
+        const int r = self.nregs;
+        self.nregs = self.nregs + 1;
+        self.reg_types.push(reg_type);
+        return r;
+    }
+
+    int new_reg(bool is_bool) {
+        if (is_bool) {
+            return self.new_reg_typed(1);
+        }
+        return self.new_reg_typed(0);
+    }
+
+    // レジスタの型タグ（範囲外はlong扱い）
+    int reg_type_of(int r) {
+        if (r < 0 || r >= self.reg_types.len()) {
+            return 0;
+        }
+        return self.reg_types[r];
+    }
+
+    bool reg_is_bool(int r) {
+        return self.reg_type_of(r) == 1;
+    }
+
+    // ---- グローバル変数 ----
+
+    void define_global(string name, int reg_type) {
+        self.gnames.push(name);
+        self.gtypes.push(reg_type);
+    }
+
+    // 名前→スロット（-1=なし）
+    int find_global(string name) {
+        for (int i = 0; i < self.gnames.len(); i++) {
+            if (self.gnames[i] == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    int global_type(int slot) {
+        return self.gtypes[slot];
+    }
+
+    int new_label() {
+        const int l = self.prog.nlabels;
+        self.prog.nlabels = self.prog.nlabels + 1;
+        return l;
+    }
+
+    void place_label(int l) {
+        self.emit(M_LABEL, l, -1, -1, 0);
+    }
+
+    int add_str(string s) {
+        self.prog.strtab.push(s);
+        return self.prog.strtab.len() - 1;
+    }
+
+    // ---- スコープ ----
+
+    void push_scope() {
+        self.scope_depth = self.scope_depth + 1;
+    }
+
+    void pop_scope() {
+        while (self.var_names.len() > 0 &&
+            self.var_depths[self.var_depths.len() - 1] >= self.scope_depth) {
+            self.var_names.pop();
+            self.var_regs.pop();
+            self.var_depths.pop();
+        }
+        self.scope_depth = self.scope_depth - 1;
+    }
+
+    void define_var(string name, int reg) {
+        self.var_names.push(name);
+        self.var_regs.push(reg);
+        self.var_depths.push(self.scope_depth);
+    }
+
+    // 内側のスコープから外側へ向けて探す（-1=未定義）
+    int lookup_var(string name) {
+        for (int i = self.var_names.len() - 1; i >= 0; i--) {
+            if (self.var_names[i] == name) {
+                return self.var_regs[i];
+            }
+        }
+        return -1;
+    }
+
+    // 現在関数の状態をリセットする（関数ごとの開始時に呼ぶ）
+    void reset_function() {
+        self.nregs = 0;
+        self.reg_types = [];
+        self.var_names = [];
+        self.var_regs = [];
+        self.var_depths = [];
+        self.scope_depth = 0;
+        self.break_labels = [];
+        self.continue_labels = [];
+    }
+
+    // ---- ループ文脈（break/continueの飛び先） ----
+
+    void push_loop(int break_label, int continue_label) {
+        self.break_labels.push(break_label);
+        self.continue_labels.push(continue_label);
+    }
+
+    void pop_loop() {
+        self.break_labels.pop();
+        self.continue_labels.pop();
+    }
+
+    bool in_loop() {
+        return self.break_labels.len() > 0;
+    }
+
+    int current_break_label() {
+        return self.break_labels[self.break_labels.len() - 1];
+    }
+
+    int current_continue_label() {
+        return self.continue_labels[self.continue_labels.len() - 1];
+    }
+
+    // 関数のlowering完了時に関数表を確定する（レジスタ数・命令範囲）
+    void finish_function(int fi, int inst_start) {
+        self.prog.fnregs[fi] = self.nregs;
+        self.prog.finst_start[fi] = inst_start;
+        self.prog.finst_len[fi] = self.prog.op.len() - inst_start;
+    }
+
+    // lowering完了後にMIRを受け取る（スライスバックの所有権を移動する）
+    MirProgram take_prog() {
+        return move self.prog;
+    }
+}
+
+// 宣言型タグ（TYPE_*）をレジスタ型（REG_*相当の0/1/2）へ写す
+int reg_type_from_decl(int type_tag) {
+    if (type_tag == TYPE_BOOL) {
+        return 1;
+    }
+    if (type_tag == TYPE_STR) {
+        return 2;
+    }
+    return 0;
+}
+
+// ---- 式のlowering（結果を保持するレジスタ番号を返す） ----
+
+Option<int> lower_expr(MirLower* m, Ast* a, int ei) {
+    const ExprKind kind = a->ekind[ei];
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    match (kind) {
+        ExprKind::Num => {
+            const int r = m->new_reg(false);
+            m->emit(M_CONST, r, -1, -1, a->eval_[ei]);
+            return Option::Some(r);
+        }
+        ExprKind::Bool => {
+            const int r = m->new_reg(true);
+            m->emit(M_CONST, r, -1, -1, a->eval_[ei]);
+            return Option::Some(r);
+        }
+        ExprKind::Str => {
+            // 文字列リテラルはstrtab添字を値とするstr型レジスタ（printと受け渡しのみ対応）
+            const int r = m->new_reg_typed(2);
+            m->emit(M_CONST, r, -1, -1, m->add_str(a->etext[ei]) as long);
+            return Option::Some(r);
+        }
+        ExprKind::Interp => {
+            m->set_error(msgf(MsgId::Unsupported, ["interpolation outside println"]), line, col);
+            return Option::None;
+        }
+        ExprKind::Ident => {
+            const int reg = m->lookup_var(a->etext[ei]);
+            if (reg >= 0) {
+                return Option::Some(reg);
+            }
+            const int slot = m->find_global(a->etext[ei]);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [a->etext[ei]]), line, col);
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(m->global_type(slot));
+            m->emit(M_GLOAD, dst, slot, -1, 0);
+            return Option::Some(dst);
+        }
+        ExprKind::Unary => {
+            const Option<int> operand = lower_expr(m, a, a->ea[ei]);
+            if (operand.is_none()) {
+                return Option::None;
+            }
+            if (a->eop[ei] == OP_NOT) {
+                const int dst = m->new_reg(true);
+                m->emit(M_NOT, dst, operand.unwrap(), -1, 0);
+                return Option::Some(dst);
+            }
+            const int dst = m->new_reg(false);
+            m->emit(M_NEG, dst, operand.unwrap(), -1, 0);
+            return Option::Some(dst);
+        }
+        ExprKind::Binary => {
+            return lower_binary(m, a, ei);
+        }
+        ExprKind::Call => {
+            return lower_call(m, a, ei);
+        }
+        ExprKind::Cast => {
+            const Option<int> operand = lower_expr(m, a, a->ea[ei]);
+            if (operand.is_none()) {
+                return Option::None;
+            }
+            if (a->eb[ei] >= 64) {
+                // long幅への拡大は値表現が変わらない
+                return operand;
+            }
+            const int dst = m->new_reg(false);
+            m->emit(M_SEXT, dst, operand.unwrap(), -1, a->eb[ei] as long);
+            return Option::Some(dst);
+        }
+    }
+    return Option::None;
+}
+
+// 二項演算（&&/||は短絡評価のため分岐に展開する）
+Option<int> lower_binary(MirLower* m, Ast* a, int ei) {
+    const int code = a->eop[ei];
+    if (code == OP_AND || code == OP_OR) {
+        const Option<int> lhs = lower_expr(m, a, a->ea[ei]);
+        if (lhs.is_none()) {
+            return Option::None;
+        }
+        const int dst = m->new_reg(true);
+        const int l_rhs = m->new_label();
+        const int l_short = m->new_label();
+        const int l_end = m->new_label();
+        if (code == OP_AND) {
+            // lhsが偽なら右辺を評価せずfalse
+            m->emit(M_BR, lhs.unwrap(), l_rhs, l_short, 0);
+        } else {
+            // lhsが真なら右辺を評価せずtrue
+            m->emit(M_BR, lhs.unwrap(), l_short, l_rhs, 0);
+        }
+        m->place_label(l_rhs);
+        const Option<int> rhs = lower_expr(m, a, a->eb[ei]);
+        if (rhs.is_none()) {
+            return Option::None;
+        }
+        m->emit(M_COPY, dst, rhs.unwrap(), -1, 0);
+        m->emit(M_JMP, l_end, -1, -1, 0);
+        m->place_label(l_short);
+        long short_value = 0;
+        if (code == OP_OR) {
+            short_value = 1;
+        }
+        m->emit(M_CONST, dst, -1, -1, short_value);
+        m->place_label(l_end);
+        return Option::Some(dst);
+    }
+    const Option<int> lhs = lower_expr(m, a, a->ea[ei]);
+    if (lhs.is_none()) {
+        return Option::None;
+    }
+    const Option<int> rhs = lower_expr(m, a, a->eb[ei]);
+    if (rhs.is_none()) {
+        return Option::None;
+    }
+    if (m->reg_type_of(lhs.unwrap()) == 2 || m->reg_type_of(rhs.unwrap()) == 2) {
+        m->set_error(msgf(MsgId::Unsupported, ["string operand in binary expression"]),
+            a->eline[ei], a->ecol[ei]);
+        return Option::None;
+    }
+    const bool is_cmp = code == OP_EQ || code == OP_NE || code == OP_LT || code == OP_LE ||
+        code == OP_GT || code == OP_GE;
+    const int dst = m->new_reg(is_cmp);
+    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), code as long);
+    return Option::Some(dst);
+}
+
+// 関数呼び出し（printlnは印字命令列へ展開する）
+Option<int> lower_call(MirLower* m, Ast* a, int ei) {
+    const string name = a->etext[ei];
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    const int argc = a->eb[ei];
+    if (name == "println") {
+        if (argc != 1) {
+            m->set_error(msgf(MsgId::ArgCountMismatch, ["println", "1", to_radix(argc, 10)]),
+                line, col);
+            return Option::None;
+        }
+        if (lower_println(m, a, a->elist[a->ea[ei]]).is_none()) {
+            return Option::None;
+        }
+        // println式の値は使われない前提で0を返す
+        const int dummy = m->new_reg(false);
+        m->emit(M_CONST, dummy, -1, -1, 0);
+        return Option::Some(dummy);
+    }
+    const int fi = m->prog.func_index(name);
+    if (fi < 0) {
+        m->set_error(msgf(MsgId::UnknownFunction, [name]), line, col);
+        return Option::None;
+    }
+    if (m->prog.fnparams[fi] != argc) {
+        m->set_error(msgf(MsgId::ArgCountMismatch,
+                [name, to_radix(m->prog.fnparams[fi], 10), to_radix(argc, 10)]), line, col);
+        return Option::None;
+    }
+    // 引数を評価してからargpoolへ連続で積む
+    int[] arg_regs = [];
+    for (int i = 0; i < argc; i++) {
+        const Option<int> r = lower_expr(m, a, a->elist[a->ea[ei] + i]);
+        if (r.is_none()) {
+            return Option::None;
+        }
+        arg_regs.push(r.unwrap());
+    }
+    const int pool_start = m->prog.argpool.len();
+    for (int i = 0; i < arg_regs.len(); i++) {
+        m->prog.argpool.push(arg_regs[i]);
+    }
+    const int dst = m->new_reg_typed(reg_type_from_decl(m->prog.fret[fi]));
+    m->emit(M_CALL, dst, pool_start, argc, fi as long);
+    return Option::Some(dst);
+}
+
+// printlnの引数を印字命令列へ展開する（文字列/補間/値）
+Option<bool> lower_println(MirLower* m, Ast* a, int ei) {
+    const ExprKind kind = a->ekind[ei];
+    if (kind == ExprKind::Str) {
+        m->emit(M_PRINT_STR, m->add_str(a->etext[ei]), -1, -1, 0);
+        m->emit(M_PRINT_NL, -1, -1, -1, 0);
+        return Option::Some(true);
+    }
+    if (kind == ExprKind::Interp) {
+        const int start = a->ea[ei];
+        const int count = a->eb[ei];
+        for (int i = 0; i < count; i++) {
+            if (a->iseg_is_expr[start + i] == 1) {
+                const Option<int> r = lower_expr(m, a, a->iseg_expr[start + i]);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_PRINT_VAL, r.unwrap(), m->reg_type_of(r.unwrap()), -1, 0);
+            } else {
+                m->emit(M_PRINT_STR, m->add_str(a->iseg_text[start + i]), -1, -1, 0);
+            }
+        }
+        m->emit(M_PRINT_NL, -1, -1, -1, 0);
+        return Option::Some(true);
+    }
+    const Option<int> r = lower_expr(m, a, ei);
+    if (r.is_none()) {
+        return Option::None;
+    }
+    m->emit(M_PRINT_VAL, r.unwrap(), m->reg_type_of(r.unwrap()), -1, 0);
+    m->emit(M_PRINT_NL, -1, -1, -1, 0);
+    return Option::Some(true);
+}
+
+// ---- 文のlowering ----
+
+Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
+    const StmtKind kind = a->skind[si];
+    const int line = a->sline[si];
+    const int col = a->scol[si];
+    match (kind) {
+        StmtKind::Decl => {
+            const int reg = m->new_reg_typed(reg_type_from_decl(a->stype[si]));
+            if (a->sa[si] >= 0) {
+                const Option<int> r = lower_expr(m, a, a->sa[si]);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_COPY, reg, r.unwrap(), -1, 0);
+            } else {
+                m->emit(M_CONST, reg, -1, -1, 0);
+            }
+            m->define_var(a->stext[si], reg);
+            return Option::Some(true);
+        }
+        StmtKind::Assign => {
+            const int reg = m->lookup_var(a->stext[si]);
+            const Option<int> r = lower_expr(m, a, a->sa[si]);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            if (reg >= 0) {
+                m->emit(M_COPY, reg, r.unwrap(), -1, 0);
+                return Option::Some(true);
+            }
+            const int slot = m->find_global(a->stext[si]);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [a->stext[si]]), line, col);
+                return Option::None;
+            }
+            m->emit(M_GSTORE, slot, r.unwrap(), -1, 0);
+            return Option::Some(true);
+        }
+        StmtKind::OpAssign => {
+            const int reg = m->lookup_var(a->stext[si]);
+            const Option<int> r = lower_expr(m, a, a->sa[si]);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            if (reg >= 0) {
+                m->emit(M_BIN, reg, reg, r.unwrap(), a->sb[si] as long);
+                return Option::Some(true);
+            }
+            const int slot = m->find_global(a->stext[si]);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [a->stext[si]]), line, col);
+                return Option::None;
+            }
+            const int tmp = m->new_reg_typed(m->global_type(slot));
+            m->emit(M_GLOAD, tmp, slot, -1, 0);
+            m->emit(M_BIN, tmp, tmp, r.unwrap(), a->sb[si] as long);
+            m->emit(M_GSTORE, slot, tmp, -1, 0);
+            return Option::Some(true);
+        }
+        StmtKind::IncDec => {
+            const int reg = m->lookup_var(a->stext[si]);
+            const int one = m->new_reg(false);
+            m->emit(M_CONST, one, -1, -1, 1);
+            int code = OP_ADD;
+            if (a->sb[si] < 0) {
+                code = OP_SUB;
+            }
+            if (reg >= 0) {
+                m->emit(M_BIN, reg, reg, one, code as long);
+                return Option::Some(true);
+            }
+            const int slot = m->find_global(a->stext[si]);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [a->stext[si]]), line, col);
+                return Option::None;
+            }
+            const int tmp = m->new_reg_typed(m->global_type(slot));
+            m->emit(M_GLOAD, tmp, slot, -1, 0);
+            m->emit(M_BIN, tmp, tmp, one, code as long);
+            m->emit(M_GSTORE, slot, tmp, -1, 0);
+            return Option::Some(true);
+        }
+        StmtKind::ExprStmt => {
+            const Option<int> r = lower_expr(m, a, a->sa[si]);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            return Option::Some(true);
+        }
+        StmtKind::If => {
+            const Option<int> cond = lower_expr(m, a, a->sa[si]);
+            if (cond.is_none()) {
+                return Option::None;
+            }
+            const int l_then = m->new_label();
+            const int l_else = m->new_label();
+            const int l_end = m->new_label();
+            m->emit(M_BR, cond.unwrap(), l_then, l_else, 0);
+            m->place_label(l_then);
+            if (lower_stmt(m, a, a->sb[si]).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_JMP, l_end, -1, -1, 0);
+            m->place_label(l_else);
+            if (a->sc[si] >= 0) {
+                if (lower_stmt(m, a, a->sc[si]).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->place_label(l_end);
+            return Option::Some(true);
+        }
+        StmtKind::While => {
+            const int l_cond = m->new_label();
+            const int l_body = m->new_label();
+            const int l_end = m->new_label();
+            m->push_loop(l_end, l_cond);
+            m->place_label(l_cond);
+            const Option<int> cond = lower_expr(m, a, a->sa[si]);
+            if (cond.is_none()) {
+                return Option::None;
+            }
+            m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
+            m->place_label(l_body);
+            if (lower_stmt(m, a, a->sb[si]).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_JMP, l_cond, -1, -1, 0);
+            m->place_label(l_end);
+            m->pop_loop();
+            return Option::Some(true);
+        }
+        StmtKind::For => {
+            // init変数のスコープはfor全体
+            m->push_scope();
+            if (a->sa[si] >= 0) {
+                if (lower_stmt(m, a, a->sa[si]).is_none()) {
+                    return Option::None;
+                }
+            }
+            const int l_cond = m->new_label();
+            const int l_body = m->new_label();
+            const int l_step = m->new_label();
+            const int l_end = m->new_label();
+            m->push_loop(l_end, l_step);
+            m->place_label(l_cond);
+            if (a->sb[si] >= 0) {
+                const Option<int> cond = lower_expr(m, a, a->sb[si]);
+                if (cond.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
+            }
+            m->place_label(l_body);
+            if (lower_stmt(m, a, a->sd[si]).is_none()) {
+                return Option::None;
+            }
+            m->place_label(l_step);
+            if (a->sc[si] >= 0) {
+                if (lower_stmt(m, a, a->sc[si]).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->emit(M_JMP, l_cond, -1, -1, 0);
+            m->place_label(l_end);
+            m->pop_loop();
+            m->pop_scope();
+            return Option::Some(true);
+        }
+        StmtKind::Return => {
+            if (a->sa[si] >= 0) {
+                const Option<int> r = lower_expr(m, a, a->sa[si]);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_RET, r.unwrap(), -1, -1, 0);
+            } else {
+                m->emit(M_RET, -1, -1, -1, 0);
+            }
+            return Option::Some(true);
+        }
+        StmtKind::Break => {
+            if (!m->in_loop()) {
+                m->set_error(msgf(MsgId::Unsupported, ["break outside loop"]), line, col);
+                return Option::None;
+            }
+            m->emit(M_JMP, m->current_break_label(), -1, -1, 0);
+            return Option::Some(true);
+        }
+        StmtKind::Continue => {
+            if (!m->in_loop()) {
+                m->set_error(msgf(MsgId::Unsupported, ["continue outside loop"]), line, col);
+                return Option::None;
+            }
+            m->emit(M_JMP, m->current_continue_label(), -1, -1, 0);
+            return Option::Some(true);
+        }
+        StmtKind::Block => {
+            m->push_scope();
+            const int start = a->sa[si];
+            const int count = a->sb[si];
+            for (int i = 0; i < count; i++) {
+                if (lower_stmt(m, a, a->slist[start + i]).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->pop_scope();
+            return Option::Some(true);
+        }
+    }
+    return Option::None;
+}
+
+// グローバル変数の初期化をmainの入口で宣言順に行う（共有ストレージはM_GSTOREで書く）
+Option<bool> lower_global_init(MirLower* m, Ast* a) {
+    for (int i = 0; i < a->gdecls.len(); i++) {
+        const int si = a->gdecls[i];
+        const int slot = m->find_global(a->stext[si]);
+        if (a->sa[si] >= 0) {
+            const Option<int> r = lower_expr(m, a, a->sa[si]);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            m->emit(M_GSTORE, slot, r.unwrap(), -1, 0);
+        } else {
+            const int zero = m->new_reg_typed(m->global_type(slot));
+            m->emit(M_CONST, zero, -1, -1, 0);
+            m->emit(M_GSTORE, slot, zero, -1, 0);
+        }
+    }
+    return Option::Some(true);
+}
+
+// ---- 関数・プログラムのlowering ----
+
+Option<bool> lower_function(MirLower* m, Ast* a, int fi) {
+    m->reset_function();
+    const int inst_start = m->prog.op.len();
+    // パラメータはレジスタ0..nparams-1（呼び出し側が並べて渡す規約）
+    const int pstart = a->fparam_start[fi];
+    for (int i = 0; i < a->fparam_len[fi]; i++) {
+        const int reg = m->new_reg(a->param_types[pstart + i] == TYPE_BOOL);
+        m->define_var(a->param_names[pstart + i], reg);
+    }
+    // グローバル変数の初期化はエントリポイント（main）の入口で一度だけ行う
+    if (a->fname[fi] == "main") {
+        if (lower_global_init(m, a).is_none()) {
+            return Option::None;
+        }
+    }
+    if (lower_stmt(m, a, a->fbody[fi]).is_none()) {
+        return Option::None;
+    }
+    // 末尾まで到達した場合の安全網（voidの暗黙return。intのmainは0が返る）
+    m->emit(M_RET, -1, -1, -1, 0);
+    m->finish_function(fi, inst_start);
+    return Option::Some(true);
+}
+
+// プログラム全体をMIRへ変換する（2パス: 関数表の登録 → 本体のlowering）
+export Option<bool> lower_program(MirLower* m, Ast* a) {
+    for (int i = 0; i < a->fname.len(); i++) {
+        for (int j = 0; j < i; j++) {
+            if (a->fname[j] == a->fname[i]) {
+                m->set_error(msgf(MsgId::DuplicateFunction, [a->fname[i]]), a->fline[i], 1);
+                return Option::None;
+            }
+        }
+        m->prog.fname.push(a->fname[i]);
+        m->prog.fnparams.push(a->fparam_len[i]);
+        m->prog.fret.push(a->fret[i]);
+        m->prog.fnregs.push(0);
+        m->prog.finst_start.push(0);
+        m->prog.finst_len.push(0);
+    }
+    if (m->prog.func_index("main") < 0) {
+        m->set_error(msgf(MsgId::MainNotFound, []), 1, 1);
+        return Option::None;
+    }
+    // グローバル変数のスロット割り当て（宣言順）
+    for (int i = 0; i < a->gdecls.len(); i++) {
+        const int si = a->gdecls[i];
+        m->define_global(a->stext[si], reg_type_from_decl(a->stype[si]));
+    }
+    m->prog.nglobals = a->gdecls.len();
+    for (int i = 0; i < a->fname.len(); i++) {
+        if (lower_function(m, a, i).is_none()) {
+            return Option::None;
+        }
+    }
+    return Option::Some(true);
+}

@@ -1,0 +1,1004 @@
+// セルフホストコンパイラ: 構文解析器
+// トークン列からASTアリーナを構築する再帰下降パーサ（式は優先順位法）。
+// 文字列リテラルの補間 "{expr}" は本文を切り出して字句・構文解析器を再帰適用する。
+// エラーはOption型で伝え、最初のエラーの位置とメッセージをParser側に保持する
+module frontend.parser;
+
+import std::strings::from_bytes::*;
+import ./token::*;
+import ./lexer::*;
+import ./ast::*;
+import ../diag/messages::*;
+
+// ---- バイト値定数（補間・エスケープのデコード用） ----
+
+const int BYTE_DQUOTE = '"' as int;
+const int BYTE_BACKSLASH = '\\' as int;
+const int BYTE_LBRACE = '{' as int;
+const int BYTE_RBRACE = '}' as int;
+const int BYTE_LOWER_N = 'n' as int;
+const int BYTE_LOWER_T = 't' as int;
+const int BYTE_LOWER_R = 'r' as int;
+const int BYTE_DIGIT_0 = '0' as int;
+const int BYTE_DIGIT_9 = '9' as int;
+const int BYTE_LOWER_A = 'a' as int;
+const int BYTE_LOWER_F = 'f' as int;
+const int BYTE_UPPER_A = 'A' as int;
+const int BYTE_UPPER_F = 'F' as int;
+const int BYTE_LOWER_X = 'x' as int;
+const int BYTE_LOWER_B = 'b' as int;
+const int BYTE_UNDERSCORE = '_' as int;
+const int BYTE_DOT = '.' as int;
+const int BYTE_LOWER_E = 'e' as int;
+const int BYTE_UPPER_E = 'E' as int;
+const int BYTE_DIGIT_1 = '1' as int;
+
+// 解析器本体（トークン列と診断状態。全てスライスバックでデストラクタ無し）
+export struct Parser {
+    private TokenStream toks;
+    private int pos;
+    private bool failed;
+    private string err_msg;
+    private int err_line;
+    private int err_col;
+}
+
+export impl Parser {
+    self(TokenStream tokens) {
+        self.toks = tokens;
+        self.pos = 0;
+        self.failed = false;
+        self.err_msg = "";
+        self.err_line = 0;
+        self.err_col = 0;
+    }
+
+    // ---- エラー診断アクセサ ----
+
+    string error_message() {
+        return self.err_msg;
+    }
+
+    int error_line() {
+        return self.err_line;
+    }
+
+    int error_col() {
+        return self.err_col;
+    }
+
+    // 最初のエラーだけを現在トークン位置で記録する
+    void set_error(string msg) {
+        if (!self.failed) {
+            self.failed = true;
+            self.err_msg = msg;
+            self.err_line = self.toks.line_at(self.pos);
+            self.err_col = self.toks.col_at(self.pos);
+        }
+    }
+
+    // ---- トークン読み取り ----
+
+    TokenKind kind() {
+        return self.toks.kind_at(self.pos);
+    }
+
+    string text() {
+        return self.toks.text_at(self.pos);
+    }
+
+    int line() {
+        return self.toks.line_at(self.pos);
+    }
+
+    int col() {
+        return self.toks.col_at(self.pos);
+    }
+
+    TokenKind kind_ahead(int off) {
+        return self.toks.kind_at(self.pos + off);
+    }
+
+    string text_ahead(int off) {
+        return self.toks.text_at(self.pos + off);
+    }
+
+    void advance_tok() {
+        self.pos = self.pos + 1;
+    }
+
+    bool is_symbol(string s) {
+        return self.kind() == TokenKind::Symbol && self.text() == s;
+    }
+
+    bool is_keyword(string s) {
+        return self.kind() == TokenKind::Keyword && self.text() == s;
+    }
+
+    // 現在トークンの表示名（診断の found 側）
+    string found_text() {
+        if (self.kind() == TokenKind::Eof) {
+            return "end of file";
+        }
+        return "'" + self.text() + "'";
+    }
+}
+
+// ---- 失敗ヘルパー（Noneを返しつつ診断を記録する） ----
+
+Option<int> fail_expr(Parser* p, string msg) {
+    p->set_error(msg);
+    return Option::None;
+}
+
+Option<bool> fail_flag(Parser* p, string msg) {
+    p->set_error(msg);
+    return Option::None;
+}
+
+// 期待した記号を消費する（違えばNone）
+Option<bool> expect_symbol(Parser* p, string s) {
+    if (!p->is_symbol(s)) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, [s, p->found_text()]));
+    }
+    p->advance_tok();
+    return Option::Some(true);
+}
+
+// ---- 型名 ----
+
+// 宣言・戻り値の型名をTYPE_*へ写す（未知の型は-1）
+int type_tag_of(string t) {
+    if (t == "void") {
+        return TYPE_VOID;
+    }
+    if (t == "bool") {
+        return TYPE_BOOL;
+    }
+    if (t == "int" || t == "long" || t == "short" || t == "tiny" || t == "uint" ||
+        t == "ulong" || t == "ushort" || t == "utiny" || t == "usize" || t == "isize") {
+        return TYPE_LONG;
+    }
+    if (t == "string") {
+        return TYPE_STR;
+    }
+    return -1;
+}
+
+// ---- 数値リテラル ----
+
+int hex_digit_value(int b) {
+    if (b >= BYTE_DIGIT_0 && b <= BYTE_DIGIT_9) {
+        return b - BYTE_DIGIT_0;
+    }
+    if (b >= BYTE_LOWER_A && b <= BYTE_LOWER_F) {
+        return b - BYTE_LOWER_A + 10;
+    }
+    if (b >= BYTE_UPPER_A && b <= BYTE_UPPER_F) {
+        return b - BYTE_UPPER_A + 10;
+    }
+    return -1;
+}
+
+// 整数リテラル本文をlongへ変換する（10進・0x・0b・_区切り。小数・指数・型接尾辞は未対応でNone）
+Option<long> parse_number_text(string text) {
+    const int n = text.byte_len();
+    long value = 0;
+    int radix = 10;
+    int i = 0;
+    if (n >= 2 && text.byte_at(0) == BYTE_DIGIT_0 &&
+        (text.byte_at(1) == BYTE_LOWER_X || text.byte_at(1) == BYTE_LOWER_B)) {
+        if (text.byte_at(1) == BYTE_LOWER_X) {
+            radix = 16;
+        } else {
+            radix = 2;
+        }
+        i = 2;
+    }
+    while (i < n) {
+        const int b = text.byte_at(i);
+        if (b == BYTE_UNDERSCORE) {
+            i = i + 1;
+            continue;
+        }
+        if (radix == 10 && (b == BYTE_DOT || b == BYTE_LOWER_E || b == BYTE_UPPER_E)) {
+            return Option::None;
+        }
+        const int d = hex_digit_value(b);
+        if (d < 0 || d >= radix) {
+            return Option::None;
+        }
+        value = value * (radix as long) + (d as long);
+        i = i + 1;
+    }
+    return Option::Some(value);
+}
+
+// ---- 式の解析 ----
+
+// 二項演算子の優先順位（0=二項演算子でない。数値が大きいほど強く結合する）
+int binop_prec(string t) {
+    if (t == "||") {
+        return 1;
+    }
+    if (t == "&&") {
+        return 2;
+    }
+    if (t == "|") {
+        return 3;
+    }
+    if (t == "^") {
+        return 4;
+    }
+    if (t == "&") {
+        return 5;
+    }
+    if (t == "==" || t == "!=") {
+        return 6;
+    }
+    if (t == "<" || t == "<=" || t == ">" || t == ">=") {
+        return 7;
+    }
+    if (t == "<<" || t == ">>") {
+        return 8;
+    }
+    if (t == "+" || t == "-") {
+        return 9;
+    }
+    if (t == "*" || t == "/" || t == "%") {
+        return 10;
+    }
+    return 0;
+}
+
+// 二項演算子の演算コード
+int binop_code(string t) {
+    if (t == "||") {
+        return OP_OR;
+    }
+    if (t == "&&") {
+        return OP_AND;
+    }
+    if (t == "|") {
+        return OP_BOR;
+    }
+    if (t == "^") {
+        return OP_BXOR;
+    }
+    if (t == "&") {
+        return OP_BAND;
+    }
+    if (t == "==") {
+        return OP_EQ;
+    }
+    if (t == "!=") {
+        return OP_NE;
+    }
+    if (t == "<") {
+        return OP_LT;
+    }
+    if (t == "<=") {
+        return OP_LE;
+    }
+    if (t == ">") {
+        return OP_GT;
+    }
+    if (t == ">=") {
+        return OP_GE;
+    }
+    if (t == "<<") {
+        return OP_SHL;
+    }
+    if (t == ">>") {
+        return OP_SHR;
+    }
+    if (t == "*") {
+        return OP_MUL;
+    }
+    if (t == "/") {
+        return OP_DIV;
+    }
+    if (t == "%") {
+        return OP_MOD;
+    }
+    if (t == "+") {
+        return OP_ADD;
+    }
+    return OP_SUB;
+}
+
+export Option<int> parse_expr(Parser* p, Ast* a) {
+    return parse_binary(p, a, 1);
+}
+
+// 優先順位法（左結合）。min_prec以上の二項演算子を取り込む
+Option<int> parse_binary(Parser* p, Ast* a, int min_prec) {
+    const Option<int> first = parse_unary(p, a);
+    if (first.is_none()) {
+        return Option::None;
+    }
+    int lhs = first.unwrap();
+    while (p->kind() == TokenKind::Symbol) {
+        const string t = p->text();
+        const int prec = binop_prec(t);
+        if (prec < min_prec || prec == 0) {
+            break;
+        }
+        const int line = p->line();
+        const int col = p->col();
+        p->advance_tok();
+        const Option<int> rhs = parse_binary(p, a, prec + 1);
+        if (rhs.is_none()) {
+            return Option::None;
+        }
+        lhs = a->push_expr(ExprKind::Binary, lhs, rhs.unwrap(), binop_code(t), 0, "", line, col);
+    }
+    return Option::Some(lhs);
+}
+
+Option<int> parse_unary(Parser* p, Ast* a) {
+    if (p->is_symbol("-")) {
+        const int line = p->line();
+        const int col = p->col();
+        p->advance_tok();
+        const Option<int> operand = parse_unary(p, a);
+        if (operand.is_none()) {
+            return Option::None;
+        }
+        return Option::Some(
+            a->push_expr(ExprKind::Unary, operand.unwrap(), -1, OP_NEG, 0, "", line, col));
+    }
+    if (p->is_symbol("!")) {
+        const int line = p->line();
+        const int col = p->col();
+        p->advance_tok();
+        const Option<int> operand = parse_unary(p, a);
+        if (operand.is_none()) {
+            return Option::None;
+        }
+        return Option::Some(
+            a->push_expr(ExprKind::Unary, operand.unwrap(), -1, OP_NOT, 0, "", line, col));
+    }
+    if (p->is_symbol("~")) {
+        // ビット反転はXOR -1へ脱糖する
+        const int line = p->line();
+        const int col = p->col();
+        p->advance_tok();
+        const Option<int> operand = parse_unary(p, a);
+        if (operand.is_none()) {
+            return Option::None;
+        }
+        const int minus_one = a->push_expr(ExprKind::Num, -1, -1, -1, -1, "", line, col);
+        return Option::Some(a->push_expr(ExprKind::Binary, operand.unwrap(), minus_one,
+                OP_BXOR, 0, "", line, col));
+    }
+    return parse_cast(p, a);
+}
+
+// キャストの対象ビット幅（符号付きのみ。未対応は-1）
+int cast_bits_of(string t) {
+    if (t == "tiny") {
+        return 8;
+    }
+    if (t == "short") {
+        return 16;
+    }
+    if (t == "int") {
+        return 32;
+    }
+    if (t == "long" || t == "isize") {
+        return 64;
+    }
+    return -1;
+}
+
+// 後置のasキャスト（x as int）。二項演算子より強く結合する
+Option<int> parse_cast(Parser* p, Ast* a) {
+    const Option<int> first = parse_primary(p, a);
+    if (first.is_none()) {
+        return Option::None;
+    }
+    int node = first.unwrap();
+    while (p->kind() == TokenKind::Ident && p->text() == "as") {
+        const int line = p->line();
+        const int col = p->col();
+        p->advance_tok();
+        if (p->kind() != TokenKind::Ident) {
+            return fail_expr(p, msgf(MsgId::ExpectedButFound, ["type name", p->found_text()]));
+        }
+        const int bits = cast_bits_of(p->text());
+        if (bits < 0) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["cast to " + p->text()]));
+        }
+        p->advance_tok();
+        node = a->push_expr(ExprKind::Cast, node, bits, -1, 0, "", line, col);
+    }
+    return Option::Some(node);
+}
+
+Option<int> parse_primary(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    if (p->kind() == TokenKind::Number) {
+        const Option<long> v = parse_number_text(p->text());
+        if (v.is_none()) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["numeric literal " + p->text()]));
+        }
+        p->advance_tok();
+        return Option::Some(a->push_expr(ExprKind::Num, -1, -1, -1, v.unwrap(), "", line, col));
+    }
+    if (p->is_keyword("true")) {
+        p->advance_tok();
+        return Option::Some(a->push_expr(ExprKind::Bool, -1, -1, -1, 1, "", line, col));
+    }
+    if (p->is_keyword("false")) {
+        p->advance_tok();
+        return Option::Some(a->push_expr(ExprKind::Bool, -1, -1, -1, 0, "", line, col));
+    }
+    if (p->kind() == TokenKind::StringLit) {
+        const string raw = p->text();
+        p->advance_tok();
+        return decode_string(p, a, raw, line, col);
+    }
+    if (p->kind() == TokenKind::Ident) {
+        const string name = p->text();
+        p->advance_tok();
+        if (p->is_symbol("(")) {
+            return parse_call(p, a, name, line, col);
+        }
+        return Option::Some(a->push_expr(ExprKind::Ident, -1, -1, -1, 0, name, line, col));
+    }
+    if (p->is_symbol("(")) {
+        p->advance_tok();
+        const Option<int> inner = parse_expr(p, a);
+        if (inner.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        return inner;
+    }
+    return fail_expr(p, msgf(MsgId::ExpectedButFound, ["expression", p->found_text()]));
+}
+
+// 関数呼び出しの引数リスト（開き括弧の位置から）
+Option<int> parse_call(Parser* p, Ast* a, string name, int line, int col) {
+    p->advance_tok();  // '('
+    int[] arg_exprs = [];
+    if (!p->is_symbol(")")) {
+        while (true) {
+            const Option<int> arg = parse_expr(p, a);
+            if (arg.is_none()) {
+                return Option::None;
+            }
+            arg_exprs.push(arg.unwrap());
+            if (p->is_symbol(",")) {
+                p->advance_tok();
+                continue;
+            }
+            break;
+        }
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    const int start = a->elist.len();
+    for (int i = 0; i < arg_exprs.len(); i++) {
+        a->elist.push(arg_exprs[i]);
+    }
+    return Option::Some(
+        a->push_expr(ExprKind::Call, start, arg_exprs.len(), -1, 0, name, line, col));
+}
+
+// ---- 文字列リテラルのデコードと補間 ----
+
+// 補間式の本文を字句・構文解析して式ノードを作る（同じ解析器を再帰適用する）
+Option<int> parse_interp_expr(Parser* p, Ast* a, string expr_src) {
+    Lexer lx(expr_src);
+    if (lx.run().is_none()) {
+        return fail_expr(p, lx.error_message());
+    }
+    Parser sub(lx.take_tokens());
+    const Option<int> e = parse_expr(&sub, a);
+    if (e.is_none()) {
+        p->set_error(sub.error_message());
+        return Option::None;
+    }
+    if (sub.kind() != TokenKind::Eof) {
+        return fail_expr(p, msgf(MsgId::Unsupported, ["interpolation expression"]));
+    }
+    return e;
+}
+
+// 引用符付きの原文をデコードし、Strノード（補間なし）またはInterpノード（補間あり）を作る。
+// エスケープは \n \t \r \\ \" \' \0、波括弧のエスケープは {{ と }}
+Option<int> decode_string(Parser* p, Ast* a, string raw, int line, int col) {
+    const int n = raw.byte_len();
+    utiny[] buf = [];
+    // セグメント収集（ローカルに集め、最後にアリーナのプールへ連続で積む）
+    int[] seg_is_expr = [];
+    string[] seg_text = [];
+    int[] seg_expr = [];
+    int i = 1;  // 先頭の引用符の次から
+    while (i < n - 1) {
+        const int b = raw.byte_at(i);
+        if (b == BYTE_BACKSLASH && i + 1 < n - 1) {
+            const int e = raw.byte_at(i + 1);
+            if (e == BYTE_LOWER_N) {
+                buf.push(10 as utiny);
+            } else if (e == BYTE_LOWER_T) {
+                buf.push(9 as utiny);
+            } else if (e == BYTE_LOWER_R) {
+                buf.push(13 as utiny);
+            } else if (e == BYTE_DIGIT_0) {
+                buf.push(0 as utiny);
+            } else {
+                buf.push(e as utiny);
+            }
+            i = i + 2;
+        } else if (b == BYTE_LBRACE && i + 1 < n - 1 && raw.byte_at(i + 1) == BYTE_LBRACE) {
+            buf.push(BYTE_LBRACE as utiny);
+            i = i + 2;
+        } else if (b == BYTE_RBRACE && i + 1 < n - 1 && raw.byte_at(i + 1) == BYTE_RBRACE) {
+            buf.push(BYTE_RBRACE as utiny);
+            i = i + 2;
+        } else if (b == BYTE_LBRACE) {
+            // 補間式: 対応する閉じ波括弧まで切り出す（ネスト対応）
+            int depth = 1;
+            int j = i + 1;
+            utiny[] ebuf = [];
+            while (j < n - 1 && depth > 0) {
+                const int c = raw.byte_at(j);
+                if (c == BYTE_LBRACE) {
+                    depth = depth + 1;
+                } else if (c == BYTE_RBRACE) {
+                    depth = depth - 1;
+                    if (depth == 0) {
+                        break;
+                    }
+                }
+                ebuf.push(c as utiny);
+                j = j + 1;
+            }
+            if (depth != 0) {
+                return fail_expr(p, msgf(MsgId::Unterminated, ["interpolation placeholder"]));
+            }
+            if (buf.len() > 0) {
+                seg_is_expr.push(0);
+                seg_text.push(from_bytes(buf));
+                seg_expr.push(-1);
+                buf = [];
+            }
+            const Option<int> e = parse_interp_expr(p, a, from_bytes(ebuf));
+            if (e.is_none()) {
+                return Option::None;
+            }
+            seg_is_expr.push(1);
+            seg_text.push("");
+            seg_expr.push(e.unwrap());
+            i = j + 1;
+        } else {
+            buf.push(b as utiny);
+            i = i + 1;
+        }
+    }
+    if (seg_is_expr.len() == 0) {
+        // 補間なしの純テキスト
+        return Option::Some(
+            a->push_expr(ExprKind::Str, -1, -1, -1, 0, from_bytes(buf), line, col));
+    }
+    if (buf.len() > 0) {
+        seg_is_expr.push(0);
+        seg_text.push(from_bytes(buf));
+        seg_expr.push(-1);
+    }
+    const int start = a->iseg_is_expr.len();
+    for (int k = 0; k < seg_is_expr.len(); k++) {
+        a->iseg_is_expr.push(seg_is_expr[k]);
+        a->iseg_text.push(seg_text[k]);
+        a->iseg_expr.push(seg_expr[k]);
+    }
+    return Option::Some(
+        a->push_expr(ExprKind::Interp, start, seg_is_expr.len(), -1, 0, "", line, col));
+}
+
+// ---- 文の解析 ----
+
+// 変数宣言の本体（型名の位置から）。is_constは診断用途のみで意味は同じ
+Option<int> parse_decl_core(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    const int tag = type_tag_of(p->text());
+    if (tag < 0 || tag == TYPE_VOID) {
+        return fail_expr(p, msgf(MsgId::Unsupported, ["type " + p->found_text()]));
+    }
+    p->advance_tok();
+    if (p->kind() != TokenKind::Ident) {
+        return fail_expr(p, msgf(MsgId::ExpectedButFound, ["identifier", p->found_text()]));
+    }
+    const string name = p->text();
+    p->advance_tok();
+    int init = -1;
+    if (p->is_symbol("=")) {
+        p->advance_tok();
+        const Option<int> e = parse_expr(p, a);
+        if (e.is_none()) {
+            return Option::None;
+        }
+        init = e.unwrap();
+    }
+    return Option::Some(
+        a->push_stmt(StmtKind::Decl, init, -1, -1, -1, tag, name, line, col));
+}
+
+// セミコロンを消費しない単文（for文のinit/stepと通常文が共用する）
+Option<int> parse_simple_stmt(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    if (p->is_keyword("const")) {
+        p->advance_tok();
+        return parse_decl_core(p, a);
+    }
+    if (p->kind() == TokenKind::Ident && type_tag_of(p->text()) >= 0 &&
+        p->kind_ahead(1) == TokenKind::Ident) {
+        return parse_decl_core(p, a);
+    }
+    if (p->kind() == TokenKind::Ident) {
+        const string name = p->text();
+        const string op1 = p->text_ahead(1);
+        if (p->kind_ahead(1) == TokenKind::Symbol) {
+            if (op1 == "=") {
+                p->advance_tok();
+                p->advance_tok();
+                const Option<int> e = parse_expr(p, a);
+                if (e.is_none()) {
+                    return Option::None;
+                }
+                return Option::Some(a->push_stmt(StmtKind::Assign, e.unwrap(), -1, -1, -1, -1,
+                        name, line, col));
+            }
+            if (op1 == "+=" || op1 == "-=" || op1 == "*=" || op1 == "/=" || op1 == "%=" ||
+                op1 == "&=" || op1 == "|=" || op1 == "^=" || op1 == "<<=" || op1 == ">>=") {
+                int code = OP_ADD;
+                if (op1 == "-=") {
+                    code = OP_SUB;
+                } else if (op1 == "*=") {
+                    code = OP_MUL;
+                } else if (op1 == "/=") {
+                    code = OP_DIV;
+                } else if (op1 == "%=") {
+                    code = OP_MOD;
+                } else if (op1 == "&=") {
+                    code = OP_BAND;
+                } else if (op1 == "|=") {
+                    code = OP_BOR;
+                } else if (op1 == "^=") {
+                    code = OP_BXOR;
+                } else if (op1 == "<<=") {
+                    code = OP_SHL;
+                } else if (op1 == ">>=") {
+                    code = OP_SHR;
+                }
+                p->advance_tok();
+                p->advance_tok();
+                const Option<int> e = parse_expr(p, a);
+                if (e.is_none()) {
+                    return Option::None;
+                }
+                return Option::Some(a->push_stmt(StmtKind::OpAssign, e.unwrap(), code, -1, -1,
+                        -1, name, line, col));
+            }
+            if (op1 == "++" || op1 == "--") {
+                int step = 1;
+                if (op1 == "--") {
+                    step = -1;
+                }
+                p->advance_tok();
+                p->advance_tok();
+                return Option::Some(a->push_stmt(StmtKind::IncDec, -1, step, -1, -1, -1, name,
+                        line, col));
+            }
+        }
+    }
+    const Option<int> e = parse_expr(p, a);
+    if (e.is_none()) {
+        return Option::None;
+    }
+    return Option::Some(a->push_stmt(StmtKind::ExprStmt, e.unwrap(), -1, -1, -1, -1, "", line,
+            col));
+}
+
+Option<int> parse_stmt(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    if (p->is_symbol("{")) {
+        return parse_block(p, a);
+    }
+    if (p->is_keyword("if")) {
+        return parse_if(p, a);
+    }
+    if (p->is_keyword("while")) {
+        p->advance_tok();
+        if (expect_symbol(p, "(").is_none()) {
+            return Option::None;
+        }
+        const Option<int> cond = parse_expr(p, a);
+        if (cond.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_stmt(p, a);
+        if (body.is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(StmtKind::While, cond.unwrap(), body.unwrap(), -1, -1,
+                -1, "", line, col));
+    }
+    if (p->is_keyword("for")) {
+        return parse_for(p, a);
+    }
+    if (p->is_keyword("return")) {
+        p->advance_tok();
+        int value = -1;
+        if (!p->is_symbol(";")) {
+            const Option<int> e = parse_expr(p, a);
+            if (e.is_none()) {
+                return Option::None;
+            }
+            value = e.unwrap();
+        }
+        if (expect_symbol(p, ";").is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(StmtKind::Return, value, -1, -1, -1, -1, "", line,
+                col));
+    }
+    if (p->is_keyword("break")) {
+        p->advance_tok();
+        if (expect_symbol(p, ";").is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(StmtKind::Break, -1, -1, -1, -1, -1, "", line, col));
+    }
+    if (p->is_keyword("continue")) {
+        p->advance_tok();
+        if (expect_symbol(p, ";").is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(StmtKind::Continue, -1, -1, -1, -1, -1, "", line,
+                col));
+    }
+    const Option<int> simple = parse_simple_stmt(p, a);
+    if (simple.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, ";").is_none()) {
+        return Option::None;
+    }
+    return simple;
+}
+
+Option<int> parse_if(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // if
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    const Option<int> cond = parse_expr(p, a);
+    if (cond.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    const Option<int> then_stmt = parse_stmt(p, a);
+    if (then_stmt.is_none()) {
+        return Option::None;
+    }
+    int else_stmt = -1;
+    if (p->is_keyword("else")) {
+        p->advance_tok();
+        const Option<int> e = parse_stmt(p, a);
+        if (e.is_none()) {
+            return Option::None;
+        }
+        else_stmt = e.unwrap();
+    }
+    return Option::Some(a->push_stmt(StmtKind::If, cond.unwrap(), then_stmt.unwrap(), else_stmt,
+            -1, -1, "", line, col));
+}
+
+Option<int> parse_for(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // for
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    int init = -1;
+    if (!p->is_symbol(";")) {
+        const Option<int> s = parse_simple_stmt(p, a);
+        if (s.is_none()) {
+            return Option::None;
+        }
+        init = s.unwrap();
+    }
+    if (expect_symbol(p, ";").is_none()) {
+        return Option::None;
+    }
+    int cond = -1;
+    if (!p->is_symbol(";")) {
+        const Option<int> e = parse_expr(p, a);
+        if (e.is_none()) {
+            return Option::None;
+        }
+        cond = e.unwrap();
+    }
+    if (expect_symbol(p, ";").is_none()) {
+        return Option::None;
+    }
+    int step = -1;
+    if (!p->is_symbol(")")) {
+        const Option<int> s = parse_simple_stmt(p, a);
+        if (s.is_none()) {
+            return Option::None;
+        }
+        step = s.unwrap();
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    const Option<int> body = parse_stmt(p, a);
+    if (body.is_none()) {
+        return Option::None;
+    }
+    return Option::Some(a->push_stmt(StmtKind::For, init, cond, step, body.unwrap(), -1, "",
+            line, col));
+}
+
+Option<int> parse_block(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    int[] stmts = [];
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_expr(p, msgf(MsgId::UnexpectedEof, ["block"]));
+        }
+        const Option<int> s = parse_stmt(p, a);
+        if (s.is_none()) {
+            return Option::None;
+        }
+        stmts.push(s.unwrap());
+    }
+    p->advance_tok();  // '}'
+    const int start = a->slist.len();
+    for (int i = 0; i < stmts.len(); i++) {
+        a->slist.push(stmts[i]);
+    }
+    return Option::Some(a->push_stmt(StmtKind::Block, start, stmts.len(), -1, -1, -1, "", line,
+            col));
+}
+
+// ---- 宣言（関数・module・import）の解析 ----
+
+// module宣言・import文はセミコロンまで読み飛ばす（対象テストは自己完結のため無視できる）
+Option<bool> skip_until_semi(Parser* p) {
+    while (!p->is_symbol(";")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_flag(p, msgf(MsgId::UnexpectedEof, ["declaration"]));
+        }
+        p->advance_tok();
+    }
+    p->advance_tok();
+    return Option::Some(true);
+}
+
+Option<bool> parse_function(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int ret_tag = type_tag_of(p->text());
+    if (p->kind() != TokenKind::Ident || ret_tag < 0) {
+        return fail_flag(p, msgf(MsgId::Unsupported, ["declaration starting with " +
+                    p->found_text()]));
+    }
+    p->advance_tok();
+    if (p->kind() != TokenKind::Ident) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, ["function name", p->found_text()]));
+    }
+    const string name = p->text();
+    p->advance_tok();
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    string[] pnames = [];
+    int[] ptypes = [];
+    if (!p->is_symbol(")")) {
+        while (true) {
+            const int ptag = type_tag_of(p->text());
+            if (p->kind() != TokenKind::Ident || ptag < 0 || ptag == TYPE_VOID) {
+                return fail_flag(p, msgf(MsgId::Unsupported, ["parameter type " +
+                            p->found_text()]));
+            }
+            p->advance_tok();
+            if (p->kind() != TokenKind::Ident) {
+                return fail_flag(p, msgf(MsgId::ExpectedButFound, ["parameter name",
+                            p->found_text()]));
+            }
+            pnames.push(p->text());
+            ptypes.push(ptag);
+            p->advance_tok();
+            if (p->is_symbol(",")) {
+                p->advance_tok();
+                continue;
+            }
+            break;
+        }
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    const Option<int> body = parse_block(p, a);
+    if (body.is_none()) {
+        return Option::None;
+    }
+    const int pstart = a->param_names.len();
+    for (int i = 0; i < pnames.len(); i++) {
+        a->param_names.push(pnames[i]);
+        a->param_types.push(ptypes[i]);
+    }
+    a->fname.push(name);
+    a->fret.push(ret_tag);
+    a->fbody.push(body.unwrap());
+    a->fparam_start.push(pstart);
+    a->fparam_len.push(pnames.len());
+    a->fline.push(line);
+    return Option::Some(true);
+}
+
+// プログラム全体（module/importは無視し、関数定義とトップレベル宣言を集める）
+export Option<bool> parse_program(Parser* p, Ast* a) {
+    while (p->kind() != TokenKind::Eof) {
+        if (p->is_keyword("module") || p->is_keyword("import")) {
+            if (skip_until_semi(p).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("const")) {
+            // トップレベルのconst宣言（各関数の入口で展開するため純粋式のみ許す。検査はMIR側）
+            p->advance_tok();
+            const Option<int> d = parse_decl_core(p, a);
+            if (d.is_none()) {
+                return Option::None;
+            }
+            if (expect_symbol(p, ";").is_none()) {
+                return Option::None;
+            }
+            a->gdecls.push(d.unwrap());
+            continue;
+        }
+        if (p->kind() == TokenKind::Ident && type_tag_of(p->text()) >= 0 &&
+            p->kind_ahead(1) == TokenKind::Ident && p->text_ahead(2) != "(") {
+            // トップレベルの変数宣言（グローバル）
+            const Option<int> d = parse_decl_core(p, a);
+            if (d.is_none()) {
+                return Option::None;
+            }
+            if (expect_symbol(p, ";").is_none()) {
+                return Option::None;
+            }
+            a->gdecls.push(d.unwrap());
+            continue;
+        }
+        if (parse_function(p, a).is_none()) {
+            return Option::None;
+        }
+    }
+    return Option::Some(true);
+}

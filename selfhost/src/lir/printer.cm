@@ -1,0 +1,95 @@
+// セルフホストコンパイラ: LIRテキストダンプ（--emit=lir）
+// ジャンプ先は絶対命令インデックス（@番号）で表示する
+module lir.printer;
+
+import std::io::println;
+import std::strings::format::*;
+import ../mir/inst::*;
+import ../frontend/ast::*;
+import ./inst::*;
+
+string lreg(int r) {
+    return "r" + to_radix(r, 10);
+}
+
+// 1命令を整形する（命令コードはMIRと共有）
+string format_lir_inst(LirProgram* p, int i) {
+    const int op_code = p->op[i];
+    const int aa = p->a[i];
+    const int bb = p->b[i];
+    const int cc = p->c[i];
+    const long ii = p->imm[i];
+    const string head = "@" + to_radix(i, 10) + ": ";
+    if (op_code == M_CONST) {
+        return head + lreg(aa) + " = const " + to_radix(ii, 10);
+    }
+    if (op_code == M_BIN) {
+        return head + lreg(aa) + " = bin[" + to_radix(ii, 10) + "] " + lreg(bb) + ", " +
+            lreg(cc);
+    }
+    if (op_code == M_NEG) {
+        return head + lreg(aa) + " = neg " + lreg(bb);
+    }
+    if (op_code == M_NOT) {
+        return head + lreg(aa) + " = not " + lreg(bb);
+    }
+    if (op_code == M_COPY) {
+        return head + lreg(aa) + " = copy " + lreg(bb);
+    }
+    if (op_code == M_CALL) {
+        return head + lreg(aa) + " = call " + p->fname[ii as int] + " args@" +
+            to_radix(bb, 10) + "+" + to_radix(cc, 10);
+    }
+    if (op_code == M_PRINT_VAL) {
+        if (bb == 1) {
+            return head + "print_bool " + lreg(aa);
+        }
+        if (bb == 2) {
+            return head + "print_strreg " + lreg(aa);
+        }
+        return head + "print_val " + lreg(aa);
+    }
+    if (op_code == M_GLOAD) {
+        return head + lreg(aa) + " = gload @g" + to_radix(bb, 10);
+    }
+    if (op_code == M_GSTORE) {
+        return head + "gstore @g" + to_radix(aa, 10) + ", " + lreg(bb);
+    }
+    if (op_code == M_PRINT_STR) {
+        return head + "print_str #" + to_radix(aa, 10);
+    }
+    if (op_code == M_PRINT_NL) {
+        return head + "print_nl";
+    }
+    if (op_code == M_JMP) {
+        return head + "jmp @" + to_radix(aa, 10);
+    }
+    if (op_code == M_BR) {
+        return head + "br " + lreg(aa) + " ? @" + to_radix(bb, 10) + " : @" +
+            to_radix(cc, 10);
+    }
+    if (op_code == M_SEXT) {
+        return head + lreg(aa) + " = sext" + to_radix(ii, 10) + " " + lreg(bb);
+    }
+    if (op_code == M_RET) {
+        if (aa < 0) {
+            return head + "ret";
+        }
+        return head + "ret " + lreg(aa);
+    }
+    return head + "?";
+}
+
+// LIR全体をダンプする
+export void print_lir(LirProgram* p) {
+    for (int fi = 0; fi < p->fname.len(); fi++) {
+        println("func " + p->fname[fi] + "(params=" + to_radix(p->fnparams[fi], 10) +
+            ", regs=" + to_radix(p->fnregs[fi], 10) + ", start=@" +
+            to_radix(p->finst_start[fi], 10) + ") {");
+        const int start = p->finst_start[fi];
+        for (int i = 0; i < p->finst_len[fi]; i++) {
+            println(format_lir_inst(p, start + i));
+        }
+        println("}");
+    }
+}

@@ -1,0 +1,57 @@
+# セルフホストコンパイラ（selfhost/src）
+
+Cmだけで書いたCmコンパイラの土台です。
+セルフホスト素振り（examples/07_selfhost_drill）とセルフホストパーサ（examples/08_selfhost_parser）を、実行まで通るコンパイラパイプラインへ発展させたもので、将来のSVバックエンド追加を見据えてMIR・LIR・Codegenのレイヤーを最初から分離しています。
+
+## 使い方
+
+```bash
+# コンパイルして実行（jit上で動かす場合）
+cm run selfhost/src/main.cm -- tests/common/basic/misc/hello_world.cm
+
+# nativeビルドして使う場合
+cm compile selfhost/src/main.cm -o /tmp/selfhost_cm
+/tmp/selfhost_cm tests/common/basic/misc/arithmetic.cm
+
+# 中間表現のダンプ
+/tmp/selfhost_cm tests/common/basic/misc/arithmetic.cm --emit=mir
+/tmp/selfhost_cm tests/common/basic/misc/arithmetic.cm --emit=lir
+```
+
+## レイヤー構成
+
+```
+src/
+  main.cm            CLI（読込→字句→構文→MIR→LIR→実行。--emit=mir|lir でIRダンプ）
+  diag/messages.cm   診断メッセージ（本体と同じ enum MsgId×Lang 対訳表・msgf 1本）
+  frontend/          字句解析・ASTアリーナ・構文解析（補間は字句・構文解析器を再帰適用）
+  mir/               ターゲット非依存の基本ブロック表現（ラベル・分岐・仮想レジスタ）と AST→MIR lowering
+  lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
+  codegen/           バックエンド入口（現状はrun=LIR評価器。SV等の構造的生成はMIRを入力に追加する）
+```
+
+- ASTとIRはインデックス参照のパラレルスライス（スライスバック構造・dtorなし）で保持し、ポインタ木を作りません。
+- 実行時の値は全てlongで、bool/stringはレジスタの型タグ（print時の表示・strtab参照）で区別します。
+- グローバル変数は共有スロットに置き、mainの入口で宣言順に初期化します（M_GLOAD/M_GSTORE）。
+
+## 対応サブセット
+
+- 関数定義・再帰呼び出し・`return`、トップレベルの`const`/変数宣言
+- 変数宣言と代入（`=`・複合代入・`++`/`--`文）、ブロックスコープ
+- `if/else`・`while`・`for`・`break`/`continue`
+- 整数リテラル（10進・`_`区切り・0x/0b）・bool・文字列リテラル、`as`による符号付き幅キャスト
+- 単項`- ! ~`、二項`+ - * / % == != < <= > >= && || & | ^ << >>`（&&/||は短絡）
+- `println(値|文字列リテラル|補間文字列)`（補間内は任意の式）
+
+構造体・スライス・ジェネリクス・浮動小数・メソッド等は未対応で、位置付き診断で明示的に拒否します。
+
+## テスト（既存のCm/testsをそのまま使用）
+
+対応済みテストの一覧が `selfhost/tests.list`（リポジトリルートからの相対パス）です。
+
+```bash
+make test-selfhost   # scripts/ci/check_selfhost.sh を実行
+```
+
+nativeビルドしたselfhostコンパイラで一覧の各テストを実行して既存の `.expect` と比較し、jitでのスポット実行と `--emit=mir/lir` の煙テストも行います（CIのexamples検証と同じジョブで実行されます）。
+サブセットを広げたら、通るようになった既存テストを `tests.list` に追記します。

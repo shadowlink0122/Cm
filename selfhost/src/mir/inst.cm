@@ -1,0 +1,78 @@
+// セルフホストコンパイラ: MIR定義
+// ターゲット非依存の中間表現。仮想レジスタ＋基本ブロック（ラベル）で、ジャンプ先はラベル番号。
+// 命令はプログラム全体で1つのアリーナ（パラレルスライス）に積み、関数ごとの範囲で管理する。
+// 構造情報（ラベル・分岐）を保つため、SVバックエンド等の構造的コード生成はこの層を入力にする
+module mir.inst;
+
+// ---- 命令コード（op[]に格納。intで持ちif連鎖で判定する） ----
+
+export const int M_CONST = 0;      // a=dst, imm=値
+export const int M_BIN = 1;        // a=dst, b=lhs, c=rhs, imm=演算コード（ast.OP_*）
+export const int M_NEG = 2;        // a=dst, b=src
+export const int M_NOT = 3;        // a=dst, b=src
+export const int M_COPY = 4;       // a=dst, b=src
+export const int M_CALL = 5;       // a=dst, b=argpool開始, c=引数個数, imm=関数番号
+export const int M_PRINT_VAL = 6;  // a=srcレジスタ, b=bool型なら1
+export const int M_PRINT_STR = 7;  // a=strtab番号
+export const int M_PRINT_NL = 8;   // 行末（バッファをflushして改行）
+export const int M_JMP = 9;        // a=ラベル番号
+export const int M_BR = 10;        // a=条件レジスタ, b=真ラベル, c=偽ラベル
+export const int M_RET = 11;       // a=戻り値レジスタ（-1=void）
+export const int M_LABEL = 12;     // a=ラベル番号（ブロック境界。LIRで実アドレスへ解決）
+export const int M_SEXT = 13;      // a=dst, b=src, imm=ビット幅（下位幅ビットへの符号拡張切り詰め）
+export const int M_GLOAD = 14;     // a=dst, b=グローバルスロット番号
+export const int M_GSTORE = 15;    // a=グローバルスロット番号, b=src
+
+// MIRプログラム（関数表＋命令アリーナ＋文字列表・引数プール）
+export struct MirProgram {
+    // 関数表
+    string[] fname;
+    int[] fnparams;
+    int[] fret;         // TYPE_*（ast参照）
+    int[] fnregs;       // 使用仮想レジスタ数（lowering後に確定）
+    int[] finst_start;  // 命令アリーナ内の開始位置
+    int[] finst_len;    // 命令数
+    // 命令アリーナ
+    int[] op;
+    int[] a;
+    int[] b;
+    int[] c;
+    long[] imm;
+    // 文字列表（print用）と呼び出し引数のレジスタ番号プール
+    string[] strtab;
+    int[] argpool;
+    // プログラム全体のラベル総数（LIRのラベル解決表のサイズ）
+    int nlabels;
+    // グローバル変数のスロット数（実行系が共有ストレージを確保する）
+    int nglobals;
+}
+
+export impl MirProgram {
+    self() {
+        self.fname = [];
+        self.fnparams = [];
+        self.fret = [];
+        self.fnregs = [];
+        self.finst_start = [];
+        self.finst_len = [];
+        self.op = [];
+        self.a = [];
+        self.b = [];
+        self.c = [];
+        self.imm = [];
+        self.strtab = [];
+        self.argpool = [];
+        self.nlabels = 0;
+        self.nglobals = 0;
+    }
+
+    // 関数名から関数番号を引く（-1=なし）
+    int func_index(string name) {
+        for (int i = 0; i < self.fname.len(); i++) {
+            if (self.fname[i] == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+}

@@ -1,0 +1,66 @@
+// セルフホストコンパイラ: MIR→LIR lowering
+// 関数ごとに2パスで変換する: 1周目でラベル→命令インデックスの解決表を作り、
+// 2周目でM_LABELを除去しつつジャンプ先を絶対インデックスへ書き換える
+module lir.lower;
+
+import ../mir/inst::*;
+import ./inst::*;
+
+export LirProgram lower_to_lir(MirProgram* m) {
+    LirProgram l();
+    // ラベル解決表（プログラム全体で一意なラベル番号 → LIR命令インデックス）
+    int[] label_addr = [];
+    for (int i = 0; i < m->nlabels; i++) {
+        label_addr.push(-1);
+    }
+    // 文字列表・引数プールはそのまま共有する
+    for (int i = 0; i < m->strtab.len(); i++) {
+        l.strtab.push(m->strtab[i]);
+    }
+    for (int i = 0; i < m->argpool.len(); i++) {
+        l.argpool.push(m->argpool[i]);
+    }
+    l.nglobals = m->nglobals;
+    for (int fi = 0; fi < m->fname.len(); fi++) {
+        l.fname.push(m->fname[fi]);
+        l.fnparams.push(m->fnparams[fi]);
+        l.fret.push(m->fret[fi]);
+        l.fnregs.push(m->fnregs[fi]);
+        const int mstart = m->finst_start[fi];
+        const int mlen = m->finst_len[fi];
+        // 1周目: ラベルの解決（M_LABELは次に出力される命令の位置を指す）
+        int addr = l.op.len();
+        for (int i = 0; i < mlen; i++) {
+            if (m->op[mstart + i] == M_LABEL) {
+                label_addr[m->a[mstart + i]] = addr;
+            } else {
+                addr = addr + 1;
+            }
+        }
+        // 2周目: 命令のコピーとジャンプ先の書き換え
+        const int lstart = l.op.len();
+        for (int i = 0; i < mlen; i++) {
+            const int op_code = m->op[mstart + i];
+            if (op_code == M_LABEL) {
+                continue;
+            }
+            int aa = m->a[mstart + i];
+            int bb = m->b[mstart + i];
+            int cc = m->c[mstart + i];
+            if (op_code == M_JMP) {
+                aa = label_addr[aa];
+            } else if (op_code == M_BR) {
+                bb = label_addr[bb];
+                cc = label_addr[cc];
+            }
+            l.op.push(op_code);
+            l.a.push(aa);
+            l.b.push(bb);
+            l.c.push(cc);
+            l.imm.push(m->imm[mstart + i]);
+        }
+        l.finst_start.push(lstart);
+        l.finst_len.push(l.op.len() - lstart);
+    }
+    return move l;
+}

@@ -1,0 +1,170 @@
+// セルフホストコンパイラ: ASTアリーナ
+// ノードはインデックス参照のパラレルスライス（スライスバック構造・dtorなし）で保持し、ポインタ木を作らない。
+// 式・文・関数を種別ごとの配列に積み、子はint添字（-1=なし）で参照する
+module frontend.ast;
+
+// 式の種別
+export enum ExprKind {
+    Num,     // 整数リテラル: eval_=値
+    Bool,    // 真偽リテラル: eval_=0/1
+    Str,     // 文字列リテラル（デコード済み・補間なし）: etext=本文
+    Ident,   // 変数参照: etext=名前
+    Unary,   // 単項演算: eop=OP_NEG/OP_NOT, ea=被演算子
+    Binary,  // 二項演算: eop=OP_*, ea=左, eb=右
+    Call,    // 関数呼び出し: etext=関数名, ea=elistの開始, eb=引数個数
+    Interp,  // 補間付き文字列: ea=isegの開始, eb=セグメント個数
+    Cast     // 符号付き幅キャスト（as int等）: ea=被演算子, eb=ビット幅(8/16/32/64)
+}
+
+// 文の種別
+export enum StmtKind {
+    Decl,      // 変数宣言: stext=名前, stype=TypeTagのタグ値, sa=初期化式(-1=なし)
+    Assign,    // 代入: stext=名前, sa=式
+    OpAssign,  // 複合代入: stext=名前, sa=式, sb=OP_*
+    IncDec,    // 後置++/--文: stext=名前, sb=+1/-1
+    ExprStmt,  // 式文（関数呼び出し等）: sa=式
+    If,        // if: sa=条件式, sb=then文, sc=else文(-1=なし)
+    While,     // while: sa=条件式, sb=本体文
+    For,       // for: sa=init文(-1), sb=条件式(-1), sc=step文(-1), sd=本体文
+    Return,    // return: sa=式(-1=void)
+    Break,     // break
+    Continue,  // continue
+    Block      // ブロック: sa=slistの開始, sb=文の個数
+}
+
+// 型タグ（実行時値は全てlong。boolは表示のためタグで区別する）
+export const int TYPE_VOID = 0;
+export const int TYPE_LONG = 1;
+export const int TYPE_BOOL = 2;
+export const int TYPE_STR = 3;
+
+// 演算子コード（eop/sbに格納する。intで持ちif連鎖で判定する）
+export const int OP_ADD = 0;
+export const int OP_SUB = 1;
+export const int OP_MUL = 2;
+export const int OP_DIV = 3;
+export const int OP_MOD = 4;
+export const int OP_EQ = 5;
+export const int OP_NE = 6;
+export const int OP_LT = 7;
+export const int OP_LE = 8;
+export const int OP_GT = 9;
+export const int OP_GE = 10;
+export const int OP_AND = 11;   // &&（短絡）
+export const int OP_OR = 12;    // ||（短絡）
+export const int OP_BAND = 13;  // &
+export const int OP_BOR = 14;   // |
+export const int OP_BXOR = 15;  // ^
+export const int OP_SHL = 16;   // <<
+export const int OP_SHR = 17;   // >>
+export const int OP_NEG = 18;   // 単項-
+export const int OP_NOT = 19;   // 単項!
+
+// ASTアリーナ本体
+export struct Ast {
+    // ---- 式ノード ----
+    ExprKind[] ekind;
+    int[] ea;
+    int[] eb;
+    int[] eop;
+    long[] eval_;
+    string[] etext;
+    int[] eline;
+    int[] ecol;
+    // 呼び出し引数の式インデックスプール（Callのea/ebが範囲を指す）
+    int[] elist;
+    // 補間セグメントプール（Interpのea/ebが範囲を指す）
+    int[] iseg_is_expr;    // 0=テキスト, 1=式
+    string[] iseg_text;    // テキストセグメントの本文
+    int[] iseg_expr;       // 式セグメントの式インデックス
+
+    // ---- 文ノード ----
+    StmtKind[] skind;
+    int[] sa;
+    int[] sb;
+    int[] sc;
+    int[] sd;
+    int[] stype;
+    string[] stext;
+    int[] sline;
+    int[] scol;
+    // ブロックの文インデックスプール（Blockのsa/sbが範囲を指す）
+    int[] slist;
+
+    // ---- 関数 ----
+    string[] fname;
+    int[] fret;          // TYPE_*
+    int[] fbody;         // 本体Block文のインデックス
+    int[] fparam_start;  // param_names/param_typesの開始
+    int[] fparam_len;    // パラメータ個数
+    int[] fline;
+    string[] param_names;
+    int[] param_types;   // TYPE_*
+
+    // ---- トップレベルのconst/変数宣言（Decl文のインデックス。各関数の入口で純粋式として展開する） ----
+    int[] gdecls;
+}
+
+export impl Ast {
+    self() {
+        self.ekind = [];
+        self.ea = [];
+        self.eb = [];
+        self.eop = [];
+        self.eval_ = [];
+        self.etext = [];
+        self.eline = [];
+        self.ecol = [];
+        self.elist = [];
+        self.iseg_is_expr = [];
+        self.iseg_text = [];
+        self.iseg_expr = [];
+        self.skind = [];
+        self.sa = [];
+        self.sb = [];
+        self.sc = [];
+        self.sd = [];
+        self.stype = [];
+        self.stext = [];
+        self.sline = [];
+        self.scol = [];
+        self.slist = [];
+        self.fname = [];
+        self.fret = [];
+        self.fbody = [];
+        self.fparam_start = [];
+        self.fparam_len = [];
+        self.fline = [];
+        self.param_names = [];
+        self.param_types = [];
+        self.gdecls = [];
+    }
+
+    // 式ノードを追加して添字を返す（各フィールドは用途に応じて呼び出し側が意味づける）
+    int push_expr(ExprKind kind, int a, int b, int op, long v, string text, int line, int col) {
+        self.ekind.push(kind);
+        self.ea.push(a);
+        self.eb.push(b);
+        self.eop.push(op);
+        self.eval_.push(v);
+        self.etext.push(text);
+        self.eline.push(line);
+        self.ecol.push(col);
+        return self.ekind.len() - 1;
+    }
+
+    // 文ノードを追加して添字を返す
+    int push_stmt(StmtKind kind, int a, int b, int c, int d, int type_tag, string text,
+        int line, int col) {
+        self.skind.push(kind);
+        self.sa.push(a);
+        self.sb.push(b);
+        self.sc.push(c);
+        self.sd.push(d);
+        self.stype.push(type_tag);
+        self.stext.push(text);
+        self.sline.push(line);
+        self.scol.push(col);
+        return self.skind.len() - 1;
+    }
+}

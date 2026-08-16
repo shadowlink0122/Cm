@@ -1,0 +1,20 @@
+// セルフホストコンパイラ: バックエンド選択の入口
+// バックエンド名で分岐する。現状は run（LIR評価器）のみで、
+// SVバックエンド等の構造的コード生成を追加するときはMIRを入力とする分岐をここへ足す
+module codegen.backend;
+
+import ../lir/inst::*;
+import ./run::*;
+
+// バックエンド名が利用可能か
+export bool backend_supported(string name) {
+    return name == "run";
+}
+
+// 指定バックエンドでプログラムを実行し、終了コードを返す（未対応名は127）
+export long run_backend(string name, LirProgram prog, int main_index) {
+    if (name == "run") {
+        return run_lir(move prog, main_index);
+    }
+    return 127;
+}

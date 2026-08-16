@@ -410,6 +410,10 @@ jobs:
       - name: Check examples compile
         run: scripts/ci/check_examples.sh
 
+      # セルフホストコンパイラ（selfhost/src）が既存テストのサブセットを通すことを保証する
+      - name: Check selfhost compiler
+        run: scripts/ci/check_selfhost.sh
+
   # ========================================
   # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E
   # （cm test コマンド / i18nメッセージ / linter機能テスト / サニタイザ）
