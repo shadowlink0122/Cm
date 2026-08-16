@@ -15,6 +15,10 @@
 
 namespace cm::mir {
 
+// 型名がタグ付きユニオン（ペイロード付きenum）を指すか（実装はlayout_size付近）
+static bool is_tagged_union_name(const std::unordered_set<std::string>* tagged_union_names,
+                                 const std::string& raw_name);
+
 // 新しいブロックを作成
 BlockId LoweringContext::new_block() {
     BlockId id = func->add_block();
@@ -674,6 +678,10 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
                 }
                 return max_align;
             }
+            // ペイロード付きenum（タグ付きユニオン {i32, [N x i8]}）のアライメントはUnionと同じ4
+            if (is_tagged_union_name(tagged_union_names, t->name)) {
+                return 4;
+            }
             return 8;
         }
         case hir::TypeKind::Array:
@@ -688,6 +696,48 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
         default:
             return 8;  // long/double等
     }
+}
+
+// タグ付きユニオン型名に対応するMIR enum定義を引く（__TaggedUnion_接頭辞・ジェネリック引数・特殊化サフィックスを剥がして照合）
+const MirEnum* LoweringContext::find_tagged_enum(const std::string& raw_name) const {
+    if (!mir_enums) {
+        return nullptr;
+    }
+    std::string name = raw_name;
+    if (name.rfind("__TaggedUnion_", 0) == 0) {
+        name = name.substr(14);
+    }
+    auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    const std::string base = cm::ast::typekey::spec_base_name(name);
+    for (const auto& e : *mir_enums) {
+        if (e && (e->name == name || e->name == base)) {
+            return e.get();
+        }
+    }
+    return nullptr;
+}
+
+// 型名がタグ付きユニオン（ペイロード付きenum）を指すか
+static bool is_tagged_union_name(const std::unordered_set<std::string>* tagged_union_names,
+                                 const std::string& raw_name) {
+    if (raw_name.rfind("__TaggedUnion_", 0) == 0) {
+        return true;
+    }
+    if (!tagged_union_names) {
+        return false;
+    }
+    if (tagged_union_names->count(raw_name)) {
+        return true;
+    }
+    std::string name = raw_name;
+    auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    return tagged_union_names->count(cm::ast::typekey::spec_base_name(name)) > 0;
 }
 
 // LLVMのDataLayout（自然アライメント・パッキングなし）と一致する型サイズを計算する
@@ -721,6 +771,33 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
             // インターフェイス値はfat pointer（dataポインタ+vtableポインタ）でポインタ2個分（H1）
             if (interface_names && interface_names->count(t->name)) {
                 return 2 * cm::target_pointer_size();
+            }
+            // ペイロード付きenum（タグ付きユニオン）: codegenの {i32 tag, [N x i8] payload} と一致させる。
+            // 従来はstruct_defs未登録の__TaggedUnion_名がフォールバックの8になり、スライス要素の
+            // ストライドが不足してペイロードが黙って破損していた
+            if (is_tagged_union_name(tagged_union_names, t->name)) {
+                int64_t payload = 8;
+                const MirEnum* e = this->find_tagged_enum(t->name);
+                if (e) {
+                    int64_t max_payload = 0;
+                    for (const auto& member : e->members) {
+                        int64_t offset = 0;
+                        int64_t member_align = 1;
+                        for (const auto& [field_name, field_type] : member.fields) {
+                            if (!field_type) {
+                                continue;
+                            }
+                            const int64_t fa = layout_align(field_type);
+                            member_align = std::max(member_align, fa);
+                            offset = align_to(offset, fa) + layout_size(field_type);
+                        }
+                        max_payload = std::max(max_payload, align_to(offset, member_align));
+                    }
+                    if (max_payload > 0) {
+                        payload = max_payload;
+                    }
+                }
+                return align_to(4 + payload, 4);
             }
             // フィールドを自然アライメントで並べたCレイアウトのサイズ
             if (struct_defs && struct_defs->count(t->name)) {
