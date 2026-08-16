@@ -24,6 +24,10 @@ export struct LirProgram {
     int[] argpool;
     // グローバル変数のスロット数
     int nglobals;
+    // 構造体レイアウト表（RCOPYの深いコピー用。フィールド型は実行時型コード）
+    int[] rt_sf_start;
+    int[] rt_sf_len;
+    int[] rt_sf_types;
 }
 
 export impl LirProgram {
@@ -42,5 +46,8 @@ export impl LirProgram {
         self.strtab = [];
         self.argpool = [];
         self.nglobals = 0;
+        self.rt_sf_start = [];
+        self.rt_sf_len = [];
+        self.rt_sf_types = [];
     }
 }

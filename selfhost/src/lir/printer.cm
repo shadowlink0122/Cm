@@ -77,7 +77,8 @@ string format_lir_inst(LirProgram* p, int i) {
         }
         return head + "ret " + lreg(aa);
     }
-    return head + "?";
+    return head + "op" + to_radix(op_code, 10) + " " + lreg(aa) + ", " + to_radix(bb, 10) + ", "
+        + to_radix(cc, 10) + ", " + to_radix(ii, 10);
 }
 
 // LIR全体をダンプする

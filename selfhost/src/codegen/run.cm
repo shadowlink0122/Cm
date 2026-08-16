@@ -1,6 +1,10 @@
 // セルフホストコンパイラ: runバックエンド（LIR評価器）
 // LIRをそのまま逐次実行する実行系。native/jitビルドされたselfhostコンパイラ上で動く。
-// 値は全てlong（boolはprint時のタグで true/false 表示）。printlnは行バッファをflushする
+// 値は全てlongで、型付きの実体はヒープが持つ:
+//   - 文字列: strs（strtabを初期値とし、連結・数値変換で成長する）。値はstrsの添字
+//   - スライス: ディスクリプタ表（start/len/cap）+ 共有データアリーナ。値はディスクリプタ添字
+//   - 構造体: レコードアリーナ（フィールド数ぶんのlong）。値はレコードの開始位置
+// 添字の範囲外アクセスはtrapに記録して実行を停止し、終了コード1で報告する
 module codegen.run;
 
 import std::io::println;
@@ -9,10 +13,22 @@ import ../frontend/ast::*;
 import ../mir/inst::*;
 import ../lir/inst::*;
 
-// 実行状態（printの行バッファとグローバル変数。再帰呼び出し間で共有する）
+// 実行状態（printの行バッファ・グローバル・各ヒープ。再帰呼び出し間で共有する）
 export struct Evaluator {
     LirProgram prog;
     long[] globals;
+    // 文字列ヒープ
+    string[] strs;
+    // スライスヒープ
+    int[] sl_start;
+    int[] sl_len;
+    int[] sl_cap;
+    long[] sl_data;
+    // 構造体レコードアリーナ
+    long[] rec_data;
+    // 実行時エラー（範囲外アクセス等）
+    bool trapped;
+    string trap_msg;
     private string buf;
 }
 
@@ -23,6 +39,23 @@ export impl Evaluator {
         for (int i = 0; i < self.prog.nglobals; i++) {
             self.globals.push(0);
         }
+        self.strs = [];
+        for (int i = 0; i < self.prog.strtab.len(); i++) {
+            self.strs.push(self.prog.strtab[i]);
+        }
+        self.sl_start = [];
+        self.sl_len = [];
+        self.sl_cap = [];
+        self.sl_data = [];
+        // ハンドル0はゼロ初期化されたスライス値の受け皿（空スライス）
+        self.sl_start.push(0);
+        self.sl_len.push(0);
+        self.sl_cap.push(0);
+        self.rec_data = [];
+        // レコード0もゼロ初期化の受け皿として1ワード確保する
+        self.rec_data.push(0);
+        self.trapped = false;
+        self.trap_msg = "";
         self.buf = "";
     }
 
@@ -35,6 +68,82 @@ export impl Evaluator {
     void flush_line() {
         println(self.buf);
         self.buf = "";
+    }
+
+    // 実行時エラーを記録する（以後の実行は停止する）
+    void trap(string msg) {
+        if (!self.trapped) {
+            self.trapped = true;
+            self.trap_msg = msg;
+        }
+    }
+
+    // ---- スライス操作 ----
+
+    int slice_new() {
+        self.sl_start.push(self.sl_data.len());
+        self.sl_len.push(0);
+        self.sl_cap.push(0);
+        return self.sl_start.len() - 1;
+    }
+
+    // ディスクリプタ複製（データは共有＝Cmのスライス値渡しと同じ挙動）
+    int slice_copy_desc(int h) {
+        self.sl_start.push(self.sl_start[h]);
+        self.sl_len.push(self.sl_len[h]);
+        self.sl_cap.push(self.sl_cap[h]);
+        return self.sl_start.len() - 1;
+    }
+
+    void slice_push(int h, long v) {
+        if (self.sl_len[h] == self.sl_cap[h]) {
+            // 容量不足: アリーナ末尾へ倍々で引っ越す（旧領域は他のディスクリプタから見え続ける）
+            const int new_cap = self.sl_cap[h] * 2 + 4;
+            const int new_start = self.sl_data.len();
+            for (int i = 0; i < self.sl_len[h]; i++) {
+                self.sl_data.push(self.sl_data[self.sl_start[h] + i]);
+            }
+            for (int i = self.sl_len[h]; i < new_cap; i++) {
+                self.sl_data.push(0);
+            }
+            self.sl_start[h] = new_start;
+            self.sl_cap[h] = new_cap;
+        }
+        self.sl_data[self.sl_start[h] + self.sl_len[h]] = v;
+        self.sl_len[h] = self.sl_len[h] + 1;
+    }
+
+    // ---- 構造体レコード操作 ----
+
+    int struct_size(int si) {
+        return self.prog.rt_sf_len[si];
+    }
+
+    int record_new(int si) {
+        const int start = self.rec_data.len();
+        for (int i = 0; i < self.struct_size(si); i++) {
+            self.rec_data.push(0);
+        }
+        return start;
+    }
+
+    // レイアウトに従う深いコピー（構造体フィールドは再帰、スライスはディスクリプタ複製）。
+    // Cmの構造体代入（浅いビットコピー）に相当し、C++実装と同じ値意味論になる
+    long record_copy(int si, long src) {
+        const int dst = self.record_new(si);
+        const int fstart = self.prog.rt_sf_start[si];
+        for (int i = 0; i < self.struct_size(si); i++) {
+            const int frt = self.prog.rt_sf_types[fstart + i];
+            const long v = self.rec_data[(src as int) + i];
+            if (frt >= 1000) {
+                self.rec_data[dst + i] = self.record_copy(frt - 1000, v);
+            } else if (frt >= 100) {
+                self.rec_data[dst + i] = self.slice_copy_desc(v as int) as long;
+            } else {
+                self.rec_data[dst + i] = v;
+            }
+        }
+        return dst as long;
     }
 }
 
@@ -130,6 +239,9 @@ long exec_func(Evaluator* ev, int fi, long[] args) {
     int pc = ev->prog.finst_start[fi];
     const int end = pc + ev->prog.finst_len[fi];
     while (pc < end) {
+        if (ev->trapped) {
+            return 0;
+        }
         const int op_code = ev->prog.op[pc];
         const int aa = ev->prog.a[pc];
         const int bb = ev->prog.b[pc];
@@ -165,8 +277,7 @@ long exec_func(Evaluator* ev, int fi, long[] args) {
             regs[aa] = exec_func(ev, ii as int, argv);
         } else if (op_code == M_PRINT_VAL) {
             if (bb == 2) {
-                // str型レジスタは値をstrtab添字として本文を出力する
-                ev->append_out(ev->prog.strtab[regs[aa] as int]);
+                ev->append_out(ev->strs[regs[aa] as int]);
             } else {
                 ev->append_out(format_value(regs[aa], bb));
             }
@@ -174,6 +285,72 @@ long exec_func(Evaluator* ev, int fi, long[] args) {
             ev->append_out(ev->prog.strtab[aa]);
         } else if (op_code == M_PRINT_NL) {
             ev->flush_line();
+        } else if (op_code == M_SCONCAT) {
+            ev->strs.push(ev->strs[regs[bb] as int] + ev->strs[regs[cc] as int]);
+            regs[aa] = (ev->strs.len() - 1) as long;
+        } else if (op_code == M_SCMP) {
+            bool eq = ev->strs[regs[bb] as int] == ev->strs[regs[cc] as int];
+            if (ii == 1) {
+                eq = !eq;
+            }
+            if (eq) {
+                regs[aa] = 1;
+            } else {
+                regs[aa] = 0;
+            }
+        } else if (op_code == M_SLEN) {
+            regs[aa] = ev->strs[regs[bb] as int].byte_len() as long;
+        } else if (op_code == M_SBYTE) {
+            const string s = ev->strs[regs[bb] as int];
+            const int idx = regs[cc] as int;
+            if (idx < 0 || idx >= s.byte_len()) {
+                ev->trap("string byte index out of range");
+            } else {
+                regs[aa] = s.byte_at(idx) as long;
+            }
+        } else if (op_code == M_ITOS) {
+            ev->strs.push(format_value(regs[bb], cc));
+            regs[aa] = (ev->strs.len() - 1) as long;
+        } else if (op_code == M_ANEW) {
+            regs[aa] = ev->slice_new() as long;
+        } else if (op_code == M_AGET) {
+            const int h = regs[bb] as int;
+            const int idx = regs[cc] as int;
+            if (idx < 0 || idx >= ev->sl_len[h]) {
+                ev->trap("index out of range");
+            } else {
+                regs[aa] = ev->sl_data[ev->sl_start[h] + idx];
+            }
+        } else if (op_code == M_ASET) {
+            const int h = regs[aa] as int;
+            const int idx = regs[bb] as int;
+            if (idx < 0 || idx >= ev->sl_len[h]) {
+                ev->trap("index out of range");
+            } else {
+                ev->sl_data[ev->sl_start[h] + idx] = regs[cc];
+            }
+        } else if (op_code == M_ALEN) {
+            regs[aa] = ev->sl_len[regs[bb] as int] as long;
+        } else if (op_code == M_APUSH) {
+            ev->slice_push(regs[aa] as int, regs[bb]);
+        } else if (op_code == M_APOP) {
+            const int h = regs[bb] as int;
+            if (ev->sl_len[h] == 0) {
+                ev->trap("pop from empty slice");
+            } else {
+                ev->sl_len[h] = ev->sl_len[h] - 1;
+                regs[aa] = ev->sl_data[ev->sl_start[h] + ev->sl_len[h]];
+            }
+        } else if (op_code == M_ACOPY) {
+            regs[aa] = ev->slice_copy_desc(regs[bb] as int) as long;
+        } else if (op_code == M_RNEW) {
+            regs[aa] = ev->record_new(ii as int) as long;
+        } else if (op_code == M_RGET) {
+            regs[aa] = ev->rec_data[(regs[bb] as int) + (ii as int)];
+        } else if (op_code == M_RSET) {
+            ev->rec_data[(regs[aa] as int) + (ii as int)] = regs[bb];
+        } else if (op_code == M_RCOPY) {
+            regs[aa] = ev->record_copy(ii as int, regs[bb]);
         } else if (op_code == M_JMP) {
             pc = aa;
             continue;
@@ -199,5 +376,10 @@ long exec_func(Evaluator* ev, int fi, long[] args) {
 export long run_lir(LirProgram prog, int main_index) {
     Evaluator ev(move prog);
     long[] no_args = [];
-    return exec_func(&ev, main_index, no_args);
+    const long code = exec_func(&ev, main_index, no_args);
+    if (ev.trapped) {
+        println("runtime error: " + ev.trap_msg);
+        return 1;
+    }
+    return code;
 }

@@ -1,42 +1,51 @@
 // セルフホストコンパイラ: ASTアリーナ
 // ノードはインデックス参照のパラレルスライス（スライスバック構造・dtorなし）で保持し、ポインタ木を作らない。
-// 式・文・関数を種別ごとの配列に積み、子はint添字（-1=なし）で参照する
+// 式・文・関数・構造体を種別ごとの配列に積み、子はint添字（-1=なし）で参照する
 module frontend.ast;
 
 // 式の種別
 export enum ExprKind {
-    Num,     // 整数リテラル: eval_=値
-    Bool,    // 真偽リテラル: eval_=0/1
-    Str,     // 文字列リテラル（デコード済み・補間なし）: etext=本文
-    Ident,   // 変数参照: etext=名前
-    Unary,   // 単項演算: eop=OP_NEG/OP_NOT, ea=被演算子
-    Binary,  // 二項演算: eop=OP_*, ea=左, eb=右
-    Call,    // 関数呼び出し: etext=関数名, ea=elistの開始, eb=引数個数
-    Interp,  // 補間付き文字列: ea=isegの開始, eb=セグメント個数
-    Cast     // 符号付き幅キャスト（as int等）: ea=被演算子, eb=ビット幅(8/16/32/64)
+    Num,        // 整数リテラル: eval_=値
+    Bool,       // 真偽リテラル: eval_=0/1
+    Str,        // 文字列リテラル（デコード済み・補間なし）: etext=本文
+    Ident,      // 変数参照: etext=名前
+    Unary,      // 単項演算: eop=OP_NEG/OP_NOT, ea=被演算子
+    Binary,     // 二項演算: eop=OP_*, ea=左, eb=右
+    Call,       // 関数呼び出し: etext=関数名, ea=elistの開始, eb=引数個数
+    Interp,     // 補間付き文字列: ea=isegの開始, eb=セグメント個数
+    Cast,       // 符号付き幅キャスト（as int等）: ea=被演算子, eb=ビット幅(8/16/32/64)
+    Index,      // 要素参照: ea=対象, eb=添字式
+    Field,      // フィールド参照: ea=対象, etext=フィールド名
+    MethodCall,  // メソッド呼び出し: ea=対象, etext=名前, eb=elist開始, eop=引数個数
+    ArrayLit,   // 配列リテラル: ea=elist開始, eb=要素個数
+    StructLit   // 構造体リテラル: etext=型名(""=文脈推論), ea=sflプール開始, eb=フィールド個数
 }
 
 // 文の種別
 export enum StmtKind {
-    Decl,      // 変数宣言: stext=名前, stype=TypeTagのタグ値, sa=初期化式(-1=なし)
-    Assign,    // 代入: stext=名前, sa=式
-    OpAssign,  // 複合代入: stext=名前, sa=式, sb=OP_*
-    IncDec,    // 後置++/--文: stext=名前, sb=+1/-1
+    Decl,      // 変数宣言: stext=名前, stype=型タグ, sa=初期化式(-1=なし)
+    Assign,    // 代入: sa=左辺値式, sc=右辺式, sb=複合演算OP_*(-1=単純代入)
+    IncDec,    // 後置++/--文: sa=左辺値式, sb=+1/-1
     ExprStmt,  // 式文（関数呼び出し等）: sa=式
     If,        // if: sa=条件式, sb=then文, sc=else文(-1=なし)
     While,     // while: sa=条件式, sb=本体文
     For,       // for: sa=init文(-1), sb=条件式(-1), sc=step文(-1), sd=本体文
+    ForIn,     // for-in: stext=変数名, stype=要素型(-1=auto), sa=対象式, sb=本体文
+    Switch,    // switch: sa=対象式, sb=swcプール開始, sc=腕の個数, sd=else本体(-1)
     Return,    // return: sa=式(-1=void)
     Break,     // break
     Continue,  // continue
     Block      // ブロック: sa=slistの開始, sb=文の個数
 }
 
-// 型タグ（実行時値は全てlong。boolは表示のためタグで区別する）
+// ---- 型タグ ----
+// 0..9: スカラ。100+elem: スライス（elemはスカラタグ）。1000+idx: 構造体（idxはstruct表の添字）
 export const int TYPE_VOID = 0;
 export const int TYPE_LONG = 1;
 export const int TYPE_BOOL = 2;
 export const int TYPE_STR = 3;
+export const int TYPE_SLICE_BASE = 100;
+export const int TYPE_STRUCT_BASE = 1000;
 
 // 演算子コード（eop/sbに格納する。intで持ちif連鎖で判定する）
 export const int OP_ADD = 0;
@@ -71,12 +80,15 @@ export struct Ast {
     string[] etext;
     int[] eline;
     int[] ecol;
-    // 呼び出し引数の式インデックスプール（Callのea/ebが範囲を指す）
+    // 呼び出し引数の式インデックスプール（Call/MethodCall/ArrayLitのea/ebが範囲を指す）
     int[] elist;
     // 補間セグメントプール（Interpのea/ebが範囲を指す）
     int[] iseg_is_expr;    // 0=テキスト, 1=式
     string[] iseg_text;    // テキストセグメントの本文
     int[] iseg_expr;       // 式セグメントの式インデックス
+    // 構造体リテラルのフィールドプール（StructLitのea/ebが範囲を指す）
+    string[] sfl_names;
+    int[] sfl_exprs;
 
     // ---- 文ノード ----
     StmtKind[] skind;
@@ -90,18 +102,28 @@ export struct Ast {
     int[] scol;
     // ブロックの文インデックスプール（Blockのsa/sbが範囲を指す）
     int[] slist;
+    // switchの腕プール（Switchのsb/scが範囲を指す。case値式と本体文のパラレル）
+    int[] swc_expr;
+    int[] swc_body;
 
     // ---- 関数 ----
     string[] fname;
-    int[] fret;          // TYPE_*
+    int[] fret;          // 型タグ
     int[] fbody;         // 本体Block文のインデックス
     int[] fparam_start;  // param_names/param_typesの開始
     int[] fparam_len;    // パラメータ個数
     int[] fline;
     string[] param_names;
-    int[] param_types;   // TYPE_*
+    int[] param_types;   // 型タグ
 
-    // ---- トップレベルのconst/変数宣言（Decl文のインデックス。各関数の入口で純粋式として展開する） ----
+    // ---- 構造体（宣言済みのもの。型タグはTYPE_STRUCT_BASE+添字） ----
+    string[] struct_names;
+    int[] sfield_start;   // sfield_names/sfield_typesの開始
+    int[] sfield_len;     // フィールド個数
+    string[] sfield_names;
+    int[] sfield_types;   // 型タグ
+
+    // ---- トップレベルのconst/変数宣言（Decl文のインデックス。mainの入口で初期化する） ----
     int[] gdecls;
 }
 
@@ -119,6 +141,8 @@ export impl Ast {
         self.iseg_is_expr = [];
         self.iseg_text = [];
         self.iseg_expr = [];
+        self.sfl_names = [];
+        self.sfl_exprs = [];
         self.skind = [];
         self.sa = [];
         self.sb = [];
@@ -129,6 +153,8 @@ export impl Ast {
         self.sline = [];
         self.scol = [];
         self.slist = [];
+        self.swc_expr = [];
+        self.swc_body = [];
         self.fname = [];
         self.fret = [];
         self.fbody = [];
@@ -137,6 +163,11 @@ export impl Ast {
         self.fline = [];
         self.param_names = [];
         self.param_types = [];
+        self.struct_names = [];
+        self.sfield_start = [];
+        self.sfield_len = [];
+        self.sfield_names = [];
+        self.sfield_types = [];
         self.gdecls = [];
     }
 
@@ -166,5 +197,31 @@ export impl Ast {
         self.sline.push(line);
         self.scol.push(col);
         return self.skind.len() - 1;
+    }
+
+    // 構造体名→添字（-1=なし）
+    int struct_index(string name) {
+        for (int i = 0; i < self.struct_names.len(); i++) {
+            if (self.struct_names[i] == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // 構造体のフィールド位置（オフセット）を引く（-1=なし）
+    int struct_field_offset(int si, string field) {
+        const int start = self.sfield_start[si];
+        for (int i = 0; i < self.sfield_len[si]; i++) {
+            if (self.sfield_names[start + i] == field) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // 構造体フィールドの型タグ
+    int struct_field_type(int si, int offset) {
+        return self.sfield_types[self.sfield_start[si] + offset];
     }
 }

@@ -22,6 +22,22 @@ export const int M_LABEL = 12;     // a=ラベル番号（ブロック境界。L
 export const int M_SEXT = 13;      // a=dst, b=src, imm=ビット幅（下位幅ビットへの符号拡張切り詰め）
 export const int M_GLOAD = 14;     // a=dst, b=グローバルスロット番号
 export const int M_GSTORE = 15;    // a=グローバルスロット番号, b=src
+export const int M_SCONCAT = 16;   // a=dst, b=左str, c=右str（連結して新しいstr値）
+export const int M_SCMP = 17;      // a=dst(bool), b=左str, c=右str, imm=0:== 1:!=
+export const int M_SLEN = 18;      // a=dst, b=str（バイト長）
+export const int M_SBYTE = 19;     // a=dst, b=str, c=添字（バイト値）
+export const int M_ITOS = 20;      // a=dst(str), b=src, c=bool型なら1（数値→文字列）
+export const int M_ANEW = 21;      // a=dst（空スライスを確保）
+export const int M_AGET = 22;      // a=dst, b=slice, c=添字
+export const int M_ASET = 23;      // a=slice, b=添字, c=src
+export const int M_ALEN = 24;      // a=dst, b=slice
+export const int M_APUSH = 25;     // a=slice, b=src
+export const int M_APOP = 26;      // a=dst, b=slice
+export const int M_ACOPY = 27;     // a=dst, b=src（ディスクリプタ複製。データは共有＝Cmのスライス値渡し）
+export const int M_RNEW = 28;      // a=dst, imm=構造体番号（ゼロ初期化のレコード確保）
+export const int M_RGET = 29;      // a=dst, b=rec, imm=フィールドオフセット
+export const int M_RSET = 30;      // a=rec, b=src, imm=フィールドオフセット
+export const int M_RCOPY = 31;     // a=dst, b=src, imm=構造体番号（レイアウトに従う深いコピー＝Cmの値意味論）
 
 // MIRプログラム（関数表＋命令アリーナ＋文字列表・引数プール）
 export struct MirProgram {
@@ -45,6 +61,11 @@ export struct MirProgram {
     int nlabels;
     // グローバル変数のスロット数（実行系が共有ストレージを確保する）
     int nglobals;
+    // 構造体レイアウト表（RCOPYの深いコピーと--emit表示用。フィールド型は実行時型コード）
+    int[] rt_sf_start;
+    int[] rt_sf_len;
+    int[] rt_sf_types;
+    string[] rt_struct_names;
 }
 
 export impl MirProgram {
@@ -64,6 +85,10 @@ export impl MirProgram {
         self.argpool = [];
         self.nlabels = 0;
         self.nglobals = 0;
+        self.rt_sf_start = [];
+        self.rt_sf_len = [];
+        self.rt_sf_types = [];
+        self.rt_struct_names = [];
     }
 
     // 関数名から関数番号を引く（-1=なし）

@@ -21,6 +21,13 @@ export LirProgram lower_to_lir(MirProgram* m) {
         l.argpool.push(m->argpool[i]);
     }
     l.nglobals = m->nglobals;
+    for (int i = 0; i < m->rt_sf_start.len(); i++) {
+        l.rt_sf_start.push(m->rt_sf_start[i]);
+        l.rt_sf_len.push(m->rt_sf_len[i]);
+    }
+    for (int i = 0; i < m->rt_sf_types.len(); i++) {
+        l.rt_sf_types.push(m->rt_sf_types[i]);
+    }
     for (int fi = 0; fi < m->fname.len(); fi++) {
         l.fname.push(m->fname[fi]);
         l.fnparams.push(m->fnparams[fi]);

@@ -136,7 +136,8 @@ string format_inst(MirProgram* p, int i) {
     if (op_code == M_LABEL) {
         return "L" + to_radix(aa, 10) + ":";
     }
-    return "  ?";
+    return "  op" + to_radix(op_code, 10) + " " + reg_name(aa) + ", " + to_radix(bb, 10) + ", "
+        + to_radix(cc, 10) + ", " + to_radix(ii, 10);
 }
 
 // MIR全体をダンプする
