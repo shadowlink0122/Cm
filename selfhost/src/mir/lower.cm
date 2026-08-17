@@ -121,6 +121,13 @@ export impl MirLower {
         return r;
     }
 
+    // レジスタの型を後から確定する（match式のdstは最初の腕の値型で決まる）
+    void set_reg_type(int r, int reg_type) {
+        if (r >= 0 && r < self.reg_types.len()) {
+            self.reg_types[r] = reg_type;
+        }
+    }
+
     // レジスタの実行時型コード（範囲外はlong扱い）
     int reg_type_of(int r) {
         if (r < 0 || r >= self.reg_types.len()) {
@@ -391,6 +398,9 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
         Expr::Method(mc) => {
             return lower_method(m, a, ei, mc);
         }
+        Expr::Match(mx) => {
+            return lower_match_expr(m, a, ei, mx);
+        }
         Expr::ArrayLit(al) => {
             int elem_rt = -1;
             if (expected_rt >= 0 && rt_is_slice(expected_rt)) {
@@ -453,6 +463,70 @@ Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
         }
     }
     return Option::None;
+}
+
+// match式: パターンとの等価比較の連鎖として展開し、最初に一致した腕の値をdstへ入れる。
+// ワイルドカード腕（パターン-1）は無条件に採用される。どの腕も一致しない場合は0
+Option<int> lower_match_expr(MirLower* m, Ast* a, int ei, MatchEx mx) {
+    const Option<int> subject = lower_expr(m, a, mx.subject, -1);
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    const int srt = m->reg_type_of(subject.unwrap());
+    // dstの型は最初の腕の値で確定する（それまではlongの仮置き）
+    const int dst = m->new_reg_typed(0);
+    bool dst_typed = false;
+    const int l_end = m->new_label();
+    bool has_wildcard = false;
+    for (int i = 0; i < mx.arm_count; i++) {
+        const int pat = a->mat_pat[mx.arm_start + i];
+        if (pat < 0) {
+            // ワイルドカード: 無条件に値を入れて終了
+            const Option<int> v = lower_expr(m, a, a->mat_val[mx.arm_start + i], -1);
+            if (v.is_none()) {
+                return Option::None;
+            }
+            if (!dst_typed) {
+                m->set_reg_type(dst, m->reg_type_of(v.unwrap()));
+                dst_typed = true;
+            }
+            m->emit(M_COPY, dst, v.unwrap(), -1, 0);
+            m->emit(M_JMP, l_end, -1, -1, 0);
+            has_wildcard = true;
+            break;
+        }
+        const Option<int> pv = lower_expr(m, a, pat, srt);
+        if (pv.is_none()) {
+            return Option::None;
+        }
+        const int hit = m->new_reg_typed(1);
+        if (srt == 2 && m->reg_type_of(pv.unwrap()) == 2) {
+            m->emit(M_SCMP, hit, subject.unwrap(), pv.unwrap(), 0);
+        } else {
+            m->emit(M_BIN, hit, subject.unwrap(), pv.unwrap(), (OpCode::Eq as int) as long);
+        }
+        const int l_body = m->new_label();
+        const int l_next = m->new_label();
+        m->emit(M_BR, hit, l_body, l_next, 0);
+        m->place_label(l_body);
+        const Option<int> v = lower_expr(m, a, a->mat_val[mx.arm_start + i], -1);
+        if (v.is_none()) {
+            return Option::None;
+        }
+        if (!dst_typed) {
+            m->set_reg_type(dst, m->reg_type_of(v.unwrap()));
+            dst_typed = true;
+        }
+        m->emit(M_COPY, dst, v.unwrap(), -1, 0);
+        m->emit(M_JMP, l_end, -1, -1, 0);
+        m->place_label(l_next);
+    }
+    if (!has_wildcard) {
+        // どの腕も一致しない場合の既定値
+        m->emit(M_CONST, dst, -1, -1, 0);
+    }
+    m->place_label(l_end);
+    return Option::Some(dst);
 }
 
 // 二項演算（&&/||は短絡評価、文字列は連結・比較の専用命令へ）
@@ -565,6 +639,38 @@ Option<int> lower_method(MirLower* m, Ast* a, int ei, MethodEx mc) {
         }
         m->set_error(msgf(MsgId::UnknownFunction, ["string." + mc.name]), line, col);
         return Option::None;
+    }
+    if (rt_is_struct(ort)) {
+        // ユーザ定義メソッド: Type::name の関数を呼ぶ。レシーバ（レコードハンドル）は複製せず渡し、
+        // C++実装のselfと同じ参照挙動にする（フィールドレシーバ w.c.bump() も内側ハンドル共有で正しく動く）
+        const string qualified = a->struct_names[ort - TYPE_STRUCT_BASE] + "::" + mc.name;
+        const int fi = m->prog.func_index(qualified);
+        if (fi < 0) {
+            m->set_error(msgf(MsgId::UnknownFunction, [qualified]), line, col);
+            return Option::None;
+        }
+        if (m->prog.fnparams[fi] != mc.arg_count + 1) {
+            m->set_error(msgf(MsgId::ArgCountMismatch,
+                    [qualified, to_radix(m->prog.fnparams[fi] - 1, 10),
+                        to_radix(mc.arg_count, 10)]), line, col);
+            return Option::None;
+        }
+        int[] arg_regs = [obj.unwrap()];
+        for (int i = 0; i < mc.arg_count; i++) {
+            const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + 1 + i]);
+            const Option<int> r = lower_expr(m, a, a->elist[mc.arg_start + i], prt);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            arg_regs.push(emit_value_copy(m, r.unwrap()));
+        }
+        const int pool_start = m->prog.argpool.len();
+        for (int i = 0; i < arg_regs.len(); i++) {
+            m->prog.argpool.push(arg_regs[i]);
+        }
+        const int dst = m->new_reg_typed(rt_of_decl(m->prog.fret[fi]));
+        m->emit(M_CALL, dst, pool_start, arg_regs.len(), fi as long);
+        return Option::Some(dst);
     }
     if (rt_is_slice(ort)) {
         if (mc.name == "len" && mc.arg_count == 0) {
@@ -830,12 +936,61 @@ Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
                 m->emit(M_COPY, reg, v, -1, 0);
             } else if (rt_is_struct(rt)) {
                 m->emit(M_RNEW, reg, -1, -1, (rt - TYPE_STRUCT_BASE) as long);
+                // 引数なしコンストラクタが定義されていれば ()なし宣言でも呼ぶ（C++実装と同じ）
+                const int fi = m->prog.func_index(
+                    a->struct_names[rt - TYPE_STRUCT_BASE] + "::self");
+                if (fi >= 0 && m->prog.fnparams[fi] == 1) {
+                    const int pool_start = m->prog.argpool.len();
+                    m->prog.argpool.push(reg);
+                    const int dummy = m->new_reg_typed(0);
+                    m->emit(M_CALL, dummy, pool_start, 1, fi as long);
+                }
             } else if (rt_is_slice(rt)) {
                 m->emit(M_ANEW, reg, -1, -1, 0);
             } else {
                 m->emit(M_CONST, reg, -1, -1, 0);
             }
             m->define_var(d.name, reg);
+            return Option::Some(true);
+        }
+        Stmt::CtorDecl(cd) => {
+            // Type name(args); コンストラクタ付き宣言
+            const int rt = rt_of_decl(cd.type_tag);
+            const int reg = m->new_reg_typed(rt);
+            m->emit(M_RNEW, reg, -1, -1, (rt - TYPE_STRUCT_BASE) as long);
+            const string qualified = a->struct_names[rt - TYPE_STRUCT_BASE] + "::self";
+            const int fi = m->prog.func_index(qualified);
+            if (fi < 0) {
+                if (cd.arg_count > 0) {
+                    m->set_error(msgf(MsgId::UnknownFunction, [qualified]), line, col);
+                    return Option::None;
+                }
+                // コンストラクタ未定義の Type name(); はゼロ初期化のみ
+                m->define_var(cd.name, reg);
+                return Option::Some(true);
+            }
+            if (m->prog.fnparams[fi] != cd.arg_count + 1) {
+                m->set_error(msgf(MsgId::ArgCountMismatch,
+                        [qualified, to_radix(m->prog.fnparams[fi] - 1, 10),
+                            to_radix(cd.arg_count, 10)]), line, col);
+                return Option::None;
+            }
+            int[] arg_regs = [reg];
+            for (int i = 0; i < cd.arg_count; i++) {
+                const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + 1 + i]);
+                const Option<int> r = lower_expr(m, a, a->elist[cd.arg_start + i], prt);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                arg_regs.push(emit_value_copy(m, r.unwrap()));
+            }
+            const int pool_start = m->prog.argpool.len();
+            for (int i = 0; i < arg_regs.len(); i++) {
+                m->prog.argpool.push(arg_regs[i]);
+            }
+            const int dummy = m->new_reg_typed(0);
+            m->emit(M_CALL, dummy, pool_start, arg_regs.len(), fi as long);
+            m->define_var(cd.name, reg);
             return Option::Some(true);
         }
         Stmt::Assign(asn) => {

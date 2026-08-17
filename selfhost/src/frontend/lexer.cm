@@ -67,7 +67,7 @@ export impl Lexer {
         string[] keywords = [
             "module", "import", "const", "if", "else", "while", "for",
             "return", "break", "continue", "true", "false",
-            "struct", "switch", "case", "auto", "in"
+            "struct", "switch", "case", "auto", "in", "enum", "impl", "match"
         ];
         StringSet kw();
         for (int i = 0; i < keywords.len(); i++) {
@@ -194,7 +194,7 @@ export impl Lexer {
     // 2文字演算子（== != <= >= && || << >> += -= *= /= %= ++ -- ::）の2文字目を返す（融合しないなら-1）
     private int two_char_second(int b) {
         const int b2 = self.peek_byte2();
-        if (b == BYTE_EQ && b2 == BYTE_EQ) {
+        if (b == BYTE_EQ && (b2 == BYTE_EQ || b2 == BYTE_GT)) {
             return b2;
         }
         if (b == BYTE_BANG && b2 == BYTE_EQ) {

@@ -11,6 +11,7 @@ export const int TYPE_LONG = 1;
 export const int TYPE_BOOL = 2;
 export const int TYPE_STR = 3;
 export const int TYPE_SLICE_BASE = 100;
+export const int TYPE_ENUM_BASE = 500;   // 500..999: enum（idx=タグ-500。実行時値はlong）
 export const int TYPE_STRUCT_BASE = 1000;
 
 // 演算子コード（式・複合代入の演算子。MIRのimmへは as int で写す）
@@ -111,6 +112,12 @@ export struct StructEx {
     int field_count;
 }
 
+export struct MatchEx {
+    int subject;
+    int arm_start;  // mat_*プールの開始
+    int arm_count;
+}
+
 // 式ノード（種別ごとに必要な情報だけを持つタグ付きユニオン）
 export enum Expr {
     Num(NumLit),
@@ -126,7 +133,8 @@ export enum Expr {
     Field(FieldEx),
     Method(MethodEx),
     ArrayLit(ArrayEx),
-    StructLit(StructEx)
+    StructLit(StructEx),
+    Match(MatchEx)
 }
 
 // ---- 文ノードのペイロード ----
@@ -135,6 +143,13 @@ export struct DeclSt {
     string name;
     int type_tag;  // TYPE_*
     int init;      // 初期化式(-1=なし)
+}
+
+export struct CtorSt {
+    string name;     // 変数名
+    int type_tag;    // TYPE_STRUCT_BASE+idx
+    int arg_start;   // elistプールの開始
+    int arg_count;
 }
 
 export struct AssignSt {
@@ -212,7 +227,8 @@ export enum Stmt {
     Return(RetSt),
     Break(NoPayload),
     Continue(NoPayload),
-    Block(BlockSt)
+    Block(BlockSt),
+    CtorDecl(CtorSt)
 }
 
 // ASTアリーナ本体
@@ -233,8 +249,10 @@ export struct Ast {
     string[] sfl_names;    // 構造体リテラルのフィールド名
     int[] sfl_exprs;
     int[] slist;           // ブロックの文インデックス
-    int[] swc_expr;        // switchの腕（case値式と本体文のパラレル）
+    int[] swc_expr;        // switch/match文の腕（case値式と本体文のパラレル）
     int[] swc_body;
+    int[] mat_pat;         // match式の腕: パターン式(-1=ワイルドカード)
+    int[] mat_val;         // match式の腕: 値式
 
     // ---- 関数 ----
     string[] fname;
@@ -252,6 +270,13 @@ export struct Ast {
     int[] sfield_len;
     string[] sfield_names;
     int[] sfield_types;  // 型タグ
+
+    // ---- enum（宣言済みのもの。型タグはTYPE_ENUM_BASE+添字） ----
+    string[] enum_names;
+    int[] em_start;      // em_names/em_valuesの開始
+    int[] em_len;
+    string[] em_names;
+    long[] em_values;
 
     // ---- トップレベルのconst/変数宣言（Decl文のインデックス。mainの入口で初期化する） ----
     int[] gdecls;
@@ -274,6 +299,8 @@ export impl Ast {
         self.slist = [];
         self.swc_expr = [];
         self.swc_body = [];
+        self.mat_pat = [];
+        self.mat_val = [];
         self.fname = [];
         self.fret = [];
         self.fbody = [];
@@ -287,6 +314,11 @@ export impl Ast {
         self.sfield_len = [];
         self.sfield_names = [];
         self.sfield_types = [];
+        self.enum_names = [];
+        self.em_start = [];
+        self.em_len = [];
+        self.em_names = [];
+        self.em_values = [];
         self.gdecls = [];
     }
 
@@ -330,5 +362,31 @@ export impl Ast {
     // 構造体フィールドの型タグ
     int struct_field_type(int si, int offset) {
         return self.sfield_types[self.sfield_start[si] + offset];
+    }
+
+    // enum名→添字（-1=なし）
+    int enum_index(string name) {
+        for (int i = 0; i < self.enum_names.len(); i++) {
+            if (self.enum_names[i] == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // enumメンバの位置を引く（-1=なし）
+    int enum_member_offset(int ei, string member) {
+        const int start = self.em_start[ei];
+        for (int i = 0; i < self.em_len[ei]; i++) {
+            if (self.em_names[start + i] == member) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // enumメンバの値
+    long enum_member_value(int ei, int offset) {
+        return self.em_values[self.em_start[ei] + offset];
     }
 }

@@ -182,6 +182,9 @@ bool at_type_name(Parser* p, Ast* a) {
     if (scalar_tag_of(p->text()) >= 0) {
         return true;
     }
+    if (a->enum_index(p->text()) >= 0) {
+        return true;
+    }
     return a->struct_index(p->text()) >= 0;
 }
 
@@ -192,11 +195,16 @@ Option<int> parse_type(Parser* p, Ast* a) {
     }
     int base = scalar_tag_of(p->text());
     if (base < 0) {
-        const int si = a->struct_index(p->text());
-        if (si < 0) {
-            return fail_expr(p, msgf(MsgId::Unsupported, ["type " + p->found_text()]));
+        const int ei = a->enum_index(p->text());
+        if (ei >= 0) {
+            base = TYPE_ENUM_BASE + ei;
+        } else {
+            const int si = a->struct_index(p->text());
+            if (si < 0) {
+                return fail_expr(p, msgf(MsgId::Unsupported, ["type " + p->found_text()]));
+            }
+            base = TYPE_STRUCT_BASE + si;
         }
-        base = TYPE_STRUCT_BASE + si;
     }
     p->advance_tok();
     if (p->is_symbol("[")) {
@@ -208,8 +216,8 @@ Option<int> parse_type(Parser* p, Ast* a) {
         if (expect_symbol(p, "]").is_none()) {
             return Option::None;
         }
-        if (base >= TYPE_STRUCT_BASE) {
-            return fail_expr(p, msgf(MsgId::Unsupported, ["slice of struct type"]));
+        if (base >= TYPE_ENUM_BASE) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["slice of struct or enum type"]));
         }
         if (base == TYPE_VOID) {
             return fail_expr(p, msgf(MsgId::Unsupported, ["slice of void"]));
@@ -642,11 +650,35 @@ Option<int> parse_primary(Parser* p, Ast* a) {
             p->advance_tok();
             return parse_struct_literal(p, a, name, line, col);
         }
+        // Enum::Member はメンバ値の整数定数
+        if (p->text_ahead(1) == "::") {
+            const int ei = a->enum_index(name);
+            if (ei >= 0) {
+                p->advance_tok();
+                p->advance_tok();
+                if (p->kind() != TokenKind::Ident) {
+                    return fail_expr(p, msgf(MsgId::ExpectedButFound, ["enum member",
+                                p->found_text()]));
+                }
+                const int off = a->enum_member_offset(ei, p->text());
+                if (off < 0) {
+                    return fail_expr(p, msgf(MsgId::UnknownVariable,
+                            [name + "::" + p->text()]));
+                }
+                p->advance_tok();
+                return Option::Some(a->push_expr(
+                        Expr::Num(NumLit{value: a->enum_member_value(ei, off)}), line, col));
+            }
+            return fail_expr(p, msgf(MsgId::Unsupported, ["qualified name " + name + "::"]));
+        }
         p->advance_tok();
         if (p->is_symbol("(")) {
             return parse_call(p, a, name, line, col);
         }
         return Option::Some(a->push_expr(Expr::Ident(VarRef{name: name}), line, col));
+    }
+    if (p->is_keyword("match")) {
+        return parse_match_expr(p, a, line, col);
     }
     if (p->is_symbol("(")) {
         p->advance_tok();
@@ -666,6 +698,69 @@ Option<int> parse_primary(Parser* p, Ast* a) {
             ["expression", p->found_text()]
         )
     );
+}
+
+// matchの腕パターン（'_'=ワイルドカードは-1、それ以外は式）
+Option<int> parse_match_pattern(Parser* p, Ast* a) {
+    if (p->kind() == TokenKind::Ident && p->text() == "_") {
+        p->advance_tok();
+        return Option::Some(-1);
+    }
+    return parse_expr(p, a);
+}
+
+// match式: match (式) { パターン => 値式, ... }
+Option<int> parse_match_expr(Parser* p, Ast* a, int line, int col) {
+    p->advance_tok();  // match
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    const Option<int> subject = parse_expr(p, a);
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    int[] pats = [];
+    int[] vals = [];
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_expr(p, msgf(MsgId::UnexpectedEof, ["match"]));
+        }
+        const Option<int> pat = parse_match_pattern(p, a);
+        if (pat.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(p, "=>").is_none()) {
+            return Option::None;
+        }
+        if (p->is_symbol("{")) {
+            return fail_expr(p, msgf(MsgId::Unsupported,
+                    ["block arm in match expression"]));
+        }
+        const Option<int> v = parse_expr(p, a);
+        if (v.is_none()) {
+            return Option::None;
+        }
+        pats.push(pat.unwrap());
+        vals.push(v.unwrap());
+        if (p->is_symbol(",")) {
+            p->advance_tok();
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->mat_pat.len();
+    for (int i = 0; i < pats.len(); i++) {
+        a->mat_pat.push(pats[i]);
+        a->mat_val.push(vals[i]);
+    }
+    return Option::Some(a->push_expr(
+            Expr::Match(MatchEx{subject: subject.unwrap(), arm_start: start,
+                    arm_count: pats.len()}), line, col));
 }
 
 // 構造体リテラルの本体（開き波括弧の位置から。{field: expr, ...}）
@@ -939,6 +1034,38 @@ Option<int> parse_decl_core(Parser* p, Ast* a) {
     }
     const string name = p->text();
     p->advance_tok();
+    if (p->is_symbol("(")) {
+        // コンストラクタ宣言: Type name(args); （構造体型のみ）
+        if (tag < TYPE_STRUCT_BASE) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["constructor call on non-struct"]));
+        }
+        p->advance_tok();
+        int[] arg_exprs = [];
+        if (!p->is_symbol(")")) {
+            while (true) {
+                const Option<int> arg = parse_expr(p, a);
+                if (arg.is_none()) {
+                    return Option::None;
+                }
+                arg_exprs.push(arg.unwrap());
+                if (p->is_symbol(",")) {
+                    p->advance_tok();
+                    continue;
+                }
+                break;
+            }
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        const int start = a->elist.len();
+        for (int i = 0; i < arg_exprs.len(); i++) {
+            a->elist.push(arg_exprs[i]);
+        }
+        return Option::Some(a->push_stmt(
+                Stmt::CtorDecl(CtorSt{name: name, type_tag: tag, arg_start: start,
+                        arg_count: arg_exprs.len()}), line, col));
+    }
     int init = -1;
     if (p->is_symbol("=")) {
         p->advance_tok();
@@ -1138,10 +1265,10 @@ Option<int> parse_stmt(
         );
     }
     if (p->is_keyword("switch")) {
-        return parse_switch(
-            p,
-            a
-        );
+        return parse_switch(p, a);
+    }
+    if (p->is_keyword("match")) {
+        return parse_match_stmt(p, a);
     }
     if (p->is_keyword("return")) {
         p->advance_tok();
@@ -1415,6 +1542,64 @@ Option<int> parse_for(
             line,
             col
     ));
+}
+
+// match文: match (式) { パターン => { ... } ... _ => { ... } }
+// switchと同じ等価比較の連鎖として扱い、ワイルドカード腕はelse相当に置く
+Option<int> parse_match_stmt(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // match
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    const Option<int> subject = parse_expr(p, a);
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    int[] pats = [];
+    int[] bodies = [];
+    int else_body = -1;
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_expr(p, msgf(MsgId::UnexpectedEof, ["match"]));
+        }
+        const Option<int> pat = parse_match_pattern(p, a);
+        if (pat.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(p, "=>").is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_block(p, a);
+        if (body.is_none()) {
+            return Option::None;
+        }
+        if (pat.unwrap() < 0) {
+            else_body = body.unwrap();
+        } else {
+            pats.push(pat.unwrap());
+            bodies.push(body.unwrap());
+        }
+        if (p->is_symbol(",")) {
+            p->advance_tok();
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->swc_expr.len();
+    for (int i = 0; i < pats.len(); i++) {
+        a->swc_expr.push(pats[i]);
+        a->swc_body.push(bodies[i]);
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::Switch(SwitchSt{subject: subject.unwrap(), arm_start: start,
+                    arm_count: pats.len(), else_body: else_body}), line, col));
 }
 
 // switch文: switch(式) { case(値式) { ... } ... else { ... } }
@@ -1691,6 +1876,177 @@ Option<bool> parse_struct_decl(
     return Option::Some(true);
 }
 
+// enum宣言: enum Name { A, B = 5, C }（値は省略時に直前+1、先頭は0）
+Option<bool> parse_enum_decl(Parser* p, Ast* a) {
+    p->advance_tok();  // enum
+    if (p->kind() != TokenKind::Ident) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum name", p->found_text()]));
+    }
+    const string name = p->text();
+    if (a->enum_index(name) >= 0 || a->struct_index(name) >= 0) {
+        return fail_flag(p, msgf(MsgId::DuplicateFunction, [name]));
+    }
+    p->advance_tok();
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    string[] mnames = [];
+    long[] mvalues = [];
+    long next_value = 0;
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_flag(p, msgf(MsgId::UnexpectedEof, ["enum body"]));
+        }
+        if (p->kind() != TokenKind::Ident) {
+            return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum member",
+                        p->found_text()]));
+        }
+        const string member = p->text();
+        p->advance_tok();
+        if (p->is_symbol("(")) {
+            // ペイロード付きメンバは第4段（roadmap）で対応する
+            return fail_flag(p, msgf(MsgId::Unsupported, ["enum member payload"]));
+        }
+        long value = next_value;
+        if (p->is_symbol("=")) {
+            p->advance_tok();
+            bool negative = false;
+            if (p->is_symbol("-")) {
+                negative = true;
+                p->advance_tok();
+            }
+            if (p->kind() != TokenKind::Number) {
+                return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum value",
+                            p->found_text()]));
+            }
+            const Option<long> v = parse_number_text(p->text());
+            if (v.is_none()) {
+                return fail_flag(p, msgf(MsgId::Unsupported, ["numeric literal " +
+                            p->text()]));
+            }
+            value = v.unwrap();
+            if (negative) {
+                value = 0 - value;
+            }
+            p->advance_tok();
+        }
+        mnames.push(member);
+        mvalues.push(value);
+        next_value = value + 1;
+        if (p->is_symbol(",")) {
+            p->advance_tok();
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->em_names.len();
+    for (int i = 0; i < mnames.len(); i++) {
+        a->em_names.push(mnames[i]);
+        a->em_values.push(mvalues[i]);
+    }
+    a->enum_names.push(name);
+    a->em_start.push(start);
+    a->em_len.push(mnames.len());
+    return Option::Some(true);
+}
+
+// implブロック: impl Type { self(引数) {...} 戻り型 メソッド名(引数) {...} ... }
+// メソッドは「第0引数selfを持つ Type::名前 の関数」へ正規化して関数表に登録する
+// （selfはレコードハンドル渡しで参照挙動になり、C++実装のフィールドレシーバコピーバグを構造的に避ける）
+Option<bool> parse_impl_block(Parser* p, Ast* a) {
+    const int line = p->line();
+    p->advance_tok();  // impl
+    if (p->kind() != TokenKind::Ident) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, ["type name", p->found_text()]));
+    }
+    const int si = a->struct_index(p->text());
+    if (si < 0) {
+        return fail_flag(p, msgf(MsgId::Unsupported, ["impl for " + p->found_text()]));
+    }
+    const string type_name = p->text();
+    const int self_tag = TYPE_STRUCT_BASE + si;
+    p->advance_tok();
+    if (p->kind() == TokenKind::Keyword && p->text() == "for") {
+        return fail_flag(p, msgf(MsgId::Unsupported, ["interface impl"]));
+    }
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_flag(p, msgf(MsgId::UnexpectedEof, ["impl body"]));
+        }
+        // 可視性修飾は無視する
+        if (p->kind() == TokenKind::Ident && p->text() == "private") {
+            p->advance_tok();
+        }
+        int ret_tag = TYPE_VOID;
+        string method_name = "";
+        if (p->kind() == TokenKind::Ident && p->text() == "self" &&
+            p->text_ahead(1) == "(") {
+            // コンストラクタ self(...)
+            method_name = "self";
+            p->advance_tok();
+        } else {
+            const Option<int> rt = parse_type(p, a);
+            if (rt.is_none()) {
+                return Option::None;
+            }
+            ret_tag = rt.unwrap();
+            if (p->kind() != TokenKind::Ident) {
+                return fail_flag(p, msgf(MsgId::ExpectedButFound, ["method name",
+                            p->found_text()]));
+            }
+            method_name = p->text();
+            p->advance_tok();
+        }
+        if (expect_symbol(p, "(").is_none()) {
+            return Option::None;
+        }
+        string[] pnames = ["self"];
+        int[] ptypes = [self_tag];
+        if (!p->is_symbol(")")) {
+            while (true) {
+                const Option<int> t = parse_type(p, a);
+                if (t.is_none()) {
+                    return Option::None;
+                }
+                if (p->kind() != TokenKind::Ident) {
+                    return fail_flag(p, msgf(MsgId::ExpectedButFound, ["parameter name",
+                                p->found_text()]));
+                }
+                pnames.push(p->text());
+                ptypes.push(t.unwrap());
+                p->advance_tok();
+                if (p->is_symbol(",")) {
+                    p->advance_tok();
+                    continue;
+                }
+                break;
+            }
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_block(p, a);
+        if (body.is_none()) {
+            return Option::None;
+        }
+        const int pstart = a->param_names.len();
+        for (int i = 0; i < pnames.len(); i++) {
+            a->param_names.push(pnames[i]);
+            a->param_types.push(ptypes[i]);
+        }
+        a->fname.push(type_name + "::" + method_name);
+        a->fret.push(ret_tag);
+        a->fbody.push(body.unwrap());
+        a->fparam_start.push(pstart);
+        a->fparam_len.push(pnames.len());
+        a->fline.push(line);
+    }
+    p->advance_tok();  // '}'
+    return Option::Some(true);
+}
+
 Option<bool> parse_function(
     Parser* p,
     Ast* a
@@ -1809,11 +2165,25 @@ export Option<bool> parse_program(
             }
             continue;
         }
+        if (p->kind() == TokenKind::Ident && p->text() == "export") {
+            // 可視性修飾は単一ファイル処理では意味を持たないため読み飛ばす
+            p->advance_tok();
+            continue;
+        }
         if (p->is_keyword("struct")) {
-            if (parse_struct_decl(
-                    p,
-                    a
-                ).is_none()) {
+            if (parse_struct_decl(p, a).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("enum")) {
+            if (parse_enum_decl(p, a).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("impl")) {
+            if (parse_impl_block(p, a).is_none()) {
                 return Option::None;
             }
             continue;
