@@ -33,7 +33,10 @@ src/
     lower/           AST→MIR lowering（builder=状態 / expr=式 / stmt=文 / program=全体）
     printer.cm       --emit=mir 用ダンプ
   lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
-  sema/              型検査層の骨格（TODO付き定義のみ。第3段でMIR loweringから型付けを分離する）
+  sema/              型検査層の骨格（iface.cm=CheckPass/TypeQuery契約・types.cm=表現。定義のみ）
+  frontend/walk.cm   AST走査契約（AstVisitor。検査・lint系パスの共通基盤。定義のみ）
+  frontend/modules.cm モジュール解決契約（ModuleResolver/ModuleGraph。第6段。定義のみ）
+  mir/opt/           MIR最適化パス契約（MirPass・ConstFold/DeadCode骨格。第7段。定義のみ）
   codegen/           バックエンド入口（現状はrun=LIR評価器）
     iface.cm         Backendインターフェースの骨格（TODO: 第8段で動的ディスパッチへ移行）
     sv.cm            SVバックエンドの骨格（TODO: 第8段でMIR入力の構造的生成を実装）

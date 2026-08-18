@@ -46,15 +46,8 @@ Option<bool> parse_struct_decl(
         );
     }
     const string name = p->text();
-    if (a->struct_index(name)
-        >= 0) {
-        return fail_flag(
-            p,
-            msgf(
-                MsgId::DuplicateFunction,
-                [name]
-            )
-        );
+    if (a->struct_index(name) >= 0 || a->enum_index(name) >= 0) {
+        return fail_flag(p, msgf(MsgId::DuplicateName, [name]));
     }
     p->advance_tok();
     if (expect_symbol(
@@ -97,6 +90,11 @@ Option<bool> parse_struct_decl(
                     ["field name",
                         p->found_text()]));
         }
+        for (int i = 0; i < fnames.len(); i++) {
+            if (fnames[i] == p->text()) {
+                return fail_flag(p, msgf(MsgId::DuplicateName, [name + "." + p->text()]));
+            }
+        }
         fnames.push(p->text());
         ftypes.push(t.unwrap());
         p->advance_tok();
@@ -127,7 +125,7 @@ Option<bool> parse_enum_decl(Parser* p, Ast* a) {
     }
     const string name = p->text();
     if (a->enum_index(name) >= 0 || a->struct_index(name) >= 0) {
-        return fail_flag(p, msgf(MsgId::DuplicateFunction, [name]));
+        return fail_flag(p, msgf(MsgId::DuplicateName, [name]));
     }
     p->advance_tok();
     if (expect_symbol(p, "{").is_none()) {
@@ -172,6 +170,11 @@ Option<bool> parse_enum_decl(Parser* p, Ast* a) {
                 value = 0 - value;
             }
             p->advance_tok();
+        }
+        for (int i = 0; i < mnames.len(); i++) {
+            if (mnames[i] == member) {
+                return fail_flag(p, msgf(MsgId::DuplicateName, [name + "::" + member]));
+            }
         }
         mnames.push(member);
         mvalues.push(value);

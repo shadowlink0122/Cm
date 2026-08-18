@@ -1,0 +1,25 @@
+// セルフホストコンパイラ: 型検査層のインターフェース（TODO: 第3段以降で実装しパイプラインへ接続する）
+// 現状はMIR loweringが型付けを兼ねており、引数型不一致・条件式の非bool・戻り値型不一致などは
+// 検出されない（健全性の主要な穴）。宣言収集→本体検査の独立2パスへ分離するときの契約を先に定める。
+// 具体的な表現の骨格は ./types.cm（TypeChecker/TypeInfo/EnumDef/MethodDef/MonoRequest）を参照。
+// C++実装の参照点: src/internal/types/checking（decl→expr/stmtの2パス・Z5数値ポリシー・G3集約診断）
+module sema.iface;
+
+// 検査パスの共通契約（宣言収集パス・本体検査パスがそれぞれ実装する）
+// TODO(第4段): AST全体を受け取るrun(Ast*)を追加する（Ast型への依存方向を整理してから導入する）
+export interface CheckPass {
+    // パス名（診断・--emitデバッグ表示用）
+    string pass_name();
+    // 実行順（小さいものから走る。宣言収集=10・本体検査=20 のような間隔を空けた番号）
+    int pass_order();
+}
+
+// 式・変数の型引きの契約（本体検査パスとMIR loweringが共有する読み出し口）
+// TODO(第4段): MIR loweringの内蔵型付け（reg_types）をこの契約の実装へ置き換え、
+//   lowering側は型の再計算をやめて検査結果を参照するだけにする
+export interface TypeQuery {
+    // 式ノードの実行時型コード（0=long, 1=bool, 2=str, 100+=スライス, 1000+=構造体。-1=未解決）
+    int expr_type(int expr_index);
+    // 変数名の宣言型タグ（TYPE_*。-1=未定義）
+    int var_type(string name);
+}

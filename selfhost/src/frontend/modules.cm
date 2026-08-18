@@ -1,0 +1,25 @@
+// セルフホストコンパイラ: モジュール解決の骨格（TODO: 第6段で実装する）
+// 現状はimport文を読み飛ばす単一ファイル処理で、複数ファイルのプログラムは扱えない。
+// C++実装の参照点: src/internal/preprocessor/import・src/internal/module（グラフ判定はAST化済み）。
+// 既知バグの注意: 選択importの即時型検査がユーザ定義Optionの衝突を波及させた記録
+// （docs/archive/v0.17.2/bugfix-option-namespace-collision.md）があるため、解決は遅延方式を採る
+module frontend.modules;
+
+// importパスの解決契約
+// TODO(第6段): 相対import（./foo・../bar）とstd::系のライブラリルート解決を実装する
+// TODO(第6段): 循環importの検出と診断（依存スタックの表示）
+export interface ModuleResolver {
+    // importパスを実ファイルパスへ解決する（""=解決失敗）
+    string resolve(string importer_path, string import_path);
+    // 解決済みモジュール数（診断・進捗表示用）
+    int resolved_count();
+}
+
+// モジュールグラフ（解決済みファイルと依存辺。定義のみ）
+// TODO(第6段): トポロジカル順で字句・構文解析し、ASTアリーナへ多ファイルを積む
+export struct ModuleGraph {
+    string[] paths;        // 解決済みファイル（添字がモジュールid）
+    int[] dep_from;        // 依存辺（from→to のモジュールid対）
+    int[] dep_to;
+    bool[] visited;        // 解決中判定（循環検出用）
+}

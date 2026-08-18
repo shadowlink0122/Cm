@@ -1,0 +1,17 @@
+// セルフホストコンパイラ: AST走査のインターフェース（TODO: 検査・整形・lint系パスの共通基盤）
+// タグ付きユニオンのASTはmatchで分解するため、走査の「訪問順」だけを共通化し、
+// 各パスはノード到達時のフックを実装する。C++実装の参照点: ast/target_filtering_visitor
+module frontend.walk;
+
+// 読み取り専用走査のフック契約
+// TODO(第4段): walk_expr/walk_stmt（深さ優先・子は添字順）のフリー関数を実装し、
+//   sema本体検査・未使用変数lint・--emit=ast ダンプをこの契約の実装として書く
+export interface AstVisitor {
+    // 式ノード到達時（expr_index はASTアリーナの添字）
+    void on_expr(int expr_index);
+    // 文ノード到達時
+    void on_stmt(int stmt_index);
+    // 関数本体の開始/終了（スコープ付きパスの区切り）
+    void on_function_begin(int func_index);
+    void on_function_end(int func_index);
+}

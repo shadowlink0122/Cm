@@ -20,6 +20,7 @@ export enum MsgId {
     UnknownFunction,     // 未定義関数: unknown function: {0}
     UnknownVariable,     // 未定義変数: unknown variable: {0}
     DuplicateFunction,   // 関数の再定義: duplicate function: {0}
+    DuplicateName,       // 型・フィールド・変数の再定義: duplicate definition: {0}
     ArgCountMismatch,    // 引数個数不一致: function {0} expects {1} arguments but got {2}
     MainNotFound         // main不在: entry point 'main' not found
 }
@@ -86,6 +87,9 @@ string[] templates_of(MsgId id) {
         }
         MsgId::DuplicateFunction => {
             return ["duplicate function: {0}", "関数が再定義されています: {0}"];
+        }
+        MsgId::DuplicateName => {
+            return ["duplicate definition: {0}", "定義が重複しています: {0}"];
         }
         MsgId::ArgCountMismatch => {
             return [

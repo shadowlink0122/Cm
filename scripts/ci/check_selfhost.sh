@@ -22,6 +22,18 @@ while IFS= read -r t; do
     count=$((count + 1))
 done < selfhost/tests.list
 
+# エラー診断の煙テスト（未対応構文は位置付き診断と終了コード1で拒否される）
+err_rc=0
+err_out=$("$BIN" tests/common/generics/numeric/interface_bound_method_return.cm 2>&1) || err_rc=$?
+if [ "$err_rc" -eq 0 ]; then
+    echo "::error::selfhost should reject unsupported syntax with a nonzero exit code"
+    exit 1
+fi
+case "$err_out" in
+    *"unsupported"*) ;;
+    *) echo "::error::selfhost unsupported-syntax diagnostic missing"; exit 1 ;;
+esac
+
 # jitスポット実行（selfhostコンパイラ自体がjitでも動くこと）
 ./cm run selfhost/src/main.cm -- tests/common/basic/misc/hello_world.cm >/dev/null
 

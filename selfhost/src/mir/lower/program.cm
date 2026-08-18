@@ -109,6 +109,11 @@ export Option<bool> lower_program(MirLower* m, Ast* a) {
     // グローバル変数のスロット割り当て（宣言順）
     for (int i = 0; i < a->gdecls.len(); i++) {
         const DeclSt d = global_decl_of(a, a->gdecls[i]);
+        if (m->find_global(d.name) >= 0) {
+            m->set_error(msgf(MsgId::DuplicateName, [d.name]), a->sline[a->gdecls[i]],
+                a->scol[a->gdecls[i]]);
+            return Option::None;
+        }
         m->define_global(d.name, rt_of_decl(d.type_tag));
     }
     m->prog.nglobals = a->gdecls.len();

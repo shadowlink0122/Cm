@@ -41,11 +41,25 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 
 既存テストは69件（match/enum/メソッド/構造体リテラル系を追加）。ペイロード付きenum（`Option::Some(v)`の束縛match）は第4段。
 
+## 健全性評価（2026-08-18時点）
+
+強み: レイヤー分離（一方向依存の8モジュール構成）・タグ付きユニオンAST・既存テスト69件のCI検証・Diagnostic契約による診断統一・意図的差分の記録。
+一方で健全性の主要な穴は以下で、各段の実装で塞ぐ:
+
+- **型検査の不在**（最重要）: MIR loweringが型付けを兼ね、引数型不一致・条件式の非bool・戻り値型不一致などは検出されない。sema/iface.cmのCheckPass/TypeQuery契約で独立パス化する（第4段）
+- 複数エラー報告なし（最初のエラーで停止）・警告機構なし
+- モジュール解決なし（importは読み飛ばし。frontend/modules.cmの契約で第6段）
+- 対処済み: 評価器のゼロ除算を診断付きトラップ化、struct/enum/フィールド/メンバ/グローバルの重複定義を診断化、未対応構文のエラー系煙テストをCIへ追加（いずれも2026-08-18）
+
 ## 骨格ファイル（全体像のTODO）
 
-未実装層は定義だけの骨格ファイルとしてソースツリーに置き、TODOコメントでC++実装の参照点と既知バグの注意を示す。
+未実装層は定義だけの骨格ファイルとしてソースツリーに置き、TODOコメントでC++実装の参照点と既知バグの注意を示す。実装の内部は持たず、interfaceによる契約を優先する。
 
-- `selfhost/src/sema/types.cm` — 型検査層（TypeKind/TypeInfo・enum表・メソッド表・単相化要求・TypeChecker）
+- `selfhost/src/sema/iface.cm` — 検査パス契約（CheckPass・TypeQuery。MIR内蔵型付けの置き換え先）
+- `selfhost/src/sema/types.cm` — 型検査層の表現（TypeKind/TypeInfo・enum表・メソッド表・単相化要求・TypeChecker）
+- `selfhost/src/frontend/walk.cm` — AST走査契約（AstVisitor。検査・lint・ダンプ系パスの共通基盤）
+- `selfhost/src/frontend/modules.cm` — モジュール解決契約（ModuleResolver・ModuleGraph。第6段）
+- `selfhost/src/mir/opt/iface.cm` — MIR最適化パス契約（MirPass・ConstFold/DeadCodeの骨格。第7段）
 - `selfhost/src/codegen/iface.cm` — Backendインターフェース（バックエンド追加時の共通契約）
 - `selfhost/src/codegen/sv.cm` — SVバックエンド（SvOptions/SvBackend・SV002/SV005/SV008制約の移植方針）
 

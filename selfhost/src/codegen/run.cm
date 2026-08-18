@@ -250,7 +250,13 @@ long exec_func(Evaluator* ev, int fi, long[] args) {
         if (op_code == M_CONST) {
             regs[aa] = ii;
         } else if (op_code == M_BIN) {
-            regs[aa] = eval_bin(ii as int, regs[bb], regs[cc]);
+            // ゼロ除算は評価器自身が診断付きで停止する（コンパイラプロセスをホストの除算例外に晒さない）
+            if ((ii == (OpCode::Div as int) as long || ii == (OpCode::Mod as int) as long) &&
+                regs[cc] == 0) {
+                ev->trap("division by zero");
+            } else {
+                regs[aa] = eval_bin(ii as int, regs[bb], regs[cc]);
+            }
         } else if (op_code == M_NEG) {
             regs[aa] = 0 - regs[bb];
         } else if (op_code == M_NOT) {
