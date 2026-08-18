@@ -1,0 +1,14 @@
+// セルフホストコンパイラ: 診断の共通契約
+// 各ステージ（Lexer / Parser / MirLower）は失敗時に「最初のエラーのメッセージと位置」を保持する。
+// その読み出し口をインターフェースとして統一し、CLIの報告処理はジェネリック境界 <T: Diagnostic> で
+// ステージ型に依存せず書けるようにする
+module diag.iface;
+
+// 失敗時診断の読み出し契約（実装は各ステージの impl X for Diagnostic ブロック）
+export interface Diagnostic {
+    // 最初のエラーメッセージ（成功時は空文字列）
+    string error_message();
+    // エラー位置（1始まりの行・桁。位置が無い場合は0）
+    int error_line();
+    int error_col();
+}

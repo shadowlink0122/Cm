@@ -1,0 +1,457 @@
+// セルフホストコンパイラ: 文のMIR lowering
+// 左辺値（ローカル/グローバル/スライス要素/構造体フィールド）の読み書きと、
+// 宣言（コンストラクタ宣言含む）・代入・制御構文（if/while/for/for-in/switch）のloweringを担当する
+module mir.lower.stmt;
+
+import std::strings::format::*;
+import ../../frontend/ast::*;
+import ../inst::*;
+import ../../diag/messages::*;
+import ./builder::*;
+import ./expr::*;
+
+// ---- 左辺値のlowering ----
+// 書き込み先の分類: 0=ローカルレジスタ, 1=グローバルスロット, 2=スライス要素, 3=構造体フィールド
+struct Place {
+    int kind;
+    int base;    // レジスタ / スロット / sliceレジスタ / recレジスタ
+    int index;   // スライス要素の添字レジスタ / フィールドオフセット
+    int rt;      // 格納先の実行時型コード
+}
+
+Option<bool> lower_place(MirLower* m, Ast* a, int ei, Place* out) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    match (a->exprs[ei]) {
+        Expr::Ident(v) => {
+            const int reg = m->lookup_var(v.name);
+            if (reg >= 0) {
+                out->kind = 0;
+                out->base = reg;
+                out->index = -1;
+                out->rt = m->reg_type_of(reg);
+                return Option::Some(true);
+            }
+            const int slot = m->find_global(v.name);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [v.name]), line, col);
+                return Option::None;
+            }
+            out->kind = 1;
+            out->base = slot;
+            out->index = -1;
+            out->rt = m->global_type(slot);
+            return Option::Some(true);
+        }
+        Expr::Index(ix) => {
+            const Option<int> obj = lower_expr(m, a, ix.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_slice(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["indexing a non-slice value"]), line,
+                    col);
+                return Option::None;
+            }
+            const Option<int> idx = lower_expr(m, a, ix.index, -1);
+            if (idx.is_none()) {
+                return Option::None;
+            }
+            out->kind = 2;
+            out->base = obj.unwrap();
+            out->index = idx.unwrap();
+            out->rt = ort - 100;
+            return Option::Some(true);
+        }
+        Expr::Field(fx) => {
+            const Option<int> obj = lower_expr(m, a, fx.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_struct(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["field access on a non-struct value"]),
+                    line, col);
+                return Option::None;
+            }
+            const int si = ort - TYPE_STRUCT_BASE;
+            const int off = a->struct_field_offset(si, fx.field);
+            if (off < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [fx.field]), line, col);
+                return Option::None;
+            }
+            out->kind = 3;
+            out->base = obj.unwrap();
+            out->index = off;
+            out->rt = rt_of_decl(a->struct_field_type(si, off));
+            return Option::Some(true);
+        }
+        _ => {
+            m->set_error(msgf(MsgId::Unsupported, ["assignment target"]), line, col);
+            return Option::None;
+        }
+    }
+    return Option::None;
+}
+
+// 場所から値を読み出す
+int emit_place_load(MirLower* m, Place* pl) {
+    if (pl->kind == 0) {
+        return pl->base;
+    }
+    const int dst = m->new_reg_typed(pl->rt);
+    if (pl->kind == 1) {
+        m->emit(M_GLOAD, dst, pl->base, -1, 0);
+    } else if (pl->kind == 2) {
+        m->emit(M_AGET, dst, pl->base, pl->index, 0);
+    } else {
+        m->emit(M_RGET, dst, pl->base, -1, pl->index as long);
+    }
+    return dst;
+}
+
+// 場所へ値を書き込む（構造体/スライスは値意味論の複製を挟む）
+void emit_place_store(MirLower* m, Place* pl, int src) {
+    const int v = emit_value_copy(m, src);
+    if (pl->kind == 0) {
+        m->emit(M_COPY, pl->base, v, -1, 0);
+    } else if (pl->kind == 1) {
+        m->emit(M_GSTORE, pl->base, v, -1, 0);
+    } else if (pl->kind == 2) {
+        m->emit(M_ASET, pl->base, pl->index, v, 0);
+    } else {
+        m->emit(M_RSET, pl->base, v, -1, pl->index as long);
+    }
+}
+
+// ---- 文のlowering ----
+export Option<bool> lower_stmt(MirLower* m, Ast* a, int si) {
+    const int line = a->sline[si];
+    const int col = a->scol[si];
+    match (a->stmts[si]) {
+        Stmt::Decl(d) => {
+            const int rt = rt_of_decl(d.type_tag);
+            const int reg = m->new_reg_typed(rt);
+            if (d.init >= 0) {
+                const Option<int> r = lower_expr(m, a, d.init, rt);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                const int v = emit_value_copy(m, r.unwrap());
+                m->emit(M_COPY, reg, v, -1, 0);
+            } else if (rt_is_struct(rt)) {
+                m->emit(M_RNEW, reg, -1, -1, (rt - TYPE_STRUCT_BASE) as long);
+                // 引数なしコンストラクタが定義されていれば ()なし宣言でも呼ぶ（C++実装と同じ）
+                const int fi = m->prog.func_index(
+                    a->struct_names[rt - TYPE_STRUCT_BASE] + "::self");
+                if (fi >= 0 && m->prog.fnparams[fi] == 1) {
+                    const int pool_start = m->prog.argpool.len();
+                    m->prog.argpool.push(reg);
+                    const int dummy = m->new_reg_typed(0);
+                    m->emit(M_CALL, dummy, pool_start, 1, fi as long);
+                }
+            } else if (rt_is_slice(rt)) {
+                m->emit(M_ANEW, reg, -1, -1, 0);
+            } else {
+                m->emit(M_CONST, reg, -1, -1, 0);
+            }
+            m->define_var(d.name, reg);
+            return Option::Some(true);
+        }
+        Stmt::CtorDecl(cd) => {
+            // Type name(args); コンストラクタ付き宣言
+            const int rt = rt_of_decl(cd.type_tag);
+            const int reg = m->new_reg_typed(rt);
+            m->emit(M_RNEW, reg, -1, -1, (rt - TYPE_STRUCT_BASE) as long);
+            const string qualified = a->struct_names[rt - TYPE_STRUCT_BASE] + "::self";
+            const int fi = m->prog.func_index(qualified);
+            if (fi < 0) {
+                if (cd.arg_count > 0) {
+                    m->set_error(msgf(MsgId::UnknownFunction, [qualified]), line, col);
+                    return Option::None;
+                }
+                // コンストラクタ未定義の Type name(); はゼロ初期化のみ
+                m->define_var(cd.name, reg);
+                return Option::Some(true);
+            }
+            if (m->prog.fnparams[fi] != cd.arg_count + 1) {
+                m->set_error(msgf(MsgId::ArgCountMismatch,
+                        [qualified, to_radix(m->prog.fnparams[fi] - 1, 10),
+                            to_radix(cd.arg_count, 10)]), line, col);
+                return Option::None;
+            }
+            int[] arg_regs = [reg];
+            for (int i = 0; i < cd.arg_count; i++) {
+                const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + 1 + i]);
+                const Option<int> r = lower_expr(m, a, a->elist[cd.arg_start + i], prt);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                arg_regs.push(emit_value_copy(m, r.unwrap()));
+            }
+            const int pool_start = m->prog.argpool.len();
+            for (int i = 0; i < arg_regs.len(); i++) {
+                m->prog.argpool.push(arg_regs[i]);
+            }
+            const int dummy = m->new_reg_typed(0);
+            m->emit(M_CALL, dummy, pool_start, arg_regs.len(), fi as long);
+            m->define_var(cd.name, reg);
+            return Option::Some(true);
+        }
+        Stmt::Assign(asn) => {
+            Place pl;
+            if (lower_place(m, a, asn.target, &pl).is_none()) {
+                return Option::None;
+            }
+            const Option<int> r = lower_expr(m, a, asn.value, pl.rt);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            if (asn.op == OpCode::None) {
+                emit_place_store(m, &pl, r.unwrap());
+                return Option::Some(true);
+            }
+            // 複合代入: 読み出し→演算→書き戻し（文字列の += 連結にも対応）
+            const int cur = emit_place_load(m, &pl);
+            if (pl.rt == 2 && asn.op == OpCode::Add) {
+                const int rs = emit_to_str(m, r.unwrap());
+                const int dst = m->new_reg_typed(2);
+                m->emit(M_SCONCAT, dst, cur, rs, 0);
+                emit_place_store(m, &pl, dst);
+                return Option::Some(true);
+            }
+            const int dst = m->new_reg_typed(pl.rt);
+            m->emit(M_BIN, dst, cur, r.unwrap(), (asn.op as int) as long);
+            emit_place_store(m, &pl, dst);
+            return Option::Some(true);
+        }
+        Stmt::IncDec(idc) => {
+            Place pl;
+            if (lower_place(m, a, idc.target, &pl).is_none()) {
+                return Option::None;
+            }
+            const int one = m->new_reg_typed(0);
+            m->emit(M_CONST, one, -1, -1, 1);
+            OpCode code = OpCode::Add;
+            if (idc.step < 0) {
+                code = OpCode::Sub;
+            }
+            const int cur = emit_place_load(m, &pl);
+            const int dst = m->new_reg_typed(pl.rt);
+            m->emit(M_BIN, dst, cur, one, (code as int) as long);
+            emit_place_store(m, &pl, dst);
+            return Option::Some(true);
+        }
+        Stmt::ExprStmt(es) => {
+            const Option<int> r = lower_expr(m, a, es.expr, -1);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            return Option::Some(true);
+        }
+        Stmt::If(ifs) => {
+            const Option<int> cond = lower_expr(m, a, ifs.cond, -1);
+            if (cond.is_none()) {
+                return Option::None;
+            }
+            const int l_then = m->new_label();
+            const int l_else = m->new_label();
+            const int l_end = m->new_label();
+            m->emit(M_BR, cond.unwrap(), l_then, l_else, 0);
+            m->place_label(l_then);
+            if (lower_stmt(m, a, ifs.then_stmt).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_JMP, l_end, -1, -1, 0);
+            m->place_label(l_else);
+            if (ifs.else_stmt >= 0) {
+                if (lower_stmt(m, a, ifs.else_stmt).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->place_label(l_end);
+            return Option::Some(true);
+        }
+        Stmt::While(ws) => {
+            const int l_cond = m->new_label();
+            const int l_body = m->new_label();
+            const int l_end = m->new_label();
+            m->push_loop(l_end, l_cond);
+            m->place_label(l_cond);
+            const Option<int> cond = lower_expr(m, a, ws.cond, -1);
+            if (cond.is_none()) {
+                return Option::None;
+            }
+            m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
+            m->place_label(l_body);
+            if (lower_stmt(m, a, ws.body).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_JMP, l_cond, -1, -1, 0);
+            m->place_label(l_end);
+            m->pop_loop();
+            return Option::Some(true);
+        }
+        Stmt::For(fs) => {
+            // init変数のスコープはfor全体
+            m->push_scope();
+            if (fs.init >= 0) {
+                if (lower_stmt(m, a, fs.init).is_none()) {
+                    return Option::None;
+                }
+            }
+            const int l_cond = m->new_label();
+            const int l_body = m->new_label();
+            const int l_step = m->new_label();
+            const int l_end = m->new_label();
+            m->push_loop(l_end, l_step);
+            m->place_label(l_cond);
+            if (fs.cond >= 0) {
+                const Option<int> cond = lower_expr(m, a, fs.cond, -1);
+                if (cond.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_BR, cond.unwrap(), l_body, l_end, 0);
+            }
+            m->place_label(l_body);
+            if (lower_stmt(m, a, fs.body).is_none()) {
+                return Option::None;
+            }
+            m->place_label(l_step);
+            if (fs.step >= 0) {
+                if (lower_stmt(m, a, fs.step).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->emit(M_JMP, l_cond, -1, -1, 0);
+            m->place_label(l_end);
+            m->pop_loop();
+            m->pop_scope();
+            return Option::Some(true);
+        }
+        Stmt::ForIn(fis) => {
+            // for (x in arr) を添字ループへ脱糖する（要素は各周回でAGETし直す）
+            const Option<int> arr = lower_expr(m, a, fis.iter, -1);
+            if (arr.is_none()) {
+                return Option::None;
+            }
+            const int art = m->reg_type_of(arr.unwrap());
+            if (!rt_is_slice(art)) {
+                m->set_error(msgf(MsgId::Unsupported, ["for-in over a non-slice value"]), line,
+                    col);
+                return Option::None;
+            }
+            m->push_scope();
+            const int len_reg = m->new_reg_typed(0);
+            m->emit(M_ALEN, len_reg, arr.unwrap(), -1, 0);
+            const int idx_reg = m->new_reg_typed(0);
+            m->emit(M_CONST, idx_reg, -1, -1, 0);
+            const int elem_reg = m->new_reg_typed(art - 100);
+            m->define_var(fis.name, elem_reg);
+            const int l_cond = m->new_label();
+            const int l_body = m->new_label();
+            const int l_step = m->new_label();
+            const int l_end = m->new_label();
+            m->push_loop(l_end, l_step);
+            m->place_label(l_cond);
+            const int cmp = m->new_reg_typed(1);
+            m->emit(M_BIN, cmp, idx_reg, len_reg, (OpCode::Lt as int) as long);
+            m->emit(M_BR, cmp, l_body, l_end, 0);
+            m->place_label(l_body);
+            m->emit(M_AGET, elem_reg, arr.unwrap(), idx_reg, 0);
+            if (lower_stmt(m, a, fis.body).is_none()) {
+                return Option::None;
+            }
+            m->place_label(l_step);
+            const int one = m->new_reg_typed(0);
+            m->emit(M_CONST, one, -1, -1, 1);
+            m->emit(M_BIN, idx_reg, idx_reg, one, (OpCode::Add as int) as long);
+            m->emit(M_JMP, l_cond, -1, -1, 0);
+            m->place_label(l_end);
+            m->pop_loop();
+            m->pop_scope();
+            return Option::Some(true);
+        }
+        Stmt::Switch(sw) => {
+            // if-else連鎖として展開する（case値は実行時比較のため、C++実装で値が解決されない
+            // 「case(const変数)」もここでは正しく動く）
+            const Option<int> subject = lower_expr(m, a, sw.subject, -1);
+            if (subject.is_none()) {
+                return Option::None;
+            }
+            const int srt = m->reg_type_of(subject.unwrap());
+            const int l_end = m->new_label();
+            for (int i = 0; i < sw.arm_count; i++) {
+                const Option<int> cv = lower_expr(m, a, a->swc_expr[sw.arm_start + i], srt);
+                if (cv.is_none()) {
+                    return Option::None;
+                }
+                const int hit = m->new_reg_typed(1);
+                if (srt == 2 && m->reg_type_of(cv.unwrap()) == 2) {
+                    // 文字列switch（case("module")等）は内容比較で分岐する
+                    m->emit(M_SCMP, hit, subject.unwrap(), cv.unwrap(), 0);
+                } else {
+                    m->emit(M_BIN, hit, subject.unwrap(), cv.unwrap(),
+                        (OpCode::Eq as int) as long);
+                }
+                const int l_body = m->new_label();
+                const int l_next = m->new_label();
+                m->emit(M_BR, hit, l_body, l_next, 0);
+                m->place_label(l_body);
+                if (lower_stmt(m, a, a->swc_body[sw.arm_start + i]).is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_JMP, l_end, -1, -1, 0);
+                m->place_label(l_next);
+            }
+            if (sw.else_body >= 0) {
+                if (lower_stmt(m, a, sw.else_body).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->place_label(l_end);
+            return Option::Some(true);
+        }
+        Stmt::Return(rs) => {
+            if (rs.value >= 0) {
+                const Option<int> r = lower_expr(m, a, rs.value, -1);
+                if (r.is_none()) {
+                    return Option::None;
+                }
+                // 構造体/スライスの値返しも複製する（呼び出し元と共有しない）
+                m->emit(M_RET, emit_value_copy(m, r.unwrap()), -1, -1, 0);
+            } else {
+                m->emit(M_RET, -1, -1, -1, 0);
+            }
+            return Option::Some(true);
+        }
+        Stmt::Break(np) => {
+            if (!m->in_loop()) {
+                m->set_error(msgf(MsgId::Unsupported, ["break outside loop"]), line, col);
+                return Option::None;
+            }
+            m->emit(M_JMP, m->current_break_label(), -1, -1, 0);
+            return Option::Some(true);
+        }
+        Stmt::Continue(np) => {
+            if (!m->in_loop()) {
+                m->set_error(msgf(MsgId::Unsupported, ["continue outside loop"]), line, col);
+                return Option::None;
+            }
+            m->emit(M_JMP, m->current_continue_label(), -1, -1, 0);
+            return Option::Some(true);
+        }
+        Stmt::Block(bs) => {
+            m->push_scope();
+            for (int i = 0; i < bs.stmt_count; i++) {
+                if (lower_stmt(m, a, a->slist[bs.stmt_start + i]).is_none()) {
+                    return Option::None;
+                }
+            }
+            m->pop_scope();
+            return Option::Some(true);
+        }
+    }
+    return Option::None;
+}

@@ -8,6 +8,7 @@ import std::collections::strset::*;
 import std::strings::from_bytes::*;
 import ./token::*;
 import ../diag/messages::*;
+import ../diag/iface::*;
 
 // ---- バイト値定数（マジックナンバー排除。文字はキャストで定義する） ----
 
@@ -79,20 +80,6 @@ export impl Lexer {
         self.err_msg = "";
         self.err_line = 0;
         self.err_col = 0;
-    }
-
-    // ---- 失敗時の診断アクセサ ----
-
-    string error_message() {
-        return self.err_msg;
-    }
-
-    int error_line() {
-        return self.err_line;
-    }
-
-    int error_col() {
-        return self.err_col;
     }
 
     // 現在位置のバイト（終端はBYTE_EOF）
@@ -344,5 +331,20 @@ export impl Lexer {
             }
         }
         return Option::None;
+    }
+}
+
+// 失敗時診断の読み出し（共通契約Diagnosticの実装）
+export impl Lexer for Diagnostic {
+    string error_message() {
+        return self.err_msg;
+    }
+
+    int error_line() {
+        return self.err_line;
+    }
+
+    int error_col() {
+        return self.err_col;
     }
 }

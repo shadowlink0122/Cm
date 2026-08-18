@@ -1,0 +1,562 @@
+// セルフホストコンパイラ: 式のMIR lowering
+// タグ付きユニオンのASTノードをmatchで分解し、&&/||の短絡評価・文字列演算（連結・比較・自動文字列化）・
+// スライス/構造体アクセス・メソッド/関数呼び出し・match式・printlnの印字展開を担当する。
+// 値意味論の複製（構造体=RCOPY・スライス=ACOPY）もここで挟む
+module mir.lower.expr;
+
+import std::strings::format::*;
+import ../../frontend/ast::*;
+import ../inst::*;
+import ../../diag/messages::*;
+import ./builder::*;
+
+// 値意味論に沿った複製命令を発行する（構造体=深いコピー、スライス=ディスクリプタ複製、他=そのまま）。
+// 複製が必要な型では新しいレジスタを返す
+export int emit_value_copy(MirLower* m, int src) {
+    const int rt = m->reg_type_of(src);
+    if (rt_is_struct(rt)) {
+        const int dst = m->new_reg_typed(rt);
+        m->emit(M_RCOPY, dst, src, -1, (rt - TYPE_STRUCT_BASE) as long);
+        return dst;
+    }
+    if (rt_is_slice(rt)) {
+        const int dst = m->new_reg_typed(rt);
+        m->emit(M_ACOPY, dst, src, -1, 0);
+        return dst;
+    }
+    return src;
+}
+
+// long/boolのレジスタをstrへ変換する（文字列連結の自動文字列化）
+export int emit_to_str(MirLower* m, int src) {
+    if (m->reg_type_of(src) == 2) {
+        return src;
+    }
+    const int conv = m->new_reg_typed(2);
+    int is_bool = 0;
+    if (m->reg_type_of(src) == 1) {
+        is_bool = 1;
+    }
+    m->emit(M_ITOS, conv, src, is_bool, 0);
+    return conv;
+}
+
+// ---- 式のlowering（結果を保持するレジスタ番号を返す） ----
+// expected_rt: 文脈から期待される実行時型コード（不明は-1。型なし構造体リテラル・空配列の型付けに使う）
+export Option<int> lower_expr(MirLower* m, Ast* a, int ei, int expected_rt) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    match (a->exprs[ei]) {
+        Expr::Num(n) => {
+            const int r = m->new_reg_typed(0);
+            m->emit(M_CONST, r, -1, -1, n.value);
+            return Option::Some(r);
+        }
+        Expr::Bool(bl) => {
+            const int r = m->new_reg_typed(1);
+            m->emit(M_CONST, r, -1, -1, bl.value);
+            return Option::Some(r);
+        }
+        Expr::Str(sl) => {
+            const int r = m->new_reg_typed(2);
+            m->emit(M_CONST, r, -1, -1, m->add_str(sl.text) as long);
+            return Option::Some(r);
+        }
+        Expr::Interp(ip) => {
+            m->set_error(msgf(MsgId::Unsupported, ["interpolation outside println"]), line,
+                col);
+            return Option::None;
+        }
+        Expr::Ident(v) => {
+            const int reg = m->lookup_var(v.name);
+            if (reg >= 0) {
+                return Option::Some(reg);
+            }
+            const int slot = m->find_global(v.name);
+            if (slot < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [v.name]), line, col);
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(m->global_type(slot));
+            m->emit(M_GLOAD, dst, slot, -1, 0);
+            return Option::Some(dst);
+        }
+        Expr::Unary(u) => {
+            const Option<int> operand = lower_expr(m, a, u.operand, -1);
+            if (operand.is_none()) {
+                return Option::None;
+            }
+            if (u.op == OpCode::Not) {
+                const int dst = m->new_reg_typed(1);
+                m->emit(M_NOT, dst, operand.unwrap(), -1, 0);
+                return Option::Some(dst);
+            }
+            const int dst = m->new_reg_typed(0);
+            m->emit(M_NEG, dst, operand.unwrap(), -1, 0);
+            return Option::Some(dst);
+        }
+        Expr::Binary(b) => {
+            return lower_binary(m, a, ei, b);
+        }
+        Expr::Call(c) => {
+            return lower_call(m, a, ei, c);
+        }
+        Expr::Cast(cs) => {
+            const Option<int> operand = lower_expr(m, a, cs.operand, -1);
+            if (operand.is_none()) {
+                return Option::None;
+            }
+            if (cs.bits >= 64) {
+                // long幅への拡大は値表現が変わらない
+                return operand;
+            }
+            const int dst = m->new_reg_typed(0);
+            m->emit(M_SEXT, dst, operand.unwrap(), -1, cs.bits as long);
+            return Option::Some(dst);
+        }
+        Expr::Index(ix) => {
+            const Option<int> obj = lower_expr(m, a, ix.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_slice(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["indexing a non-slice value"]), line,
+                    col);
+                return Option::None;
+            }
+            const Option<int> idx = lower_expr(m, a, ix.index, -1);
+            if (idx.is_none()) {
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(ort - 100);
+            m->emit(M_AGET, dst, obj.unwrap(), idx.unwrap(), 0);
+            return Option::Some(dst);
+        }
+        Expr::Field(fx) => {
+            const Option<int> obj = lower_expr(m, a, fx.object, -1);
+            if (obj.is_none()) {
+                return Option::None;
+            }
+            const int ort = m->reg_type_of(obj.unwrap());
+            if (!rt_is_struct(ort)) {
+                m->set_error(msgf(MsgId::Unsupported, ["field access on a non-struct value"]),
+                    line, col);
+                return Option::None;
+            }
+            const int si = ort - TYPE_STRUCT_BASE;
+            const int off = a->struct_field_offset(si, fx.field);
+            if (off < 0) {
+                m->set_error(msgf(MsgId::UnknownVariable, [fx.field]), line, col);
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(rt_of_decl(a->struct_field_type(si, off)));
+            m->emit(M_RGET, dst, obj.unwrap(), -1, off as long);
+            return Option::Some(dst);
+        }
+        Expr::Method(mc) => {
+            return lower_method(m, a, ei, mc);
+        }
+        Expr::Match(mx) => {
+            return lower_match_expr(m, a, ei, mx);
+        }
+        Expr::ArrayLit(al) => {
+            int elem_rt = -1;
+            if (expected_rt >= 0 && rt_is_slice(expected_rt)) {
+                elem_rt = expected_rt - 100;
+            }
+            int[] elem_regs = [];
+            for (int i = 0; i < al.elem_count; i++) {
+                const Option<int> e = lower_expr(m, a, a->elist[al.elem_start + i], elem_rt);
+                if (e.is_none()) {
+                    return Option::None;
+                }
+                elem_regs.push(e.unwrap());
+                if (elem_rt < 0) {
+                    elem_rt = m->reg_type_of(e.unwrap());
+                }
+            }
+            if (elem_rt < 0) {
+                elem_rt = 0;
+            }
+            if (elem_rt >= 100) {
+                m->set_error(msgf(MsgId::Unsupported, ["nested slice literal"]), line, col);
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(100 + elem_rt);
+            m->emit(M_ANEW, dst, -1, -1, 0);
+            for (int i = 0; i < elem_regs.len(); i++) {
+                m->emit(M_APUSH, dst, elem_regs[i], -1, 0);
+            }
+            return Option::Some(dst);
+        }
+        Expr::StructLit(st) => {
+            int si = -1;
+            if (st.type_name != "") {
+                si = a->struct_index(st.type_name);
+            } else if (expected_rt >= TYPE_STRUCT_BASE) {
+                si = expected_rt - TYPE_STRUCT_BASE;
+            }
+            if (si < 0) {
+                m->set_error(msgf(MsgId::Unsupported,
+                        ["struct literal without a known type"]), line, col);
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(TYPE_STRUCT_BASE + si);
+            m->emit(M_RNEW, dst, -1, -1, si as long);
+            for (int i = 0; i < st.field_count; i++) {
+                const int off = a->struct_field_offset(si, a->sfl_names[st.field_start + i]);
+                if (off < 0) {
+                    m->set_error(msgf(MsgId::UnknownVariable,
+                            [a->sfl_names[st.field_start + i]]), line, col);
+                    return Option::None;
+                }
+                const int frt = rt_of_decl(a->struct_field_type(si, off));
+                const Option<int> fv = lower_expr(m, a, a->sfl_exprs[st.field_start + i], frt);
+                if (fv.is_none()) {
+                    return Option::None;
+                }
+                m->emit(M_RSET, dst, fv.unwrap(), -1, off as long);
+            }
+            return Option::Some(dst);
+        }
+    }
+    return Option::None;
+}
+
+// match式: パターンとの等価比較の連鎖として展開し、最初に一致した腕の値をdstへ入れる。
+// ワイルドカード腕（パターン-1）は無条件に採用される。どの腕も一致しない場合は0
+Option<int> lower_match_expr(MirLower* m, Ast* a, int ei, MatchEx mx) {
+    const Option<int> subject = lower_expr(m, a, mx.subject, -1);
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    const int srt = m->reg_type_of(subject.unwrap());
+    // dstの型は最初の腕の値で確定する（それまではlongの仮置き）
+    const int dst = m->new_reg_typed(0);
+    bool dst_typed = false;
+    const int l_end = m->new_label();
+    bool has_wildcard = false;
+    for (int i = 0; i < mx.arm_count; i++) {
+        const int pat = a->mat_pat[mx.arm_start + i];
+        if (pat < 0) {
+            // ワイルドカード: 無条件に値を入れて終了
+            const Option<int> v = lower_expr(m, a, a->mat_val[mx.arm_start + i], -1);
+            if (v.is_none()) {
+                return Option::None;
+            }
+            if (!dst_typed) {
+                m->set_reg_type(dst, m->reg_type_of(v.unwrap()));
+                dst_typed = true;
+            }
+            m->emit(M_COPY, dst, v.unwrap(), -1, 0);
+            m->emit(M_JMP, l_end, -1, -1, 0);
+            has_wildcard = true;
+            break;
+        }
+        const Option<int> pv = lower_expr(m, a, pat, srt);
+        if (pv.is_none()) {
+            return Option::None;
+        }
+        const int hit = m->new_reg_typed(1);
+        if (srt == 2 && m->reg_type_of(pv.unwrap()) == 2) {
+            m->emit(M_SCMP, hit, subject.unwrap(), pv.unwrap(), 0);
+        } else {
+            m->emit(M_BIN, hit, subject.unwrap(), pv.unwrap(), (OpCode::Eq as int) as long);
+        }
+        const int l_body = m->new_label();
+        const int l_next = m->new_label();
+        m->emit(M_BR, hit, l_body, l_next, 0);
+        m->place_label(l_body);
+        const Option<int> v = lower_expr(m, a, a->mat_val[mx.arm_start + i], -1);
+        if (v.is_none()) {
+            return Option::None;
+        }
+        if (!dst_typed) {
+            m->set_reg_type(dst, m->reg_type_of(v.unwrap()));
+            dst_typed = true;
+        }
+        m->emit(M_COPY, dst, v.unwrap(), -1, 0);
+        m->emit(M_JMP, l_end, -1, -1, 0);
+        m->place_label(l_next);
+    }
+    if (!has_wildcard) {
+        // どの腕も一致しない場合の既定値
+        m->emit(M_CONST, dst, -1, -1, 0);
+    }
+    m->place_label(l_end);
+    return Option::Some(dst);
+}
+
+// 二項演算（&&/||は短絡評価、文字列は連結・比較の専用命令へ）
+Option<int> lower_binary(MirLower* m, Ast* a, int ei, BinaryEx b) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    if (b.op == OpCode::And || b.op == OpCode::Or) {
+        const Option<int> lhs = lower_expr(m, a, b.lhs, -1);
+        if (lhs.is_none()) {
+            return Option::None;
+        }
+        const int dst = m->new_reg_typed(1);
+        const int l_rhs = m->new_label();
+        const int l_short = m->new_label();
+        const int l_end = m->new_label();
+        if (b.op == OpCode::And) {
+            // lhsが偽なら右辺を評価せずfalse
+            m->emit(M_BR, lhs.unwrap(), l_rhs, l_short, 0);
+        } else {
+            // lhsが真なら右辺を評価せずtrue
+            m->emit(M_BR, lhs.unwrap(), l_short, l_rhs, 0);
+        }
+        m->place_label(l_rhs);
+        const Option<int> rhs = lower_expr(m, a, b.rhs, -1);
+        if (rhs.is_none()) {
+            return Option::None;
+        }
+        m->emit(M_COPY, dst, rhs.unwrap(), -1, 0);
+        m->emit(M_JMP, l_end, -1, -1, 0);
+        m->place_label(l_short);
+        long short_value = 0;
+        if (b.op == OpCode::Or) {
+            short_value = 1;
+        }
+        m->emit(M_CONST, dst, -1, -1, short_value);
+        m->place_label(l_end);
+        return Option::Some(dst);
+    }
+    const Option<int> lhs = lower_expr(m, a, b.lhs, -1);
+    if (lhs.is_none()) {
+        return Option::None;
+    }
+    const Option<int> rhs = lower_expr(m, a, b.rhs, -1);
+    if (rhs.is_none()) {
+        return Option::None;
+    }
+    const int lrt = m->reg_type_of(lhs.unwrap());
+    const int rrt = m->reg_type_of(rhs.unwrap());
+    if (lrt == 2 || rrt == 2) {
+        // 文字列が絡む演算: + は連結（数値側はITOSで文字列化）、==/!= は内容比較
+        if (b.op == OpCode::Add) {
+            const int ls = emit_to_str(m, lhs.unwrap());
+            const int rs = emit_to_str(m, rhs.unwrap());
+            const int dst = m->new_reg_typed(2);
+            m->emit(M_SCONCAT, dst, ls, rs, 0);
+            return Option::Some(dst);
+        }
+        if ((b.op == OpCode::Eq || b.op == OpCode::Ne) && lrt == 2 && rrt == 2) {
+            const int dst = m->new_reg_typed(1);
+            long mode = 0;
+            if (b.op == OpCode::Ne) {
+                mode = 1;
+            }
+            m->emit(M_SCMP, dst, lhs.unwrap(), rhs.unwrap(), mode);
+            return Option::Some(dst);
+        }
+        m->set_error(msgf(MsgId::Unsupported, ["string operand in binary expression"]), line,
+            col);
+        return Option::None;
+    }
+    if (lrt >= 100 || rrt >= 100) {
+        m->set_error(msgf(MsgId::Unsupported, ["aggregate operand in binary expression"]),
+            line, col);
+        return Option::None;
+    }
+    const bool is_cmp = b.op == OpCode::Eq || b.op == OpCode::Ne || b.op == OpCode::Lt ||
+        b.op == OpCode::Le || b.op == OpCode::Gt || b.op == OpCode::Ge;
+    int dst_rt = 0;
+    if (is_cmp) {
+        dst_rt = 1;
+    }
+    const int dst = m->new_reg_typed(dst_rt);
+    m->emit(M_BIN, dst, lhs.unwrap(), rhs.unwrap(), (b.op as int) as long);
+    return Option::Some(dst);
+}
+
+// 組み込みメソッド（str: len/byte_len/byte_at、slice: len/push/pop）
+Option<int> lower_method(MirLower* m, Ast* a, int ei, MethodEx mc) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    const Option<int> obj = lower_expr(m, a, mc.object, -1);
+    if (obj.is_none()) {
+        return Option::None;
+    }
+    const int ort = m->reg_type_of(obj.unwrap());
+    if (ort == 2) {
+        if ((mc.name == "len" || mc.name == "byte_len") && mc.arg_count == 0) {
+            const int dst = m->new_reg_typed(0);
+            m->emit(M_SLEN, dst, obj.unwrap(), -1, 0);
+            return Option::Some(dst);
+        }
+        if (mc.name == "byte_at" && mc.arg_count == 1) {
+            const Option<int> idx = lower_expr(m, a, a->elist[mc.arg_start], -1);
+            if (idx.is_none()) {
+                return Option::None;
+            }
+            const int dst = m->new_reg_typed(0);
+            m->emit(M_SBYTE, dst, obj.unwrap(), idx.unwrap(), 0);
+            return Option::Some(dst);
+        }
+        m->set_error(msgf(MsgId::UnknownFunction, ["string." + mc.name]), line, col);
+        return Option::None;
+    }
+    if (rt_is_struct(ort)) {
+        // ユーザ定義メソッド: Type::name の関数を呼ぶ。レシーバ（レコードハンドル）は複製せず渡し、
+        // C++実装のselfと同じ参照挙動にする（フィールドレシーバ w.c.bump() も内側ハンドル共有で正しく動く）
+        const string qualified = a->struct_names[ort - TYPE_STRUCT_BASE] + "::" + mc.name;
+        const int fi = m->prog.func_index(qualified);
+        if (fi < 0) {
+            m->set_error(msgf(MsgId::UnknownFunction, [qualified]), line, col);
+            return Option::None;
+        }
+        if (m->prog.fnparams[fi] != mc.arg_count + 1) {
+            m->set_error(msgf(MsgId::ArgCountMismatch,
+                    [qualified, to_radix(m->prog.fnparams[fi] - 1, 10),
+                        to_radix(mc.arg_count, 10)]), line, col);
+            return Option::None;
+        }
+        int[] arg_regs = [obj.unwrap()];
+        for (int i = 0; i < mc.arg_count; i++) {
+            const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + 1 + i]);
+            const Option<int> r = lower_expr(m, a, a->elist[mc.arg_start + i], prt);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            arg_regs.push(emit_value_copy(m, r.unwrap()));
+        }
+        const int pool_start = m->prog.argpool.len();
+        for (int i = 0; i < arg_regs.len(); i++) {
+            m->prog.argpool.push(arg_regs[i]);
+        }
+        const int dst = m->new_reg_typed(rt_of_decl(m->prog.fret[fi]));
+        m->emit(M_CALL, dst, pool_start, arg_regs.len(), fi as long);
+        return Option::Some(dst);
+    }
+    if (rt_is_slice(ort)) {
+        if (mc.name == "len" && mc.arg_count == 0) {
+            const int dst = m->new_reg_typed(0);
+            m->emit(M_ALEN, dst, obj.unwrap(), -1, 0);
+            return Option::Some(dst);
+        }
+        if (mc.name == "push" && mc.arg_count == 1) {
+            const Option<int> v = lower_expr(m, a, a->elist[mc.arg_start], ort - 100);
+            if (v.is_none()) {
+                return Option::None;
+            }
+            m->emit(M_APUSH, obj.unwrap(), v.unwrap(), -1, 0);
+            const int dummy = m->new_reg_typed(0);
+            m->emit(M_CONST, dummy, -1, -1, 0);
+            return Option::Some(dummy);
+        }
+        if (mc.name == "pop" && mc.arg_count == 0) {
+            const int dst = m->new_reg_typed(ort - 100);
+            m->emit(M_APOP, dst, obj.unwrap(), -1, 0);
+            return Option::Some(dst);
+        }
+        m->set_error(msgf(MsgId::UnknownFunction, ["slice." + mc.name]), line, col);
+        return Option::None;
+    }
+    m->set_error(msgf(MsgId::UnknownFunction, [mc.name]), line, col);
+    return Option::None;
+}
+
+// 関数呼び出し（printlnは印字命令列へ展開する）
+Option<int> lower_call(MirLower* m, Ast* a, int ei, CallEx c) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    if (c.name == "println") {
+        if (c.arg_count != 1) {
+            m->set_error(msgf(MsgId::ArgCountMismatch,
+                    ["println", "1", to_radix(c.arg_count, 10)]), line, col);
+            return Option::None;
+        }
+        if (lower_println(m, a, a->elist[c.arg_start]).is_none()) {
+            return Option::None;
+        }
+        // println式の値は使われない前提で0を返す
+        const int dummy = m->new_reg_typed(0);
+        m->emit(M_CONST, dummy, -1, -1, 0);
+        return Option::Some(dummy);
+    }
+    const int fi = m->prog.func_index(c.name);
+    if (fi < 0) {
+        m->set_error(msgf(MsgId::UnknownFunction, [c.name]), line, col);
+        return Option::None;
+    }
+    if (m->prog.fnparams[fi] != c.arg_count) {
+        m->set_error(msgf(MsgId::ArgCountMismatch,
+                [c.name, to_radix(m->prog.fnparams[fi], 10), to_radix(c.arg_count, 10)]), line,
+            col);
+        return Option::None;
+    }
+    // 引数を評価し、値意味論の複製（構造体=RCOPY・スライス=ACOPY）を挟んでargpoolへ積む
+    int[] arg_regs = [];
+    for (int i = 0; i < c.arg_count; i++) {
+        const int prt = rt_of_decl(a->param_types[a->fparam_start[fi] + i]);
+        const Option<int> r = lower_expr(m, a, a->elist[c.arg_start + i], prt);
+        if (r.is_none()) {
+            return Option::None;
+        }
+        arg_regs.push(emit_value_copy(m, r.unwrap()));
+    }
+    const int pool_start = m->prog.argpool.len();
+    for (int i = 0; i < arg_regs.len(); i++) {
+        m->prog.argpool.push(arg_regs[i]);
+    }
+    const int dst = m->new_reg_typed(rt_of_decl(m->prog.fret[fi]));
+    m->emit(M_CALL, dst, pool_start, c.arg_count, fi as long);
+    return Option::Some(dst);
+}
+
+// 式のレジスタを印字する（集約型は診断で拒否＝C++実装のG3と同等）
+Option<bool> emit_print_reg(MirLower* m, int reg, int line, int col) {
+    const int rt = m->reg_type_of(reg);
+    if (rt >= 100) {
+        m->set_error(msgf(MsgId::Unsupported, ["formatting an aggregate value"]), line, col);
+        return Option::None;
+    }
+    m->emit(M_PRINT_VAL, reg, rt, -1, 0);
+    return Option::Some(true);
+}
+
+// printlnの引数を印字命令列へ展開する（文字列/補間/値）
+Option<bool> lower_println(MirLower* m, Ast* a, int ei) {
+    const int line = a->eline[ei];
+    const int col = a->ecol[ei];
+    match (a->exprs[ei]) {
+        Expr::Str(sl) => {
+            m->emit(M_PRINT_STR, m->add_str(sl.text), -1, -1, 0);
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
+        }
+        Expr::Interp(ip) => {
+            for (int i = 0; i < ip.seg_count; i++) {
+                if (a->iseg_is_expr[ip.seg_start + i] == 1) {
+                    const Option<int> r = lower_expr(m, a, a->iseg_expr[ip.seg_start + i], -1);
+                    if (r.is_none()) {
+                        return Option::None;
+                    }
+                    if (emit_print_reg(m, r.unwrap(), line, col).is_none()) {
+                        return Option::None;
+                    }
+                } else {
+                    m->emit(M_PRINT_STR, m->add_str(a->iseg_text[ip.seg_start + i]), -1, -1,
+                        0);
+                }
+            }
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
+        }
+        _ => {
+            const Option<int> r = lower_expr(m, a, ei, -1);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            if (emit_print_reg(m, r.unwrap(), line, col).is_none()) {
+                return Option::None;
+            }
+            m->emit(M_PRINT_NL, -1, -1, -1, 0);
+            return Option::Some(true);
+        }
+    }
+    return Option::None;
+}

@@ -1,0 +1,251 @@
+// セルフホストコンパイラ: MIR loweringの状態（ビルダー）
+// 出力のMirProgramと、診断・仮想レジスタ（実行時型コード付き）・スコープ・ループ文脈・
+// グローバル表を管理する。式・文・プログラムのloweringは機能別モジュール（expr/stmt/program）の
+// フリー関数が本モジュールの公開APIで行う。
+// 実行時型コード: 0=long, 1=bool, 2=str, 100+要素=スライス, 1000+番号=構造体
+module mir.lower.builder;
+
+import ../../frontend/ast::*;
+import ../inst::*;
+import ../../diag/iface::*;
+
+// 宣言型タグ（TYPE_*）を実行時型コードへ写す
+export int rt_of_decl(int type_tag) {
+    if (type_tag >= TYPE_STRUCT_BASE) {
+        return type_tag;
+    }
+    if (type_tag >= TYPE_SLICE_BASE) {
+        return 100 + rt_of_decl(type_tag - TYPE_SLICE_BASE);
+    }
+    if (type_tag == TYPE_BOOL) {
+        return 1;
+    }
+    if (type_tag == TYPE_STR) {
+        return 2;
+    }
+    return 0;
+}
+
+// 実行時型コードの分類
+export bool rt_is_slice(int rt) {
+    return rt >= 100 && rt < TYPE_STRUCT_BASE;
+}
+
+export bool rt_is_struct(int rt) {
+    return rt >= TYPE_STRUCT_BASE;
+}
+
+// lowering状態（出力のMirProgramと、現在関数のレジスタ・スコープ・ループ文脈）
+export struct MirLower {
+    MirProgram prog;
+    // 診断（最初のエラーを保持）
+    private bool failed;
+    private string err_msg;
+    private int err_line;
+    private int err_col;
+    // グローバル変数（名前→スロット。型は実行時型コード）
+    private string[] gnames;
+    private int[] gtypes;
+    // 現在関数の状態
+    private int nregs;
+    private int[] reg_types;
+    private string[] var_names;
+    private int[] var_regs;
+    private int[] var_depths;
+    private int scope_depth;
+    private int[] break_labels;
+    private int[] continue_labels;
+}
+
+export impl MirLower {
+    self() {
+        MirProgram mp();
+        self.prog = move mp;
+        // str値0を空文字列として予約する（構造体・グローバルのゼロ初期化が""になる）
+        self.prog.strtab.push("");
+        self.failed = false;
+        self.err_msg = "";
+        self.err_line = 0;
+        self.err_col = 0;
+        self.gnames = [];
+        self.gtypes = [];
+        self.nregs = 0;
+        self.reg_types = [];
+        self.var_names = [];
+        self.var_regs = [];
+        self.var_depths = [];
+        self.scope_depth = 0;
+        self.break_labels = [];
+        self.continue_labels = [];
+    }
+
+    // ---- 診断 ----
+
+    void set_error(string msg, int line, int col) {
+        if (!self.failed) {
+            self.failed = true;
+            self.err_msg = msg;
+            self.err_line = line;
+            self.err_col = col;
+        }
+    }
+
+    // ---- 命令発行 ----
+
+    void emit(int op_code, int aa, int bb, int cc, long ii) {
+        self.prog.op.push(op_code);
+        self.prog.a.push(aa);
+        self.prog.b.push(bb);
+        self.prog.c.push(cc);
+        self.prog.imm.push(ii);
+    }
+
+    int new_reg_typed(int reg_type) {
+        const int r = self.nregs;
+        self.nregs = self.nregs + 1;
+        self.reg_types.push(reg_type);
+        return r;
+    }
+
+    // レジスタの型を後から確定する（match式のdstは最初の腕の値型で決まる）
+    void set_reg_type(int r, int reg_type) {
+        if (r >= 0 && r < self.reg_types.len()) {
+            self.reg_types[r] = reg_type;
+        }
+    }
+
+    // レジスタの実行時型コード（範囲外はlong扱い）
+    int reg_type_of(int r) {
+        if (r < 0 || r >= self.reg_types.len()) {
+            return 0;
+        }
+        return self.reg_types[r];
+    }
+
+    int new_label() {
+        const int l = self.prog.nlabels;
+        self.prog.nlabels = self.prog.nlabels + 1;
+        return l;
+    }
+
+    void place_label(int l) {
+        self.emit(M_LABEL, l, -1, -1, 0);
+    }
+
+    int add_str(string s) {
+        self.prog.strtab.push(s);
+        return self.prog.strtab.len() - 1;
+    }
+
+    // ---- グローバル変数 ----
+
+    void define_global(string name, int reg_type) {
+        self.gnames.push(name);
+        self.gtypes.push(reg_type);
+    }
+
+    int find_global(string name) {
+        for (int i = 0; i < self.gnames.len(); i++) {
+            if (self.gnames[i] == name) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    int global_type(int slot) {
+        return self.gtypes[slot];
+    }
+
+    // ---- スコープ ----
+
+    void push_scope() {
+        self.scope_depth = self.scope_depth + 1;
+    }
+
+    void pop_scope() {
+        while (self.var_names.len() > 0 &&
+            self.var_depths[self.var_depths.len() - 1] >= self.scope_depth) {
+            self.var_names.pop();
+            self.var_regs.pop();
+            self.var_depths.pop();
+        }
+        self.scope_depth = self.scope_depth - 1;
+    }
+
+    void define_var(string name, int reg) {
+        self.var_names.push(name);
+        self.var_regs.push(reg);
+        self.var_depths.push(self.scope_depth);
+    }
+
+    int lookup_var(string name) {
+        for (int i = self.var_names.len() - 1; i >= 0; i--) {
+            if (self.var_names[i] == name) {
+                return self.var_regs[i];
+            }
+        }
+        return -1;
+    }
+
+    void reset_function() {
+        self.nregs = 0;
+        self.reg_types = [];
+        self.var_names = [];
+        self.var_regs = [];
+        self.var_depths = [];
+        self.scope_depth = 0;
+        self.break_labels = [];
+        self.continue_labels = [];
+    }
+
+    // ---- ループ文脈（break/continueの飛び先） ----
+
+    void push_loop(int break_label, int continue_label) {
+        self.break_labels.push(break_label);
+        self.continue_labels.push(continue_label);
+    }
+
+    void pop_loop() {
+        self.break_labels.pop();
+        self.continue_labels.pop();
+    }
+
+    bool in_loop() {
+        return self.break_labels.len() > 0;
+    }
+
+    int current_break_label() {
+        return self.break_labels[self.break_labels.len() - 1];
+    }
+
+    int current_continue_label() {
+        return self.continue_labels[self.continue_labels.len() - 1];
+    }
+
+    // 関数のlowering完了時に関数表を確定する（レジスタ数・命令範囲）
+    void finish_function(int fi, int inst_start) {
+        self.prog.fnregs[fi] = self.nregs;
+        self.prog.finst_start[fi] = inst_start;
+        self.prog.finst_len[fi] = self.prog.op.len() - inst_start;
+    }
+
+    // lowering完了後にMIRを受け取る（スライスバックの所有権を移動する）
+    MirProgram take_prog() {
+        return move self.prog;
+    }
+}
+
+export impl MirLower for Diagnostic {
+    string error_message() {
+        return self.err_msg;
+    }
+
+    int error_line() {
+        return self.err_line;
+    }
+
+    int error_col() {
+        return self.err_col;
+    }
+}

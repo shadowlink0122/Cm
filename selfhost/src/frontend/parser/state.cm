@@ -1,0 +1,275 @@
+// セルフホストコンパイラ: 構文解析器の状態と基本操作
+// Parser構造体（トークン列・診断状態）・期待/読み飛ばしヘルパー・型名の解析・数値リテラル変換を提供する。
+// 式・文・宣言の解析は機能別モジュール（expr/stmt/decl）のフリー関数が本モジュールの公開APIで行う
+module frontend.parser.state;
+
+import ../token::*;
+import ../ast::*;
+import ../../diag/messages::*;
+import ../../diag/iface::*;
+
+// ---- バイト値定数（数値・文字列デコードの共有定数。マジックナンバー排除） ----
+
+// ---- バイト値定数（補間・エスケープのデコード用） ----
+export const int BYTE_DQUOTE = '"' as int;
+export const int BYTE_BACKSLASH = '\\' as int;
+export const int BYTE_LBRACE = '{' as int;
+export const int BYTE_RBRACE = '}' as int;
+export const int BYTE_LOWER_N = 'n' as int;
+export const int BYTE_LOWER_T = 't' as int;
+export const int BYTE_LOWER_R = 'r' as int;
+export const int BYTE_DIGIT_0 = '0' as int;
+export const int BYTE_DIGIT_9 = '9' as int;
+export const int BYTE_LOWER_A = 'a' as int;
+export const int BYTE_LOWER_F = 'f' as int;
+export const int BYTE_UPPER_A = 'A' as int;
+export const int BYTE_UPPER_F = 'F' as int;
+export const int BYTE_LOWER_X = 'x' as int;
+export const int BYTE_LOWER_B = 'b' as int;
+export const int BYTE_UNDERSCORE = '_' as int;
+export const int BYTE_DOT = '.' as int;
+export const int BYTE_LOWER_E = 'e' as int;
+export const int BYTE_UPPER_E = 'E' as int;
+
+// 解析器本体（トークン列と診断状態。全てスライスバックでデストラクタ無し）
+export struct Parser {
+    private TokenStream toks;
+    private int pos;
+    private bool failed;
+    private string err_msg;
+    private int err_line;
+    private int err_col;
+}
+
+export impl Parser {
+    self(TokenStream tokens) {
+        self.toks = tokens;
+        self.pos = 0;
+        self.failed = false;
+        self.err_msg = "";
+        self.err_line = 0;
+        self.err_col = 0;
+    }
+
+    // ---- エラー診断アクセサ ----
+
+    // 最初のエラーだけを現在トークン位置で記録する
+    void set_error(string msg) {
+        if (!self.failed) {
+            self.failed = true;
+            self.err_msg = msg;
+            self.err_line = self.toks.line_at(self.pos);
+            self.err_col = self.toks.col_at(self.pos);
+        }
+    }
+
+    // ---- トークン読み取り ----
+
+    TokenKind kind() {
+        return self.toks.kind_at(self.pos);
+    }
+
+    string text() {
+        return self.toks.text_at(self.pos);
+    }
+
+    int line() {
+        return self.toks.line_at(self.pos);
+    }
+
+    int col() {
+        return self.toks.col_at(self.pos);
+    }
+
+    TokenKind kind_ahead(int off) {
+        return self.toks.kind_at(self.pos + off);
+    }
+
+    string text_ahead(int off) {
+        return self.toks.text_at(self.pos + off);
+    }
+
+    void advance_tok() {
+        self.pos = self.pos + 1;
+    }
+
+    // for-in判定などの先読み失敗時に巻き戻すための位置保存
+    int save_pos() {
+        return self.pos;
+    }
+
+    void restore_pos(int p) {
+        self.pos = p;
+    }
+
+    bool is_symbol(string s) {
+        return self.kind() == TokenKind::Symbol && self.text() == s;
+    }
+
+    bool is_keyword(string s) {
+        return self.kind() == TokenKind::Keyword && self.text() == s;
+    }
+
+    // 現在トークンの表示名（診断の found 側）
+    string found_text() {
+        if (self.kind() == TokenKind::Eof) {
+            return "end of file";
+        }
+        return "'" + self.text() + "'";
+    }
+}
+
+export impl Parser for Diagnostic {
+    string error_message() {
+        return self.err_msg;
+    }
+
+    int error_line() {
+        return self.err_line;
+    }
+
+    int error_col() {
+        return self.err_col;
+    }
+}
+
+// ---- 失敗ヘルパー（Noneを返しつつ診断を記録する） ----
+export Option<int> fail_expr(Parser* p, string msg) {
+    p->set_error(msg);
+    return Option::None;
+}
+
+export Option<bool> fail_flag(Parser* p, string msg) {
+    p->set_error(msg);
+    return Option::None;
+}
+
+// 期待した記号を消費する（違えばNone）
+export Option<bool> expect_symbol(Parser* p, string s) {
+    if (!p->is_symbol(s)) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, [s, p->found_text()]));
+    }
+    p->advance_tok();
+    return Option::Some(true);
+}
+
+// ---- 型 ----
+// スカラ型名を型タグへ写す（未知の型は-1）
+int scalar_tag_of(string t) {
+    if (t == "void") {
+        return TYPE_VOID;
+    }
+    if (t == "bool") {
+        return TYPE_BOOL;
+    }
+    if (t == "int" || t == "long" || t == "short" || t == "tiny" || t == "uint" ||
+        t == "ulong" || t == "ushort" || t == "utiny" || t == "usize" || t == "isize" ||
+        t == "char") {
+        return TYPE_LONG;
+    }
+    if (t == "string") {
+        return TYPE_STR;
+    }
+    return -1;
+}
+
+// 現在位置が型の先頭か（スカラ型名または宣言済み構造体名）
+export bool at_type_name(Parser* p, Ast* a) {
+    if (p->kind() != TokenKind::Ident) {
+        return false;
+    }
+    if (scalar_tag_of(p->text()) >= 0) {
+        return true;
+    }
+    if (a->enum_index(p->text()) >= 0) {
+        return true;
+    }
+    return a->struct_index(p->text()) >= 0;
+}
+
+// 型を読み取って型タグを返す（base / base[] / base[N]。構造体のスライスは未対応）
+export Option<int> parse_type(Parser* p, Ast* a) {
+    if (p->kind() != TokenKind::Ident) {
+        return fail_expr(p, msgf(MsgId::ExpectedButFound, ["type name", p->found_text()]));
+    }
+    int base = scalar_tag_of(p->text());
+    if (base < 0) {
+        const int ei = a->enum_index(p->text());
+        if (ei >= 0) {
+            base = TYPE_ENUM_BASE + ei;
+        } else {
+            const int si = a->struct_index(p->text());
+            if (si < 0) {
+                return fail_expr(p, msgf(MsgId::Unsupported, ["type " + p->found_text()]));
+            }
+            base = TYPE_STRUCT_BASE + si;
+        }
+    }
+    p->advance_tok();
+    if (p->is_symbol("[")) {
+        p->advance_tok();
+        // 固定長（int[3]）はスライスとして扱う
+        if (p->kind() == TokenKind::Number) {
+            p->advance_tok();
+        }
+        if (expect_symbol(p, "]").is_none()) {
+            return Option::None;
+        }
+        if (base >= TYPE_ENUM_BASE) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["slice of struct or enum type"]));
+        }
+        if (base == TYPE_VOID) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["slice of void"]));
+        }
+        return Option::Some(TYPE_SLICE_BASE + base);
+    }
+    return Option::Some(base);
+}
+
+// ---- 数値リテラル ----
+int hex_digit_value(int b) {
+    if (b >= BYTE_DIGIT_0 && b <= BYTE_DIGIT_9) {
+        return b - BYTE_DIGIT_0;
+    }
+    if (b >= BYTE_LOWER_A && b <= BYTE_LOWER_F) {
+        return b - BYTE_LOWER_A + 10;
+    }
+    if (b >= BYTE_UPPER_A && b <= BYTE_UPPER_F) {
+        return b - BYTE_UPPER_A + 10;
+    }
+    return -1;
+}
+
+// 整数リテラル本文をlongへ変換する（10進・0x・0b・_区切り。小数・指数・型接尾辞は未対応でNone）
+export Option<long> parse_number_text(string text) {
+    const int n = text.byte_len();
+    long value = 0;
+    int radix = 10;
+    int i = 0;
+    if (n >= 2 && text.byte_at(0) == BYTE_DIGIT_0 &&
+        (text.byte_at(1) == BYTE_LOWER_X || text.byte_at(1) == BYTE_LOWER_B)) {
+        if (text.byte_at(1) == BYTE_LOWER_X) {
+            radix = 16;
+        } else {
+            radix = 2;
+        }
+        i = 2;
+    }
+    while (i < n) {
+        const int b = text.byte_at(i);
+        if (b == BYTE_UNDERSCORE) {
+            i = i + 1;
+            continue;
+        }
+        if (radix == 10 && (b == BYTE_DOT || b == BYTE_LOWER_E || b == BYTE_UPPER_E)) {
+            return Option::None;
+        }
+        const int d = hex_digit_value(b);
+        if (d < 0 || d >= radix) {
+            return Option::None;
+        }
+        value = value * (radix as long) + (d as long);
+        i = i + 1;
+    }
+    return Option::Some(value);
+}

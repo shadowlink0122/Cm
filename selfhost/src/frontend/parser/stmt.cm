@@ -1,0 +1,771 @@
+// セルフホストコンパイラ: 文の構文解析
+// 変数宣言（コンストラクタ宣言含む）・代入/複合代入/インクリメント・制御構文
+// （if/while/for/for-in/switch/match文）・ブロックを担当する
+module frontend.parser.stmt;
+
+import ../token::*;
+import ../ast::*;
+import ../../diag/messages::*;
+import ./state::*;
+import ./expr::*;
+
+// ---- 文の解析 ----
+// 変数宣言の本体（型名の位置から）
+export Option<int> parse_decl_core(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    const Option<int> t = parse_type(p, a);
+    if (t.is_none()) {
+        return Option::None;
+    }
+    const int tag = t.unwrap();
+    if (tag == TYPE_VOID) {
+        return fail_expr(
+            p,
+            msgf(
+                MsgId::Unsupported,
+                ["void variable"]
+            )
+        );
+    }
+    if (p->kind() != TokenKind::Ident) {
+        return fail_expr(
+            p,
+            msgf(
+                MsgId::ExpectedButFound,
+                ["identifier", p->found_text()]
+            )
+        );
+    }
+    const string name = p->text();
+    p->advance_tok();
+    if (p->is_symbol("(")) {
+        // コンストラクタ宣言: Type name(args); （構造体型のみ）
+        if (tag < TYPE_STRUCT_BASE) {
+            return fail_expr(p, msgf(MsgId::Unsupported, ["constructor call on non-struct"]));
+        }
+        p->advance_tok();
+        int[] arg_exprs = [];
+        if (!p->is_symbol(")")) {
+            while (true) {
+                const Option<int> arg = parse_expr(p, a);
+                if (arg.is_none()) {
+                    return Option::None;
+                }
+                arg_exprs.push(arg.unwrap());
+                if (p->is_symbol(",")) {
+                    p->advance_tok();
+                    continue;
+                }
+                break;
+            }
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        const int start = a->elist.len();
+        for (int i = 0; i < arg_exprs.len(); i++) {
+            a->elist.push(arg_exprs[i]);
+        }
+        return Option::Some(a->push_stmt(
+                Stmt::CtorDecl(CtorSt{name: name, type_tag: tag, arg_start: start,
+                        arg_count: arg_exprs.len()}), line, col));
+    }
+    int init = -1;
+    if (p->is_symbol("=")) {
+        p->advance_tok();
+        const Option<int> e = parse_expr(p, a);
+        if (e.is_none()) {
+            return Option::None;
+        }
+        init = e.unwrap();
+    }
+    return Option::Some(
+        a->push_stmt(Stmt::Decl(DeclSt{name: name, type_tag: tag, init: init}), line, col));
+}
+
+// 左辺値になれる式か（変数・添字・フィールド）
+bool is_lvalue_expr(Ast* a, int ei) {
+    match (a->exprs[ei]) {
+        Expr::Ident(v) => {
+            return true;
+        }
+        Expr::Index(x) => {
+            return true;
+        }
+        Expr::Field(f) => {
+            return true;
+        }
+        _ => {
+            return false;
+        }
+    }
+    return false;
+}
+
+// セミコロンを消費しない単文（for文のinit/stepと通常文が共用する）
+Option<int> parse_simple_stmt(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    if (p->is_keyword("const")) {
+        p->advance_tok();
+        return parse_decl_core(p, a);
+    }
+    if (at_type_name(p, a) &&
+        (p->kind_ahead(1)
+            == TokenKind::Ident
+            || p->text_ahead(1) == "[")) {
+        return parse_decl_core(p, a);
+    }
+    // 式を読み、後続の記号で代入/複合代入/++/--/式文を判定する
+    const Option<int> target = parse_expr(
+        p,
+        a
+    );
+    if (target.is_none()) {
+        return Option::None;
+    }
+    if (p->kind() == TokenKind::Symbol) {
+        const string op = p->text();
+        if (op == "=" || op == "+=" || op
+            == "-=" || op == "*=" || op
+            == "/=" || op == "%=" ||
+            op == "&=" || op == "|=" || op
+            == "^=" || op == "<<="
+            || op == ">>=") {
+            if (!is_lvalue_expr(
+                    a,
+                    target.unwrap()
+            )) {
+                return fail_expr(p,
+                    msgf(MsgId::ExpectedButFound,
+                        ["assignable place",
+                            "expression"]));
+            }
+            OpCode code = OpCode::None;
+            if (op == "+=") {
+                code = OpCode::Add;
+            } else if (op == "-=") {
+                code = OpCode::Sub;
+            } else if (op == "*=") {
+                code = OpCode::Mul;
+            } else if (op == "/=") {
+                code = OpCode::Div;
+            } else if (op == "%=") {
+                code = OpCode::Mod;
+            } else if (op == "&=") {
+                code = OpCode::BitAnd;
+            } else if (op == "|=") {
+                code = OpCode::BitOr;
+            } else if (op == "^=") {
+                code = OpCode::BitXor;
+            } else if (op == "<<=") {
+                code = OpCode::Shl;
+            } else if (op == ">>=") {
+                code = OpCode::Shr;
+            }
+            p->advance_tok();
+            const Option<int> value = parse_expr(
+                p,
+                a
+            );
+            if (value.is_none()) {
+                return Option::None;
+            }
+            return Option::Some(a->push_stmt(
+                    Stmt::Assign(AssignSt{
+                            target: target.unwrap(),
+                            value: value.unwrap(),
+                            op: code
+                    }),
+                    line,
+                    col
+            ));
+        }
+        if (op == "++" || op
+            == "--") {
+            if (!is_lvalue_expr(
+                    a,
+                    target.unwrap()
+            )) {
+                return fail_expr(p,
+                    msgf(MsgId::ExpectedButFound,
+                        ["assignable place",
+                            "expression"]));
+            }
+            int step = 1;
+            if (op == "--") {
+                step = -1;
+            }
+            p->advance_tok();
+            return Option::Some(a->push_stmt(
+                    Stmt::IncDec(IncDecSt{target: target.unwrap(), step: step}),
+                    line,
+                    col
+            ));
+        }
+    }
+    return Option::Some(a->push_stmt(Stmt::ExprStmt(ExprSt{expr: target.unwrap()}), line, col));
+}
+
+export Option<int> parse_stmt(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    if (p->is_symbol("{")) {
+        return parse_block(
+            p,
+            a
+        );
+    }
+    if (p->is_keyword("if")) {
+        return parse_if(
+            p,
+            a
+        );
+    }
+    if (p->is_keyword("while")) {
+        p->advance_tok();
+        if (expect_symbol(
+                p,
+                "("
+            ).is_none()) {
+            return Option::None;
+        }
+        const Option<int> cond = parse_expr(
+            p,
+            a
+        );
+        if (cond.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(
+                p,
+                ")"
+            ).is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_stmt(
+            p,
+            a
+        );
+        if (body.is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(
+                Stmt::While(WhileSt{cond: cond.unwrap(), body: body.unwrap()}),
+                line,
+                col
+        ));
+    }
+    if (p->is_keyword("for")) {
+        return parse_for(
+            p,
+            a
+        );
+    }
+    if (p->is_keyword("switch")) {
+        return parse_switch(p, a);
+    }
+    if (p->is_keyword("match")) {
+        return parse_match_stmt(p, a);
+    }
+    if (p->is_keyword("return")) {
+        p->advance_tok();
+        int value = -1;
+        if (!p->is_symbol(";")) {
+            const Option<int> e = parse_expr(
+                p,
+                a
+            );
+            if (e.is_none()) {
+                return Option::None;
+            }
+            value = e.unwrap();
+        }
+        if (expect_symbol(
+                p,
+                ";"
+            ).is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(Stmt::Return(RetSt{value: value}), line, col));
+    }
+    if (p->is_keyword("break")) {
+        p->advance_tok();
+        if (expect_symbol(
+                p,
+                ";"
+            ).is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(Stmt::Break(NoPayload{reserved_: 0}), line, col));
+    }
+    if (p->is_keyword("continue")) {
+        p->advance_tok();
+        if (expect_symbol(
+                p,
+                ";"
+            ).is_none()) {
+            return Option::None;
+        }
+        return Option::Some(a->push_stmt(Stmt::Continue(NoPayload{reserved_: 0}), line, col));
+    }
+    const Option<int> simple = parse_simple_stmt(
+        p,
+        a
+    );
+    if (simple.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(
+            p,
+            ";"
+        ).is_none()) {
+        return Option::None;
+    }
+    return simple;
+}
+
+Option<int> parse_if(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // if
+    if (expect_symbol(
+            p,
+            "("
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> cond = parse_expr(
+        p,
+        a
+    );
+    if (cond.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(
+            p,
+            ")"
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> then_stmt = parse_stmt(
+        p,
+        a
+    );
+    if (then_stmt.is_none()) {
+        return Option::None;
+    }
+    int else_stmt = -1;
+    if (p->is_keyword("else")) {
+        p->advance_tok();
+        const Option<int> e = parse_stmt(
+            p,
+            a
+        );
+        if (e.is_none()) {
+            return Option::None;
+        }
+        else_stmt = e.unwrap();
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::If(IfSt{
+                    cond: cond.unwrap(),
+                    then_stmt: then_stmt.unwrap(),
+                    else_stmt: else_stmt
+            }),
+            line,
+            col
+    ));
+}
+
+// for-inヘッダ（"(" の直後から）を試す。合致しなければNoneを返し、呼び出し側が位置を戻す。
+// 形: [const] (auto | 型) 名前 in 式
+Option<int> try_parse_forin(
+    Parser* p,
+    Ast* a,
+    int line,
+    int col
+) {
+    if (p->is_keyword("const")) {
+        p->advance_tok();
+    }
+    int elem_type = -1;
+    if (p->is_keyword("auto")) {
+        p->advance_tok();
+    } else if (at_type_name(
+            p,
+            a
+    )) {
+        const Option<int> t = parse_type(
+            p,
+            a
+        );
+        if (t.is_none()) {
+            return Option::None;
+        }
+        elem_type = t.unwrap();
+    } else {
+        return Option::None;
+    }
+    if (p->kind()
+        != TokenKind::Ident) {
+        return Option::None;
+    }
+    const string name = p->text();
+    p->advance_tok();
+    if (!p->is_keyword("in")) {
+        return Option::None;
+    }
+    p->advance_tok();
+    const Option<int> iter = parse_expr(
+        p,
+        a
+    );
+    if (iter.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(
+            p,
+            ")"
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> body = parse_stmt(
+        p,
+        a
+    );
+    if (body.is_none()) {
+        return Option::None;
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::ForIn(ForInSt{
+                    name: name,
+                    elem_type: elem_type,
+                    iter: iter.unwrap(),
+                    body: body.unwrap()
+            }),
+            line,
+            col
+    ));
+}
+
+Option<int> parse_for(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // for
+    if (expect_symbol(
+            p,
+            "("
+        ).is_none()) {
+        return Option::None;
+    }
+    // for-in形をまず試し、失敗したら通常のfor(init; cond; step)へ巻き戻す
+    const int mark = p->save_pos();
+    const Option<int> forin = try_parse_forin(
+        p,
+        a,
+        line,
+        col
+    );
+    if (forin.is_some()) {
+        return forin;
+    }
+    p->restore_pos(mark);
+    int init = -1;
+    if (!p->is_symbol(";")) {
+        const Option<int> s = parse_simple_stmt(
+            p,
+            a
+        );
+        if (s.is_none()) {
+            return Option::None;
+        }
+        init = s.unwrap();
+    }
+    if (expect_symbol(
+            p,
+            ";"
+        ).is_none()) {
+        return Option::None;
+    }
+    int cond = -1;
+    if (!p->is_symbol(";")) {
+        const Option<int> e = parse_expr(
+            p,
+            a
+        );
+        if (e.is_none()) {
+            return Option::None;
+        }
+        cond = e.unwrap();
+    }
+    if (expect_symbol(
+            p,
+            ";"
+        ).is_none()) {
+        return Option::None;
+    }
+    int step = -1;
+    if (!p->is_symbol(")")) {
+        const Option<int> s = parse_simple_stmt(
+            p,
+            a
+        );
+        if (s.is_none()) {
+            return Option::None;
+        }
+        step = s.unwrap();
+    }
+    if (expect_symbol(
+            p,
+            ")"
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> body = parse_stmt(
+        p,
+        a
+    );
+    if (body.is_none()) {
+        return Option::None;
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::For(ForSt{init: init, cond: cond, step: step, body: body.unwrap()}),
+            line,
+            col
+    ));
+}
+
+// match文: match (式) { パターン => { ... } ... _ => { ... } }
+// switchと同じ等価比較の連鎖として扱い、ワイルドカード腕はelse相当に置く
+Option<int> parse_match_stmt(Parser* p, Ast* a) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // match
+    if (expect_symbol(p, "(").is_none()) {
+        return Option::None;
+    }
+    const Option<int> subject = parse_expr(p, a);
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, ")").is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    int[] pats = [];
+    int[] bodies = [];
+    int else_body = -1;
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_expr(p, msgf(MsgId::UnexpectedEof, ["match"]));
+        }
+        const Option<int> pat = parse_match_pattern(p, a);
+        if (pat.is_none()) {
+            return Option::None;
+        }
+        if (expect_symbol(p, "=>").is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_block(p, a);
+        if (body.is_none()) {
+            return Option::None;
+        }
+        if (pat.unwrap() < 0) {
+            else_body = body.unwrap();
+        } else {
+            pats.push(pat.unwrap());
+            bodies.push(body.unwrap());
+        }
+        if (p->is_symbol(",")) {
+            p->advance_tok();
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->swc_expr.len();
+    for (int i = 0; i < pats.len(); i++) {
+        a->swc_expr.push(pats[i]);
+        a->swc_body.push(bodies[i]);
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::Switch(SwitchSt{subject: subject.unwrap(), arm_start: start,
+                    arm_count: pats.len(), else_body: else_body}), line, col));
+}
+
+// switch文: switch(式) { case(値式) { ... } ... else { ... } }
+// case値は定数式で、MIR側で定数畳み込みする（C++実装で未解決になるconst変数のcaseもここでは扱える）
+Option<int> parse_switch(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    p->advance_tok();  // switch
+    if (expect_symbol(
+            p,
+            "("
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> subject = parse_expr(
+        p,
+        a
+    );
+    if (subject.is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(
+            p,
+            ")"
+        ).is_none()) {
+        return Option::None;
+    }
+    if (expect_symbol(
+            p,
+            "{"
+        ).is_none()) {
+        return Option::None;
+    }
+    int[] case_exprs = [];
+    int[] case_bodies = [];
+    int else_body = -1;
+    while (!p->is_symbol("}")) {
+        if (p->kind()
+            == TokenKind::Eof) {
+            return fail_expr(
+                p,
+                msgf(
+                    MsgId::UnexpectedEof,
+                    ["switch"]
+                )
+            );
+        }
+        if (p->is_keyword("case")) {
+            p->advance_tok();
+            if (expect_symbol(
+                    p,
+                    "("
+                ).is_none()) {
+                return Option::None;
+            }
+            const Option<int> value = parse_expr(
+                p,
+                a
+            );
+            if (value.is_none()) {
+                return Option::None;
+            }
+            if (expect_symbol(
+                    p,
+                    ")"
+                ).is_none()) {
+                return Option::None;
+            }
+            const Option<int> body = parse_block(
+                p,
+                a
+            );
+            if (body.is_none()) {
+                return Option::None;
+            }
+            case_exprs.push(value.unwrap());
+            case_bodies.push(body.unwrap());
+            continue;
+        }
+        if (p->is_keyword("else")) {
+            p->advance_tok();
+            const Option<int> body = parse_block(
+                p,
+                a
+            );
+            if (body.is_none()) {
+                return Option::None;
+            }
+            else_body = body.unwrap();
+            continue;
+        }
+        return fail_expr(
+            p,
+            msgf(
+                MsgId::ExpectedButFound,
+                ["case or else", p->found_text()]
+            )
+        );
+    }
+    p->advance_tok();  // '}'
+    const int start = a->swc_expr.len();
+    for (int i = 0; i < case_exprs.len(); i++) {
+        a->swc_expr.push(case_exprs[i]);
+        a->swc_body.push(case_bodies[i]);
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::Switch(SwitchSt{
+                    subject: subject.unwrap(),
+                    arm_start: start,
+                    arm_count: case_exprs.len(),
+                    else_body: else_body
+            }),
+            line,
+            col
+    ));
+}
+
+export Option<int> parse_block(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    const int col = p->col();
+    if (expect_symbol(
+            p,
+            "{"
+        ).is_none()) {
+        return Option::None;
+    }
+    int[] stmts = [];
+    while (!p->is_symbol("}")) {
+        if (p->kind()
+            == TokenKind::Eof) {
+            return fail_expr(
+                p,
+                msgf(
+                    MsgId::UnexpectedEof,
+                    ["block"]
+                )
+            );
+        }
+        const Option<int> s = parse_stmt(
+            p,
+            a
+        );
+        if (s.is_none()) {
+            return Option::None;
+        }
+        stmts.push(s.unwrap());
+    }
+    p->advance_tok();  // '}'
+    const int start = a->slist.len();
+    for (int i = 0; i < stmts.len(); i++) {
+        a->slist.push(stmts[i]);
+    }
+    return Option::Some(a->push_stmt(
+            Stmt::Block(BlockSt{stmt_start: start, stmt_count: stmts.len()}),
+            line,
+            col
+    ));
+}

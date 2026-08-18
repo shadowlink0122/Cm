@@ -7,22 +7,27 @@ import std::env::args;
 import std::fs::{read_file, exists};
 import std::strings::format::*;
 import ./diag/messages::*;
+import ./diag/iface::*;
 import ./frontend/token::*;
 import ./frontend/lexer::*;
 import ./frontend/ast::*;
-import ./frontend/parser::*;
+import ./frontend/parser/state::*;
+import ./frontend/parser/decl::*;
 import ./mir/inst::*;
-import ./mir/lower::*;
+import ./mir/lower/builder::*;
+import ./mir/lower/program::*;
 import ./mir/printer::*;
 import ./lir/inst::*;
 import ./lir/lower::*;
 import ./lir/printer::*;
 import ./codegen/backend::*;
 
-// エラー位置付きで診断を表示する
-void report(string path, string label, int line, int col) {
-    println(label);
-    println("  --> " + path + ":" + to_radix(line, 10) + ":" + to_radix(col, 10));
+// 失敗ステージの診断を見出し付きで表示する（各ステージはDiagnostic契約で位置とメッセージを公開する）
+<T: Diagnostic> int report_failure(string path, MsgId label, T stage) {
+    println(msgf(label, [stage.error_message()]));
+    println("  --> " + path + ":" + to_radix(stage.error_line(), 10) + ":" +
+        to_radix(stage.error_col(), 10));
+    return 1;
 }
 
 int main() {
@@ -45,26 +50,20 @@ int main() {
     // 1. 字句解析
     Lexer lx(src);
     if (lx.run().is_none()) {
-        report(path, msgf(MsgId::LexErrorLabel, [lx.error_message()]), lx.error_line(),
-            lx.error_col());
-        return 1;
+        return report_failure(path, MsgId::LexErrorLabel, lx);
     }
 
     // 2. 構文解析（ASTアリーナ構築）
     Ast ast();
     Parser ps(lx.take_tokens());
     if (parse_program(&ps, &ast).is_none()) {
-        report(path, msgf(MsgId::SyntaxErrorLabel, [ps.error_message()]), ps.error_line(),
-            ps.error_col());
-        return 1;
+        return report_failure(path, MsgId::SyntaxErrorLabel, ps);
     }
 
     // 3. AST→MIR（スコープ解決・短絡評価・printlnの展開）
     MirLower ml();
     if (lower_program(&ml, &ast).is_none()) {
-        report(path, msgf(MsgId::CompileErrorLabel, [ml.error_message()]), ml.error_line(),
-            ml.error_col());
-        return 1;
+        return report_failure(path, MsgId::CompileErrorLabel, ml);
     }
     MirProgram mp = ml.take_prog();
     if (emit == "--emit=mir") {

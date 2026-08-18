@@ -1,0 +1,121 @@
+// セルフホストコンパイラ: プログラム全体のMIR lowering
+// 関数表・構造体レイアウト表・グローバルスロットの登録（2パスの1周目）と、
+// 各関数本体のlowering（mainの入口でのグローバル初期化を含む）を担当する
+module mir.lower.program;
+
+import ../../frontend/ast::*;
+import ../inst::*;
+import ../../diag/messages::*;
+import ./builder::*;
+import ./expr::*;
+import ./stmt::*;
+
+// gdeclsのDecl文からペイロードを取り出す（パーサはDecl文だけを積む）
+DeclSt global_decl_of(Ast* a, int si) {
+    match (a->stmts[si]) {
+        Stmt::Decl(d) => {
+            return d;
+        }
+        _ => {
+            return DeclSt{name: "", type_tag: TYPE_LONG, init: -1};
+        }
+    }
+    return DeclSt{name: "", type_tag: TYPE_LONG, init: -1};
+}
+
+// グローバル変数の初期化をmainの入口で宣言順に行う（共有ストレージはM_GSTOREで書く）
+Option<bool> lower_global_init(MirLower* m, Ast* a) {
+    for (int i = 0; i < a->gdecls.len(); i++) {
+        const DeclSt d = global_decl_of(a, a->gdecls[i]);
+        const int slot = m->find_global(d.name);
+        const int rt = m->global_type(slot);
+        if (d.init >= 0) {
+            const Option<int> r = lower_expr(m, a, d.init, rt);
+            if (r.is_none()) {
+                return Option::None;
+            }
+            m->emit(M_GSTORE, slot, emit_value_copy(m, r.unwrap()), -1, 0);
+        } else if (rt_is_struct(rt)) {
+            const int reg = m->new_reg_typed(rt);
+            m->emit(M_RNEW, reg, -1, -1, (rt - TYPE_STRUCT_BASE) as long);
+            m->emit(M_GSTORE, slot, reg, -1, 0);
+        } else if (rt_is_slice(rt)) {
+            const int reg = m->new_reg_typed(rt);
+            m->emit(M_ANEW, reg, -1, -1, 0);
+            m->emit(M_GSTORE, slot, reg, -1, 0);
+        } else {
+            const int zero = m->new_reg_typed(rt);
+            m->emit(M_CONST, zero, -1, -1, 0);
+            m->emit(M_GSTORE, slot, zero, -1, 0);
+        }
+    }
+    return Option::Some(true);
+}
+
+// ---- 関数・プログラムのlowering ----
+Option<bool> lower_function(MirLower* m, Ast* a, int fi) {
+    m->reset_function();
+    const int inst_start = m->prog.op.len();
+    // パラメータはレジスタ0..nparams-1（呼び出し側が並べて渡す規約）
+    const int pstart = a->fparam_start[fi];
+    for (int i = 0; i < a->fparam_len[fi]; i++) {
+        const int reg = m->new_reg_typed(rt_of_decl(a->param_types[pstart + i]));
+        m->define_var(a->param_names[pstart + i], reg);
+    }
+    // グローバル変数の初期化はエントリポイント（main）の入口で一度だけ行う
+    if (a->fname[fi] == "main") {
+        if (lower_global_init(m, a).is_none()) {
+            return Option::None;
+        }
+    }
+    if (lower_stmt(m, a, a->fbody[fi]).is_none()) {
+        return Option::None;
+    }
+    // 末尾まで到達した場合の安全網（voidの暗黙return。intのmainは0が返る）
+    m->emit(M_RET, -1, -1, -1, 0);
+    m->finish_function(fi, inst_start);
+    return Option::Some(true);
+}
+
+// プログラム全体をMIRへ変換する（2パス: 関数表・構造体表・グローバルの登録 → 本体のlowering）
+export Option<bool> lower_program(MirLower* m, Ast* a) {
+    for (int i = 0; i < a->fname.len(); i++) {
+        for (int j = 0; j < i; j++) {
+            if (a->fname[j] == a->fname[i]) {
+                m->set_error(msgf(MsgId::DuplicateFunction, [a->fname[i]]), a->fline[i], 1);
+                return Option::None;
+            }
+        }
+        m->prog.fname.push(a->fname[i]);
+        m->prog.fnparams.push(a->fparam_len[i]);
+        m->prog.fret.push(a->fret[i]);
+        m->prog.fnregs.push(0);
+        m->prog.finst_start.push(0);
+        m->prog.finst_len.push(0);
+    }
+    if (m->prog.func_index("main") < 0) {
+        m->set_error(msgf(MsgId::MainNotFound, []), 1, 1);
+        return Option::None;
+    }
+    // 構造体レイアウト表（実行系のRCOPY深いコピーが参照する）
+    for (int i = 0; i < a->struct_names.len(); i++) {
+        m->prog.rt_struct_names.push(a->struct_names[i]);
+        m->prog.rt_sf_start.push(m->prog.rt_sf_types.len());
+        m->prog.rt_sf_len.push(a->sfield_len[i]);
+        for (int k = 0; k < a->sfield_len[i]; k++) {
+            m->prog.rt_sf_types.push(rt_of_decl(a->sfield_types[a->sfield_start[i] + k]));
+        }
+    }
+    // グローバル変数のスロット割り当て（宣言順）
+    for (int i = 0; i < a->gdecls.len(); i++) {
+        const DeclSt d = global_decl_of(a, a->gdecls[i]);
+        m->define_global(d.name, rt_of_decl(d.type_tag));
+    }
+    m->prog.nglobals = a->gdecls.len();
+    for (int i = 0; i < a->fname.len(); i++) {
+        if (lower_function(m, a, i).is_none()) {
+            return Option::None;
+        }
+    }
+    return Option::Some(true);
+}

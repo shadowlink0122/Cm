@@ -23,9 +23,15 @@ cm compile selfhost/src/main.cm -o /tmp/selfhost_cm
 ```
 src/
   main.cm            CLI（読込→字句→構文→MIR→LIR→実行。--emit=mir|lir でIRダンプ）
-  diag/messages.cm   診断メッセージ（本体と同じ enum MsgId×Lang 対訳表・msgf 1本）
-  frontend/          字句解析・ASTアリーナ・構文解析（補間は字句・構文解析器を再帰適用）
-  mir/               ターゲット非依存の基本ブロック表現（ラベル・分岐・仮想レジスタ）と AST→MIR lowering
+  diag/
+    messages.cm      診断メッセージ（本体と同じ enum MsgId×Lang 対訳表・msgf 1本）
+    iface.cm         Diagnosticインターフェース（各ステージの失敗診断の共通契約）
+  frontend/          字句解析・ASTアリーナ（タグ付きユニオン）
+    parser/          構文解析（state=状態と基本操作 / expr=式 / stmt=文 / decl=宣言）
+  mir/
+    inst.cm          MIR定義（基本ブロック・仮想レジスタ）
+    lower/           AST→MIR lowering（builder=状態 / expr=式 / stmt=文 / program=全体）
+    printer.cm       --emit=mir 用ダンプ
   lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
   sema/              型検査層の骨格（TODO付き定義のみ。第3段でMIR loweringから型付けを分離する）
   codegen/           バックエンド入口（現状はrun=LIR評価器）

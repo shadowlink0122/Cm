@@ -1,0 +1,498 @@
+// セルフホストコンパイラ: 宣言の構文解析
+// トップレベルのstruct/enum/impl/関数/グローバル宣言とプログラム全体の解析を担当する。
+// implのメソッドは「第0引数selfを持つ Type::名前 の関数」へ正規化して関数表に登録する
+module frontend.parser.decl;
+
+import ../token::*;
+import ../ast::*;
+import ../../diag/messages::*;
+import ./state::*;
+import ./stmt::*;
+
+// ---- 宣言（関数・構造体・module・import）の解析 ----
+// module宣言・import文はセミコロンまで読み飛ばす（対象テストは自己完結のため無視できる）
+Option<bool> skip_until_semi(Parser* p) {
+    while (!p->is_symbol(";")) {
+        if (p->kind()
+            == TokenKind::Eof) {
+            return fail_flag(
+                p,
+                msgf(
+                    MsgId::UnexpectedEof,
+                    ["declaration"]
+                )
+            );
+        }
+        p->advance_tok();
+    }
+    p->advance_tok();
+    return Option::Some(true);
+}
+
+// 構造体宣言: struct Name { 型 フィールド名; ... }
+Option<bool> parse_struct_decl(
+    Parser* p,
+    Ast* a
+) {
+    p->advance_tok();  // struct
+    if (p->kind()
+        != TokenKind::Ident) {
+        return fail_flag(
+            p,
+            msgf(
+                MsgId::ExpectedButFound,
+                ["struct name", p->found_text()]
+            )
+        );
+    }
+    const string name = p->text();
+    if (a->struct_index(name)
+        >= 0) {
+        return fail_flag(
+            p,
+            msgf(
+                MsgId::DuplicateFunction,
+                [name]
+            )
+        );
+    }
+    p->advance_tok();
+    if (expect_symbol(
+            p,
+            "{"
+        ).is_none()) {
+        return Option::None;
+    }
+    string[] fnames = [];
+    int[] ftypes = [];
+    while (!p->is_symbol("}")) {
+        if (p->kind()
+            == TokenKind::Eof) {
+            return fail_flag(
+                p,
+                msgf(
+                    MsgId::UnexpectedEof,
+                    ["struct body"]
+                )
+            );
+        }
+        // 可視性修飾は無視する
+        if (p->kind()
+            == TokenKind::Ident
+            && p->text()
+            == "private") {
+            p->advance_tok();
+        }
+        const Option<int> t = parse_type(
+            p,
+            a
+        );
+        if (t.is_none()) {
+            return Option::None;
+        }
+        if (p->kind()
+            != TokenKind::Ident) {
+            return fail_flag(p,
+                msgf(MsgId::ExpectedButFound,
+                    ["field name",
+                        p->found_text()]));
+        }
+        fnames.push(p->text());
+        ftypes.push(t.unwrap());
+        p->advance_tok();
+        if (expect_symbol(
+                p,
+                ";"
+            ).is_none()) {
+            return Option::None;
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->sfield_names.len();
+    for (int i = 0; i < fnames.len(); i++) {
+        a->sfield_names.push(fnames[i]);
+        a->sfield_types.push(ftypes[i]);
+    }
+    a->struct_names.push(name);
+    a->sfield_start.push(start);
+    a->sfield_len.push(fnames.len());
+    return Option::Some(true);
+}
+
+// enum宣言: enum Name { A, B = 5, C }（値は省略時に直前+1、先頭は0）
+Option<bool> parse_enum_decl(Parser* p, Ast* a) {
+    p->advance_tok();  // enum
+    if (p->kind() != TokenKind::Ident) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum name", p->found_text()]));
+    }
+    const string name = p->text();
+    if (a->enum_index(name) >= 0 || a->struct_index(name) >= 0) {
+        return fail_flag(p, msgf(MsgId::DuplicateFunction, [name]));
+    }
+    p->advance_tok();
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    string[] mnames = [];
+    long[] mvalues = [];
+    long next_value = 0;
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_flag(p, msgf(MsgId::UnexpectedEof, ["enum body"]));
+        }
+        if (p->kind() != TokenKind::Ident) {
+            return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum member",
+                        p->found_text()]));
+        }
+        const string member = p->text();
+        p->advance_tok();
+        if (p->is_symbol("(")) {
+            // ペイロード付きメンバは第4段（roadmap）で対応する
+            return fail_flag(p, msgf(MsgId::Unsupported, ["enum member payload"]));
+        }
+        long value = next_value;
+        if (p->is_symbol("=")) {
+            p->advance_tok();
+            bool negative = false;
+            if (p->is_symbol("-")) {
+                negative = true;
+                p->advance_tok();
+            }
+            if (p->kind() != TokenKind::Number) {
+                return fail_flag(p, msgf(MsgId::ExpectedButFound, ["enum value",
+                            p->found_text()]));
+            }
+            const Option<long> v = parse_number_text(p->text());
+            if (v.is_none()) {
+                return fail_flag(p, msgf(MsgId::Unsupported, ["numeric literal " +
+                            p->text()]));
+            }
+            value = v.unwrap();
+            if (negative) {
+                value = 0 - value;
+            }
+            p->advance_tok();
+        }
+        mnames.push(member);
+        mvalues.push(value);
+        next_value = value + 1;
+        if (p->is_symbol(",")) {
+            p->advance_tok();
+        }
+    }
+    p->advance_tok();  // '}'
+    const int start = a->em_names.len();
+    for (int i = 0; i < mnames.len(); i++) {
+        a->em_names.push(mnames[i]);
+        a->em_values.push(mvalues[i]);
+    }
+    a->enum_names.push(name);
+    a->em_start.push(start);
+    a->em_len.push(mnames.len());
+    return Option::Some(true);
+}
+
+// implブロック: impl Type { self(引数) {...} 戻り型 メソッド名(引数) {...} ... }
+// メソッドは「第0引数selfを持つ Type::名前 の関数」へ正規化して関数表に登録する
+// （selfはレコードハンドル渡しで参照挙動になり、C++実装のフィールドレシーバコピーバグを構造的に避ける）
+Option<bool> parse_impl_block(Parser* p, Ast* a) {
+    const int line = p->line();
+    p->advance_tok();  // impl
+    if (p->kind() != TokenKind::Ident) {
+        return fail_flag(p, msgf(MsgId::ExpectedButFound, ["type name", p->found_text()]));
+    }
+    const int si = a->struct_index(p->text());
+    if (si < 0) {
+        return fail_flag(p, msgf(MsgId::Unsupported, ["impl for " + p->found_text()]));
+    }
+    const string type_name = p->text();
+    const int self_tag = TYPE_STRUCT_BASE + si;
+    p->advance_tok();
+    if (p->kind() == TokenKind::Keyword && p->text() == "for") {
+        return fail_flag(p, msgf(MsgId::Unsupported, ["interface impl"]));
+    }
+    if (expect_symbol(p, "{").is_none()) {
+        return Option::None;
+    }
+    while (!p->is_symbol("}")) {
+        if (p->kind() == TokenKind::Eof) {
+            return fail_flag(p, msgf(MsgId::UnexpectedEof, ["impl body"]));
+        }
+        // 可視性修飾は無視する
+        if (p->kind() == TokenKind::Ident && p->text() == "private") {
+            p->advance_tok();
+        }
+        int ret_tag = TYPE_VOID;
+        string method_name = "";
+        if (p->kind() == TokenKind::Ident && p->text() == "self" &&
+            p->text_ahead(1) == "(") {
+            // コンストラクタ self(...)
+            method_name = "self";
+            p->advance_tok();
+        } else {
+            const Option<int> rt = parse_type(p, a);
+            if (rt.is_none()) {
+                return Option::None;
+            }
+            ret_tag = rt.unwrap();
+            if (p->kind() != TokenKind::Ident) {
+                return fail_flag(p, msgf(MsgId::ExpectedButFound, ["method name",
+                            p->found_text()]));
+            }
+            method_name = p->text();
+            p->advance_tok();
+        }
+        if (expect_symbol(p, "(").is_none()) {
+            return Option::None;
+        }
+        string[] pnames = ["self"];
+        int[] ptypes = [self_tag];
+        if (!p->is_symbol(")")) {
+            while (true) {
+                const Option<int> t = parse_type(p, a);
+                if (t.is_none()) {
+                    return Option::None;
+                }
+                if (p->kind() != TokenKind::Ident) {
+                    return fail_flag(p, msgf(MsgId::ExpectedButFound, ["parameter name",
+                                p->found_text()]));
+                }
+                pnames.push(p->text());
+                ptypes.push(t.unwrap());
+                p->advance_tok();
+                if (p->is_symbol(",")) {
+                    p->advance_tok();
+                    continue;
+                }
+                break;
+            }
+        }
+        if (expect_symbol(p, ")").is_none()) {
+            return Option::None;
+        }
+        const Option<int> body = parse_block(p, a);
+        if (body.is_none()) {
+            return Option::None;
+        }
+        const int pstart = a->param_names.len();
+        for (int i = 0; i < pnames.len(); i++) {
+            a->param_names.push(pnames[i]);
+            a->param_types.push(ptypes[i]);
+        }
+        a->fname.push(type_name + "::" + method_name);
+        a->fret.push(ret_tag);
+        a->fbody.push(body.unwrap());
+        a->fparam_start.push(pstart);
+        a->fparam_len.push(pnames.len());
+        a->fline.push(line);
+    }
+    p->advance_tok();  // '}'
+    return Option::Some(true);
+}
+
+Option<bool> parse_function(
+    Parser* p,
+    Ast* a
+) {
+    const int line = p->line();
+    if (!at_type_name(
+            p,
+            a
+    )) {
+        return fail_flag(p,
+            msgf(MsgId::Unsupported,
+                ["declaration starting with " +
+                    p->found_text()]));
+    }
+    const Option<int> ret = parse_type(
+        p,
+        a
+    );
+    if (ret.is_none()) {
+        return Option::None;
+    }
+    if (p->kind()
+        != TokenKind::Ident) {
+        return fail_flag(
+            p,
+            msgf(
+                MsgId::ExpectedButFound,
+                ["function name", p->found_text()]
+            )
+        );
+    }
+    const string name = p->text();
+    p->advance_tok();
+    if (expect_symbol(
+            p,
+            "("
+        ).is_none()) {
+        return Option::None;
+    }
+    string[] pnames = [];
+    int[] ptypes = [];
+    if (!p->is_symbol(")")) {
+        while (true) {
+            const Option<int> t = parse_type(
+                p,
+                a
+            );
+            if (t.is_none()) {
+                return Option::None;
+            }
+            if (t.unwrap()
+                == TYPE_VOID) {
+                return fail_flag(
+                    p,
+                    msgf(
+                        MsgId::Unsupported,
+                        ["void parameter"]
+                    )
+                );
+            }
+            if (p->kind()
+                != TokenKind::Ident) {
+                return fail_flag(p,
+                    msgf(MsgId::ExpectedButFound,
+                        ["parameter name",
+                            p->found_text()]));
+            }
+            pnames.push(p->text());
+            ptypes.push(t.unwrap());
+            p->advance_tok();
+            if (p->is_symbol(",")) {
+                p->advance_tok();
+                continue;
+            }
+            break;
+        }
+    }
+    if (expect_symbol(
+            p,
+            ")"
+        ).is_none()) {
+        return Option::None;
+    }
+    const Option<int> body = parse_block(
+        p,
+        a
+    );
+    if (body.is_none()) {
+        return Option::None;
+    }
+    const int pstart = a->param_names.len();
+    for (int i = 0; i < pnames.len(); i++) {
+        a->param_names.push(pnames[i]);
+        a->param_types.push(ptypes[i]);
+    }
+    a->fname.push(name);
+    a->fret.push(ret.unwrap());
+    a->fbody.push(body.unwrap());
+    a->fparam_start.push(pstart);
+    a->fparam_len.push(pnames.len());
+    a->fline.push(line);
+    return Option::Some(true);
+}
+
+// プログラム全体（module/importは無視し、構造体・関数定義・トップレベル宣言を集める）
+export Option<bool> parse_program(
+    Parser* p,
+    Ast* a
+) {
+    while (p->kind()
+        != TokenKind::Eof) {
+        if (p->is_keyword("module")
+            || p->is_keyword("import")) {
+            if (skip_until_semi(p).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->kind() == TokenKind::Ident && p->text() == "export") {
+            // 可視性修飾は単一ファイル処理では意味を持たないため読み飛ばす
+            p->advance_tok();
+            continue;
+        }
+        if (p->is_keyword("struct")) {
+            if (parse_struct_decl(p, a).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("enum")) {
+            if (parse_enum_decl(p, a).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("impl")) {
+            if (parse_impl_block(p, a).is_none()) {
+                return Option::None;
+            }
+            continue;
+        }
+        if (p->is_keyword("const")) {
+            // トップレベルのconst宣言（mainの入口で初期化する）
+            p->advance_tok();
+            const Option<int> d = parse_decl_core(
+                p,
+                a
+            );
+            if (d.is_none()) {
+                return Option::None;
+            }
+            if (expect_symbol(
+                    p,
+                    ";"
+                ).is_none()) {
+                return Option::None;
+            }
+            a->gdecls.push(d.unwrap());
+            continue;
+        }
+        if (at_type_name(
+                p,
+                a
+        )) {
+            // 型を仮読みし、「名前 (」が続くなら関数、そうでなければトップレベル変数宣言
+            const int mark = p->save_pos();
+            const Option<int> probe = parse_type(
+                p,
+                a
+            );
+            bool is_func = false;
+            if (probe.is_some()
+                && p->kind()
+                == TokenKind::Ident
+                && p->text_ahead(1)
+                == "(") {
+                is_func = true;
+            }
+            p->restore_pos(mark);
+            if (!is_func) {
+                const Option<int> d = parse_decl_core(
+                    p,
+                    a
+                );
+                if (d.is_none()) {
+                    return Option::None;
+                }
+                if (expect_symbol(
+                        p,
+                        ";"
+                    ).is_none()) {
+                    return Option::None;
+                }
+                a->gdecls.push(d.unwrap());
+                continue;
+            }
+        }
+        if (parse_function(
+                p,
+                a
+            ).is_none()) {
+            return Option::None;
+        }
+    }
+    return Option::Some(true);
+}
