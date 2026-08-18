@@ -1,0 +1,17 @@
+// セルフホストコンパイラ: プログラム単位の未使用除去の契約（宣言のみ・未実装）
+// エントリポイント（main）からの呼び出しグラフ到達可能性（graph.iface.Reachability）で
+// 未使用関数・未使用グローバルを除去する。
+// 「使用中」の収集は呼び出しグラフとレジスタ型の再帰走査で行い、名前文字列から逆算しない
+// （C++実装のポインタ経由参照のみのstructをAOTで消した誤削除バグを作り込まない）
+module mir.opt.programdce;
+
+// 使用中判定の契約
+export interface ProgramPruner {
+    bool is_function_used(int func_index);
+    bool is_global_used(int slot);
+}
+
+export struct ProgramDceStats {
+    int removed_functions;
+    int removed_globals;
+}

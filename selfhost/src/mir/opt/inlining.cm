@@ -1,0 +1,16 @@
+// セルフホストコンパイラ: 関数インライン化の契約（宣言のみ・未実装）
+// 小さな関数のM_CALLを呼び出し先本体の複製で置き換える。再帰（呼び出しグラフの閉路上の関数）は
+// インライン化しない。レジスタ番号は呼び出し側の連番へ付け替える
+module mir.opt.inlining;
+
+// インライン化判断の契約
+export interface InlineDecider {
+    // この呼び出しをインライン化するか（サイズ上限・再帰・最適化レベルで判断）
+    bool should_inline(int func_index, int call_inst_index);
+    // 関数の命令数コスト（判断材料）
+    int cost_of(int func_index);
+}
+
+export struct InlineStats {
+    int inlined_calls;
+}

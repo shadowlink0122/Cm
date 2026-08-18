@@ -1,0 +1,25 @@
+// セルフホストコンパイラ: 診断収集・表示の骨格（宣言のみ・未実装）
+// 現在は最初のエラー1件で停止する。複数のエラー・警告を収集して一括表示し、
+// C++実装と同じキャレット付きのソース行表示（ --> path:line:col と該当行の ^ ）を行う
+module diag.sink;
+
+// 診断の収集契約（各ステージ・lint規則が報告を積む）
+export interface DiagnosticSink {
+    void add_error(string message, int line, int col);
+    void add_warning(string message, int line, int col);
+    int error_count();
+    int warning_count();
+}
+
+// ソース行の読み出し契約（キャレット表示用。ファイル全文から行を切り出す）
+export interface SourceView {
+    // 1始まりの行番号でソース行本文を返す（範囲外は""）
+    string line_text(int line);
+    int line_count();
+}
+
+// 表示設定（キャレット表示の前後文脈行数など）
+export struct RenderOptions {
+    int context_lines;   // 該当行の前後に表示する行数
+    bool use_color;      // 端末色付け（エラー=赤・警告=黄）
+}

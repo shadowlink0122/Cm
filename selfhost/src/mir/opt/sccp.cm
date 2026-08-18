@@ -1,0 +1,16 @@
+// セルフホストコンパイラ: 分岐の定数化の契約（宣言のみ・未実装）
+// 条件が定数のM_BRを無条件M_JMPへ畳み、到達しなくなったブロックはDeadCodeEliminatorが除去する。
+// while(true)や定数条件ifの縮約が対象（whileのSCCP回帰テストと同じ挙動を保つ）
+module mir.opt.sccp;
+
+// 分岐確定の問い合わせ契約
+export interface BranchFolder {
+    // この分岐命令の行き先が静的に確定しているか
+    bool is_taken_known(int inst_index);
+    // 確定している場合の行き先（真側=true）
+    bool taken_side(int inst_index);
+}
+
+export struct SccpStats {
+    int folded_branches;
+}

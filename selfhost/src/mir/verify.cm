@@ -1,0 +1,23 @@
+// セルフホストコンパイラ: IR検証の骨格（宣言のみ・未実装）
+// MIR/LIRの整合性（「静かに誤コンパイルする」欠陥の早期検出）を任意時点で検査する。
+// C++実装の参照点: hir/type_audit（層をまたぐ型整合の監査）。最適化パスの前後で走らせ、
+// パスがIRを壊した場合にどのパスが原因かを特定できるようにする
+module mir.verify;
+
+// IR検証の契約
+export interface IrVerifier {
+    // 1関数を検査する（違反は内部に蓄積し、falseを返す）
+    bool verify_function(int func_index);
+    int violation_count();
+}
+
+// 検査項目の結果（違反1件=1エントリ）
+// TODO: レジスタ番号がfnregsの範囲内であること
+// TODO: ジャンプ先（M_JMP/M_BRのラベル/アドレス）が自関数の命令範囲内であること
+// TODO: レジスタの実行時型コードと命令の要求（M_AGETのスライス型・M_RGETの構造体型）が一致すること
+// TODO: 関数の全経路がM_RETで終わること（暗黙returnの安全網が挿入済みであること）
+export struct Violation {
+    int func_index;
+    int inst_index;
+    string message;
+}

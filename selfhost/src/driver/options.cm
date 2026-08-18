@@ -1,0 +1,21 @@
+// セルフホストコンパイラ: CLIオプションの骨格（宣言のみ・未実装）
+// 現在main.cmは入力パスと--emitだけを直接読む。バックエンド選択・最適化レベル・--strict・
+// 言語切替（CM_LANG相当）を1箇所へ集約し、パイプライン各層はCompilerOptionsだけを見る
+module driver.options;
+
+// コマンドライン解析の契約
+export interface OptionParser {
+    // argvを解析して成否を返す（失敗時はusage()を表示する）
+    bool parse(string[] argv);
+    string usage();
+}
+
+// パイプライン全体で共有するオプション
+export struct CompilerOptions {
+    string input_path;
+    string emit;        // ""=実行 / "mir" / "lir"
+    string backend;     // "run" / "sv" / "native"
+    int opt_level;      // 0..3（O0はMIR無変換を保証する）
+    bool strict;        // 警告のエラー昇格（Z5系・lint規則）
+    string lang;        // 診断言語（"en"/"ja"）
+}

@@ -41,7 +41,11 @@ src/
   frontend/patterns.cm  matchパターン表現（束縛・is判別。定義のみ）
   frontend/desugar.cm   構文糖の脱糖契約（defer/with/must/?演算子。定義のみ）
   frontend/lowlevel.cm  低水準構文（__asm__/ビットスライス/リダクション。定義のみ）
-  mir/opt/           MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDce。定義のみ）
+  mir/opt/           MIR最適化（共通契約MirPass+種類ごとのinterface: constfold/copyprop/deadcode/sccp/programdce/inlining。定義のみ）
+  mir/verify.cm      IR検証契約（IrVerifier。定義のみ）
+  graph/             有向グラフ契約（トポロジカルソート・強連結成分・到達可能性。import解決と未使用除去が共有。定義のみ）
+  driver/            CLIオプション契約（OptionParser/CompilerOptions。定義のみ）
+  diag/sink.cm       診断収集・キャレット表示契約（DiagnosticSink/SourceView。定義のみ）
   runtime/           実行時サービス契約（HostRuntime/ForeignCall/MemoryService/ThreadService・組み込みAPI表。定義のみ）
   codegen/native.cm  nativeコード生成骨格（IrEmitter/NativeBackend。定義のみ）
   codegen/           バックエンド入口（現状はrun=LIR評価器）

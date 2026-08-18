@@ -23,10 +23,12 @@ export struct NamespaceDef {
 }
 
 // モジュールグラフ（解決済みファイルと依存辺。定義のみ）
-// TODO: トポロジカル順で字句・構文解析し、ASTアリーナへ多ファイルを積む
+// 依存解決はグラフ理論の契約（graph.iface）を用いる:
+// - 解析順はTopologicalSort（依存が先・被依存が後のトポロジカル順で字句・構文解析し、ASTアリーナへ多ファイルを積む）
+// - 循環importの検出はSccFinder（ノード数2以上または自己ループの強連結成分が循環。CycleReportで依存の輪を表示する）
+// - 辺の実体はCSR形式（CsrGraph）で持ち、モジュールid=グラフのノード番号とする
 export struct ModuleGraph {
-    string[] paths;        // 解決済みファイル（添字がモジュールid）
-    int[] dep_from;        // 依存辺（from→to のモジュールid対）
-    int[] dep_to;
-    bool[] visited;        // 解決中判定（循環検出用）
+    string[] paths;        // 解決済みファイル（添字がモジュールid=グラフノード番号）
+    int[] dep_src;         // 依存辺（src→dst のモジュールid対。CsrGraph構築の入力）
+    int[] dep_dst;
 }

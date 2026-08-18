@@ -1,0 +1,14 @@
+// セルフホストコンパイラ: デッドコード除去の契約（宣言のみ・未実装）
+// 結果がどこからも読まれない命令を除去する。副作用命令（print系・M_CALL・M_GSTORE・
+// M_ASET/M_RSET/M_APUSH/M_APOP・トラップし得る除算）は結果未使用でも除去しない
+module mir.opt.deadcode;
+
+// 生存判定の契約
+export interface DeadCodeEliminator {
+    // 命令が生きているか（除去対象でないか）
+    bool is_live(int inst_index);
+}
+
+export struct DeadCodeStats {
+    int removed_count;
+}

@@ -48,7 +48,7 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 
 - **型検査の不在**（最重要）: MIR loweringが型付けを兼ね、引数型不一致・条件式の非bool・戻り値型不一致などは検出されない。sema/iface.cmのCheckPass/TypeQuery契約で独立パス化する
 - 複数エラー報告なし（最初のエラーで停止）・警告機構なし
-- モジュール解決なし（importは読み飛ばし。frontend/modules.cmの契約で対応する）
+- モジュール解決なし（importは読み飛ばし。frontend/modules.cmの契約とgraph/iface.cmのトポロジカル順・SCC循環検出で対応する）
 - 対処済み: 評価器のゼロ除算を診断付きトラップ化、struct/enum/フィールド/メンバ/グローバルの重複定義を診断化、未対応構文のエラー系煙テストをCIへ追加（いずれも2026-08-18）
 
 ## 骨格ファイル（全体像のTODO）
@@ -69,7 +69,12 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 - `selfhost/src/frontend/patterns.cm` — matchパターン表現（PatternKind・束縛）
 - `selfhost/src/frontend/desugar.cm` — 構文糖の脱糖契約（Desugarer・defer/with/?演算子）
 - `selfhost/src/frontend/lowlevel.cm` — 低水準構文（AsmBlock・BitSlice・Reduction）
-- `selfhost/src/mir/opt/iface.cm` — MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDceの骨格）
+- `selfhost/src/graph/iface.cm` — 有向グラフ契約（Digraph・TopologicalSort・SccFinder・Reachability・CsrGraph。import解決と未使用除去が共有）
+- `selfhost/src/mir/opt/iface.cm` — MIR最適化パスの共通契約（MirPass）
+- `selfhost/src/mir/opt/{constfold,copyprop,deadcode,sccp,programdce,inlining}.cm` — 最適化の種類ごとの契約（ConstFolder・CopyPropagator・DeadCodeEliminator・BranchFolder・ProgramPruner・InlineDecider）
+- `selfhost/src/mir/verify.cm` — IR検証契約（IrVerifier。最適化パス前後の整合検査）
+- `selfhost/src/driver/options.cm` — CLIオプション契約（OptionParser・CompilerOptions）
+- `selfhost/src/diag/sink.cm` — 診断収集・表示契約（DiagnosticSink・SourceView・キャレット表示）
 - `selfhost/src/runtime/iface.cm` — 実行時サービス契約（HostRuntime・ForeignCall・MemoryService・ThreadService）
 - `selfhost/src/runtime/builtins.cm` — 組み込みAPI表契約（BuiltinRegistry・BuiltinDef）
 - `selfhost/src/codegen/iface.cm` — Backendインターフェース（バックエンド追加時の共通契約）

@@ -1,0 +1,17 @@
+// セルフホストコンパイラ: 定数畳み込みの契約（宣言のみ・未実装）
+// M_CONST同士のM_BIN/M_NEG/M_NOT/M_SEXTを畳み、結果をM_CONSTへ置き換える。
+// ゼロ除算は畳まず実行時トラップに残す（診断の再現位置を変えない）
+module mir.opt.constfold;
+
+// 定数性の問い合わせ契約
+export interface ConstFolder {
+    // レジスタが定数か（このパスの解析結果）
+    bool is_const_reg(int reg);
+    // 定数レジスタの値
+    long const_value_of(int reg);
+}
+
+// 統計（--emitデバッグ表示用）
+export struct ConstFoldStats {
+    int folded_count;
+}

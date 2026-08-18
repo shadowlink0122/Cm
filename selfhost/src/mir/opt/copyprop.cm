@@ -1,0 +1,14 @@
+// セルフホストコンパイラ: コピー伝播の契約（宣言のみ・未実装）
+// M_COPYの連鎖（a=copy b; c=copy a）を正準レジスタへ付け替え、不要なコピーを後段のDCEに回す。
+// 構造体/スライスの値意味論の複製（M_RCOPY/M_ACOPY）はコピーではないため対象にしない
+module mir.opt.copyprop;
+
+// 正準レジスタの問い合わせ契約
+export interface CopyPropagator {
+    // レジスタの正準代表（コピー連鎖を畳んだ根。自分自身なら恒等）
+    int canonical_reg(int reg);
+}
+
+export struct CopyPropStats {
+    int propagated_count;
+}

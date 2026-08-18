@@ -1,0 +1,48 @@
+// セルフホストコンパイラ: 有向グラフの契約（宣言のみ・未実装）
+// import解決（モジュール依存）と最適化（呼び出しグラフ・到達可能性）が共有するグラフ理論の語彙。
+// 利用先: モジュール解決はトポロジカル順で解析し、循環importは強連結成分で検出する。
+// プログラム単位の未使用除去（ProgramPruner）は到達可能性で「使用中」を判定する
+module graph.iface;
+
+// 有向グラフの読み出し契約（実体はCSR形式のCsrGraphが実装する）
+export interface Digraph {
+    int node_count();
+    int edge_count();
+    // ノードの出次数（隣接の走査はCsrGraphのadj_start/adj_toを直接読む）
+    int out_degree(int node);
+}
+
+// トポロジカルソートの契約（依存の順序付け。閉路があれば順序は定まらない）
+export interface TopologicalSort {
+    // 閉路が存在するか（存在する場合はSccFinderで構成ノードを特定して診断する）
+    bool has_cycle();
+    // ノードのトポロジカル順位（0=最初に処理。閉路がある場合は未定義）
+    int order_of(int node);
+}
+
+// 強連結成分の契約（循環importの検出と診断表示。Tarjan/Kosaraju系で実装する）
+export interface SccFinder {
+    // ノードが属する成分番号
+    int component_of(int node);
+    int component_count();
+    // 成分のノード数（2以上、または自己ループの成分が循環）
+    int component_size(int component);
+}
+
+// 到達可能性の契約（エントリポイントからの生存判定。未使用除去が使う）
+export interface Reachability {
+    bool reachable(int src_node, int dst_node);
+}
+
+// CSR（Compressed Sparse Row）形式の有向グラフ実体
+// ノードiの隣接は adj_to[adj_start[i] .. adj_start[i+1]) の範囲
+export struct CsrGraph {
+    int[] adj_start;   // 長さ node_count+1
+    int[] adj_to;
+    int nodes;
+}
+
+// 閉路の報告（循環importの診断表示: 依存の輪を構成するノード列）
+export struct CycleReport {
+    int[] cycle_nodes;
+}
