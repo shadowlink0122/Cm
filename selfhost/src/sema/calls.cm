@@ -1,0 +1,36 @@
+// セルフホストコンパイラ: 呼び出し解決（多重定義・デフォルト引数・演算子）の骨格（定義のみ・未実装）
+// 関数・メソッドの多重定義（overload）、デフォルト引数、演算子オーバーロード（operator）を解決する。
+// C++実装の参照点: 引数個数によるコンストラクタのmangling・implメソッドのデフォルト引数・
+// operator宣言（operator bool ==(T other) 形。フォーマッタは宣言スタイルを保持する）
+module sema.calls;
+
+// 呼び出し先解決の契約（名前と実引数から一意の関数表添字を決める）
+export interface CallResolver {
+    // 名前と引数個数で候補を絞り、一意に決まれば関数表添字を返す（-1=解決失敗）
+    int resolve(string name, int arg_count);
+    // 呼び出しに適用するデフォルト引数の個数（宣言引数数-実引数数）
+    int default_fill_count(string name, int arg_count);
+}
+
+// 多重定義の集合（同名関数の候補列。引数個数→シグネチャで一意化する）
+export struct OverloadSet {
+    string base_name;
+    int[] func_indices;
+    int[] param_counts;
+}
+
+// デフォルト引数（宣言側の省略可能引数。値式はASTの式添字）
+// TODO: デフォルト値式は呼び出し側の文脈で毎回評価する（宣言時評価にしない）
+export struct DefaultArg {
+    int func_index;
+    int param_offset;
+    int value_expr;
+}
+
+// 演算子オーバーロード（operator 戻り型 演算子(引数) の登録）
+// TODO: 単独の + - * / < > & は単項・ジェネリクスと曖昧なため、解決は型が確定してから行う
+export struct OperatorDef {
+    string type_name;
+    string op_symbol;    // "==" "+" 等
+    int func_index;
+}

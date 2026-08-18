@@ -1,0 +1,20 @@
+// セルフホストコンパイラ: コンパイル時評価の骨格（定義のみ・未実装）
+// sizeof / __sizeof__ / __alignof__ / __typename__ / __typeof__ のコンパイル時組み込みと、
+// const式（グローバルconst初期化子・enum値・配列長）の畳み込みを担当する。
+// C++実装の参照点: 型サイズはlayout_size 1系統に一本化されている（見積もり実装の二重管理をしない）
+module sema.consteval;
+
+// コンパイル時組み込みの契約
+export interface CompileTimeEval {
+    // 型のサイズ/アライメント（バイト。レイアウトは実行系と同じ計算を共有する）
+    long size_of(int type_index);
+    long align_of(int type_index);
+    // 型名の文字列化（__typename__。単相化後の実型名を返す）
+    string type_name_of(int type_index);
+}
+
+// const式の畳み込み結果（畳めない式は診断ではなく実行時評価へ委ねる）
+export struct ConstValue {
+    bool is_known;
+    long value;
+}

@@ -1,0 +1,31 @@
+// セルフホストコンパイラ: 構文糖の脱糖の骨格（定義のみ・未実装）
+// defer / with / must / ?演算子 を、既存のAST・MIRの語彙（ブロック・分岐・呼び出し）へ落とす。
+// C++実装の参照点: deferはスコープ終了時実行（逆順）、withはインターフェース自動実装の生成、
+// ?はOption/Resultの早期return展開、mustは未処理エラーの診断
+module frontend.desugar;
+
+// 脱糖パスの契約（ASTを読み、同じASTアリーナへ展開結果を積む）
+export interface Desugarer {
+    // この構文糖を担当するか（"defer" / "with" / "try" / "must"）
+    bool handles(string sugar_name);
+}
+
+// deferの登録（ブロック終了時に逆順で実行する文の列）
+// TODO: break/continue/returnの全脱出経路で実行する（ラベル前への複製で展開する）
+export struct DeferEntry {
+    int stmt_index;
+    int scope_depth;
+}
+
+// with句による自動実装の要求（with Interface を付けたstructへ定型implを合成する）
+export struct WithImpl {
+    string type_name;
+    string interface_name;
+}
+
+// ?演算子の展開情報（Option/Resultを返す式の早期return。
+// None/Errなら呼び出し元の戻り型に合わせてそのまま返し、Some/Okならペイロードを取り出す）
+export struct TryProp {
+    int expr_index;
+    bool is_result;   // true=Result（Errを伝播）・false=Option（Noneを伝播）
+}

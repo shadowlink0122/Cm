@@ -60,12 +60,18 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 - `selfhost/src/sema/generics.cm` — ジェネリクス単相化契約（Monomorphizer・GenericDef/GenericInstance）
 - `selfhost/src/sema/ownership.cm` — 所有権・dtor検査契約（OwnershipCheck・DtorInfo/MoveState）
 - `selfhost/src/sema/lint.cm` — 警告・lint契約（LintRule・Finding・未使用変数/縮小変換の規則骨格）
+- `selfhost/src/sema/calls.cm` — 呼び出し解決契約（CallResolver・OverloadSet/DefaultArg/OperatorDef）
+- `selfhost/src/sema/consteval.cm` — コンパイル時評価契約（CompileTimeEval・sizeof系組み込み）
 - `selfhost/src/frontend/walk.cm` — AST走査契約（AstVisitor。検査・lint・ダンプ系パスの共通基盤）
 - `selfhost/src/frontend/modules.cm` — モジュール解決契約（ModuleResolver・ModuleGraph）
 - `selfhost/src/frontend/preproc.cm` — プリプロセッサ・マクロ契約（ConditionalEval・PreprocState・MacroDef）
 - `selfhost/src/frontend/attributes.cm` — 属性契約（AttributeSink・AttributeNode・TestEntry）
+- `selfhost/src/frontend/patterns.cm` — matchパターン表現（PatternKind・束縛）
+- `selfhost/src/frontend/desugar.cm` — 構文糖の脱糖契約（Desugarer・defer/with/?演算子）
+- `selfhost/src/frontend/lowlevel.cm` — 低水準構文（AsmBlock・BitSlice・Reduction）
 - `selfhost/src/mir/opt/iface.cm` — MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDceの骨格）
-- `selfhost/src/runtime/iface.cm` — 実行時サービス契約（HostRuntime・ForeignCall・MemoryService）
+- `selfhost/src/runtime/iface.cm` — 実行時サービス契約（HostRuntime・ForeignCall・MemoryService・ThreadService）
+- `selfhost/src/runtime/builtins.cm` — 組み込みAPI表契約（BuiltinRegistry・BuiltinDef）
 - `selfhost/src/codegen/iface.cm` — Backendインターフェース（バックエンド追加時の共通契約）
 - `selfhost/src/codegen/native.cm` — nativeコード生成骨格（IrEmitter・NativeBackend。LLVM IRテキスト出力）
 - `selfhost/src/codegen/sv.cm` — SVバックエンド（SvOptions/SvBackend・SV002/SV005/SV008制約の移植方針）
@@ -83,6 +89,14 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 | 実行時 | ポインタ・`&`/`*`・use libc FFI | runバックエンドでは実アドレスでなくハンドル参照。FFIはnative実行時のみ |
 | モジュール | import解決（複数ファイル） | 相対import・選択importの即時型検査の波及（bugfix-option-namespace-collision）に注意 |
 | 所有権・抽象 | dtor/move/クロージャ/interface/derive | dtor導入時は暗黙コピー診断（dtor-copy-diagnostic）を最初から入れる |
+| 構文糖 | defer・with（自動impl）・must・`?`演算子（Option/Result早期return） | 脱糖でAST/MIRの既存語彙へ落とす（frontend/desugar.cmの契約）。deferはbreak/continue/returnの全脱出経路で逆順実行 |
+| 呼び出し解決 | overload（多重定義）・デフォルト引数・operator（演算子オーバーロード） | sema/calls.cmのCallResolver。デフォルト値式は呼び出し側文脈で評価。単独記号の演算子は型確定後に解決 |
+| パターン | matchのペイロード束縛（Option::Some(v)）・is演算子の型判別腕 | frontend/patterns.cmのPattern表現。束縛は腕本体のスコープへ導入 |
+| コンパイル時 | sizeof/__sizeof__/__alignof__/__typename__/__typeof__・const式畳み込み | sema/consteval.cmのCompileTimeEval。型サイズは実行系とレイアウト計算を共有する |
+| 型システム | typedef（別名・リテラル型ユニオン）・ネスト型宣言（Outer::Inner）・匿名struct宣言子 | sema/types.cmのTypedefDef/NestedTypeDef。分割は最終セグメント規則（rfind）で行う |
+| 組み込みAPI | string/スライスの全メソッド・高階関数（map/filter/reduce/sort）・print系 | runtime/builtins.cmのBuiltinRegistry。実装と表の二重管理はシグネチャ検査で防ぐ |
+| 低水準 | インラインasm（__asm__）・ビットスライス（x[hi:lo]）・リダクション演算 | frontend/lowlevel.cm。native/jitでは整数演算へ展開、asmはnativeのみ |
+| 並行 | thread・async/await | runtime/iface.cmのThreadService。評価器は未対応診断、native実行時のみ |
 | バックエンド | SVバックエンド（codegen/sv・MIR入力）・nativeコード生成（codegen/native）・自己適用（selfhost自身のソースを通す） | MIRの構造情報（ラベル・分岐）から常時回路を生成 |
 
 ## 意図的な差分（記録）

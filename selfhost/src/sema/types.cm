@@ -83,6 +83,23 @@ export struct FunctionSig {
     int param_count;
 }
 
+// typedef表（型別名と "GET" | "POST" のようなリテラル型ユニオン）
+// TODO: 別名は解決時に1段ずつ剥がす（循環typedefは診断）
+export struct TypedefDef {
+    string name;
+    int target_type;         // 別名先（型表の添字。リテラル型は-1）
+    string[] literal_values;  // リテラル型ユニオンの許容値（空=通常の別名）
+}
+
+// ネスト型宣言（struct/enum本体内の型。Outer::Inner名で平坦化して登録する）
+// TODO: 名前分割は最終セグメント規則（rfind("::")）で行う。find("::")の先頭分割はバグパターン
+// TODO: 匿名struct+宣言子（struct { ... } CONFIG;）は合成名を与えて同じ表へ載せる
+export struct NestedTypeDef {
+    string flat_name;    // Outer::Inner
+    int outer_type;      // 外側の型表添字
+    int inner_type;      // 平坦化後の型表添字
+}
+
 // derive情報（#[derive(...)]の定型実装の自動生成）
 // TODO: 総称implソースの合成一本化（C++実装のderive整理と同じ方式）
 export struct DeriveInfo {

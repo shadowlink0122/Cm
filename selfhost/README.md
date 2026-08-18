@@ -33,13 +33,16 @@ src/
     lower/           AST→MIR lowering（builder=状態 / expr=式 / stmt=文 / program=全体）
     printer.cm       --emit=mir 用ダンプ
   lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
-  sema/              型検査・ジェネリクス・所有権・lintの契約骨格（iface/types/generics/ownership/lint。定義のみ）
+  sema/              型検査・ジェネリクス・所有権・lint・呼び出し解決・コンパイル時評価の契約骨格（定義のみ）
   frontend/walk.cm   AST走査契約（AstVisitor。定義のみ）
   frontend/modules.cm モジュール解決契約（ModuleResolver/ModuleGraph。定義のみ）
   frontend/preproc.cm プリプロセッサ・マクロ契約（ConditionalEval/PreprocState/MacroDef。定義のみ）
   frontend/attributes.cm 属性契約（AttributeSink/AttributeNode/TestEntry。定義のみ）
+  frontend/patterns.cm  matchパターン表現（束縛・is判別。定義のみ）
+  frontend/desugar.cm   構文糖の脱糖契約（defer/with/must/?演算子。定義のみ）
+  frontend/lowlevel.cm  低水準構文（__asm__/ビットスライス/リダクション。定義のみ）
   mir/opt/           MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDce。定義のみ）
-  runtime/           実行時サービス契約（HostRuntime/ForeignCall/MemoryService。定義のみ）
+  runtime/           実行時サービス契約（HostRuntime/ForeignCall/MemoryService/ThreadService・組み込みAPI表。定義のみ）
   codegen/native.cm  nativeコード生成骨格（IrEmitter/NativeBackend。定義のみ）
   codegen/           バックエンド入口（現状はrun=LIR評価器）
     iface.cm         Backendインターフェースの骨格（TODO: 動的ディスパッチへ移行）

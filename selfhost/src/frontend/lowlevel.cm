@@ -1,0 +1,27 @@
+// セルフホストコンパイラ: 低水準構文の骨格（定義のみ・未実装）
+// インラインアセンブリ（__asm__）・ビットスライス（x[3:0]）・リダクション演算を表現する。
+// C++実装の参照点: __asm__はバッククォート複数行文字列を保持（フォーマッタは内部を変更しない）、
+// ビットスライス/リダクションはSVで合成・native/jitでは整数演算へ展開される
+module frontend.lowlevel;
+
+// インラインアセンブリブロック（native/jitのみ。他ターゲットは診断で拒否する）
+export struct AsmBlock {
+    string body;         // バッククォート内の原文（行頭空白も保持する）
+    int line;
+    int col;
+}
+
+// ビットスライス式（value[hi:lo]。読み書き両対応）
+// TODO: native/jitでは (value >> lo) & mask（読み）・マスク合成（書き）へ展開する
+export struct BitSliceExpr {
+    int value_expr;
+    int hi_expr;
+    int lo_expr;
+}
+
+// リダクション演算（&x | ^x 等の単項全ビット畳み込み）
+// TODO: native/jitではビット幅ぶんのループまたはpopcount系へ展開する
+export struct ReductionExpr {
+    string op_symbol;    // "&" "|" "^"
+    int value_expr;
+}

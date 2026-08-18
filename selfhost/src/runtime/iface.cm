@@ -20,6 +20,14 @@ export interface ForeignCall {
     bool can_call(string symbol);
 }
 
+// 並行実行サービス（thread・async/await）
+// TODO: スレッドはnative実行時のみ（評価器では未対応の診断を出す）
+// TODO: awaitはFuture値の完了待ち。参照カウントの共有はAtomicSharedPtr相当の同期が前提
+export interface ThreadService {
+    // この実行系でスレッド生成が使えるか
+    bool threads_supported();
+}
+
 // メモリサービス（alloc/dealloc・スライス/文字列の実体管理）
 // TODO: 評価器のヒープ（文字列表・スライスアリーナ・レコードアリーナ）をこの契約の実装として整理する
 export interface MemoryService {

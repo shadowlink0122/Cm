@@ -1,0 +1,22 @@
+// セルフホストコンパイラ: matchパターンの骨格（定義のみ・未実装）
+// 現在のmatchは等価比較（整数・enum値・文字列・ワイルドカード）のみで、
+// ペイロード付きenumの束縛（Option::Some(v) => vを腕の中で使う）を表現できない。
+// C++実装の参照点: match腕の束縛はスコープ付き変数として腕本体に導入される（binding_scopeテスト）
+module frontend.patterns;
+
+// パターンの種別
+export enum PatternKind {
+    Wildcard,     // _
+    Literal,      // 整数・文字列・bool
+    EnumMember,   // Enum::Member（値比較）
+    EnumBinding,  // Enum::Member(name)（タグ比較+ペイロード束縛）
+    UnionType     // is演算子相当の型判別（typedefユニオンの腕）
+}
+
+// パターン（matchの腕の左側。束縛名は腕本体のスコープへ導入する）
+export struct Pattern {
+    PatternKind kind;
+    int value_expr;      // Literal/EnumMemberの比較値式（-1=なし）
+    string binding_name;  // EnumBindingの束縛変数名（""=なし）
+    int type_index;      // UnionTypeの判別型（-1=なし）
+}

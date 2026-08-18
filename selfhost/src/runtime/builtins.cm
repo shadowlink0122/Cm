@@ -1,0 +1,24 @@
+// セルフホストコンパイラ: 組み込みAPI表の骨格（定義のみ・未実装）
+// string/スライスの組み込みメソッド（len/byte_at/substring/replace/split/push/pop/…）と
+// 高階関数（map/filter/reduce/sort/sort_by）、print系・数学系の組み込み関数を一元管理する。
+// C++実装の参照点: codegen/common/builtin_registry.hpp（レジストリ照合をCIのビルトイン
+// シグネチャ検査が突き合わせる。実装と表の二重管理を検査で防ぐ方式をここでも踏襲する）
+module runtime.builtins;
+
+// 組み込み解決の契約（メソッド呼び出しのloweringが最初に照合する）
+export interface BuiltinRegistry {
+    // レシーバの実行時型コードと名前が組み込みか
+    bool is_builtin(int receiver_rt, string name);
+    // 引数個数の検査（-1=可変長）
+    int expected_args(int receiver_rt, string name);
+}
+
+// 組み込み定義（1エントリ=1メソッド/関数）
+// TODO: 現在codegen/run内に直書きの len/byte_len/byte_at/push/pop をこの表へ移す
+// TODO: 高階関数（map/filter/reduce）は関数値の対応（FunctionSig）を前提に追加する
+export struct BuiltinDef {
+    int receiver_rt;     // -1=自由関数（println等）
+    string name;
+    int arg_count;       // -1=可変長
+    int result_rt;
+}

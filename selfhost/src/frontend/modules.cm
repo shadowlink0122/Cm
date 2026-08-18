@@ -15,6 +15,13 @@ export interface ModuleResolver {
     int resolved_count();
 }
 
+// 名前空間（namespace宣言。モジュール内の修飾名前空間）
+// TODO: 非修飾参照は内側から外側へ「現在の名前空間::名前」で解決する（C++実装と同じ順序）
+export struct NamespaceDef {
+    string name;
+    int parent;      // 入れ子の親（-1=トップレベル）
+}
+
 // モジュールグラフ（解決済みファイルと依存辺。定義のみ）
 // TODO: トポロジカル順で字句・構文解析し、ASTアリーナへ多ファイルを積む
 export struct ModuleGraph {
