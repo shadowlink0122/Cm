@@ -1,27 +1,29 @@
-// セルフホストコンパイラ: 型検査層の骨格（TODO: 段階計画の第3段〜第5段で実装する）
+// セルフホストコンパイラ: 型検査層の骨格（定義のみ・未実装）
 // C++コンパイラの src/internal/types（checking/decl・checking/expr・generic）に相当する層で、
 // 現状のMIR lowering内の簡易型付け（実行時型コード）を、宣言収集→型解決→検査の独立パスへ育てる。
 // 本ファイルは全体像を示す定義の骨格のみで、まだパイプラインへは接続していない。
-// 段階計画: docs/design/selfhost-roadmap.md
+// 全体計画: docs/design/selfhost-roadmap.md
 module sema.types;
 
 // 型の種別（C++の ast::TypeKind 相当。実行時型コード 0/1/2/100+/1000+ を置き換える正式表現）
-// TODO(第3段): enum型（Enum）を追加し、値なし/値付きenumのメンバ表と Enum::Member 解決を実装する
-// TODO(第4段): ペイロード付きenum（Option/Result相当）のタグ+ペイロード表現を追加する
-// TODO(第5段): 浮動小数（Float/Double）とジェネリック型パラメータ（Generic）を追加する
-// TODO(第6段): ポインタ（Pointer）と関数型（Function。クロージャ・関数ポインタ）を追加する
+// TODO: enum型（Enum）を追加し、値なし/値付きenumのメンバ表と Enum::Member 解決を実装する
+// TODO: ペイロード付きenum（Option/Result相当）のタグ+ペイロード表現を追加する
+// TODO: 浮動小数（Float/Double）とジェネリック型パラメータ（Generic）を追加する
+// TODO: ポインタ（Pointer）と関数型（Function。クロージャ・関数ポインタ）を追加する
 export enum TypeKind {
     Void,
     Long,     // 整数族（int/long/short/tiny/u系はlongへ正規化。幅はwidth_bitsに保持）
     Bool,
     Str,
-    Float,    // TODO(第5段): f32/f64のビットパターン保持と演算命令
+    Float,    // TODO: f32/f64のビットパターン保持と演算命令
     Slice,    // 要素型はelemへ
     Struct,   // struct_indexで構造体表を引く
-    Enum,     // TODO(第3段): enum_indexでenum表を引く
-    Pointer,  // TODO(第6段): 参照先はelemへ
-    Function,  // TODO(第6段): シグネチャ表を引く
-    Generic   // TODO(第5段): 型パラメータ（単相化で実型へ置換される）
+    Enum,     // TODO: enum_indexでenum表を引く
+    Pointer,  // TODO: 参照先はelemへ
+    Function,  // TODO: シグネチャ表を引く（関数ポインタ・クロージャ）
+    Generic,   // TODO: 型パラメータ（単相化で実型へ置換される）
+    Union,     // TODO: typedefユニオン（A | B）。実行時型判別（is演算子）はタグで行う
+    Iface      // TODO: interface値（データ+vtableのfat pointer）
 }
 
 // 型情報（インデックス参照の型表エントリ。ネスト型は添字で連鎖する）
@@ -30,20 +32,20 @@ export struct TypeInfo {
     int elem;          // Slice/Pointerの要素型（型表の添字。-1=なし）
     int struct_index;  // Struct/Enumの定義表添字（-1=なし）
     int width_bits;    // 整数の宣言幅（as キャストのラップ判定用。long=64）
-    bool is_signed;    // TODO(第5段): 符号なし整数の表示・比較の意味論を分離する
+    bool is_signed;    // TODO: 符号なし整数の表示・比較の意味論を分離する
 }
 
-// enum定義表（TODO: 第3段）
+// enum定義表（未実装）
 // C++実装の参照点: enum登録は checking/decl、Outer::Inner の解決は最終セグメント規則
 // （rfind("::")分割。find分割は既知バグパターンなので採用しない）
 export struct EnumDef {
     string name;
     string[] member_names;
     long[] member_values;   // 値なしenumは0..n-1の連番
-    bool has_payload;       // TODO(第4段): ペイロード付きはタグ+レコードで表現する
+    bool has_payload;       // TODO: ペイロード付きはタグ+レコードで表現する
 }
 
-// メソッド表（TODO: 第3段）
+// メソッド表（未実装）
 // impl Type { ... } のメソッドを「第0引数selfの自由関数」へ正規化して登録する。
 // C++実装の参照点: メソッド解決一元化（resolve_method API）。レシーバはレコードハンドル渡しで
 // 参照挙動にし、フィールドレシーバのコピー実行バグ（bugfix-generic-mir）を構造的に避ける
@@ -55,7 +57,7 @@ export struct MethodDef {
     bool is_static;
 }
 
-// ジェネリクスの単相化要求（TODO: 第5段）
+// ジェネリクスの単相化要求（未実装）
 // C++実装の参照点: mono。総称本体をスキャン対象にせず呼び出し駆動で特殊化することで、
 // 「既定intの偽特殊化が総称本体を汚染する」既知バグ（bugfix-mono-generic-helper）を作り込まない
 export struct MonoRequest {
@@ -64,10 +66,34 @@ export struct MonoRequest {
     string mangled_name;  // 特殊化後の関数名
 }
 
-// 型検査器の骨格（TODO: 第3段でMIR loweringから型付けを分離してここへ移す）
+// interface定義表（メソッドシグネチャの集合。implの適合検査とfat pointerのvtable構築に使う）
+// TODO: impl Type for Interface の適合検査（メソッド網羅・シグネチャ一致）
+// TODO: interface値の動的ディスパッチ（vtable番号→関数表添字）
+export struct InterfaceDef {
+    string name;
+    string[] method_names;
+    int[] method_sigs;   // シグネチャ表の添字
+}
+
+// 関数シグネチャ表（関数ポインタ・クロージャ・interfaceメソッドが共有する）
+// TODO: クロージャのキャプチャ環境（構造体フィールドへの格納拒否はC++実装のV6診断と同じにする）
+export struct FunctionSig {
+    int ret_type;      // 型表の添字
+    int param_start;   // param_typesプールの開始
+    int param_count;
+}
+
+// derive情報（#[derive(...)]の定型実装の自動生成）
+// TODO: 総称implソースの合成一本化（C++実装のderive整理と同じ方式）
+export struct DeriveInfo {
+    string type_name;
+    string[] traits;   // 生成対象（Debug等）
+}
+
+// 型検査器の骨格（TODO: MIR loweringから型付けを分離してここへ移す）
 // - 宣言収集（struct/enum/impl/関数シグネチャ）→ 本体検査の2パス
 // - 数値の縮小/符号変化はZ5ポリシー（警告・--strictエラー）に合わせる
-// - dtor導入時（第7段）は暗黙コピー診断（dtor-copy-diagnostic）を最初から入れる
+// - dtor導入時は暗黙コピー診断（dtor-copy-diagnostic）を最初から入れる
 export struct TypeChecker {
     TypeInfo[] type_table;
     EnumDef[] enum_defs;

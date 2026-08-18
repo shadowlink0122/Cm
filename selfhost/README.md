@@ -33,20 +33,24 @@ src/
     lower/           AST→MIR lowering（builder=状態 / expr=式 / stmt=文 / program=全体）
     printer.cm       --emit=mir 用ダンプ
   lir/               ラベルをアドレス解決した線形表現と MIR→LIR lowering
-  sema/              型検査層の骨格（iface.cm=CheckPass/TypeQuery契約・types.cm=表現。定義のみ）
-  frontend/walk.cm   AST走査契約（AstVisitor。検査・lint系パスの共通基盤。定義のみ）
-  frontend/modules.cm モジュール解決契約（ModuleResolver/ModuleGraph。第6段。定義のみ）
-  mir/opt/           MIR最適化パス契約（MirPass・ConstFold/DeadCode骨格。第7段。定義のみ）
+  sema/              型検査・ジェネリクス・所有権・lintの契約骨格（iface/types/generics/ownership/lint。定義のみ）
+  frontend/walk.cm   AST走査契約（AstVisitor。定義のみ）
+  frontend/modules.cm モジュール解決契約（ModuleResolver/ModuleGraph。定義のみ）
+  frontend/preproc.cm プリプロセッサ・マクロ契約（ConditionalEval/PreprocState/MacroDef。定義のみ）
+  frontend/attributes.cm 属性契約（AttributeSink/AttributeNode/TestEntry。定義のみ）
+  mir/opt/           MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDce。定義のみ）
+  runtime/           実行時サービス契約（HostRuntime/ForeignCall/MemoryService。定義のみ）
+  codegen/native.cm  nativeコード生成骨格（IrEmitter/NativeBackend。定義のみ）
   codegen/           バックエンド入口（現状はrun=LIR評価器）
-    iface.cm         Backendインターフェースの骨格（TODO: 第8段で動的ディスパッチへ移行）
-    sv.cm            SVバックエンドの骨格（TODO: 第8段でMIR入力の構造的生成を実装）
+    iface.cm         Backendインターフェースの骨格（TODO: 動的ディスパッチへ移行）
+    sv.cm            SVバックエンドの骨格（TODO: MIR入力の構造的生成を実装）
 ```
 
 - ASTとIRはインデックス参照のパラレルスライス（スライスバック構造・dtorなし）で保持し、ポインタ木を作りません。
 - 実行時の値は全てlongで、bool/stringはレジスタの型タグ（print時の表示・strtab参照）で区別します。
 - グローバル変数は共有スロットに置き、mainの入口で宣言順に初期化します（M_GLOAD/M_GSTORE）。
 
-## 対応サブセット（第2段まで）
+## 対応サブセット
 
 - 関数定義・再帰呼び出し・`return`、トップレベルの`const`/変数宣言（グローバルは共有スロット）
 - 変数宣言と代入（`arr[i] = v`・`p.f = v`を含む。複合代入・`++`/`--`文）、ブロックスコープ
@@ -60,7 +64,7 @@ src/
 - 添字範囲外・空popは実行時トラップ（診断メッセージ+終了コード1）
 
 C++実装で誤コンパイルになる `case(const変数)` はif-else連鎖への展開により正しく動作します。
-enum・match・メソッド・ジェネリクス・浮動小数・ポインタ等は未対応で、位置付き診断で明示的に拒否します（[段階計画](../docs/design/selfhost-roadmap.md)）。
+enum・match・メソッド・ジェネリクス・浮動小数・ポインタ等は未対応で、位置付き診断で明示的に拒否します（[全体計画](../docs/design/selfhost-roadmap.md)）。
 
 ## テスト（既存のCm/testsをそのまま使用）
 

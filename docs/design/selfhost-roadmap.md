@@ -1,17 +1,17 @@
 # セルフホストコンパイラ 全構文対応ロードマップ
 
-selfhost/src のCm製コンパイラをnative/jit向けCm構文の全対応へ広げるための段階計画（living document）。
-各段の完了時に、通るようになった既存テストを `selfhost/tests.list` へ追記して `make test-selfhost` で検証する（専用テストコーパスは作らない）。
+selfhost/src のCm製コンパイラをnative/jit向けCm構文の全対応へ広げるための機能領域別の計画（living document）。
+対応を広げたら、通るようになった既存テストを `selfhost/tests.list` へ追記して `make test-selfhost` で検証する（専用テストコーパスは作らない）。
 実装はC++コンパイラの意味論（[CANONICAL_SPEC](CANONICAL_SPEC.html)）に合わせ、既知バグの記録（[archive/v0.17.2/](../archive/v0.17.2/)）を再発防止の設計材料として使う。
 
 ## 完了済み
 
-### 第1段（v0.17.3・骨格）
+### 骨格: パイプラインとレイヤー分離（v0.17.3）
 
 関数・再帰・グローバル変数・if/while/for・break/continue・整数/bool/文字列リテラル・`as`幅キャスト・短絡評価・println補間。
 frontend→MIR→LIR→codegen（run=LIR評価器）のレイヤー分離、`--emit=mir/lir`、既存テスト27件。
 
-### 第2段（v0.17.3・データ型と制御構文の拡張）
+### データ型と制御構文: 文字列・スライス・構造体・switch・for-in（v0.17.3）
 
 - **文字列の一級値化**: 連結（`+`・`+=`、数値・boolは自動で文字列化）・内容比較（`==`/`!=`）・`len()/byte_len()/byte_at()`・文字列変数/引数/返却。実体は文字列ヒープ（値はヒープ添字）
 - **スライス**: リテラル `[...]`・添字の読み書き・`len()/push()/pop()`・for-inの対象。ディスクリプタ（start/len/cap）+共有データアリーナで実装し、代入・引数はディスクリプタ複製（データ共有）としてC++実装のスライス値渡しと同じ挙動にする
@@ -32,23 +32,23 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 子ノード参照はアリーナ添字のままで、位置情報（行・桁）は全種別共通のためパラレルスライスに保持する。
 この移行の検証で発見したペイロード付きenumのスライス格納バグ（要素ストライド不足）はC++側を修正済み（bugfix-union-slice-elem-size）。
 
-### 第3段（v0.17.3・enum/メソッド/match）
+### enum・impl/メソッド・match（v0.17.3）
 
 - **enum（値なし/値付き）**: 宣言（自動インクリメント・`= 値`・負値）・`Enum::Member` 定数・型としての使用。実行時値はlong
 - **impl/メソッド/コンストラクタ**: メソッドは「第0引数selfを持つ `Type::名前` の関数」へ正規化。selfはレコードハンドル渡しで参照挙動になり、C++実装のフィールドレシーバコピーバグ（`w.c.bump()`）を構造的に避ける。`Type v(args);` / `Type v;`（引数なしctorの暗黙呼び出し）に対応
 - **match式**（`pattern => expr,`。整数・enum・文字列・`_`）と**match文**（ブロック腕・`_`はelse相当）。等価比較の連鎖として展開する
 - トップレベルの `export` 修飾は読み飛ばし（単一ファイル処理では無意味なため）
 
-既存テストは69件（match/enum/メソッド/構造体リテラル系を追加）。ペイロード付きenum（`Option::Some(v)`の束縛match）は第4段。
+既存テストは69件（match/enum/メソッド/構造体リテラル系を追加）。
 
 ## 健全性評価（2026-08-18時点）
 
 強み: レイヤー分離（一方向依存の8モジュール構成）・タグ付きユニオンAST・既存テスト69件のCI検証・Diagnostic契約による診断統一・意図的差分の記録。
 一方で健全性の主要な穴は以下で、各段の実装で塞ぐ:
 
-- **型検査の不在**（最重要）: MIR loweringが型付けを兼ね、引数型不一致・条件式の非bool・戻り値型不一致などは検出されない。sema/iface.cmのCheckPass/TypeQuery契約で独立パス化する（第4段）
+- **型検査の不在**（最重要）: MIR loweringが型付けを兼ね、引数型不一致・条件式の非bool・戻り値型不一致などは検出されない。sema/iface.cmのCheckPass/TypeQuery契約で独立パス化する
 - 複数エラー報告なし（最初のエラーで停止）・警告機構なし
-- モジュール解決なし（importは読み飛ばし。frontend/modules.cmの契約で第6段）
+- モジュール解決なし（importは読み飛ばし。frontend/modules.cmの契約で対応する）
 - 対処済み: 評価器のゼロ除算を診断付きトラップ化、struct/enum/フィールド/メンバ/グローバルの重複定義を診断化、未対応構文のエラー系煙テストをCIへ追加（いずれも2026-08-18）
 
 ## 骨格ファイル（全体像のTODO）
@@ -56,31 +56,38 @@ ASTノードを「全種別共通の幅広い行（未使用フィールド含�
 未実装層は定義だけの骨格ファイルとしてソースツリーに置き、TODOコメントでC++実装の参照点と既知バグの注意を示す。実装の内部は持たず、interfaceによる契約を優先する。
 
 - `selfhost/src/sema/iface.cm` — 検査パス契約（CheckPass・TypeQuery。MIR内蔵型付けの置き換え先）
-- `selfhost/src/sema/types.cm` — 型検査層の表現（TypeKind/TypeInfo・enum表・メソッド表・単相化要求・TypeChecker）
+- `selfhost/src/sema/types.cm` — 型検査層の表現（TypeKind/TypeInfo・enum表・メソッド表・interface定義・関数シグネチャ・derive・TypeChecker）
+- `selfhost/src/sema/generics.cm` — ジェネリクス単相化契約（Monomorphizer・GenericDef/GenericInstance）
+- `selfhost/src/sema/ownership.cm` — 所有権・dtor検査契約（OwnershipCheck・DtorInfo/MoveState）
+- `selfhost/src/sema/lint.cm` — 警告・lint契約（LintRule・Finding・未使用変数/縮小変換の規則骨格）
 - `selfhost/src/frontend/walk.cm` — AST走査契約（AstVisitor。検査・lint・ダンプ系パスの共通基盤）
-- `selfhost/src/frontend/modules.cm` — モジュール解決契約（ModuleResolver・ModuleGraph。第6段）
-- `selfhost/src/mir/opt/iface.cm` — MIR最適化パス契約（MirPass・ConstFold/DeadCodeの骨格。第7段）
+- `selfhost/src/frontend/modules.cm` — モジュール解決契約（ModuleResolver・ModuleGraph）
+- `selfhost/src/frontend/preproc.cm` — プリプロセッサ・マクロ契約（ConditionalEval・PreprocState・MacroDef）
+- `selfhost/src/frontend/attributes.cm` — 属性契約（AttributeSink・AttributeNode・TestEntry）
+- `selfhost/src/mir/opt/iface.cm` — MIR最適化パス契約（MirPass・ConstFold/DeadCode/CopyProp/Sccp/ProgramDceの骨格）
+- `selfhost/src/runtime/iface.cm` — 実行時サービス契約（HostRuntime・ForeignCall・MemoryService）
 - `selfhost/src/codegen/iface.cm` — Backendインターフェース（バックエンド追加時の共通契約）
+- `selfhost/src/codegen/native.cm` — nativeコード生成骨格（IrEmitter・NativeBackend。LLVM IRテキスト出力）
 - `selfhost/src/codegen/sv.cm` — SVバックエンド（SvOptions/SvBackend・SV002/SV005/SV008制約の移植方針）
 
-## 未対応（今後の段階）
+## 未対応（機能領域別）
 
-| 段階 | 対象構文 | 実装方針・注意（C++実装の参照点） |
+| 領域 | 対象構文 | 実装方針・注意（C++実装の参照点） |
 |---|---|---|
-| 第3段 | enum（値なし/値付き）・`Enum::Member`・enumのmatch | 値はlong+enum表。matchはswitchと同じ展開。ネスト型の`Outer::Inner`は最終セグメント規則（rfind分割。find分割はバグパターン: [[nested-type-declarations]]） |
-| 第3段 | impl/メソッド・コンストラクタ`self()`・`self`参照 | メソッドは第0引数selfの関数へ正規化（メソッド解決一元化の設計に倣う）。レシーバはレコードハンドル渡しで参照挙動（C++のフィールドレシーバコピーバグを作り込まない） |
-| 第4段 | match式・ペイロード付きenum（Option/Result） | タグ+ペイロードのレコード表現。パターンは分岐+束縛へ展開 |
-| 第4段 | 多次元配列・構造体スライス・スライスのスライス | ディスクリプタ表現の要素にハンドルを許す（要素型の再帰化） |
-| 第5段 | ジェネリクス（単相化） | mono時の「既定int偽特殊化」バグ（bugfix-mono-generic-helper）を避けるため、総称本体はスキャン対象にせず呼び出し駆動で特殊化する |
-| 第5段 | 浮動小数（double/float） | 値表現をビットパターンで保持しfloat演算命令を追加 |
-| 第6段 | ポインタ・`&`/`*`・use libc FFI | runバックエンドでは実アドレスでなくハンドル参照。FFIはnative実行時のみ |
-| 第6段 | モジュール/import解決（複数ファイル） | 相対import・選択importの即時型検査の波及（bugfix-option-namespace-collision）に注意 |
-| 第7段 | dtor/move/クロージャ/interface/derive | dtor導入時は暗黙コピー診断（dtor-copy-diagnostic）を最初から入れる |
-| 第8段 | SVバックエンド（codegen/sv・MIR入力）・自己適用（selfhost自身のソースを通す） | MIRの構造情報（ラベル・分岐）から常時回路を生成 |
+| enum | enum（値なし/値付き）・`Enum::Member`・enumのmatch | 値はlong+enum表。matchはswitchと同じ展開。ネスト型の`Outer::Inner`は最終セグメント規則（rfind分割。find分割はバグパターン: [[nested-type-declarations]]） |
+| メソッド | impl/メソッド・コンストラクタ`self()`・`self`参照 | メソッドは第0引数selfの関数へ正規化（メソッド解決一元化の設計に倣う）。レシーバはレコードハンドル渡しで参照挙動（C++のフィールドレシーバコピーバグを作り込まない） |
+| データ型 | match束縛・ペイロード付きenum（Option/Result） | タグ+ペイロードのレコード表現。パターンは分岐+束縛へ展開 |
+| データ型 | 多次元配列・構造体スライス・スライスのスライス | ディスクリプタ表現の要素にハンドルを許す（要素型の再帰化） |
+| ジェネリクス | 単相化（<T>・境界） | mono時の「既定int偽特殊化」バグ（bugfix-mono-generic-helper）を避けるため、総称本体はスキャン対象にせず呼び出し駆動で特殊化する |
+| 数値 | 浮動小数（double/float） | 値表現をビットパターンで保持しfloat演算命令を追加 |
+| 実行時 | ポインタ・`&`/`*`・use libc FFI | runバックエンドでは実アドレスでなくハンドル参照。FFIはnative実行時のみ |
+| モジュール | import解決（複数ファイル） | 相対import・選択importの即時型検査の波及（bugfix-option-namespace-collision）に注意 |
+| 所有権・抽象 | dtor/move/クロージャ/interface/derive | dtor導入時は暗黙コピー診断（dtor-copy-diagnostic）を最初から入れる |
+| バックエンド | SVバックエンド（codegen/sv・MIR入力）・nativeコード生成（codegen/native）・自己適用（selfhost自身のソースを通す） | MIRの構造情報（ラベル・分岐）から常時回路を生成 |
 
 ## 意図的な差分（記録）
 
 - 実行時値は全てlongで、整数幅のラップは `as` キャスト時のみ再現する（演算途中のint幅ラップはlongで計算される。int_width_wrap系テストは対象外）
 - 符号なし型はlongとして扱う（uint系の printf 表示差・2^63超は対象外）
 - スライスのpushで容量拡張が起きた後の旧ディスクリプタはC++ランタイムの旧バッファ参照と同様に古いデータを見る
-- 文字列の `len()` はバイト長（ASCIIでは本家と一致。コードポイント数の再現は第5段以降）
+- 文字列の `len()` はバイト長（ASCIIでは本家と一致。コードポイント数の再現は未対応）

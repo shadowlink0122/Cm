@@ -1,0 +1,25 @@
+// セルフホストコンパイラ: nativeコード生成の骨格（定義のみ・未実装）
+// runバックエンド（LIR評価器）に加えて、native/jitの実出力（LLVM IRテキスト）を生成する。
+// C++実装の参照点: src/internal/codegen/llvm（MIR→LLVM IR。タグ付きユニオンは{i32,[N x i8]}、
+// スライスは(ptr,len,cap)、構造体は自然アライメントのCレイアウト）
+module codegen.native;
+
+// IR出力の契約（テキストIRの行単位出力。SVエミッタと共有できる粒度）
+export interface IrEmitter {
+    // 1行のIRを出力バッファへ追加する
+    void emit_line(string line);
+    // 出力の関数境界（定義開始/終了）
+    void begin_function(string name);
+    void end_function();
+}
+
+// nativeバックエンドの骨格
+// TODO: LIRではなくMIR（基本ブロック構造）を入力にし、ブロック→ラベル・分岐→brへ写像する
+// TODO: レジスタはSSAではなくalloca+load/store方式から始める（mem2regはLLVM側に任せる）
+// TODO: 評価器と同じ意味論（ゼロ除算トラップ・境界検査）をIR上の分岐で再現する
+export struct NativeBackend {
+    string[] ir_lines;      // 生成中のIRテキスト
+    int temp_counter;       // %tmpN の連番
+    bool failed;
+    string err_msg;
+}

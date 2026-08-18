@@ -1,0 +1,29 @@
+// セルフホストコンパイラ: 所有権・デストラクタ検査の骨格（定義のみ・未実装）
+// dtor（~self）・move・借用（&によるアドレス取得）のRAII意味論を検査する。
+// C++実装の参照点: dtor登録はlet宣言のローカルのみ・moveはis_moved_fromでdtor登録解除。
+// dtor導入時は「dtor持ち構造体の暗黙コピー診断」（dtor-copy-diagnostic）を最初から入れ、
+// 二重解放ハザード（bugfix-hashset-double-free）を静的に検出する
+module sema.ownership;
+
+// 所有権検査の契約
+export interface OwnershipCheck {
+    // 型が明示的なデストラクタ（~self）を持つか（typedef解決・ジェネリック特殊化名も判定する）
+    bool type_has_dtor(int type_index);
+    // 変数がmove済みか（move後の使用・再代入はエラー）
+    bool is_moved(string name);
+    // 変数が借用中か（&取得後のmove・直接変更はエラー）
+    bool is_borrowed(string name);
+}
+
+// dtor情報（スコープ終了時の破棄順序は宣言の逆順）
+export struct DtorInfo {
+    int type_index;
+    int dtor_func;      // 関数表の添字（Type::~self相当）
+}
+
+// move/借用の追跡状態（スコープ単位で積む）
+export struct MoveState {
+    string[] moved_names;
+    string[] borrowed_names;
+    int scope_depth;
+}

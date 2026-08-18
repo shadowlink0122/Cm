@@ -1,4 +1,4 @@
-// セルフホストコンパイラ: MIR最適化パスのインターフェース（TODO: 第7段以降で実装する）
+// セルフホストコンパイラ: MIR最適化パスのインターフェース（定義のみ・未実装）
 // 現状はMIRを無変換でLIRへ落としている。C++実装の参照点: src/internal/mir/passes
 // （定数畳み込み・コピー伝播・デッドコード除去・プログラムDCE）。
 // 既知バグの注意: AOT限定DCEの使用中struct収集漏れ（bugfix-aot-struct-dce）のように
@@ -6,8 +6,8 @@
 module mir.opt.iface;
 
 // 最適化パスの共通契約
-// TODO(第7段): MirProgramを受け取るrun(MirProgram*)を追加する（inst.cmへの依存方向を整理してから導入する）
-// TODO(第7段): パスの適用はO1以上のみ・O0は無変換を保証する（C++実装のOPT_LEVEL運用と同じ）
+// TODO: MirProgramを受け取るrun(MirProgram*)を追加する（inst.cmへの依存方向を整理してから導入する）
+// TODO: パスの適用はO1以上のみ・O0は無変換を保証する（C++実装のOPT_LEVEL運用と同じ）
 export interface MirPass {
     // パス名（--emit=mirのパス別ダンプ・デバッグログ用）
     string pass_name();
@@ -16,12 +16,30 @@ export interface MirPass {
 }
 
 // 予定パスの骨格（定義のみ）
-// TODO(第7段): 定数畳み込み（M_CONST同士のM_BINを畳む。ゼロ除算は畳まず実行時トラップに残す）
+// TODO: 定数畳み込み（M_CONST同士のM_BINを畳む。ゼロ除算は畳まず実行時トラップに残す）
 export struct ConstFoldPass {
     int folded_count;  // 統計（デバッグ表示用）
 }
 
-// TODO(第7段): 未使用レジスタへの書き込み除去（print/呼び出し等の副作用命令は除去しない）
+// TODO: 未使用レジスタへの書き込み除去（print/呼び出し等の副作用命令は除去しない）
 export struct DeadCodePass {
     int removed_count;
+}
+
+// TODO: コピー伝播（M_COPYの連鎖を畳み、レジスタ圧を下げる）
+export struct CopyPropPass {
+    int propagated_count;
+}
+
+// TODO: 条件分岐の定数化（条件がM_CONSTのM_BRを無条件M_JMPへ。到達しないブロックはDeadCodeが除去）
+export struct SccpPass {
+    int folded_branches;
+}
+
+// TODO: 未使用関数・未使用グローバルのプログラム単位除去。
+//   「使用中」の収集は呼び出しグラフとレジスタ型の再帰走査で行い、名前文字列から逆算しない
+//   （C++実装のポインタ経由参照のみのstructをAOTで消した誤削除バグを作り込まない）
+export struct ProgramDcePass {
+    int removed_functions;
+    int removed_globals;
 }

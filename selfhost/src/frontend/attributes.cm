@@ -1,0 +1,25 @@
+// セルフホストコンパイラ: 属性の骨格（定義のみ・未実装）
+// #[test]・#[derive(...)]・#[target(...)]・#[input]等の属性を宣言に付与し、
+// テストランナー・derive生成・ターゲットフィルタ・SVポート合成が参照する。
+// C++実装の参照点: ast/target_filtering_visitor（対象外ターゲットの宣言を落とす）
+module frontend.attributes;
+
+// 属性の消費者契約（テストランナー・derive生成器・ターゲットフィルタが実装する）
+export interface AttributeSink {
+    // この属性名を処理するか（#[test]→テストランナー等）
+    bool accepts(string attr_name);
+}
+
+// 属性ノード（宣言に付与された #[name(args)] の表現）
+export struct AttributeNode {
+    string name;
+    string[] args;     // 括弧内の引数（生文字列。derive名・ターゲット名等）
+    int decl_index;    // 付与先の宣言（関数表/struct表の添字）
+}
+
+// #[test]関数の収集結果（cm testコマンド相当のテストランナーが実行する）
+// TODO: テストの実行は関数を順に呼び、assertの失敗を集計して[PASS]/[FAIL]を表示する
+export struct TestEntry {
+    string name;
+    int func_index;
+}

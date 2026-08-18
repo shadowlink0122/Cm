@@ -145,7 +145,7 @@ Option<bool> parse_enum_decl(Parser* p, Ast* a) {
         const string member = p->text();
         p->advance_tok();
         if (p->is_symbol("(")) {
-            // ペイロード付きメンバは第4段（roadmap）で対応する
+            // ペイロード付きenumメンバは未対応（タグ+レコード表現で受ける）
             return fail_flag(p, msgf(MsgId::Unsupported, ["enum member payload"]));
         }
         long value = next_value;

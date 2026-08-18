@@ -1,10 +1,10 @@
-// セルフホストコンパイラ: SVバックエンドの骨格（TODO: 第8段で実装する）
+// セルフホストコンパイラ: SVバックエンドの骨格（定義のみ・未実装）
 // 構造情報（ラベル・分岐・基本ブロック）が残るMIRを入力に、SystemVerilogを生成する。
 // C++実装の参照点: src/internal/codegen/sv（式ツリー化・always生成・モジュールパラメータ・物理制約）。
-// 段階計画: docs/design/selfhost-roadmap.md
+// 全体計画: docs/design/selfhost-roadmap.md
 module codegen.sv;
 
-// SV生成の設定（TODO: 第8段）
+// SV生成の設定（未実装）
 // - C++実装のSV診断との整合: ポインタ型は拒否（SV002）、3文字超の非const文字列は拒否（SV005）、
 //   合成不能呼び出しはスキップ警告（SV008）
 // - ファイル名がそのままSVモジュール識別子になるため、ハイフン・SV予約語の検査を入れる
@@ -15,10 +15,10 @@ export struct SvOptions {
 }
 
 // SVコード生成器の骨格
-// TODO(第8段): MIRの基本ブロックをalways_comb/always_ffへ写像する（分岐はif/case、
+// TODO: MIRの基本ブロックをalways_comb/always_ffへ写像する（分岐はif/case、
 //   ループは合成可能な形へ制限。C++実装のSV回路検証フレームワークと同じ制約系を採用する）
-// TODO(第8段): レジスタ（仮想レジスタ）→logic宣言、strtab→SV文字列リテラル制約（SV005）
-// TODO(第8段): 生成結果の検証は既存の tests/sv をtests.list方式で流用する
+// TODO: レジスタ（仮想レジスタ）→logic宣言、strtab→SV文字列リテラル制約（SV005）
+// TODO: 生成結果の検証は既存の tests/sv をtests.list方式で流用する
 export struct SvBackend {
     SvOptions options;
     // 生成中のSVソース行バッファ

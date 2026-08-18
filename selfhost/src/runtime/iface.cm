@@ -1,0 +1,28 @@
+// セルフホストコンパイラ: 実行時サービスの骨格（定義のみ・未実装）
+// 評価器（codegen/run）が直接println等を呼んでいる実行時機能を契約へ抽出し、
+// 出力先の差し替え（テスト用キャプチャ）とnative実行時のFFIをここに集約する。
+// C++実装の参照点: src/internal/codegen/llvm/native/runtime（cm_*ランタイム関数群）
+module runtime.iface;
+
+// ホスト実行時サービスの契約（評価器・将来のnativeコード生成が共有する）
+export interface HostRuntime {
+    // 1行出力（printlnの行flush）
+    void write_line(string s);
+    // プロセス終了コードの設定（exit相当）
+    void set_exit_code(int code);
+}
+
+// 外部関数呼び出し（use libc）の契約
+// TODO: 引数・戻り値はlong列で運び、文字列はCポインタへ橋渡しする（native実行時のみ）
+// TODO: openフラグ等のOS差分は#ifdefで呼び出し側が吸収する（linux-macos-open-flagsの罠）
+export interface ForeignCall {
+    // シンボル名で外部関数を呼ぶ（対応しない環境では失敗を返す）
+    bool can_call(string symbol);
+}
+
+// メモリサービス（alloc/dealloc・スライス/文字列の実体管理）
+// TODO: 評価器のヒープ（文字列表・スライスアリーナ・レコードアリーナ）をこの契約の実装として整理する
+export interface MemoryService {
+    // 確保済みバイト数（リーク検査・統計用）
+    long allocated_bytes();
+}

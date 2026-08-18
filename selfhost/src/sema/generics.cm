@@ -1,0 +1,32 @@
+// セルフホストコンパイラ: ジェネリクス単相化の骨格（定義のみ・未実装）
+// 総称関数・総称struct/enum（<T>・<T: Interface>境界）を呼び出し駆動で実型へ特殊化する。
+// C++実装の参照点: モノモーフィゼーション（mono）。総称本体をスキャン対象にせず、
+// 呼び出し元の特殊化後に正しい実型で要求することで「既定intの偽特殊化が総称本体を汚染する」
+// 既知バグ（bugfix-mono-generic-helper）を作り込まない
+module sema.generics;
+
+// 単相化の契約
+// TODO: 名前修飾は正準関数1系統で行い、フラット名からの逆算をしない（mono-flat-name-elimination）
+export interface Monomorphizer {
+    // 特殊化後の名前（例: sort<int> → 修飾名）。型引数は型表の添字列
+    string mangle(string base_name, int[] type_args);
+    // 特殊化要求を積む（既に処理済みなら既存の関数表添字を返す）
+    int request(string base_name, int[] type_args);
+    // 未処理の要求が残っているか（不動点ループの継続判定）
+    bool has_pending();
+}
+
+// 総称定義（特殊化の元。本体はASTの関数/struct添字を指す）
+export struct GenericDef {
+    string base_name;
+    string[] type_params;   // 型パラメータ名（T, U, ...）
+    string[] bounds;        // 境界interface名（無制約は""）
+    int ast_index;          // 元定義（関数表/struct表の添字）
+}
+
+// 特殊化インスタンス（要求→生成済みの対応。重複生成の抑止に使う）
+export struct GenericInstance {
+    string mangled_name;
+    int[] type_args;        // 型表の添字
+    int generated_index;    // 生成された関数/structの添字（-1=未生成）
+}

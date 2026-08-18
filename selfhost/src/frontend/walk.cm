@@ -4,7 +4,7 @@
 module frontend.walk;
 
 // 読み取り専用走査のフック契約
-// TODO(第4段): walk_expr/walk_stmt（深さ優先・子は添字順）のフリー関数を実装し、
+// TODO: walk_expr/walk_stmt（深さ優先・子は添字順）のフリー関数を実装し、
 //   sema本体検査・未使用変数lint・--emit=ast ダンプをこの契約の実装として書く
 export interface AstVisitor {
     // 式ノード到達時（expr_index はASTアリーナの添字）

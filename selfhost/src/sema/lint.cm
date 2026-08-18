@@ -1,0 +1,32 @@
+// セルフホストコンパイラ: 警告・lintの骨格（定義のみ・未実装）
+// 現状は最初のエラーで停止するのみで、警告機構・複数診断の収集がない。
+// C++実装の参照点: W001未使用変数・const推奨・Z5数値ポリシー（縮小/符号変化は警告・--strictでエラー昇格）
+module sema.lint;
+
+// lint規則の契約（各規則が実装し、走査パスから呼ばれる）
+export interface LintRule {
+    // 規則ID（W001等。--strict昇格や規則の有効/無効の指定キー）
+    string rule_id();
+    // 警告として報告するか（strict時はエラーへ昇格する）
+    bool escalates_on_strict();
+}
+
+// 収集された診断（エラー1件で停止せず、複数の警告・エラーを列挙するための表現）
+export struct Finding {
+    string rule_id;
+    string message;
+    int line;
+    int col;
+    bool is_error;
+}
+
+// 予定規則の骨格
+// TODO: 未使用変数（宣言後に一度も読まれないローカル）
+export struct UnusedVarRule {
+    int reported_count;
+}
+
+// TODO: 数値の縮小/符号変化の暗黙変換（Z5。適合リテラルは対象外・--strictでエラー）
+export struct NarrowingRule {
+    int reported_count;
+}

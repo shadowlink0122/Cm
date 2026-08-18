@@ -1,0 +1,31 @@
+// セルフホストコンパイラ: プリプロセッサ・マクロの骨格（定義のみ・未実装）
+// #ifdef/#ifndef/#else/#end の条件コンパイルと定義済みマクロ（__linux__/__macos__/__CM__等）、
+// およびCmマクロを字句解析の前段で処理する。
+// C++実装の参照点: src/internal/preprocessor（#elseで分岐開始時点の括弧カウンタを復元する）
+module frontend.preproc;
+
+// 条件コンパイルの判定契約
+// TODO: 定義済みマクロはホスト環境から与える（native/jitはホストOS・アーキテクチャ）
+export interface ConditionalEval {
+    // シンボルが定義済みか（#ifdef/#ifndefの判定）
+    bool is_defined(string name);
+    // シンボルを定義/解除する（-Dオプション相当）
+    void define(string name);
+    void undefine(string name);
+}
+
+// 条件ブロックの入れ子状態（#ifdef〜#endの追跡）
+export struct PreprocState {
+    string[] defined;      // 定義済みシンボル
+    bool[] branch_taken;   // 入れ子の各段で分岐を採用したか
+    int depth;
+}
+
+// マクロ定義（テキスト置換ではなくトークン列で保持する）
+// TODO: マクロ展開の位置情報は呼び出し位置を指す（診断が展開先へ飛ばないようにする）
+export struct MacroDef {
+    string name;
+    string[] params;
+    int token_start;   // マクロ本体のトークン範囲
+    int token_count;
+}
