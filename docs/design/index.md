@@ -12,6 +12,7 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 | [エラー処理方針](error_handling_policy.html) | 例外/Result/診断APIの使い分け方針 |
 | [C++・Rustとの比較](language-comparison.html) | Cmの有効な部分とデメリットの現状評価（採用・設計判断の材料） |
 | [セルフホスト全構文ロードマップ](selfhost-roadmap.html) | selfhost/srcを全構文対応へ広げる段階計画と意図的な差分の記録 |
+| [言語機能ギャップ一覧](missing-features.html) | v0.17.3全バックエンド監査で判明した機能不足・仕様未規定・文書乖離の項目別一覧 |
 
 ## ロードマップ
 
