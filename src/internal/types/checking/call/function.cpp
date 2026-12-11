@@ -624,6 +624,8 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // 関数ポインタ型の変数からの呼び出しをチェック
         if (!sym->is_function && sym->type && sym->type->kind == ast::TypeKind::Function) {
+            // 呼び出しもcallee変数の読み出しなので初期化前使用を検査する（#77: 未初期化（=null初期化）の関数ポインタ呼び出しを無診断にしない）
+            check_uninitialized_use(ident->name, current_span_);
             auto fn_type = sym->type;
             size_t arg_count = call.args.size();
             size_t param_count = fn_type->param_types.size();
