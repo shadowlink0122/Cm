@@ -158,6 +158,11 @@ TEST_F(FormatterIntegrationTest, ContinuationParenCarry) {
     expect_stable_case("continuation/paren_carry");
 }
 
+// 行頭に連続する閉じ括弧（`));`）があっても以降の行のインデントが深くならない（2つ目以降の閉じ括弧が数えられず再整形のたびに発散するバグの回帰）
+TEST_F(FormatterIntegrationTest, ContinuationMultiCloseStable) {
+    expect_stable_case("continuation/multi_close");
+}
+
 // ============================================================
 // 行末コメント・裸ブロック
 // ============================================================
