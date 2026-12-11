@@ -251,6 +251,59 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
         return;
     }
 
+    // 初期化子なしのスカラ宣言（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）にはゼロ値代入をMIRで発行する（#77）。
+    // 従来はMIR上の初期化が無く、LLVM（jit/native）の素のallocaがスタックゴミを返して、ゼロ初期化されるjs/wasmと挙動が分裂していた。
+    // 構造体・ユニオン・固定長配列はLLVM側のzeroInitAggregate memset（H4）とjs側のjsDefaultValueが既にゼロ初期化を担うため対象外
+    if (!let.init && !let.ctor_call) {
+        hir::TypePtr zero_type = ctx.resolve_typedef(actual_type);
+        std::optional<MirConstant> zero;
+        if (zero_type) {
+            switch (zero_type->kind) {
+                case hir::TypeKind::Bool:
+                    zero = MirConstant{false, zero_type, std::nullopt};
+                    break;
+                case hir::TypeKind::Char:
+                    zero = MirConstant{static_cast<char>(0), zero_type, std::nullopt};
+                    break;
+                case hir::TypeKind::Tiny:
+                case hir::TypeKind::Short:
+                case hir::TypeKind::Int:
+                case hir::TypeKind::Long:
+                case hir::TypeKind::UTiny:
+                case hir::TypeKind::UShort:
+                case hir::TypeKind::UInt:
+                case hir::TypeKind::ULong:
+                case hir::TypeKind::ISize:
+                case hir::TypeKind::USize:
+                    zero = MirConstant{int64_t(0), zero_type, std::nullopt};
+                    break;
+                case hir::TypeKind::Float:
+                case hir::TypeKind::Double:
+                case hir::TypeKind::UFloat:
+                case hir::TypeKind::UDouble:
+                    zero = MirConstant{0.0, zero_type, std::nullopt};
+                    break;
+                case hir::TypeKind::String:
+                case hir::TypeKind::CString:
+                    // 文字列はnullポインタでなく空文字列をゼロ値とする（js既定値""と一致、print時のnullデリファレンス回避）
+                    zero = MirConstant{std::string(), zero_type, std::nullopt};
+                    break;
+                case hir::TypeKind::Pointer:
+                case hir::TypeKind::Function:
+                    // ポインタ・関数ポインタはnull（LLVM側でConstantPointerNullへ変換）
+                    zero = MirConstant{int64_t(0), zero_type, std::nullopt};
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (zero) {
+            ctx.push_statement(MirStatement::assign(
+                MirPlace{local}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+            return;
+        }
+    }
+
     // コンストラクタ呼び出しがある場合はlet.initをスキップ（コンストラクタが初期化を担当）
     if (let.init && !let.ctor_call) {
         // 配列→ポインタ暗黙変換のチェック

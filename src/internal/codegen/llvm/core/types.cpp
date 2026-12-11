@@ -552,7 +552,8 @@ llvm::Constant* MIRToLLVM::convertConstant(const mir::MirConstant& constant) {
                 case hir::TypeKind::Reference:
                 case hir::TypeKind::String:
                 case hir::TypeKind::CString:
-                    // ポインタ型の場合は null pointer
+                case hir::TypeKind::Function:
+                    // ポインタ型（関数ポインタ含む）の場合は null pointer（#77: i32 0へ落とすとptr allocaへの部分storeになり上位バイトがゴミのまま残る）
                     return llvm::ConstantPointerNull::get(
                         llvm::PointerType::get(ctx.getContext(), 0));
                 case hir::TypeKind::Array:
@@ -597,6 +598,7 @@ llvm::Constant* MIRToLLVM::convertConstant(const mir::MirConstant& constant) {
                 constant.type->kind == hir::TypeKind::Reference ||
                 constant.type->kind == hir::TypeKind::String ||
                 constant.type->kind == hir::TypeKind::CString ||
+                constant.type->kind == hir::TypeKind::Function ||
                 (constant.type->kind == hir::TypeKind::Array &&
                  !constant.type->array_size.has_value())) {
                 // LLVM 14+: opaque pointerを使用
