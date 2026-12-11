@@ -794,7 +794,8 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
                         max_payload = std::max(max_payload, align_to(offset, member_align));
                     }
                     if (max_payload > 0) {
-                        payload = max_payload;
+                        // codegenの {i32, [N x i8]} はペイロード最低8バイトなので下限8へクランプして一致させる
+                        payload = std::max<int64_t>(max_payload, 8);
                     }
                 }
                 return align_to(4 + payload, 4);
