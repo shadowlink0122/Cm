@@ -1310,6 +1310,8 @@ char* cm_unescape_braces(const char* str) {
         }
     }
     result[j] = '\0';
+    // unescapeで本文が短縮されるため、ヘッダのbyte_lenを生バイト長から正規化後長へ更新する
+    ((CmStrHdr*)(result - sizeof(CmStrHdr)))->byte_len = (uint32_t)j;
     return result;
 }
 
