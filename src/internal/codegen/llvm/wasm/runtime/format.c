@@ -885,7 +885,12 @@ static int wasm_double_bits_equal(double a, double b) {
     return ua.u == ub.u;
 }
 
-char* cm_format_double(double value) {
+// 浮動小数の最短round-trip整形（native実装と同一規則）。
+// float_sourceが真のときはfloat由来の値としてfloat精度（最大9桁）でround-trip判定する。
+// 従来は「(double)(float)value == value ならfloat精度を採用」の値ベース判定だったが、
+// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた（#58）。
+// float由来かは値からは判別できないため、呼び出し側が型情報で経路を分ける
+static char* wasm_format_fp(double value, int float_source) {
     char* buffer = (char*)wasm_alloc(64);
 
     // NaN/Inf/0（従来トークンを維持）
@@ -918,12 +923,12 @@ char* cm_format_double(double value) {
     }
 
     // round-tripする最小桁数の桁列を選ぶ。
-    // float(32bit)から拡張された値はfloat精度でのround-tripを採用する（native実装と同一規則）
+    // double値は常にdouble精度（最大17桁）、float由来の値はfloat精度（最大9桁）で判定する
     char digits[24];
     int exp10 = 0;
     int nd = 17;
     int found = 0;
-    if ((double)(float)value == value) {
+    if (float_source) {
         for (int p = 1; p <= 9; ++p) {
             wasm_dtoa_prec(value, p, digits, &exp10);
             if ((double)(float)wasm_atod_digits(digits, p, exp10) == value) {
@@ -1007,9 +1012,23 @@ char* cm_format_double(double value) {
     return buffer;
 }
 
+char* cm_format_double(double value) {
+    return wasm_format_fp(value, 0);
+}
+
+char* cm_format_float(float value) {
+    // float値はfloat精度の最短round-trip桁で整形する（#58: 型情報ベースの専用経路）
+    return wasm_format_fp((double)value, 1);
+}
+
 // 明示stringキャスト用（M8: 従来wasmに実体が無くリンク切れの危険があった）
 char* cm_double_to_string(double value) {
     return cm_format_double(value);
+}
+
+char* cm_float_to_string(float value) {
+    // float値の文字列化はfloat精度の整形経路を使う（#58）
+    return cm_format_float(value);
 }
 
 char* cm_format_double_precision(double value, int precision) {
@@ -2040,6 +2059,31 @@ char* cm_format_replace_double(const char* format, double value) {
     }
     value_str = wasm_apply_numeric_spec(specifier, value_str);
 
+    return cm_format_replace(format, value_str);
+}
+
+char* cm_format_replace_float(const char* format, float value) {
+    if (!format) return 0;
+
+    // 既定整形（指定子なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する（#58）
+    size_t fmt_len = wasm_strlen(format);
+    for (size_t i = 0; i < fmt_len; i++) {
+        if (format[i] == '{') {
+            if (i + 1 < fmt_len && format[i + 1] == '{') {
+                // エスケープされた{{はプレースホルダ開始とみなさない
+                i++;
+                continue;
+            }
+            for (size_t j = i + 1; j < fmt_len && format[j] != '}'; j++) {
+                if (format[j] == ':') {
+                    return cm_format_replace_double(format, (double)value);
+                }
+            }
+            break;
+        }
+    }
+
+    char* value_str = cm_format_float(value);
     return cm_format_replace(format, value_str);
 }
 

@@ -1,0 +1,25 @@
+// #58回帰: floatで偶然正確に表現できる純粋なdouble（2の冪等）がfloat精度の桁落ち表示にならないこと
+// 従来は値ベースのfloat高速パスが誤発火し、2^53が9007199000000000（別の数）に化けていた
+import std::io::println;
+
+int main() {
+    double a = 9007199254740992.0;   // 2^53（floatでも正確に表現可能）
+    println("a={a}");
+    double b = 18014398509481984.0;  // 2^54
+    println("b={b}");
+    double c = 4503599627370496.0;   // 2^52
+    println("c={c}");
+    double d = 9007199254740994.0;   // 2^53+2（floatで表現不可の対照）
+    println("d={d}");
+    long lmax = 9223372036854775807;
+    double e = lmax as double;       // 2^63（sitofpで正確に格納される）
+    println("e={e}");
+    ulong umax = 18446744073709551615;
+    double f = umax as double;       // 2^64
+    println("f={f}");
+    long big = 9007199254740993;
+    double g = big as double;        // 2^53へ丸められる
+    println("g={g}");
+    println(a);                      // 直接printlnの経路でも桁落ちしないこと
+    return 0;
+}

@@ -41,6 +41,9 @@ LocalId ExprLowering::convert_to_string(LocalId value, const hir::TypePtr& type,
                 conv_func = "cm_ulong_to_string";
                 break;
             case hir::TypeKind::Float:
+                // floatはfloat精度の最短round-trip整形を使う（#58: doubleへ集約すると型情報が失われる）
+                conv_func = "cm_float_to_string";
+                break;
             case hir::TypeKind::Double:
                 conv_func = "cm_double_to_string";
                 break;

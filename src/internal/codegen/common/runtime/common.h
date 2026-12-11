@@ -30,6 +30,7 @@ void cm_println_char(char value);
 char* cm_format_int(int value);
 char* cm_format_uint(unsigned int value);
 char* cm_format_double(double value);
+char* cm_format_float(float value);
 char* cm_format_double_precision(double value, int precision);
 char* cm_format_bool(char value);
 char* cm_format_char(char value);
@@ -53,6 +54,7 @@ char* cm_format_replace(const char* format, const char* value);
 char* cm_format_replace_int(const char* format, int value);
 char* cm_format_replace_uint(const char* format, unsigned int value);
 char* cm_format_replace_double(const char* format, double value);
+char* cm_format_replace_float(const char* format, float value);
 char* cm_format_replace_string(const char* format, const char* value);
 
 // ============================================================
@@ -68,6 +70,7 @@ char* cm_uint_to_string(unsigned int value);
 char* cm_char_to_string(char value);
 char* cm_bool_to_string(char value);
 char* cm_double_to_string(double value);
+char* cm_float_to_string(float value);
 
 // Format string (variadic)
 char* cm_format_string(const char* format, int num_args, ...);

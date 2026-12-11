@@ -90,14 +90,18 @@ llvm::Value* MIRToLLVM::generateValueToString(llvm::Value* value, const hir::Typ
     }
 
     if (valueType->isFloatingPointTy()) {
-        auto doubleVal = value;
+        // float値はdoubleへ昇格させず型専用のランタイム関数へ渡す（#58:
+        // 昇格すると型情報が失われ、値ベース判定ではfloat精度とdouble精度を正しく選べない）
         if (valueType->isFloatTy()) {
-            doubleVal = builder->CreateFPExt(value, ctx.getF64Type());
+            auto formatFunc = module->getOrInsertFunction(
+                "cm_format_float",
+                llvm::FunctionType::get(ctx.getPtrType(), {ctx.getF32Type()}, false));
+            return builder->CreateCall(formatFunc, {value});
         }
         auto formatFunc = module->getOrInsertFunction(
             "cm_format_double",
             llvm::FunctionType::get(ctx.getPtrType(), {ctx.getF64Type()}, false));
-        return builder->CreateCall(formatFunc, {doubleVal});
+        return builder->CreateCall(formatFunc, {value});
     }
 
     // 未対応の型
@@ -305,14 +309,18 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
     }
 
     if (valueType->isFloatingPointTy()) {
-        auto doubleVal = value;
+        // float値はdoubleへ昇格させず型専用の置換関数へ渡す（#58）
         if (valueType->isFloatTy()) {
-            doubleVal = builder->CreateFPExt(value, ctx.getF64Type());
+            auto replaceFunc = module->getOrInsertFunction(
+                "cm_format_replace_float",
+                llvm::FunctionType::get(ctx.getPtrType(), {ctx.getPtrType(), ctx.getF32Type()},
+                                        false));
+            return builder->CreateCall(replaceFunc, {currentStr, value});
         }
         auto replaceFunc = module->getOrInsertFunction(
             "cm_format_replace_double",
             llvm::FunctionType::get(ctx.getPtrType(), {ctx.getPtrType(), ctx.getF64Type()}, false));
-        return builder->CreateCall(replaceFunc, {currentStr, doubleVal});
+        return builder->CreateCall(replaceFunc, {currentStr, value});
     }
 
     // 未対応の型はそのまま返す
@@ -650,15 +658,18 @@ void MIRToLLVM::generatePrintCall(const mir::MirTerminator::CallData& callData, 
                 }
             }
         } else if (argType->isFloatingPointTy()) {
-            auto printFunc = module->getOrInsertFunction(
-                isNewline ? "cm_println_double" : "cm_print_double",
-                llvm::FunctionType::get(ctx.getVoidType(), {ctx.getF64Type()}, false));
-
-            auto doubleArg = arg;
+            // float値はdoubleへ昇格させずfloat専用のprint関数へ渡す（#58）
             if (argType->isFloatTy()) {
-                doubleArg = builder->CreateFPExt(arg, ctx.getF64Type());
+                auto printFunc = module->getOrInsertFunction(
+                    isNewline ? "cm_println_float" : "cm_print_float",
+                    llvm::FunctionType::get(ctx.getVoidType(), {ctx.getF32Type()}, false));
+                builder->CreateCall(printFunc, {arg});
+            } else {
+                auto printFunc = module->getOrInsertFunction(
+                    isNewline ? "cm_println_double" : "cm_print_double",
+                    llvm::FunctionType::get(ctx.getVoidType(), {ctx.getF64Type()}, false));
+                builder->CreateCall(printFunc, {arg});
             }
-            builder->CreateCall(printFunc, {doubleArg});
         }
     }
 }
