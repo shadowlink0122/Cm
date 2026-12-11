@@ -27,6 +27,8 @@ void Monomorphization::monomorphize(
     hir_struct_defs = &hir_structs;
     // ユニオンtypedefの実体解決用（特殊化キーのtypedef同一視。normalize_spec_arg_treeが参照する）
     typedef_defs_ = &program.typedef_defs;
+    // タグ付きユニオンのペイロードサイズ計算用（特殊化内のスライス要素ストライド再計算が参照する）
+    mir_enums_ = &program.enums;
 
     // 構造体のモノモーフィゼーション（関数より先に実行、1回のみ）
     monomorphize_structs(program);

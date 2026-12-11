@@ -1,0 +1,60 @@
+//! platform: !sv
+// ジェネリック構造体（Pair<T>）をペイロードに持つenumのスライス回帰。
+// 従来はlayout_size/layout_alignが未置換のHIRフィールド（T=既定8バイト）でペイロードを測り、
+// Pair<int>では過大（はみ出し読み）、Pair<Wide>では過小（ペイロード切り捨て）のストライドになっていた
+import std::io::println;
+
+struct Wide {
+    long x;
+    long y;
+    long z;
+}
+
+struct Pair<T> {
+    T a;
+    T b;
+}
+
+struct Tag {
+    int t;
+}
+
+enum NarrowHolder {
+    P(Pair<int>),
+    Q(Tag)
+}
+
+enum WideHolder {
+    P(Pair<Wide>),
+    Q(Tag)
+}
+
+int main() {
+    NarrowHolder[] ns = [];
+    ns.push(NarrowHolder::P(Pair<int>{a: 10, b: 20}));
+    ns.push(NarrowHolder::Q(Tag{t: 5}));
+    for (int i = 0; i < ns.len(); i++) {
+        match (ns[i]) {
+            NarrowHolder::P(p) => {
+                println("np {p.a} {p.b}");
+            }
+            NarrowHolder::Q(q) => {
+                println("nq {q.t}");
+            }
+        }
+    }
+    WideHolder[] ws = [];
+    ws.push(WideHolder::P(Pair<Wide>{a: Wide{x: 1, y: 2, z: 3}, b: Wide{x: 4, y: 5, z: 6}}));
+    ws.push(WideHolder::Q(Tag{t: 9}));
+    for (int i = 0; i < ws.len(); i++) {
+        match (ws[i]) {
+            WideHolder::P(p) => {
+                println("wp {p.a.x} {p.a.y} {p.a.z} {p.b.x} {p.b.y} {p.b.z}");
+            }
+            WideHolder::Q(q) => {
+                println("wq {q.t}");
+            }
+        }
+    }
+    return 0;
+}

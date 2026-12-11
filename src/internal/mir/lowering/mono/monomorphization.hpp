@@ -61,6 +61,8 @@ class Monomorphization : public MirLoweringBase {
     const std::unordered_map<std::string, const hir::HirStruct*>* hir_struct_defs = nullptr;
     // ユニオンtypedefの実体解決用（MirProgram::typedef_defsへの参照。特殊化キーのtypedef同一視）
     const std::unordered_map<std::string, hir::TypePtr>* typedef_defs_ = nullptr;
+    // ペイロード付きenum（タグ付きユニオン）のMIR定義一覧（calculate_specialized_type_size/alignのペイロードサイズ計算用）
+    const std::vector<MirEnumPtr>* mir_enums_ = nullptr;
 
     // 生成済みの特殊化構造体名を追跡
     std::unordered_set<std::string> generated_struct_specializations;
