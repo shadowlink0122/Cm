@@ -506,6 +506,18 @@ TEST_F(SVCodegenTest, ImmediateAssertion) {
     expect_contains(sv, "else $error(\"assertion failed: value out of range\");");
 }
 
+// エッジ型パラメータを本体で読んでも（rst_n == false）、MIR一時（_tNNNN）が感度リストの幻トリガや幻のinputポートにならない（issue #52: 走査をarg_locals由来のエッジ型パラメータに限定）
+TEST_F(SVCodegenTest, EdgeParamBodyReadNoPhantomPortOrTrigger) {
+    const std::string code = load_case("process/edge_param_body_read");
+    std::string sv = compile_to_sv(code);
+    expect_contains(sv, "@(posedge clk or negedge rst_n) begin");
+    expect_contains(sv, "input logic clk");
+    expect_contains(sv, "input logic rst_n");
+    expect_not_contains(sv, "input logic _t");
+    expect_not_contains(sv, "negedge _t");
+    expect_not_contains(sv, "posedge _t");
+}
+
 // ラッチ推論（Phase 3）: if前にデフォルト代入があれば組み合わせ回路（従来の「if行数 vs else行数」テキスト判定では誤ってラッチ扱いだった）
 TEST_F(SVCodegenTest, LatchInferenceDefaultAssignIsComb) {
     const std::string code = load_case("process/latch_inference_default_assign_is_comb");
