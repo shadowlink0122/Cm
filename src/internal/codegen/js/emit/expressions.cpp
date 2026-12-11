@@ -490,9 +490,10 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         return "Number(" + operand + ")";
                     }
                 }
-                if (data.target_type->is_integer()) {
+                if (data.target_type->is_integer() || data.target_type->kind == TypeKind::Char) {
                     // M9: 範囲外float→intはバックエンドで挙動が分裂していたため、
                     // LLVM系のfptosi.sat/fptoui.satと同じ飽和（範囲外はclamp、NaNは0）に統一する
+                    // charは符号なし8bit整数（0..255）としてutinyと同じラップ・飽和を適用する
                     hir::TypePtr src_type = getOperandType(*data.operand, func);
                     if (src_type && src_type->is_floating()) {
                         const char* min_lit = "-2147483648";
@@ -503,6 +504,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                 max_lit = "127";
                                 break;
                             case TypeKind::UTiny:
+                            case TypeKind::Char:
                                 min_lit = "0";
                                 max_lit = "255";
                                 break;
@@ -553,7 +555,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     // 32ビット以下はJSのビット演算（ToInt32/ToUint32）が正確な2の補数ラップを行う。
                     // 64ビット（long/ulong）はBigInt表現（H5）: ソースが64bitの場合は一旦
                     // asIntN(32)等で正確に縮めてからNumberへ、ターゲットが64bitはBigInt化する
-                    if (src_type && src_type->is_integer()) {
+                    if (src_type && (src_type->is_integer() || src_type->kind == TypeKind::Char)) {
                         const bool src64 =
                             src_type->kind == TypeKind::Long || src_type->kind == TypeKind::ULong ||
                             src_type->kind == TypeKind::ISize || src_type->kind == TypeKind::USize;
@@ -565,6 +567,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                 }
                                 return "((" + operand + ") << 24 >> 24)";
                             case TypeKind::UTiny:
+                            case TypeKind::Char:
                                 if (src64) {
                                     return "Number(BigInt.asUintN(8, " + big_src + "))";
                                 }

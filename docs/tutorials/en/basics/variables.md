@@ -215,7 +215,7 @@ int truncated = pi as int;  // 3
 | `ufloat` | 32bit | Non-negative Single |
 | `udouble` | 64bit | Non-negative Double |
 | `bool` | 8bit | true/false |
-| `char` | 8bit | ASCII Character |
+| `char` | 8bit | ASCII Character (unsigned, range 0..255; conversion to integers is zero-extension, comparison is unsigned) |
 
 ---
 

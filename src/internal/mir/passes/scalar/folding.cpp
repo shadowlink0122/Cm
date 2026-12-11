@@ -525,10 +525,11 @@ std::optional<MirConstant> ConstantFolding::eval_cast(const MirConstant& operand
         }
     }
 
-    // Char -> Int
-    if (target_type->kind == hir::TypeKind::Int) {
+    // Char -> 整数（charは符号なし8bit=0..255なのでゼロ拡張し、ターゲット型の幅・符号へ正規化する。C++のchar経由の符号拡張だと実行時コード生成のzextと食い違い、最適化レベルで出力が反転する）
+    if (const_eval::integer_bit_width(target_type) > 0) {
         if (auto* char_val = std::get_if<char>(&operand.value)) {
-            result.value = static_cast<int64_t>(*char_val);
+            result.value = const_eval::normalize_int(
+                static_cast<int64_t>(static_cast<unsigned char>(*char_val)), target_type);
             return result;
         }
     }

@@ -215,7 +215,7 @@ int truncated = pi as int;  // 3
 | `ufloat` | 32bit | 非負単精度 |
 | `udouble` | 64bit | 非負倍精度 |
 | `bool` | 8bit | true/false |
-| `char` | 8bit | ASCII文字 |
+| `char` | 8bit | ASCII文字（符号なし・値域0..255。整数への変換はゼロ拡張、比較は符号なし） |
 
 ---
 
