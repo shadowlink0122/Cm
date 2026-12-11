@@ -1685,6 +1685,18 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcImplicitDtorCopy
     {"implicit copy of '{0}' which has a destructor; the destructor runs for both copies and causes a double free. Use 'move' to transfer ownership",
      "デストラクタを持つ '{0}' の暗黙コピーです。両方のコピーでデストラクタが実行され二重解放になります。所有権の移動には 'move' を使用してください"},
+    // TcCannotReassignClosureVar
+    {"Cannot reassign variable '{0}' that holds a capturing closure: the closure binding is fixed at its declaration (declare a new variable for a different closure)",
+     "キャプチャ付きクロージャを保持する変数 '{0}' へは再代入できません: クロージャの束縛は宣言時に固定されます（別のクロージャには新しい変数を宣言してください）"},
+    // TcCannotAssignCapturingClosure
+    {"Cannot assign a capturing closure to variable '{0}': capturing closures can be bound only by a declaration initializer (declare a new variable instead)",
+     "キャプチャ付きクロージャを変数 '{0}' へ代入できません: キャプチャ付きクロージャの束縛は宣言時の初期化でのみ可能です（新しい変数を宣言してください）"},
+    // TcCannotCaptureCapturingClosure
+    {"Cannot capture the capturing closure '{0}' in another lambda: closures lose their captured environment when captured as values (call it directly in the enclosing scope)",
+     "キャプチャ付きクロージャ '{0}' を別のラムダでキャプチャできません: クロージャは値としてキャプチャされるとキャプチャ環境を失います（外側のスコープで直接呼び出してください）"},
+    // TcCannotInferTypeParameter
+    {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
+     "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
 };
 // clang-format on
 

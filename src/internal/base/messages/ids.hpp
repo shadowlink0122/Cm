@@ -585,6 +585,10 @@ enum class MsgId : int {
     TcPrintAggregateUnsupported,
     PsTupleUnsupported,
     TcImplicitDtorCopy,
+    TcCannotReassignClosureVar,
+    TcCannotAssignCapturingClosure,
+    TcCannotCaptureCapturingClosure,
+    TcCannotInferTypeParameter,
     Count,
 };
 
