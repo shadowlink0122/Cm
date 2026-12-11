@@ -8,7 +8,7 @@
 
 namespace cm::codegen::llvm_backend {
 
-// 符号なし型かどうかを判定するヘルパー
+// 符号なし型かどうかを判定するヘルパー（charは符号なし8bit=0..255。キャストのzextと比較の符号性を一致させる）
 static bool isUnsignedType(const hir::TypePtr& type) {
     if (!type)
         return false;
@@ -19,6 +19,7 @@ static bool isUnsignedType(const hir::TypePtr& type) {
         case ast::TypeKind::ULong:
         case ast::TypeKind::UFloat:
         case ast::TypeKind::UDouble:
+        case ast::TypeKind::Char:
             return true;
         default:
             return false;
