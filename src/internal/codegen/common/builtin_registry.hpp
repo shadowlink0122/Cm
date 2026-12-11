@@ -27,7 +27,7 @@ enum class TypeTag {
 
 // ビルトイン1件のシグネチャ
 struct BuiltinSig {
-    const char* name;    // Cm側の参照名
+    const char* name;  // Cm側の参照名
     const char* symbol;  // 実シンボル名（nullptrならnameと同一。例: __println__→printf）
     TypeTag ret;
     TypeTag args[6];

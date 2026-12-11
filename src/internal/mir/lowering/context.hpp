@@ -94,12 +94,12 @@ class LoweringContext {
     // 文の評価完了後にエスケープしなかったものをcm_string_freeで解放する
     // ============================================================
     struct StmtTempScope {
-        bool active = false;                // 単純文（let/assign/式文）のlowering中のみtrue
-        BlockId start_block = 0;            // 文開始時のカレントブロック（スキャン起点）
-        size_t start_stmt_index = 0;        // 文開始時のstart_block内statement数
-        size_t start_block_count = 0;       // 文開始時のブロック総数（以降のブロックが対象）
+        bool active = false;      // 単純文（let/assign/式文）のlowering中のみtrue
+        BlockId start_block = 0;  // 文開始時のカレントブロック（スキャン起点）
+        size_t start_stmt_index = 0;  // 文開始時のstart_block内statement数
+        size_t start_block_count = 0;  // 文開始時のブロック総数（以降のブロックが対象）
         std::vector<LocalId> string_temps;  // 文中で新規確保された文字列一時
-        std::vector<LocalId> slice_temps;   // 文中で新規確保されたスライス一時（map/filter結果）
+        std::vector<LocalId> slice_temps;  // 文中で新規確保されたスライス一時（map/filter結果）
     };
     StmtTempScope stmt_temp_scope;
 
