@@ -50,29 +50,33 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirBreak>>) {
                 // break文の処理
                 if (auto* loop = ctx.current_loop()) {
-                    // defer文を実行してからbreak
-                    auto defers = ctx.get_defer_stmts();
+                    const BlockId exit_block = loop->exit;
+                    const size_t depth = loop->scope_depth;
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからbreak（#47）
+                    auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);
                     }
-                    // ループボディスコープのデストラクタを実行してから脱出する（C13）
-                    emit_scope_destructors(ctx);
-                    auto term = MirTerminator::goto_block(loop->exit);
+                    // 同範囲のスコープのデストラクタを実行してから脱出する（C13）
+                    emit_destructor_calls(ctx.get_destructor_vars_from(depth), ctx);
+                    auto term = MirTerminator::goto_block(exit_block);
                     ctx.set_terminator(std::move(term));
                     ctx.switch_to_block(ctx.new_block());
                 }
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirContinue>>) {
                 // continue文の処理
                 if (auto* loop = ctx.current_loop()) {
-                    // defer文を実行してからcontinue
-                    auto defers = ctx.get_defer_stmts();
+                    const BlockId update_block = loop->update;
+                    const size_t depth = loop->scope_depth;
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからcontinue（#47）
+                    auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);
                     }
-                    // ループボディスコープのデストラクタを実行してから次の周期へ進む（C13）
-                    emit_scope_destructors(ctx);
+                    // 同範囲のスコープのデストラクタを実行してから次の周期へ進む（C13）
+                    emit_destructor_calls(ctx.get_destructor_vars_from(depth), ctx);
                     // forループの場合は更新ブロックへ、whileループの場合はヘッダーへ
-                    auto term = MirTerminator::goto_block(loop->update);
+                    auto term = MirTerminator::goto_block(update_block);
                     ctx.set_terminator(std::move(term));
                     ctx.switch_to_block(ctx.new_block());
                 }

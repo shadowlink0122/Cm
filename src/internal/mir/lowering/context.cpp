@@ -74,6 +74,7 @@ void LoweringContext::set_terminator(MirTerminatorPtr term) {
 // ループコンテキストをプッシュ（forループ用、continueターゲット指定）
 void LoweringContext::push_loop(BlockId header, BlockId exit, BlockId continue_target) {
     loop_stack.emplace(header, exit, continue_target);
+    loop_stack.top().scope_depth = defer_stacks.size();
 }
 
 // ループコンテキストをポップ
@@ -136,6 +137,23 @@ std::vector<const hir::HirStmt*> LoweringContext::get_defer_stmts() {
     return {};
 }
 
+// 指定深さ以降の全スコープのdefer文を内側から外側の順（各スコープ内は逆順）で取得する（break/continueのループ脱出用）
+std::vector<const hir::HirStmt*> LoweringContext::get_defer_stmts_from(size_t depth) {
+    std::vector<const hir::HirStmt*> result;
+    for (size_t i = defer_stacks.size(); i > depth; --i) {
+        const auto& scope = defer_stacks[i - 1];
+        for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+            result.push_back(*it);
+        }
+    }
+    return result;
+}
+
+// 有効な全スコープのdefer文を内側から外側の順で取得する（return用）
+std::vector<const hir::HirStmt*> LoweringContext::get_all_defer_stmts() {
+    return get_defer_stmts_from(0);
+}
+
 // デストラクタを持つ変数を登録
 void LoweringContext::register_destructor_var(LocalId id, const std::string& type_name) {
     if (!destructor_vars.empty()) {
@@ -164,6 +182,19 @@ std::vector<std::pair<LocalId, std::string>> LoweringContext::get_all_destructor
         // 各スコープ内では逆順（後から宣言された変数が先にデストラクト）
         for (auto var_it = it->rbegin(); var_it != it->rend(); ++var_it) {
             result.push_back(*var_it);
+        }
+    }
+    return result;
+}
+
+// 指定深さ以降の全スコープのデストラクタ変数を内側から外側の順で取得する（break/continueのループ脱出用）
+std::vector<std::pair<LocalId, std::string>> LoweringContext::get_destructor_vars_from(
+    size_t depth) {
+    std::vector<std::pair<LocalId, std::string>> result;
+    for (size_t i = destructor_vars.size(); i > depth; --i) {
+        const auto& scope = destructor_vars[i - 1];
+        for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+            result.push_back(*it);
         }
     }
     return result;

@@ -1,0 +1,22 @@
+// matchアーム内のdeferは選択されたアームのみがアーム退出時に発火することを検証（#47）
+import std::io::println;
+
+int main() {
+    int v = 2;
+    match (v) {
+        1 => {
+            defer println("one-defer");
+            println("one");
+        }
+        2 => {
+            defer println("two-defer");
+            println("two");
+        }
+        _ => {
+            defer println("else-defer");
+            println("else");
+        }
+    }
+    println("end");
+    return 0;
+}

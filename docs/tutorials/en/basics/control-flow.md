@@ -436,7 +436,9 @@ while (n < 10) {
 
 ## defer Statement
 
-Registers a function call to be executed when the surrounding function returns.
+Registers a statement to be executed when the block in which the defer is declared exits (not at the end of the function).
+A block means a function body, an if/else branch body, a match arm, a while/for body, or a standalone `{}` block, and the same rule applies to all of them.
+When multiple defers exist in the same block, they run in reverse registration order (LIFO).
 
 ### Basic Usage
 
@@ -450,6 +452,26 @@ void example() {
 // Output: Start, 1st, 2nd, 3rd
 ```
 
+### defer inside Branches
+
+A defer is registered only when the defer statement itself is executed, so defers inside branches that were not taken never fire.
+A defer in a taken branch runs when that branch block exits.
+
+```cm
+void branch_example(int x) {
+    if (x > 0) {
+        defer println("positive done");
+        println("positive");
+    }
+    // the branch's defer has already run at branch exit (and never runs when x <= 0)
+    println("end");
+}
+// branch_example(1) output: positive, positive done, end
+// branch_example(-1) output: end
+```
+
+On early exits via return, break, or continue, the defers of all blocks being exited run from the innermost block outward.
+
 ### Resource Management
 
 ```cm
@@ -460,7 +482,7 @@ void process_file() {
     
     println("Processing...");
     
-    // defer runs automatically at function exit
+    // defer runs automatically at block exit (here: the end of the function body)
 }
 ```
 
