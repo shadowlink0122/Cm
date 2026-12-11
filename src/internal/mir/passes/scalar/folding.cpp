@@ -298,15 +298,20 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
                     return result;
                 case MirBinaryOp::Div:
                     if (rv != 0) {
+                        // 符号付きの除数-1は符号なし否定でラップさせる（INT_MIN/-1=INT_MINの確定仕様。lv/rvだとINT64_MIN/-1がC++側UBになり、実行時のLLVMガードと分裂する。#74）
                         result.value = const_eval::normalize_int(
-                            uns ? static_cast<int64_t>(ulv / urv) : lv / rv, result.type);
+                            uns ? static_cast<int64_t>(ulv / urv)
+                                : (rv == -1 ? static_cast<int64_t>(0 - ulv) : lv / rv),
+                            result.type);
                         return result;
                     }
                     break;
                 case MirBinaryOp::Mod:
                     if (rv != 0) {
+                        // 符号付きの除数-1は常に剰余0（INT_MIN%-1=0の確定仕様。lv%rvだとINT64_MIN%-1がC++側UBになる。#74）
                         result.value = const_eval::normalize_int(
-                            uns ? static_cast<int64_t>(ulv % urv) : lv % rv, result.type);
+                            uns ? static_cast<int64_t>(ulv % urv) : (rv == -1 ? 0 : lv % rv),
+                            result.type);
                         return result;
                     }
                     break;
