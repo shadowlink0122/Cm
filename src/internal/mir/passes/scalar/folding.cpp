@@ -282,8 +282,9 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
             const int64_t rv = const_eval::normalize_int(*rhs_int, rhs.type);
             // どちらかが符号なし型なら比較・除算・剰余・右シフトは符号なしで行う
             const bool uns = const_eval::use_unsigned_op(lhs.type, rhs.type);
-            const uint64_t ulv = static_cast<uint64_t>(lv);
-            const uint64_t urv = static_cast<uint64_t>(rv);
+            // 符号なし演算のオペランドは演算幅（結果型幅。比較は昇格型幅）へゼロ拡張正規化する（64bit幅のままだと符号拡張ビットが混入し実行時のudiv i32等と分裂する。#53）
+            const uint64_t ulv = const_eval::normalize_uint(lv, result.type);
+            const uint64_t urv = const_eval::normalize_uint(rv, result.type);
 
             switch (op) {
                 case MirBinaryOp::Add:
@@ -336,12 +337,12 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
                     return result;
                 }
 
-                // 比較演算（bool結果）
+                // 比較演算（bool結果）。符号混在時は実行時のicmp i32等と同じく演算幅のビットパターンで比較する（#53）
                 case MirBinaryOp::Eq:
-                    result.value = (lv == rv);
+                    result.value = uns ? (ulv == urv) : (lv == rv);
                     return result;
                 case MirBinaryOp::Ne:
-                    result.value = (lv != rv);
+                    result.value = uns ? (ulv != urv) : (lv != rv);
                     return result;
                 case MirBinaryOp::Lt:
                     result.value = uns ? (ulv < urv) : (lv < rv);
