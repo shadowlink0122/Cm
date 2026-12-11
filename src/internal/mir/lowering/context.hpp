@@ -25,6 +25,8 @@ struct LoopContext {
     BlockId exit;        // ループ出口（break先）
     BlockId update;      // forループの更新ブロック（forループのcontinue先）
     LocalId update_var;  // for文の更新変数（オプション）
+    // ループ進入時のスコープ深さ（push_loopが記録）。break/continueはこの深さ以降のスコープ（ループ本体と内側の分岐・ブロック）のdefer/デストラクタを発火してから脱出する
+    size_t scope_depth = 0;
 
     // whileループ用コンストラクタ（continueはヘッダへ）
     LoopContext(BlockId h, BlockId e)
@@ -92,12 +94,12 @@ class LoweringContext {
     // 文の評価完了後にエスケープしなかったものをcm_string_freeで解放する
     // ============================================================
     struct StmtTempScope {
-        bool active = false;      // 単純文（let/assign/式文）のlowering中のみtrue
-        BlockId start_block = 0;  // 文開始時のカレントブロック（スキャン起点）
-        size_t start_stmt_index = 0;  // 文開始時のstart_block内statement数
-        size_t start_block_count = 0;  // 文開始時のブロック総数（以降のブロックが対象）
+        bool active = false;                // 単純文（let/assign/式文）のlowering中のみtrue
+        BlockId start_block = 0;            // 文開始時のカレントブロック（スキャン起点）
+        size_t start_stmt_index = 0;        // 文開始時のstart_block内statement数
+        size_t start_block_count = 0;       // 文開始時のブロック総数（以降のブロックが対象）
         std::vector<LocalId> string_temps;  // 文中で新規確保された文字列一時
-        std::vector<LocalId> slice_temps;  // 文中で新規確保されたスライス一時（map/filter結果）
+        std::vector<LocalId> slice_temps;   // 文中で新規確保されたスライス一時（map/filter結果）
     };
     StmtTempScope stmt_temp_scope;
 
@@ -172,7 +174,10 @@ class LoweringContext {
     void set_terminator(MirTerminatorPtr term);
 
     // ループコンテキスト管理
-    void push_loop(BlockId header, BlockId exit) { loop_stack.emplace(header, exit); }
+    void push_loop(BlockId header, BlockId exit) {
+        loop_stack.emplace(header, exit);
+        loop_stack.top().scope_depth = defer_stacks.size();
+    }
     void push_loop(BlockId header, BlockId exit, BlockId continue_target);
     void pop_loop();
     LoopContext* current_loop() { return loop_stack.empty() ? nullptr : &loop_stack.top(); }
@@ -188,6 +193,10 @@ class LoweringContext {
     // defer文管理
     void add_defer(const hir::HirStmt* stmt);
     std::vector<const hir::HirStmt*> get_defer_stmts();
+    // 指定深さ以降の全スコープのdefer文を内側から外側の順（各スコープ内は逆順）で取得する（break/continueのループ脱出用）
+    std::vector<const hir::HirStmt*> get_defer_stmts_from(size_t depth);
+    // 有効な全スコープのdefer文を内側から外側の順で取得する（return用）
+    std::vector<const hir::HirStmt*> get_all_defer_stmts();
 
     // デストラクタ変数管理
     void register_destructor_var(LocalId id, const std::string& type_name);
@@ -195,6 +204,8 @@ class LoweringContext {
     void unregister_destructor_var(LocalId id);
     std::vector<std::pair<LocalId, std::string>> get_all_destructor_vars();
     std::vector<std::pair<LocalId, std::string>> get_current_scope_destructor_vars();
+    // 指定深さ以降の全スコープのデストラクタ変数を内側から外側の順で取得する（break/continueのループ脱出用）
+    std::vector<std::pair<LocalId, std::string>> get_destructor_vars_from(size_t depth);
 
     // デストラクタ型管理
     bool has_destructor(const std::string& type_name) const;

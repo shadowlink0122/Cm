@@ -1,0 +1,19 @@
+// if/else両分岐のdeferは選択された側のみが分岐ブロック退出時に発火することを検証（#47）
+import std::io::println;
+
+void check(int x) {
+    if (x > 0) {
+        defer println("pos-defer");
+        println("pos");
+    } else {
+        defer println("neg-defer");
+        println("neg");
+    }
+    println("after");
+}
+
+int main() {
+    check(1);
+    check(-1);
+    return 0;
+}

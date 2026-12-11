@@ -425,7 +425,9 @@ while (n < 10) {
 
 ## defer文
 
-関数終了時に実行される処理を登録します。
+deferは宣言されたブロックの退出時に実行される処理を登録します（関数末尾ではありません）。
+ブロックとは関数本体・if/elseの分岐本体・matchのアーム・while/forの本体・単独の`{}`ブロックを指し、どのブロックでも同じ規則で動作します。
+同じブロック内に複数のdeferがある場合は、登録の逆順（LIFO）で実行されます。
 
 ### 基本的な使い方
 
@@ -439,6 +441,26 @@ void example() {
 // 出力: Start, 1st, 2nd, 3rd
 ```
 
+### 分岐内のdefer
+
+deferはdefer文が実行された時点で登録されるため、実行されなかった分岐内のdeferは発火しません。
+実行された分岐のdeferは、その分岐ブロックの退出時に実行されます。
+
+```cm
+void branch_example(int x) {
+    if (x > 0) {
+        defer println("positive done");
+        println("positive");
+    }
+    // if分岐のdeferは分岐ブロックの退出時に実行済み（x <= 0なら実行されない）
+    println("end");
+}
+// branch_example(1) の出力: positive, positive done, end
+// branch_example(-1) の出力: end
+```
+
+return・break・continueで早期脱出する場合も、脱出時点で有効な（脱出により退出する）全ブロックのdeferが内側から順に実行されます。
+
 ### リソース管理
 
 ```cm
@@ -449,7 +471,7 @@ void process_file() {
     
     println("Processing...");
     
-    // deferは関数終了時に自動実行される
+    // deferはブロック退出時（ここでは関数本体の終わり）に自動実行される
 }
 ```
 
