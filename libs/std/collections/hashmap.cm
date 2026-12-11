@@ -29,8 +29,8 @@ export impl<K, V> HashMap<K, V> {
     // コンストラクタ（デフォルト容量16）
     self() {
         const int capacity = 16;
-        // Entryサイズは64バイト固定（十分なサイズ確保）
-        const long entry_size = 64;
+        // Entryの実サイズを__sizeof__で取得する（固定値64では64バイト超のEntryで確保不足になりヒープを破壊する）
+        const long entry_size = __sizeof__(Entry<K, V>) as long;
         const long alloc_size = (capacity as long) * entry_size;
         void* raw_ptr = alloc(alloc_size as int);
         self.entries = raw_ptr as Entry<K, V>*;
@@ -46,7 +46,7 @@ export impl<K, V> HashMap<K, V> {
         const int old_cap = self.cap;
         Entry<K, V>* old_entries = self.entries;
         const int new_cap = old_cap * 2;
-        const long entry_size = 64;
+        const long entry_size = __sizeof__(Entry<K, V>) as long;
         const long alloc_size = (new_cap as long) * entry_size;
         void* raw_ptr = alloc(alloc_size as int);
         Entry<K, V>* new_entries = raw_ptr as Entry<K, V>*;
