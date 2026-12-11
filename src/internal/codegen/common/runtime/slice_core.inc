@@ -261,7 +261,8 @@ void cm_slice_push_ptr(void* slice_ptr, void* value) {
     slice->len++;
 }
 
-// スライス要素をpush（スライス構造体をコピー）
+// スライス要素をpush（格納時スナップショット: ヘッダだけでなくdataバッファも深コピーする）
+// ヘッダ値コピーのみだとdataを元変数と共有し、元変数のpush/growがreallocで旧バッファを解放した時点で格納済みヘッダがdanglingしUAFになる（#42）
 void cm_slice_push_slice(void* slice_ptr, void* inner_slice_ptr) {
     if (!slice_ptr || !inner_slice_ptr)
         return;
@@ -272,9 +273,25 @@ void cm_slice_push_slice(void* slice_ptr, void* inner_slice_ptr) {
         cm_slice_grow(slice);
     }
 
-    // 内部スライス構造体をコピー
+    // 内部スライスのスナップショットを作成（len分のみ複製。空スライスはdata=NULL/cap=0の正規ヘッダ）
+    CmSlice copy;
+    copy.len = inner->len;
+    copy.elem_size = inner->elem_size;
+    if (inner->data && inner->len > 0) {
+        int64_t bytes = inner->len * inner->elem_size;
+        copy.data = CM_RT_ALLOC(bytes);
+        if (!copy.data)
+            return;
+        CM_RT_MEMCPY(copy.data, inner->data, bytes);
+        copy.cap = inner->len;
+    } else {
+        copy.data = NULL;
+        copy.len = 0;
+        copy.cap = 0;
+    }
+
     CmSlice* data = (CmSlice*)slice->data;
-    data[slice->len] = *inner;  // 構造体をコピー
+    data[slice->len] = copy;
     slice->len++;
 }
 

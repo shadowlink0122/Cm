@@ -611,7 +611,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] = " + argStrs[2] + ")";
     }
     if (name == "cm_slice_push_slice" && argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
+        // 格納時スナップショット（#42）: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、JSも参照pushではなく1段の配列コピーを格納して意味論を揃える
+        return "__cm_unwrap(" + argStrs[0] + ").push([...__cm_unwrap(" + argStrs[1] + ")])";
     }
     if (name == "malloc" && argStrs.size() >= 1) {
         return "{value: 0}";
