@@ -96,6 +96,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     ctx.hir_func_defs = &hir_functions;
     ctx.interface_method_returns = &interface_method_returns_;
     ctx.tagged_union_names = &tagged_union_names;
+    ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
 
     // selfパラメータを登録（値型として - 呼び出し側が参照を渡す）。
@@ -224,6 +225,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     ctx.hir_func_defs = &hir_functions;
     ctx.interface_method_returns = &interface_method_returns_;
     ctx.tagged_union_names = &tagged_union_names;
+    ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
 
     // デストラクタを持つ型の情報をコンテキストに渡す

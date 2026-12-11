@@ -77,6 +77,8 @@ class LoweringContext {
 
     // Tagged Union名のセット - 親クラスから参照
     const std::unordered_set<std::string>* tagged_union_names = nullptr;
+    // ペイロード付きenum（タグ付きユニオン）のMIR定義一覧（layout_size/layout_alignのペイロードサイズ計算用）
+    const std::vector<MirEnumPtr>* mir_enums = nullptr;
 
     // グローバルconst変数の値 - 親クラスから参照
     const std::unordered_map<std::string, MirConstant>* global_const_values = nullptr;
@@ -252,6 +254,8 @@ class LoweringContext {
     // LLVMのDataLayout（自然アライメント）と一致する型サイズ/アライメントを計算する
     // スライスのblob要素サイズ算出用（calculate_type_sizeは見積もりでありレイアウト非互換）
     int64_t layout_size(const hir::TypePtr& type) const;
+    // タグ付きユニオン型名（__TaggedUnion_接頭辞・enum名・特殊化名）に対応するMIR enum定義を引く（なければnullptr）
+    const MirEnum* find_tagged_enum(const std::string& raw_name) const;
     int64_t layout_align(const hir::TypePtr& type) const;
 };
 
