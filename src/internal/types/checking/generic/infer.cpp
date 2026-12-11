@@ -97,6 +97,16 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                 unify(param_type->element_type, arg_type->element_type);
                 return;
             }
+            // 関数ポインタ: 戻り値型と引数型を対で再帰（issue #45: U*(T) ↔ double*(int)。fnptr戻り値位置にのみ現れる型パラメータもここで束縛する）
+            if (param_type->kind == ast::TypeKind::Function &&
+                arg_type->kind == ast::TypeKind::Function) {
+                unify(param_type->return_type, arg_type->return_type);
+                for (size_t j = 0;
+                     j < param_type->param_types.size() && j < arg_type->param_types.size(); ++j) {
+                    unify(param_type->param_types[j], arg_type->param_types[j]);
+                }
+                return;
+            }
             // ジェネリック構造体: 同名なら型引数を1対1で再帰（Box<T> ↔ Box<int>）
             if (param_type->kind == ast::TypeKind::Struct && !param_type->type_args.empty() &&
                 arg_type->kind == ast::TypeKind::Struct && param_type->name == arg_type->name) {
@@ -106,15 +116,50 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                 }
             }
         };
+    // 明示型引数（mapv<int, double>等）を先に束縛する（unifyは先勝ちなので明示指定が推論結果より優先され、従来の推論結果上書きによる明示指定の喪失も防ぐ）
+    for (size_t i = 0; i < explicit_args.size() && i < type_params.size(); ++i) {
+        inferred_types[type_params[i]] = explicit_args[i];
+    }
     for (size_t i = 0; i < arg_types.size(); ++i) {
         unify(sym->param_types[i], arg_types[i]);
+    }
+
+    // 引数位置に現れる型パラメータが束縛できなかった場合は診断で停止する（issue #45: 従来は無診断のままmonoが既定intで偽特殊化し、double/longはゴミ値・stringはSIGSEGVになっていた）
+    // 戻り値型にのみ現れる型パラメータは代入先からの単相化時推論に委ねる従来挙動を維持する
+    std::function<bool(const ast::TypePtr&, const std::string&)> mentions_param =
+        [&](const ast::TypePtr& t, const std::string& name) -> bool {
+        if (!t)
+            return false;
+        if (t->name == name || ast::type_to_string(*t) == name)
+            return true;
+        if (mentions_param(t->element_type, name) || mentions_param(t->return_type, name))
+            return true;
+        for (const auto& a : t->type_args)
+            if (mentions_param(a, name))
+                return true;
+        for (const auto& p : t->param_types)
+            if (mentions_param(p, name))
+                return true;
+        return false;
+    };
+    for (const auto& param_name : type_params) {
+        if (inferred_types.count(param_name) > 0)
+            continue;
+        for (size_t i = 0; i < arg_types.size() && i < sym->param_types.size(); ++i) {
+            if (mentions_param(sym->param_types[i], param_name)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcCannotInferTypeParameter, param_name, func_name));
+                return ast::make_error();
+            }
+        }
     }
 
     // 推論された型情報を保存（後でモノモーフィゼーションで使用）
     if (!inferred_types.empty()) {
         call.inferred_type_args = inferred_types;
 
-        // 順序付き型引数を設定
+        // 順序付き型引数を設定（明示型引数で事前設定済みの場合があるため再構築する）
+        call.ordered_type_args.clear();
         for (const auto& param_name : type_params) {
             auto it = inferred_types.find(param_name);
             if (it != inferred_types.end()) {
@@ -190,6 +235,23 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         }
     }
 
+    // 複合戻り値型（U[]・U*等）の型パラメータを推論結果で置換する（issue #45: 従来は未置換のU[]のまま返り、呼び出し式の型が崩れて単相化の代入先推論も効かなかった）
+    if (sym->return_type && !inferred_types.empty()) {
+        std::vector<ast::TypePtr> ordered;
+        bool all_inferred = true;
+        for (const auto& param_name : type_params) {
+            auto ord_it = inferred_types.find(param_name);
+            if (ord_it == inferred_types.end()) {
+                all_inferred = false;
+                break;
+            }
+            ordered.push_back(ord_it->second);
+        }
+        if (all_inferred) {
+            return substitute_generic_type(sym->return_type, type_params, ordered);
+        }
+    }
+
     return sym->return_type;
 }
 
@@ -221,6 +283,18 @@ ast::TypePtr TypeChecker::substitute_generic_type(ast::TypePtr type,
         new_type->element_type =
             substitute_generic_type(type->element_type, generic_params, type_args);
         new_type->array_size = type->array_size;
+        return new_type;
+    }
+
+    // 関数ポインタの場合は戻り値型・引数型を再帰的に置換（issue #45: U*(T)等のfnptrシグネチャ内の型パラメータ）
+    if (type->kind == ast::TypeKind::Function) {
+        auto new_type = std::make_shared<ast::Type>(ast::TypeKind::Function);
+        new_type->name = type->name;
+        new_type->return_type =
+            substitute_generic_type(type->return_type, generic_params, type_args);
+        for (const auto& p : type->param_types) {
+            new_type->param_types.push_back(substitute_generic_type(p, generic_params, type_args));
+        }
         return new_type;
     }
 
