@@ -484,9 +484,15 @@ std::optional<MirConstant> ConstantFolding::eval_cast(const MirConstant& operand
     if (target_type->kind == hir::TypeKind::Float || target_type->kind == hir::TypeKind::Double ||
         target_type->kind == hir::TypeKind::UFloat || target_type->kind == hir::TypeKind::UDouble) {
         if (auto* int_val = std::get_if<int64_t>(&operand.value)) {
-            result.value = const_eval::is_unsigned_type(operand.type)
-                               ? static_cast<double>(static_cast<uint64_t>(*int_val))
-                               : static_cast<double>(*int_val);
+            double converted = const_eval::is_unsigned_type(operand.type)
+                                   ? static_cast<double>(static_cast<uint64_t>(*int_val))
+                                   : static_cast<double>(*int_val);
+            // float（32bit）ターゲットはf32へ丸めてから保持する（MirConstantはdoubleのみ保持のため明示丸めが必要。実行時のsitofp floatと一致させる。#54）
+            if (target_type->kind == hir::TypeKind::Float ||
+                target_type->kind == hir::TypeKind::UFloat) {
+                converted = static_cast<double>(static_cast<float>(converted));
+            }
+            result.value = converted;
             return result;
         }
     }

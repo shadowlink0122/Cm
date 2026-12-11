@@ -1,0 +1,22 @@
+// int→float→int往復の定数畳み込みがfloat（32bit）丸めを適用し、実行時のsitofp float→fptosiと同じ値になることを検証する（#54）
+import std::io::println;
+
+int main() {
+    int i = 16777217;  // 2^24+1はfloatで表現不可（最近接偶数丸めで2^24になる）
+    float f = i as float;
+    int b = f as int;
+    println("{b}");  // 16777216
+
+    int j = -16777217;
+    float g = j as float;
+    int c = g as int;
+    println("{c}");  // -16777216
+
+    // doubleは2^24+1を正確に表現できるため丸めない（f32丸めの過剰適用がないことの確認）
+    double d = i as double;
+    int m = d as int;
+    println("{m}");  // 16777217
+
+    println("PASS");
+    return 0;
+}
