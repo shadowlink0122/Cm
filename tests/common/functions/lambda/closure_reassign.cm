@@ -1,0 +1,11 @@
+// キャプチャ付きクロージャを保持する変数への再代入はMIRの静的束縛（宣言時固定）が追従できずサイレント誤動作になるため型検査でエラーにする（issue #48）
+import std::io::println;
+int main() {
+    int two = 2;
+    int three = 3;
+    int*(int) f = (int x) => { return x * two; };
+    println(f(2));
+    f = (int x) => { return x * three; };
+    println(f(2));
+    return 0;
+}

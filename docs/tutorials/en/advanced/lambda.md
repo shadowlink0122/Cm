@@ -148,6 +148,33 @@ println("{x}");  // 42
 
 ---
 
+## Capturing closure bindings are fixed at declaration
+
+A lambda that captures outer variables (a capturing closure) can be bound to a variable **only by its declaration initializer**.
+Reassigning a variable that holds a capturing closure, or assigning a capturing closure to an already-declared variable, is a compile error (the closure binding is fixed at declaration, so allowing reassignment would keep calling the closure bound before the reassignment).
+
+```cm
+int two = 2;
+int three = 3;
+int*(int) f = (int x) => { return x * two; };  // OK: bound by the declaration initializer
+f = (int x) => { return x * three; };  // error: Cannot reassign variable 'f' that holds a capturing closure
+```
+
+Declare a new variable when you need a different closure.
+Note that lambdas without captures are plain function pointers and can be reassigned freely.
+
+A variable that holds a capturing closure also cannot be **captured by another lambda** (closures lose their captured environment when captured as values).
+
+```cm
+int base = 7;
+const int*(int) g = (int x) => { return x + base; };
+const int*(int) h = (int x) => { return g(x); };  // error: Cannot capture the capturing closure 'g' in another lambda
+```
+
+Use capturing closures by calling them directly through the declared variable, or by passing the lambda directly to builtin higher-order methods such as `map`/`filter`.
+
+---
+
 ## Next Steps
 
 - [Function Pointers](function-pointers.html) - More about functions

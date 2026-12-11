@@ -1,0 +1,9 @@
+// キャプチャ付きクロージャ変数を別のラムダがキャプチャすると環境メタデータが失われ引数が差し替わるため型検査でエラーにする（issue #48）
+import std::io::println;
+int main() {
+    int base = 7;
+    const int*(int) g = (int x) => { return x + base; };
+    const int*(int) h = (int x) => { return g(x); };
+    println(h(1));
+    return 0;
+}

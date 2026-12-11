@@ -117,6 +117,20 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
     auto rtype = (binary.op == ast::BinaryOp::Assign) ? infer_type_expecting(*binary.right, ltype)
                                                       : infer_type(*binary.right);
 
+    // キャプチャ付きクロージャは宣言時のLocalDeclメタデータで静的束縛されるため、再代入してもMIRが最初のクロージャを呼び続けるサイレント誤動作になる（issue #48）。
+    // クロージャを保持する変数への再代入と、宣言後の変数へのキャプチャ付きクロージャ代入をどちらも型検査段で拒否し、束縛は宣言初期化のみ許可する
+    if (binary.op == ast::BinaryOp::Assign) {
+        if (const auto* lhs_ident = binary.left->as<ast::IdentExpr>()) {
+            if (closure_vars_.count(lhs_ident->name) > 0) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcCannotReassignClosureVar, lhs_ident->name));
+            } else if (is_capturing_closure_expr(*binary.right)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcCannotAssignCapturingClosure, lhs_ident->name));
+            }
+        }
+    }
+
     if (!ltype || !rtype)
         return ast::make_error();
 
