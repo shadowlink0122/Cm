@@ -19,13 +19,16 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
                                         const std::string& funcName,
                                         std::vector<llvm::Value*>& args) {
     // HOFごとのレイアウト: キャプチャ引数の開始位置と、サンクがenvの後に受け取る
-    // 追加パラメータ数（map/filter/述語系=要素1個、reduce=アキュムレータ+要素の2個）
+    // 追加パラメータ数（map/filter/述語系=要素1個、reduce=アキュムレータ+要素の2個、sortBy=比較する要素2個）
     size_t caps_start = 3;
     size_t extra_params = 1;
     const bool isReduce = funcName.find("_reduce_") != std::string::npos;
+    const bool isSortBy = funcName.find("_sortBy") != std::string::npos;
     if (isReduce) {
         caps_start = 4;  // [arr, size, fn, init, cap0...]
         extra_params = 2;
+    } else if (isSortBy) {
+        extra_params = 2;  // 比較子は(a, b)の2要素を取る（キャプチャ開始位置はmap等と同じ）
     }
 
     if (args.size() < caps_start + 1) {
@@ -98,6 +101,8 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
         retTy = ctx.getI8Type();
     } else if (isForEach) {
         retTy = ctx.getVoidType();
+    } else if (isSortBy) {
+        retTy = i32Ty;  // 比較子は要素型によらずint（負・0・正）を返す
     }
 
     // 環境配列は関数エントリブロックへalloca（ループ内呼び出しでスタックが伸び続けるのを防ぐ）
@@ -131,12 +136,15 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
     std::string thunkName = lambdaName + "$env_thunk_" + variant;
     llvm::Function* thunk = module->getFunction(thunkName);
     if (!thunk) {
-        // サンクの引数: env + （reduceはacc, elem / それ以外はelem）
+        // サンクの引数: env + （reduceはacc, elem / sortByはelem, elem / それ以外はelem）
         std::vector<llvm::Type*> thunkParams = {ptrTy};
         if (isReduce) {
             thunkParams.push_back(accTy);  // acc（混合幅版は要素型と異なる）
         }
         thunkParams.push_back(elemTy);  // elem
+        if (isSortBy) {
+            thunkParams.push_back(elemTy);  // 比較子の第2要素
+        }
         auto* thunkTy = llvm::FunctionType::get(retTy, thunkParams, false);
         thunk = llvm::Function::Create(thunkTy, llvm::Function::InternalLinkage, thunkName, module);
         auto* entry = llvm::BasicBlock::Create(ctx.getContext(), "entry", thunk);

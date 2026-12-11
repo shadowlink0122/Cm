@@ -207,7 +207,10 @@ void MIRToLLVM::convertCallTerminator(const mir::MirTerminator::CallData& callDa
          funcName.find("every") != std::string::npos ||
          funcName.find("findIndex") != std::string::npos ||
          funcName.find("reduce") != std::string::npos ||
-         funcName.find("forEach") != std::string::npos)) {
+         funcName.find("forEach") != std::string::npos ||
+         // sortByのクロージャ変種はキャプチャ正規化（env+サンク化）が必要なためHOF経路で処理する（Bug#49。非クロージャのsortByは従来どおり通常呼び出し経路）
+         (funcName.find("sortBy") != std::string::npos &&
+          funcName.find("_closure") != std::string::npos))) {
         std::vector<llvm::Value*> args;
         for (const auto& arg : callData.args) {
             args.push_back(convertOperand(*arg));
@@ -301,7 +304,7 @@ void MIRToLLVM::convertCallTerminator(const mir::MirTerminator::CallData& callDa
         }
 
         // 高階クロージャ呼び出し（C6）: 可変個のキャプチャ引数を環境ポインタ+サンクへ正規化する
-        // （map/filter/reduce/forEach/some/every/findIndexの_closure変種すべて）
+        // （map/filter/reduce/forEach/some/every/findIndex/sortByの_closure変種すべて）
         if (funcName.rfind("__builtin_array_", 0) == 0 && funcName.size() > 8 &&
             funcName.compare(funcName.size() - 8, 8, "_closure") == 0) {
             normalizeHofClosureArgs(callData, funcName, args);
