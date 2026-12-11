@@ -104,6 +104,17 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // 符号なし型の判定（シフト・ラップアラウンドのセマンティクス切り替え用）
+            auto is_unsigned_int = [](const hir::TypePtr& t) {
+                if (!t)
+                    return false;
+                return t->kind == TypeKind::UTiny || t->kind == TypeKind::UShort ||
+                       t->kind == TypeKind::UInt || t->kind == TypeKind::ULong ||
+                       t->kind == TypeKind::USize;
+            };
+            const bool uns = is_unsigned_int(data.result_type) || is_unsigned_int(lhsType) ||
+                             is_unsigned_int(rhsType);
+
             // 整数除算・剰余: ゼロ除算は実行時エラー、除算はMath.truncで整数化。
             // result_typeが無い場合（文字列補間式のパース経由等）はオペランド型から整数演算かどうかを判定する
             const bool int_operands =
@@ -122,21 +133,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     "((" + rhs +
                     ") || (() => { throw new Error(\"integer division by zero\"); })())";
                 if (data.op == mir::MirBinaryOp::Div) {
-                    return "__cm_trunc(" + lhs + " / " + safe_rhs + ")";
+                    std::string quot = "__cm_trunc(" + lhs + " / " + safe_rhs + ")";
+                    // 符号付きは|0で32bitへラップし、INT_MIN/-1をLLVM系バックエンドの確定値INT_MINへ揃える（型域外の2147483648を出さない。#74）。符号なしは2^31以上の商が負値化するため適用しない
+                    return uns ? quot : "(" + quot + " | 0)";
                 }
                 return "(" + lhs + " % " + safe_rhs + ")";
             }
-
-            // 符号なし型の判定（シフト・ラップアラウンドのセマンティクス切り替え用）
-            auto is_unsigned_int = [](const hir::TypePtr& t) {
-                if (!t)
-                    return false;
-                return t->kind == TypeKind::UTiny || t->kind == TypeKind::UShort ||
-                       t->kind == TypeKind::UInt || t->kind == TypeKind::ULong ||
-                       t->kind == TypeKind::USize;
-            };
-            const bool uns = is_unsigned_int(data.result_type) || is_unsigned_int(lhsType) ||
-                             is_unsigned_int(rhsType);
 
             // 64ビット整数のビット演算はBigIntで行う。
             // JSのビット演算子（>> >>> << & | ^）は32ビット固定のため、long/ulongではシフト量>=32やbit32以上のマスクが壊れる（精度はNumberの53bitに制限される点は従来どおり）

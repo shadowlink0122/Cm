@@ -50,6 +50,47 @@ static void emitDivByZeroCheck(llvm::IRBuilder<>* builder, llvm::LLVMContext& ll
     builder->SetInsertPoint(contBB);
 }
 
+// 符号付き整数のINT_MIN/-1（および%）はLLVMのsdiv/sremが未定義動作（poison）になり、最適化レベルやバックエンドごとに異なるガベージが出力されていた（#74）。
+// -O0の実測挙動（ハードウェアラップ: INT_MIN/-1=INT_MIN、INT_MIN%-1=0）を全レベル・全LLVM系バックエンドの確定仕様とし、該当時は除数を1へ差し替えてsdiv/sremのUBを回避した上でselectで確定値（div=lhs自身、rem=0）を選択する。
+static llvm::Value* emitGuardedSignedDivRem(llvm::IRBuilder<>* builder, llvm::Value* lhs,
+                                            llvm::Value* rhs, bool is_rem) {
+    auto* type = lhs->getType();
+    // ビット幅統一済みの整数同士のみ対象（それ以外は従来どおり直接発行）
+    if (!type->isIntegerTy() || type != rhs->getType()) {
+        return is_rem ? builder->CreateSRem(lhs, rhs, "mod") : builder->CreateSDiv(lhs, rhs, "div");
+    }
+    // 定数でオーバーフローが起きないと確定する場合はガード不要（除数が-1以外、または被除数が最小値以外）
+    bool may_overflow = true;
+    if (auto* c = llvm::dyn_cast<llvm::ConstantInt>(rhs)) {
+        if (!c->isMinusOne()) {
+            may_overflow = false;
+        }
+    }
+    if (auto* c = llvm::dyn_cast<llvm::ConstantInt>(lhs)) {
+        if (!c->isMinValue(/*isSigned=*/true)) {
+            may_overflow = false;
+        }
+    }
+    if (!may_overflow) {
+        return is_rem ? builder->CreateSRem(lhs, rhs, "mod") : builder->CreateSDiv(lhs, rhs, "div");
+    }
+    const auto bits = type->getIntegerBitWidth();
+    auto min_val = llvm::ConstantInt::get(type, llvm::APInt::getSignedMinValue(bits));
+    auto minus_one = llvm::Constant::getAllOnesValue(type);
+    auto lhs_is_min = builder->CreateICmpEQ(lhs, min_val, "divovf.lhs_min");
+    auto rhs_is_m1 = builder->CreateICmpEQ(rhs, minus_one, "divovf.rhs_m1");
+    auto is_ovf = builder->CreateAnd(lhs_is_min, rhs_is_m1, "divovf.check");
+    // 除数を1へ差し替えることでsdiv/srem自体が定義された演算になる（LLVMのsdivオーバーフローは実行即UBなので結果selectだけでは不十分）
+    auto one = llvm::ConstantInt::get(type, 1);
+    auto safe_rhs = builder->CreateSelect(is_ovf, one, rhs, "divovf.safe_rhs");
+    if (is_rem) {
+        auto rem = builder->CreateSRem(lhs, safe_rhs, "mod");
+        return builder->CreateSelect(is_ovf, llvm::ConstantInt::get(type, 0), rem, "divovf.rem");
+    }
+    auto div = builder->CreateSDiv(lhs, safe_rhs, "div");
+    return builder->CreateSelect(is_ovf, lhs, div, "divovf.div");
+}
+
 // 浮動小数点型の型昇格（float/doubleの統一）
 static void coerceFloatTypes(llvm::IRBuilder<>* builder, llvm::Value*& lhs, llvm::Value*& rhs) {
     auto lhsType = lhs->getType();
@@ -398,7 +439,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
             if (operands_unsigned) {
                 return builder->CreateUDiv(lhs, rhs, "udiv");
             }
-            return builder->CreateSDiv(lhs, rhs, "div");
+            // 符号付きはINT_MIN/-1のオーバーフローUBをガードしてラップ値（INT_MIN）へ確定させる（#74）
+            return emitGuardedSignedDivRem(builder, lhs, rhs, /*is_rem=*/false);
         }
         case mir::MirBinaryOp::Mod: {
             if (lhs->getType()->isFloatingPointTy() || rhs->getType()->isFloatingPointTy()) {
@@ -427,7 +469,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
             if (operands_unsigned) {
                 return builder->CreateURem(lhs, rhs, "umod");
             }
-            return builder->CreateSRem(lhs, rhs, "mod");
+            // 符号付きはINT_MIN%-1のオーバーフローUBをガードしてラップ値（0）へ確定させる（#74）
+            return emitGuardedSignedDivRem(builder, lhs, rhs, /*is_rem=*/true);
         }
 
         // 比較演算

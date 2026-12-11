@@ -23,6 +23,7 @@
 #include "../../src/internal/mir/passes/scalar/propagation.hpp"
 #include "../../src/internal/mir/passes/scalar/sccp.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <gtest/gtest.h>
 #include <memory>
@@ -260,6 +261,42 @@ TEST(MirPassTest, ConstantFolding_FoldsComparison) {
     opt::ConstantFolding folding;
     EXPECT_TRUE(folding.run(*f));
     EXPECT_EQ(count_binary_ops(*f), 0);
+}
+
+TEST(MirPassTest, ConstantFolding_IntMinDivMinusOneWraps) {
+    // INT_MIN / -1 はINT_MINへラップ、% は0（確定仕様。C++側のUBを踏まずに畳み込む。#74）
+    auto f = make_function();
+    LocalId a = f->add_local("a", hir::make_int());
+    LocalId b = f->add_local("b", hir::make_int());
+    emit(*f, 0, a, rv_bin(MirBinaryOp::Div, cint(INT32_MIN), cint(-1)));
+    emit(*f, 0, b, rv_bin(MirBinaryOp::Mod, cint(INT32_MIN), cint(-1)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+
+    opt::ConstantFolding folding;
+    EXPECT_TRUE(folding.run(*f));
+    EXPECT_TRUE(is_const_use(*f, 0, 0, INT32_MIN));
+    EXPECT_TRUE(is_const_use(*f, 0, 1, 0));
+}
+
+TEST(MirPassTest, ConstantFolding_LongMinDivMinusOneWraps) {
+    // LONG_MIN / -1 はLONG_MINへラップ、% は0（int64でもC++側の符号付きオーバーフローUBを踏まない。#74）
+    auto clong = [](int64_t v) {
+        MirConstant c;
+        c.value = v;
+        c.type = hir::make_long();
+        return MirOperand::constant(std::move(c));
+    };
+    auto f = make_function();
+    LocalId a = f->add_local("a", hir::make_long());
+    LocalId b = f->add_local("b", hir::make_long());
+    emit(*f, 0, a, rv_bin(MirBinaryOp::Div, clong(INT64_MIN), clong(-1), hir::make_long()));
+    emit(*f, 0, b, rv_bin(MirBinaryOp::Mod, clong(INT64_MIN), clong(-1), hir::make_long()));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+
+    opt::ConstantFolding folding;
+    EXPECT_TRUE(folding.run(*f));
+    EXPECT_TRUE(is_const_use(*f, 0, 0, INT64_MIN));
+    EXPECT_TRUE(is_const_use(*f, 0, 1, 0));
 }
 
 TEST(MirPassTest, ConstantFolding_AlgebraicIdentity) {
