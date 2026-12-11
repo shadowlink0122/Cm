@@ -1,0 +1,78 @@
+// HashMapのinsert/remove/contains/get_or計1000件超を配列ベースの参照モデルと照合する回帰テスト（issue #51）
+// キーは (j % 10) + 1024 * (j / 10) で、capが2の冪（16..256）の間ずっと j%10 が同じキー同士が同一バケットへ衝突する
+import std::io::println;
+import std::collections::hashmap::*;
+
+int key_of(int j) {
+    return (j % 10) + 1024 * (j / 10);
+}
+
+int main() {
+    HashMap<int, int> m();
+    bool[100] present;
+    int[100] vals;
+    for (int j = 0; j < 100; j++) {
+        present[j] = false;
+        vals[j] = 0;
+    }
+    int mismatches = 0;
+
+    // 第1段: 衝突キー100件をinsertし全件を照合する
+    for (int j = 0; j < 100; j++) {
+        m.insert(key_of(j), j * 3);
+        present[j] = true;
+        vals[j] = j * 3;
+    }
+    for (int j = 0; j < 100; j++) {
+        if (!m.contains(key_of(j)) || m.get_or(key_of(j), -1) != vals[j]) {
+            mismatches = mismatches + 1;
+        }
+    }
+    println("phase1 len={m.len()} mismatches={mismatches}");
+
+    // 第2段: 偶数キーを1件removeするたびに全キーを参照モデルと照合する（チェーン切断があればここで検出される）
+    for (int r = 0; r < 100; r = r + 2) {
+        m.remove(key_of(r));
+        present[r] = false;
+        for (int j = 0; j < 100; j++) {
+            int expect_val = -1;
+            if (present[j]) {
+                expect_val = vals[j];
+            }
+            if (m.contains(key_of(j)) != present[j] || m.get_or(key_of(j), -1) != expect_val) {
+                mismatches = mismatches + 1;
+            }
+        }
+    }
+    println("phase2 len={m.len()} mismatches={mismatches}");
+
+    // 第3段: 偶数キーを再insertし、重複エントリが生じていないことをlenと値で照合する
+    for (int j = 0; j < 100; j = j + 2) {
+        m.insert(key_of(j), j * 7);
+        present[j] = true;
+        vals[j] = j * 7;
+    }
+    for (int j = 0; j < 100; j++) {
+        if (!m.contains(key_of(j)) || m.get_or(key_of(j), -1) != vals[j]) {
+            mismatches = mismatches + 1;
+        }
+    }
+    println("phase3 len={m.len()} mismatches={mismatches}");
+
+    // 第4段: 奇数キーを全removeし、偶数キーだけが残ることを照合する
+    for (int r = 1; r < 100; r = r + 2) {
+        m.remove(key_of(r));
+        present[r] = false;
+    }
+    for (int j = 0; j < 100; j++) {
+        int expect_val = -1;
+        if (present[j]) {
+            expect_val = vals[j];
+        }
+        if (m.contains(key_of(j)) != present[j] || m.get_or(key_of(j), -1) != expect_val) {
+            mismatches = mismatches + 1;
+        }
+    }
+    println("phase4 len={m.len()} mismatches={mismatches}");
+    return 0;
+}
