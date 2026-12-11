@@ -252,6 +252,14 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         // 見つからない場合は、グローバル変数や関数かもしれないので無視
     }
 
+    // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する（issue #48）
+    for (const auto& cap : lambda.captures) {
+        if (closure_vars_.count(cap.name) > 0) {
+            error(current_span_,
+                  i18n::msgf(i18n::MsgId::TcCannotCaptureCapturingClosure, cap.name));
+        }
+    }
+
     // 値キャプチャした変数への書き込みは元の変数に反映されないため診断で拒否する（キャプチャは読み取り専用。R4）
     {
         std::unordered_set<std::string> captured_names;
