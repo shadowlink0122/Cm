@@ -1,0 +1,20 @@
+// HashMap.removeが線形探索チェーンを切断しないことの回帰テスト（issue #51）
+// キー1と17はcap=16で同一バケット（1）に衝突し、墓石なし削除ではremove(1)でキー17が到達不能になっていた
+import std::io::println;
+import std::collections::hashmap::*;
+
+int main() {
+    HashMap<int, int> m();
+    m.insert(1, 100);
+    m.insert(17, 1700);
+    println("before remove: contains17={m.contains(17)} get17={m.get_or(17, -1)}");
+    m.remove(1);
+    println("after remove(1): contains17={m.contains(17)} get17={m.get_or(17, -1)} len={m.len()}");
+
+    // 墓石の穴への再insertで同一キーの重複エントリが生じないこと
+    m.insert(17, 9999);
+    println("after reinsert: len={m.len()} get17={m.get_or(17, -1)}");
+    m.remove(17);
+    println("after remove(17): len={m.len()} contains17={m.contains(17)} get17={m.get_or(17, -1)}");
+    return 0;
+}
