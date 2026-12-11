@@ -92,6 +92,7 @@ int main() {
 
 Any element type works (primitives, string, structs, union types, nested slices `T[][]`).
 Struct and union elements are stored by value — mutating the source variable after push does not affect the slice.
+Nested slice elements are likewise stored as a snapshot taken at push time (a deep copy including the data buffer), so growing or mutating the source slice variable afterwards does not affect the stored element (and mutations of the stored element such as `rows[0].push(v)` do not propagate back to the source variable).
 
 ---
 
