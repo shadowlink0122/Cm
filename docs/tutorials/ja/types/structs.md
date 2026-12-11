@@ -440,11 +440,13 @@ Point p;
 
 ### ❌ 構造体の直接比較
 
+構造体同士の `==` / `!=` は `Eq` の実装が必須です。未実装のままの比較はコンパイルエラーになります（v0.18.0で診断を厳格化）。
+
 ```cm
 Point p1(10, 20);
 Point p2(10, 20);
-// if (p1 == p2) { }  // エラー: ==演算子が未定義
-// 解決策: with Eq を使うか、operator==を実装
+// if (p1 == p2) { }  // エラー: implement Eq (with Eq) for 'Point'
+// 解決策: struct Point with Eq { ... } / #[derive(Eq)] / operator==を実装
 ```
 
 ---

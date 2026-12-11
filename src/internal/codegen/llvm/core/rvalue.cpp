@@ -191,10 +191,6 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
                     auto* elem0 = structTy->getElementType(0);
                     auto* elem1 = structTy->getElementType(1);
                     if (elem0->isIntegerTy(32) && elem1->isArrayTy()) {
-                        // タグ付きユニオンへのキャスト
-                        // 1. 一時allocaを作成
-                        auto* alloca = builder->CreateAlloca(structTy, nullptr, "union_temp");
-
                         // ソースのHIR型を取得（構造体バリアントの判別に必要。
                         // 構造体値はLLVMレベルではポインタで届くためLLVM型では判別できない）
                         hir::TypePtr sourceHirType = nullptr;
@@ -210,6 +206,21 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
                         if (!sourceHirType && castData.operand) {
                             sourceHirType = castData.operand->type;
                         }
+
+                        // 同一タグ付きユニオンへの自己キャスト（Opt::None as Opt等）は表現が同一のため素通しする（#44）。
+                        // 従来はユニオン梱包経路へ入り、タグを0で上書きしペイロードへ元値のポインタを格納した壊れた値を生成していた
+                        if (sourceHirType && convertType(sourceHirType) == structTy) {
+                            if (value->getType()->isPointerTy()) {
+                                return builder->CreateLoad(structTy, value, "union_self_cast");
+                            }
+                            if (value->getType() == structTy) {
+                                return value;
+                            }
+                        }
+
+                        // タグ付きユニオンへのキャスト
+                        // 1. 一時allocaを作成
+                        auto* alloca = builder->CreateAlloca(structTy, nullptr, "union_temp");
 
                         // 2.
                         // タグを設定（バリアントインデックスを計算）

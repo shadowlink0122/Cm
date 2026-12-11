@@ -21,6 +21,7 @@
 | 自動実装 `with` / `#[derive]`（Eq/Ord/Copy/Clone/Hash/Debug/Display/Css） | ✅ | ✅ | ✅ | ✅ Cssはjs/web専用 | ⚠️ Eq/Ord等の演算子は式写像の範囲、Debug/Displayはstring制約（SV005）に従う | ⚠️ 未検証（string出力はテキストAPI経由） | ⚠️ 未検証（Debug/Displayは出力手段なし） |
 | enum（タグのみ） | ✅ | ✅ | ✅ | ✅ | ✅ typedef enum化 | ✅ | ✅ |
 | enum（ペイロード付き / tagged union） | ✅ | ✅ | ✅ | ✅ | ❌ 非合成型 | ✅ | ✅ |
+| 等値比較 `==`/`!=`（structはEq実装必須＝未実装は型検査エラー・ペイロード付きenumはタグ+ペイロードの構造比較／v0.18.0） | ✅ | ✅ | ✅ | ✅ | ⚠️ 値enumのタグ比較のみ（ペイロード付きenumは非合成型） | ✅ | ✅ |
 | ネスト型宣言（struct/enum内のstruct/enum・`Outer::Inner`／v0.17.1） | ✅ | ✅ | ✅ | ✅ | ✅ `::`→`__` 写像名のtypedef（衝突はSV013） | ✅ | ✅ |
 | C/C++スタイル単一宣言（匿名struct/enum＋宣言子 `struct {...} STR;`／v0.17.1） | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | ジェネリクス | ✅ | ✅ | ✅ | ✅ | ⚠️ `#[sv::parameter]` によるモジュールパラメータ写像 | ✅ | ✅ |

@@ -164,9 +164,8 @@ std::string synthesize_eq_impl(const ast::StructDecl& st) {
         body = "        return " + expr + ";\n";
     }
     std::string source;
-    if (!st.generic_params.empty()) {
-        source += "#[__derived]\n";
-    }
+    // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がネスト構造体フィールドの==（Eq未実装の生比較）をderive合成本体に限り許容するための判別に使う（#44）
+    source += "#[__derived]\n";
     source += "impl " + type_text + " for Eq {\n";
     source += "    operator bool ==(" + type_text + " other) {\n";
     source += body;

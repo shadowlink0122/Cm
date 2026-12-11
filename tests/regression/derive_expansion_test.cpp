@@ -31,6 +31,7 @@ struct Point with Eq {
 }
 )");
     const std::string expected =
+        "#[__derived]\n"
         "impl Point for Eq {\n"
         "    operator bool ==(Point other) {\n"
         "        return self.x == other.x && self.y == other.y;\n"
@@ -45,6 +46,7 @@ struct Unit with Eq {
 }
 )");
     const std::string expected =
+        "#[__derived]\n"
         "impl Unit for Eq {\n"
         "    operator bool ==(Unit other) {\n"
         "        return true;\n"
@@ -113,6 +115,7 @@ struct Buf with Eq {
 }
 )");
     const std::string expected =
+        "#[__derived]\n"
         "impl Buf for Eq {\n"
         "    operator bool ==(Buf other) {\n"
         "        return self.id == other.id && self.data[0] == other.data[0] && "
