@@ -70,6 +70,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         blocks.clear();
         allocatedLocals.clear();
         asmReferencedLocals.clear();
+        ifaceElemPtrLocals.clear();
         // NOTE: heapAllocatedLocalsはベアメタル対応のため削除（malloc不使用）
 
         // Bug#12修正: naked関数（ret/iret含むASM）の専用コード生成パス

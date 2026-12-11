@@ -35,6 +35,10 @@ class MIRToLLVM {
     // BUG修正(v0.14.2): 以前はallocatedLocals全体をvolatile化していたが、ASM参照変数のみに限定してコードサイズ爆発を防止
     std::unordered_set<mir::LocalId> asmReferencedLocals;
 
+    // cm_slice_get_element_ptrの戻り値（要素スロットの実アドレス）を保持するinterfaceポインタ型一時のセット（issue #46）。
+    // convertTypeは*Interfaceをfat pointer値型へマップするため、この一時だけはDeref投影を恒等ではなく実デリファレンスとして扱い、スライス実体への読み書きを要素アドレス経由で行う
+    std::unordered_set<mir::LocalId> ifaceElemPtrLocals;
+
     // 基本ブロックマッピング
     std::unordered_map<mir::BlockId, llvm::BasicBlock*> blocks;
 
