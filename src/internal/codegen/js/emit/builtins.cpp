@@ -549,6 +549,16 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ")." + method + "((x) => " + argStrs[2] + "(" + caps +
                "x))";
     }
+    // sortBy（クロージャー版）: キャプチャは[3..]で、比較子は(キャプチャ..., a, b)の並びで受ける（Bug#49）
+    if (name.rfind("__builtin_array_sortBy", 0) == 0 && name.size() > 8 &&
+        name.compare(name.size() - 8, 8, "_closure") == 0 && argStrs.size() >= 4) {
+        std::string caps;
+        for (size_t i = 3; i < argStrs.size(); ++i) {
+            caps += argStrs[i] + ", ";
+        }
+        return "[...__cm_unwrap(" + argStrs[0] + ")].sort((a, b) => " + argStrs[2] + "(" + caps +
+               "a, b))";
+    }
 
     // スライス操作
     if ((name == "cm_slice_get_i8" || name == "cm_slice_get_i16" || name == "cm_slice_get_i32" ||

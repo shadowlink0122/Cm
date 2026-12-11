@@ -253,6 +253,12 @@ void MirLowering::rewrite_hof_calls_for_closures() {
                 "__builtin_array_findIndex_i64",
                 "__builtin_array_findIndex_f32",
                 "__builtin_array_findIndex_f64",
+                "__builtin_array_sortBy",
+                "__builtin_array_sortBy_i8",
+                "__builtin_array_sortBy_i16",
+                "__builtin_array_sortBy_i64",
+                "__builtin_array_sortBy_f32",
+                "__builtin_array_sortBy_f64",
             };
             if (hof_with_closure_support.count(func_name) == 0)
                 continue;
