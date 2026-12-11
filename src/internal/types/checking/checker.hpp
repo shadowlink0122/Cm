@@ -321,6 +321,10 @@ class TypeChecker {
     // 現在チェック中のimplのターゲット型（privateメソッド呼び出しチェック用）
     std::string current_impl_target_type_;
 
+    // 現在derive合成impl（#[__derived]）の本体をチェック中か。
+    // 合成Eq本体のネスト構造体フィールド==はEq未実装でも許容する（コード生成が全バイト内容比較で処理する。#44）
+    bool in_derived_impl_body_ = false;
+
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;
 

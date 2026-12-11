@@ -1438,6 +1438,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcTypeDoesNotImplementOperator
     {"Type '{0}' does not implement {1} operator for compound assignment",
      "型 '{0}' は複合代入のための {1} 演算子を実装していません"},
+    // TcStructComparisonRequiresEq
+    {"Cannot compare values of struct type '{0}' with '==' / '!=': implement Eq (with Eq) for '{0}'",
+     "構造体型 '{0}' の値は '==' / '!=' で比較できません: '{0}' に Eq を実装してください（with Eq）"},
     // TcAssignmentTypeMismatch
     {"Assignment type mismatch",
      "代入の型が一致しません"},

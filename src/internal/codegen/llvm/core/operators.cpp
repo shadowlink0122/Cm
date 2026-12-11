@@ -1,6 +1,7 @@
 /// @file llvm_operators.cpp
 /// @brief 二項演算・単項演算・論理演算処理
 
+#include "internal/syntax/ast/typekey.hpp"
 #include "mir_to_llvm.hpp"
 
 #include <functional>
@@ -115,6 +116,36 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
         return t && t->kind == ast::TypeKind::Array && !t->array_size.has_value();
     };
     const bool slice_compare = is_dyn_slice_type(lhs_type) && is_dyn_slice_type(rhs_type);
+    // 構造体値（ペイロード付きenumのタグ付きユニオンを含む）の判定（#44）。
+    // MIRローカルのenumは__TaggedUnion_名へ正規化済みだが、構造体フィールド経由などは元のenum名のまま届くため、enumDefs照合でも判定する。
+    // インターフェース値（fat pointer）は除外する
+    auto is_struct_value_type = [this](const hir::TypePtr& t) {
+        if (!t || (t->kind != ast::TypeKind::Struct && t->kind != ast::TypeKind::Generic)) {
+            return false;
+        }
+        if (t->name.rfind("__TaggedUnion_", 0) == 0) {
+            return true;
+        }
+        return !isInterfaceType(t->name);
+    };
+    const bool struct_value_compare =
+        is_struct_value_type(lhs_type) && is_struct_value_type(rhs_type);
+    // 構造体値同士の等値を全バイト内容比較として発行する（Eq/Ne共用。LLVM構造体型へ解決できない場合はnullptrでcatch-allへ委ねる。#44）。
+    // 従来はstrcmpのcatch-allへ落ち、enumはタグ1のリトルエンディアン表現01 00 00 00の2バイト目のNULで比較が打ち切られSome(5)==Some(6)がtrue、構造体は最初の0バイトで打ち切られP{256,1}==P{512,2}がtrueになっていた。
+    // 集約allocaはH4で全体ゼロ初期化され、enum構築時も未使用ペイロード領域は0のまま・コピーは全バイト伝播のため、cm_array_equal（要素サイズ1のバイト比較）で構造的等値を判定できる。
+    // Eq実装のある構造体はMIRでop_eq呼び出しへ脱糖済みのため、ここへ届く生Eqはenum・derive合成本体のネスト構造体フィールド・総称特殊化後の本体のみ
+    auto emitStructByteEquals = [this](llvm::Value* lp, llvm::Value* rp,
+                                       const hir::TypePtr& t) -> llvm::Value* {
+        llvm::Type* aggTy = convertType(t);
+        if (!aggTy || !aggTy->isStructTy()) {
+            return nullptr;
+        }
+        const uint64_t size = module->getDataLayout().getTypeAllocSize(aggTy);
+        auto equalFunc = declareExternalFunction("cm_array_equal");
+        auto sizeVal = llvm::ConstantInt::get(ctx.getI64Type(), size);
+        auto oneVal = llvm::ConstantInt::get(ctx.getI64Type(), 1);
+        return builder->CreateCall(equalFunc, {lp, rp, sizeVal, sizeVal, oneVal}, "struct_eq");
+    };
     switch (op) {
         // 算術演算
         case mir::MirBinaryOp::Add: {
@@ -451,6 +482,13 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 return builder->CreateICmpNE(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_eq_b");
             }
+            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較（#44。strcmpのcatch-allより先に判定する）
+            if (struct_value_compare && lhs->getType()->isPointerTy() &&
+                rhs->getType()->isPointerTy()) {
+                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                    return structEq;
+                }
+            }
             // 文字列比較 (cm_strcmp: 自前実装、no_std対応)
             // 残りのptr同士（string/cstringのほか、派生Eqが構造体フィールドを直接Eqに落とすケース等）は既存挙動のstrcmpを維持する（C2）
             if (lhs->getType()->isPointerTy() && rhs->getType()->isPointerTy()) {
@@ -507,6 +545,13 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 auto eqResult = builder->CreateCall(sliceEqFunc, {lhs, rhs}, "slice_eq");
                 return builder->CreateICmpEQ(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_ne_b");
+            }
+            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較の否定（#44。Eqと同じ理由）
+            if (struct_value_compare && lhs->getType()->isPointerTy() &&
+                rhs->getType()->isPointerTy()) {
+                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                    return builder->CreateNot(structEq, "struct_ne");
+                }
             }
             // 文字列比較 (cm_strcmp: 自前実装、no_std対応)
             // 残りのptr同士は既存挙動のstrcmpを維持する（Eqと同じ理由、C2）

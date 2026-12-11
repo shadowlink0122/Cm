@@ -502,6 +502,7 @@ enum class MsgId : int {
     TcCannotAssignThroughConstPointer,
     TcCannotAssignThroughPointerConst,
     TcTypeDoesNotImplementOperator,
+    TcStructComparisonRequiresEq,
     TcAssignmentTypeMismatch,
     TcAddOperatorRequiresNumericOperands,
     TcSubOperatorRequiresNumericOperands,

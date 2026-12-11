@@ -413,11 +413,13 @@ Point p;
 
 ### ❌ Direct Comparison
 
+Comparing structs with `==` / `!=` requires an `Eq` implementation. Comparing without one is a compile error (diagnostics tightened in v0.18.0).
+
 ```cm
 Point p1(10, 20);
 Point p2(10, 20);
-// if (p1 == p2) { }  // Error: == operator not defined
-// Solution: Use `with Eq` or implement operator==
+// if (p1 == p2) { }  // Error: implement Eq (with Eq) for 'Point'
+// Solution: struct Point with Eq { ... } / #[derive(Eq)] / implement operator==
 ```
 
 ---

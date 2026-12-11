@@ -145,6 +145,25 @@ int main() {
 }
 ```
 
+### 等値比較（==）
+
+ペイロード付きenum同士の `==` / `!=` は、タグとペイロードの両方を比較する構造比較です（`Eq` 実装は不要。v0.18.0で全バックエンドの意味論を統一）。
+
+```cm
+enum Opt {
+    None,
+    Some(int)
+}
+
+int main() {
+    Opt a = Opt::Some(5);
+    Opt b = Opt::Some(6);
+    println("{a == b}");          // false（タグは同じでもペイロードが異なる）
+    println("{a == Opt::Some}");  // true（バリアント名との比較はタグのみ）
+    return 0;
+}
+```
+
 ---
 
 ## Enumのメソッド（inherent impl）

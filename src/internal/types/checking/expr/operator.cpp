@@ -208,6 +208,25 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
     switch (binary.op) {
         case ast::BinaryOp::Eq:
         case ast::BinaryOp::Ne:
+            // struct同士の==/!=はEq実装（with Eq等）が必須（#44）。未実装のまま受理するとコード生成が構造体の生バイトをcm_strcmp（NUL終端のC文字列比較）へ落とし、P{256,1}==P{512,2}がtrueのような無意味な結果を黙って返していた。
+            // enum（タグ付きユニオン）はタグ+ペイロードの等値比較が言語組込みのため対象外。インターフェース値は対象外。
+            // 型パラメータ（総称derive合成のフィールド比較本体でStruct kindのまま届く）は境界未解決のため対象外とし、従来挙動を維持する。
+            // derive合成impl本体（#[__derived]）のネスト構造体フィールド==も対象外（コード生成が全バイト内容比較で処理する）
+            if (ltype->kind == ast::TypeKind::Struct && rtype->kind == ast::TypeKind::Struct &&
+                !in_derived_impl_body_ && enum_names_.count(strip_spec_suffix(ltype->name)) == 0 &&
+                interface_names_.count(ltype->name) == 0 &&
+                !generic_context_.has_type_param(ltype->name) &&
+                !type_implements_operator(ltype, "==", "Eq")) {
+                // with Eq付きジェネリック構造体の実体化名（Pair<int>等）は基底名でのimpl登録も受理する
+                auto base_it = impl_interfaces_.find(strip_spec_suffix(ltype->name));
+                if (base_it == impl_interfaces_.end() || base_it->second.count("Eq") == 0) {
+                    error(current_span_,
+                          i18n::msgf(i18n::MsgId::TcStructComparisonRequiresEq, ltype->name));
+                    return ast::make_error();
+                }
+            }
+            return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+
         case ast::BinaryOp::Lt:
         case ast::BinaryOp::Gt:
         case ast::BinaryOp::Le:

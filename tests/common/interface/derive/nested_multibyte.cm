@@ -1,0 +1,28 @@
+// derive(Eq)のネスト構造体フィールド比較が多バイト値でも正しいことの回帰テスト（#44）。
+// 従来は生バイトのcm_strcmp比較に落ち、256(00 01 00 00)と512(00 02 00 00)が先頭バイト0で等しい扱いになっていた
+import std::io::println;
+
+struct Inner {
+    int v;
+}
+
+#[derive(Eq)]
+struct Outer {
+    Inner inner;
+    int w;
+}
+
+int main() {
+    Outer a;
+    a.inner.v = 256;
+    a.w = 1;
+    Outer b;
+    b.inner.v = 512;
+    b.w = 1;
+    Outer c;
+    c.inner.v = 256;
+    c.w = 1;
+    println("256 vs 512: {a == b}");
+    println("256 vs 256: {a == c}");
+    return 0;
+}

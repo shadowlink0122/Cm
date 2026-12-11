@@ -1,0 +1,22 @@
+// ペイロード付きenum同士の==/!=はタグ+ペイロード領域の構造比較（#44）。
+// 従来はcm_strcmp（NUL終端のC文字列比較）へ落ち、タグ01 00 00 00の2バイト目で比較が打ち切られてSome(5)==Some(6)がtrueになっていた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int)
+}
+
+int main() {
+    Opt a = Opt::Some(5);
+    Opt b = Opt::Some(5);
+    Opt c = Opt::Some(6);
+    Opt d = Opt::None;
+    println("Some5==Some5: {a == b}");
+    println("Some5==Some6: {a == c}");
+    println("Some5==None: {a == d}");
+    println("None==None: {d == (Opt::None as Opt)}");
+    println("Some5!=Some6: {a != c}");
+    println("Some5!=Some5: {a != b}");
+    return 0;
+}
