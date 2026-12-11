@@ -129,15 +129,18 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 is_pre64(data.result_type) || is_pre64(lhsType) || is_pre64(rhsType);
             if ((data.op == mir::MirBinaryOp::Div || data.op == mir::MirBinaryOp::Mod) &&
                 int_divmod && !divmod_wide64) {
+                // 符号混在（いずれかが符号なし）はLLVMのudiv/urem相当: 両辺を>>>0でuint32へ再解釈してから演算する（#102）
+                std::string div_lhs = uns ? "(" + lhs + " >>> 0)" : lhs;
+                std::string div_rhs = uns ? "(" + rhs + " >>> 0)" : rhs;
                 std::string safe_rhs =
-                    "((" + rhs +
+                    "((" + div_rhs +
                     ") || (() => { throw new Error(\"integer division by zero\"); })())";
                 if (data.op == mir::MirBinaryOp::Div) {
-                    std::string quot = "__cm_trunc(" + lhs + " / " + safe_rhs + ")";
+                    std::string quot = "__cm_trunc(" + div_lhs + " / " + safe_rhs + ")";
                     // 符号付きは|0で32bitへラップし、INT_MIN/-1をLLVM系バックエンドの確定値INT_MINへ揃える（型域外の2147483648を出さない。#74）。符号なしは2^31以上の商が負値化するため適用しない
                     return uns ? quot : "(" + quot + " | 0)";
                 }
-                return "(" + lhs + " % " + safe_rhs + ")";
+                return "(" + div_lhs + " % " + safe_rhs + ")";
             }
 
             // 64ビット整数のビット演算はBigIntで行う。
@@ -205,6 +208,15 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             // 右シフト: JSの >> はint32の算術シフトのため、符号なし型は >>> を使う
             if (data.op == mir::MirBinaryOp::Shr && uns) {
                 return "(" + lhs + " >>> " + rhs + ")";
+            }
+
+            // 比較: 符号混在（いずれかが符号なし）の32bit整数比較はLLVMのicmp ult相当。
+            // JSの数値比較は符号付きのままなので、両辺を>>>0でuint32へ再解釈して比較する（#102。64bit経路は上のBigInt.asUintNで正規化済み）
+            if (uns && int_operands &&
+                (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne ||
+                 data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Le ||
+                 data.op == mir::MirBinaryOp::Gt || data.op == mir::MirBinaryOp::Ge)) {
+                return "((" + lhs + " >>> 0) " + op + " (" + rhs + " >>> 0))";
             }
 
             // 32ビット整数演算のオーバーフロー処理
@@ -487,8 +499,11 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 // 64bit整数（BigInt）→浮動小数はNumberへ変換する（H5。素通しだとBigInt演算に混入）
                 if (data.target_type->is_floating()) {
                     hir::TypePtr fsrc = getOperandType(*data.operand, func);
-                    if (fsrc && (fsrc->kind == TypeKind::Long || fsrc->kind == TypeKind::ULong ||
-                                 fsrc->kind == TypeKind::ISize || fsrc->kind == TypeKind::USize)) {
+                    if (fsrc && (fsrc->kind == TypeKind::ULong || fsrc->kind == TypeKind::USize)) {
+                        // 符号なし64bitはasUintNで符号なし再解釈してから変換する（LLVMのuitofp相当。素のNumber()だと-1nが-1になりulong max as doubleが2^64でなく-1になる。#102）
+                        return "Number(BigInt.asUintN(64, __cm_big(" + operand + ")))";
+                    }
+                    if (fsrc && (fsrc->kind == TypeKind::Long || fsrc->kind == TypeKind::ISize)) {
                         return "Number(" + operand + ")";
                     }
                 }
