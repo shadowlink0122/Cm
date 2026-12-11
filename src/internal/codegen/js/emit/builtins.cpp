@@ -176,8 +176,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
 
     // println系
-    if (name == "cm_println_double") {
-        // 非有限値・-0の表記をnativeランタイム（inf/-inf/nan/0）へ統一する
+    if (name == "cm_println_double" || name == "cm_println_float") {
+        // 非有限値・-0の表記をnativeランタイム（inf/-inf/nan/0）へ統一する。
+        // jsのfloatはdoubleそのもの（float32丸めを行わない）ため、floatも同じ整形でよい
         if (argStrs.empty()) {
             return "console.log()";
         }
@@ -288,6 +289,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     if (name == "cm_double_to_string" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
+    if (name == "cm_float_to_string" && argStrs.size() >= 1) {
+        // jsのfloatはdoubleそのもの（float32丸めを行わない）ため、double整形と同一でよい
+        return "__cm_fmt_double(" + argStrs[0] + ")";
+    }
     if (name == "cm_bool_to_string" && argStrs.size() >= 1) {
         return "String(" + argStrs[0] + ")";
     }
@@ -303,6 +308,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "String(BigInt.asUintN(64, __cm_big(" + argStrs[0] + ")))";
     }
     if (name == "cm_format_double" && argStrs.size() >= 1) {
+        return "__cm_fmt_double(" + argStrs[0] + ")";
+    }
+    if (name == "cm_format_float" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
     if (name == "cm_format_bool" && argStrs.size() >= 1) {
@@ -334,7 +342,7 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
 
     // print系
-    if (name == "cm_print_double" && argStrs.size() >= 1) {
+    if ((name == "cm_print_double" || name == "cm_print_float") && argStrs.size() >= 1) {
         return "process.stdout.write(__cm_fmt_double(" + argStrs[0] + "))";
     }
     if (name == "cm_print_long" && argStrs.size() >= 1) {

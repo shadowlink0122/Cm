@@ -575,10 +575,14 @@ static inline double cm_pow10(int n) {
     return result;
 }
 
-// 最短round-trip表現でのdouble→文字列変換（M8: 有効桁6固定の桁化けを撤廃）
+// 最短round-trip表現での浮動小数→文字列変換（M8: 有効桁6固定の桁化けを撤廃）
 // JSのNumber→String規則と整合させる: 小数点位置nが(-6, 21]は10進表記、それ以外は指数表記。
-// 桁数を1から増やしながらstrtodで元の値へ戻る最小の表現を選ぶ（精度喪失なし）
-static inline int cm_dtoa_shortest(double value, char* buf, size_t bufsize) {
+// 桁数を1から増やしながらround-tripで元の値へ戻る最小の表現を選ぶ（精度喪失なし）。
+// float_sourceが真のときはfloat由来の値としてstrtof（float精度・最大9桁）で判定する。
+// 従来は「(double)(float)value == value ならfloat精度を採用」の値ベース判定だったが、
+// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた（#58）。
+// float由来かは値からは判別できないため、呼び出し側が型情報で経路を分ける。
+static inline int cm_fp_toa_shortest(double value, char* buf, size_t bufsize, int float_source) {
     if (!buf || bufsize == 0)
         return 0;
 
@@ -601,23 +605,20 @@ static inline int cm_dtoa_shortest(double value, char* buf, size_t bufsize) {
     }
 
     // 指数表記（%.*e）でround-tripする最小桁数を求め、桁列と10進指数を得る。
-    // float(32bit)から拡張された値（float精度で正確に表現できる値）はfloat精度での
-    // round-tripを採用する（printlnはfloatをdoubleへ拡張して渡すため、doubleとしての
-    // 最短表現だと 3.14f が 3.140000104904175 のような冗長表現になってしまう）
+    // double値は常にstrtod（double精度・最大17桁）で判定する。
+    // float由来の値はstrtof（float精度・最大9桁）で判定し、3.14fが
+    // 3.140000104904175のような冗長表現になるのを防ぐ
     char tmp[64];
     int digits_count = 17;
-    int found = 0;
-    if ((double)(float)value == value) {
+    if (float_source) {
         for (int p = 1; p <= 9; ++p) {
             snprintf(tmp, sizeof(tmp), "%.*e", p - 1, value);
             if ((double)strtof(tmp, NULL) == value) {
                 digits_count = p;
-                found = 1;
                 break;
             }
         }
-    }
-    if (!found) {
+    } else {
         for (int p = 1; p <= 17; ++p) {
             snprintf(tmp, sizeof(tmp), "%.*e", p - 1, value);
             if (strtod(tmp, NULL) == value) {
@@ -698,6 +699,11 @@ static inline int cm_dtoa_shortest(double value, char* buf, size_t bufsize) {
     }
     buf[pos] = '\0';
     return pos;
+}
+
+// double値の最短round-trip表現（strtod判定）
+static inline int cm_dtoa_shortest(double value, char* buf, size_t bufsize) {
+    return cm_fp_toa_shortest(value, buf, bufsize, 0);
 }
 
 // 簡易double→文字列変換（丸め処理付き、%gスタイル）
@@ -1362,6 +1368,22 @@ char* cm_format_double(double value) {
     return buffer;
 }
 
+char* cm_format_float(float value) {
+    // float値はfloat精度の最短round-trip桁で整形する（#58: 型情報ベースの専用経路。
+    // doubleへ昇格してcm_format_doubleに渡すと3.14fが3.140000104904175になる）。
+    // 整数ファストパスは従来のcm_format_double経由と同一条件を保つ
+    double v = (double)value;
+    char* buffer = (char*)cm_alloc(64);
+    if (buffer) {
+        if (v == (long long)v && v > -1e15 && v < 1e15) {
+            cm_ltoa_buf((long long)v, buffer, 64);
+        } else {
+            cm_fp_toa_shortest(v, buffer, 64, 1);
+        }
+    }
+    return buffer;
+}
+
 char* cm_format_double_precision(double value, int precision) {
     char tmp[64];
     tmp[0] = 0;
@@ -1799,6 +1821,11 @@ char* cm_double_to_string(double value) {
     return buffer;
 }
 
+char* cm_float_to_string(float value) {
+    // float値の文字列化はfloat精度の整形経路を使う（#58）
+    return cm_format_float(value);
+}
+
 // ============================================================
 // Format Replace Functions
 // ============================================================
@@ -2194,6 +2221,35 @@ char* cm_format_replace_double(const char* format, double value) {
     char* result = cm_format_replace(format, formatted_value);
     cm_string_free(formatted_value);
     return result;
+}
+
+char* cm_format_replace_float(const char* format, float value) {
+    // 既定整形（型指定子・精度なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する（#58）
+    if (!format)
+        return NULL;
+
+    const char* start = cm_find_placeholder_start(format);
+    const char* end = start ? cm_strchr(start, '}') : NULL;
+    if (start && end) {
+        char specifier[32] = {0};
+        size_t spec_len = end - start - 1;
+        if (spec_len > 0 && spec_len < sizeof(specifier)) {
+            cm_strncpy_impl(specifier, start + 1, spec_len);
+        }
+
+        char type = cm_spec_type_char(specifier);
+        int precision = cm_spec_precision(specifier);
+        if (type != 'e' && type != 'E' && precision < 0) {
+            char* formatted_value = cm_apply_numeric_spec(specifier, cm_format_float(value));
+            if (!formatted_value)
+                return NULL;
+
+            char* result = cm_format_replace(format, formatted_value);
+            cm_string_free(formatted_value);
+            return result;
+        }
+    }
+    return cm_format_replace_double(format, (double)value);
 }
 
 char* cm_format_replace_string(const char* format, const char* value) {

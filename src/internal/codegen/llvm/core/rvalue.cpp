@@ -696,12 +696,14 @@ llvm::Value* MIRToLLVM::convertFormatConvert(llvm::Value* value, const std::stri
         return builder->CreateCall(formatFunc, {value, precisionVal});
     } else {
         // デフォルト：toString相当
-        if (valueType->isDoubleTy() || valueType->isFloatTy()) {
+        if (valueType->isFloatTy()) {
+            // float値はdoubleへ昇格させずfloat精度の整形関数へ渡す（#58）
+            formatFunc = module->getOrInsertFunction(
+                "cm_format_float", llvm::FunctionType::get(stringType, {ctx.getF32Type()}, false));
+            return builder->CreateCall(formatFunc, {value});
+        } else if (valueType->isDoubleTy()) {
             formatFunc = module->getOrInsertFunction(
                 "cm_format_double", llvm::FunctionType::get(stringType, {ctx.getF64Type()}, false));
-            if (valueType->isFloatTy()) {
-                value = builder->CreateFPExt(value, ctx.getF64Type());
-            }
             return builder->CreateCall(formatFunc, {value});
         } else if (valueType->isIntegerTy()) {
             formatFunc = module->getOrInsertFunction(

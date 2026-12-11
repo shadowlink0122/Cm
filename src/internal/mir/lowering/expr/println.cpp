@@ -148,8 +148,10 @@ std::optional<LocalId> ExprLowering::try_lower_println(const hir::HirCall& call,
                 if (arg_local < ctx.func->locals.size() && ctx.func->locals[arg_local].type) {
                     lit_type = ctx.func->locals[arg_local].type;
                 }
-                if (lit_type && (lit_type->kind == hir::TypeKind::Float ||
-                                 lit_type->kind == hir::TypeKind::Double)) {
+                if (lit_type && lit_type->kind == hir::TypeKind::Float) {
+                    // floatはfloat専用関数へ（#58: doubleへ昇格すると型情報が失われ精度選択を誤る）
+                    runtime_func = "cm_println_float";
+                } else if (lit_type && lit_type->kind == hir::TypeKind::Double) {
                     // 浮動小数リテラル（println(1.0)等）はcm_println_doubleへ。
                     // これを見落とすとdoubleがcm_println_int（i32）に渡りLLVM検証エラーになる（C15）。
                     runtime_func = "cm_println_double";
@@ -225,6 +227,9 @@ std::optional<LocalId> ExprLowering::try_lower_println(const hir::HirCall& call,
                         }
                         break;
                     case hir::TypeKind::Float:
+                        // floatはfloat専用関数へ（#58: doubleへ昇格すると型情報が失われ精度選択を誤る）
+                        runtime_func = "cm_println_float";
+                        break;
                     case hir::TypeKind::Double:
                         runtime_func = "cm_println_double";
                         break;

@@ -35,7 +35,7 @@ struct BuiltinSig {
     bool vararg;
 };
 
-// 名前昇順の表（286件）。declareBuiltinRuntimeFunction由来の全シグネチャを収容する
+// 名前昇順の表。declareBuiltinRuntimeFunction由来の全シグネチャを収容する
 inline constexpr BuiltinSig kBuiltinSigs[] = {
     {"__builtin_array_every",
      nullptr,
@@ -890,9 +890,11 @@ inline constexpr BuiltinSig kBuiltinSigs[] = {
     {"cm_bounds_error", nullptr, TypeTag::Void, {TypeTag::I64, TypeTag::I64}, 2, false},
     {"cm_char_to_string", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},
     {"cm_double_to_string", nullptr, TypeTag::Ptr, {TypeTag::F64}, 1, false},
+    {"cm_float_to_string", nullptr, TypeTag::Ptr, {TypeTag::F32}, 1, false},
     {"cm_format_bool", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},
     {"cm_format_char", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},
     {"cm_format_double", nullptr, TypeTag::Ptr, {TypeTag::F64}, 1, false},
+    {"cm_format_float", nullptr, TypeTag::Ptr, {TypeTag::F32}, 1, false},
     {"cm_format_int", nullptr, TypeTag::Ptr, {TypeTag::I32}, 1, false},
     {"cm_format_string", nullptr, TypeTag::Ptr, {TypeTag::Ptr, TypeTag::I32}, 2, true},
     {"cm_format_uint", nullptr, TypeTag::Ptr, {TypeTag::I32}, 1, false},
