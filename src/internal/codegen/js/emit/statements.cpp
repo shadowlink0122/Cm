@@ -325,7 +325,10 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
 
             // 引数
             std::vector<std::string> args;
-            bool isFormatFunc = (funcName == "cm_println_format" || funcName == "cm_print_format");
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める（#71）
+            bool isFormatFunc =
+                (funcName == "cm_println_format" || funcName == "cm_print_format" ||
+                 funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
 
             // 呼び出し先関数を取得
             const mir::MirFunction* calleeFunc = nullptr;
@@ -638,7 +641,10 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
 
             // 引数
             std::vector<std::string> args;
-            bool isFormatFunc = (funcName == "cm_println_format" || funcName == "cm_print_format");
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める（#71）
+            bool isFormatFunc =
+                (funcName == "cm_println_format" || funcName == "cm_print_format" ||
+                 funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
 
             // 呼び出し先関数を取得
             const mir::MirFunction* calleeFunc = nullptr;
