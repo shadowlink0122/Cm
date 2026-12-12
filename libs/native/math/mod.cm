@@ -66,167 +66,62 @@ extern "C" float ceilf(float x);
 extern "C" float roundf(float x);
 
 // ============================================================
-// 三角関数
+// libm同名APIの公開
 // ============================================================
+// libmと同名のラッパー関数を定義すると本体内の呼び出しが自分自身に解決されて無限再帰になるため、extern宣言をexportリストでそのまま公開する
 
-// 正弦
-export double sin(double x) {
-    return sin(x);
-}
+export {
+    sin, cos, tan, asin, acos, atan, atan2,
+    sinh, cosh, tanh,
+    exp, log10, log2, pow,
+    sqrt, cbrt, hypot,
+    ceil, floor, round, trunc, fmod
+};
+
+// ============================================================
+// float版ラッパー（libmのf接尾辞関数を _f 接尾辞で公開）
+// ============================================================
 
 export float sin_f(float x) {
     return sinf(x);
-}
-
-// 余弦
-export double cos(double x) {
-    return cos(x);
 }
 
 export float cos_f(float x) {
     return cosf(x);
 }
 
-// 正接
-export double tan(double x) {
-    return tan(x);
-}
-
 export float tan_f(float x) {
     return tanf(x);
-}
-
-// 逆正弦
-export double asin(double x) {
-    return asin(x);
-}
-
-// 逆余弦
-export double acos(double x) {
-    return acos(x);
-}
-
-// 逆正接
-export double atan(double x) {
-    return atan(x);
-}
-
-// 2引数逆正接
-export double atan2(double y, double x) {
-    return atan2(y, x);
-}
-
-// ============================================================
-// 双曲線関数
-// ============================================================
-
-export double sinh(double x) {
-    return sinh(x);
-}
-
-export double cosh(double x) {
-    return cosh(x);
-}
-
-export double tanh(double x) {
-    return tanh(x);
-}
-
-// ============================================================
-// 指数・対数関数
-// ============================================================
-
-// e^x
-export double exp(double x) {
-    return exp(x);
-}
-
-// 自然対数
-export double ln(double x) {
-    return log(x);
-}
-
-// 常用対数（底10）
-export double log10(double x) {
-    return log10(x);
-}
-
-// 二進対数（底2）
-export double log2(double x) {
-    return log2(x);
-}
-
-// 累乗
-export double pow(double base, double exponent) {
-    return pow(base, exponent);
 }
 
 export float pow_f(float base, float exponent) {
     return powf(base, exponent);
 }
 
-// ============================================================
-// 平方根・累乗根
-// ============================================================
-
-// 平方根
-export double sqrt(double x) {
-    return sqrt(x);
-}
-
 export float sqrt_f(float x) {
     return sqrtf(x);
-}
-
-// 立方根
-export double cbrt(double x) {
-    return cbrt(x);
-}
-
-// 斜辺（ピタゴラスの定理）
-export double hypot(double x, double y) {
-    return hypot(x, y);
-}
-
-// ============================================================
-// 丸め関数
-// ============================================================
-
-// 切り上げ
-export double ceil(double x) {
-    return ceil(x);
 }
 
 export float ceil_f(float x) {
     return ceilf(x);
 }
 
-// 切り捨て
-export double floor(double x) {
-    return floor(x);
-}
-
 export float floor_f(float x) {
     return floorf(x);
-}
-
-// 四捨五入
-export double round(double x) {
-    return round(x);
 }
 
 export float round_f(float x) {
     return roundf(x);
 }
 
-// ゼロ方向への切り捨て
-export double trunc(double x) {
-    return trunc(x);
-}
+// ============================================================
+// 名前がlibmと異なるラッパー
+// ============================================================
 
-// ============================================================
-// その他
-// ============================================================
+// 自然対数
+export double ln(double x) {
+    return log(x);
+}
 
 // 絶対値
 export double abs(double x) {
@@ -235,11 +130,6 @@ export double abs(double x) {
 
 export float abs_f(float x) {
     return fabsf(x);
-}
-
-// 剰余（浮動小数点）
-export double fmod(double x, double y) {
-    return fmod(x, y);
 }
 
 // ============================================================

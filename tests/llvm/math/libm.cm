@@ -1,0 +1,60 @@
+// native::math同名22関数が実行時値でlibm値を返すことの検証（自己再帰によるjit/native崩壊の回帰防止）
+// 丸め保証のない超越関数は範囲判定で、IEEEで厳密な関数は値そのもので確認する
+import std::io::println;
+import native::math::{sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh};
+import native::math::{exp, log10, log2, pow, sqrt, cbrt, hypot, ceil, floor, round, trunc, fmod};
+import native::math::{ln, abs, E};
+
+// 定数畳み込みを避けるため実行時値を経由させる
+double runtime(double x) {
+    return x + 0.0;
+}
+
+// 期待値の近傍にあるか（超越関数のlibm実装差を許容する）
+bool near(double v, double lo, double hi) {
+    return v > lo && v < hi;
+}
+
+int main() {
+    double one = runtime(1.0);
+    bool sin_ok = near(sin(one), 0.841470, 0.841471);
+    bool cos_ok = near(cos(one), 0.540302, 0.540303);
+    bool tan_ok = near(tan(one), 1.557407, 1.557408);
+    bool asin_ok = near(asin(one), 1.570796, 1.570797);
+    bool atan_ok = near(atan(one), 0.785398, 0.785399);
+    bool atan2_ok = near(atan2(one, one), 0.785398, 0.785399);
+    bool sinh_ok = near(sinh(one), 1.175201, 1.175202);
+    bool cosh_ok = near(cosh(one), 1.543080, 1.543081);
+    bool tanh_ok = near(tanh(one), 0.761594, 0.761595);
+    bool exp_ok = near(exp(one), 2.718281, 2.718282);
+    bool ln_ok = near(ln(runtime(E)), 0.999999, 1.000001);
+    println("sin_ok={sin_ok}");
+    println("cos_ok={cos_ok}");
+    println("tan_ok={tan_ok}");
+    println("asin_ok={asin_ok}");
+    println("atan_ok={atan_ok}");
+    println("atan2_ok={atan2_ok}");
+    println("sinh_ok={sinh_ok}");
+    println("cosh_ok={cosh_ok}");
+    println("tanh_ok={tanh_ok}");
+    println("exp_ok={exp_ok}");
+    println("ln_ok={ln_ok}");
+    println("acos={acos(one)}");
+    println("log10={log10(runtime(100.0))}");
+    println("log2={log2(runtime(8.0))}");
+    println("pow={pow(runtime(2.0), runtime(10.0))}");
+    println("sqrt={sqrt(runtime(2.0))}");
+    println("cbrt={cbrt(runtime(27.0))}");
+    println("hypot={hypot(runtime(3.0), runtime(4.0))}");
+    double x = runtime(2.5);
+    println("ceil={ceil(x)}");
+    println("floor={floor(x)}");
+    println("round={round(x)}");
+    println("trunc={trunc(x)}");
+    println("fmod={fmod(runtime(7.5), runtime(2.0))}");
+    println("abs={abs(runtime(-1.0))}");
+    double n = sqrt(runtime(-1.0));
+    bool nan_ok = n != n;
+    println("sqrt_neg_is_nan={nan_ok}");
+    return 0;
+}
