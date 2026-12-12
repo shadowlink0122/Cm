@@ -273,6 +273,8 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                                          member.member, ast::type_to_string(*expected_type),
                                          ast::type_to_string(*arg_type)));
                     }
+                    // dtor持ち型の値渡し引数の暗黙コピー診断（#67）
+                    check_dtor_copy_policy(arg_type, member.args[i].get(), member.args[i]->span);
                 }
             }
 

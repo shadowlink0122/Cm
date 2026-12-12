@@ -478,6 +478,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                                       i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                  ident->name, expected, actual));
                             }
+                            // dtor持ち型の値渡し引数の暗黙コピー診断（#67）
+                            check_dtor_copy_policy(arg_type, call.args[i].get(),
+                                                   call.args[i]->span);
                         }
                     }
 
@@ -702,6 +705,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                          ident->name, expected, actual));
                     }
+                    // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（#67:
+                    // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
+                    check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                     // キャプチャ付きクロージャの関数引数渡しは環境喪失でゴミ値になるため拒否（V5）
                     if (sym->param_types[i] &&
                         sym->param_types[i]->kind == ast::TypeKind::Function &&
@@ -737,6 +743,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                     error(current_span_, i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                     ident->name, expected, actual));
                 }
+                // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（#67:
+                // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
+                check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                 // 関数引数の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）
                 if (sym->param_types[i] && arg_type) {
                     check_numeric_conversion_policy(sym->param_types[i], arg_type,
