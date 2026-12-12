@@ -1,0 +1,30 @@
+//! platform: sv
+//! test: a=204, b=170 -> band=136, bor=238, bxor=102, bnot=51, shl=152, shr=51, lt=0, eq=0, add=118
+
+// bit[8]ベクタ同士の算術・ビット演算・シフト・比較が受理されて正しい値になる回帰（#80）。
+// 従来は+が「Add operator requires numeric operands」、&|^~や<<が「Arithmetic operators require numeric operands」等で型検査拒否され、
+// 受理されていた==はcm_array_equal（SVに存在しない関数）へ落ちてelaboration失敗していた
+
+#[input]  bit[8] a;
+#[input]  bit[8] b;
+#[output] bit[8] band = 0;
+#[output] bit[8] bor = 0;
+#[output] bit[8] bxor = 0;
+#[output] bit[8] bnot = 0;
+#[output] bit[8] shl = 0;
+#[output] bit[8] shr = 0;
+#[output] bool lt = false;
+#[output] bool eq = false;
+#[output] bit[8] add = 0;
+
+void calc() {
+    band = a & b;
+    bor = a | b;
+    bxor = a ^ b;
+    bnot = ~a;
+    shl = a << 1;
+    shr = a >> 2;
+    lt = a < b;
+    eq = a == b;
+    add = a + b;
+}
