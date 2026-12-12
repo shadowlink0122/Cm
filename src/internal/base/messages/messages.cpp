@@ -1703,6 +1703,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotReturnCapturingClosure
     {"Cannot return a capturing closure: closures lose their captured environment when returned as values (call it within the defining scope, or use builtin higher-order methods like map/filter)",
      "キャプチャ付きクロージャをreturnで返せません: クロージャは値として返すとキャプチャ環境を失います（定義スコープ内で直接呼び出すか、map/filter等の組み込み高階メソッドを使用してください）"},
+    // TcArrayIndexOutOfBounds
+    {"Array index {0} is out of bounds for an array of size {1}",
+     "配列添字 {0} は要素数 {1} の配列の範囲外です"},
 };
 // clang-format on
 

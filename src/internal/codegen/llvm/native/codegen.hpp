@@ -130,6 +130,7 @@ class LLVMCodeGen {
     void optimize();
 
     /// サニタイザ計装（--sanitize指定時のみ。optimize()と独立にO0でも実行する）
+    void instrumentBoundsChecks();
     void instrumentSanitizers();
 
     /// 出力

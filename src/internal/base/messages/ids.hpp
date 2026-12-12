@@ -591,6 +591,7 @@ enum class MsgId : int {
     TcCannotCaptureCapturingClosure,
     TcCannotInferTypeParameter,
     TcCannotReturnCapturingClosure,
+    TcArrayIndexOutOfBounds,
     Count,
 };
 

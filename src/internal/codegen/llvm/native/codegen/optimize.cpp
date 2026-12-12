@@ -202,18 +202,43 @@ std::string LLVMCodeGen::findSanitizerLinkDriver() {
 // サニタイザ計装
 // address/thread/memory: 本体を持つ関数へ対応する sanitize_* 属性を付与してから各LLVM計装パスを実行する（ランタイムはリンク時に -fsanitize= で解決）
 // bounds: BoundsCheckingPass（clang -fsanitize=local-bounds 相当）で静的にサイズが分かるメモリアクセスへ境界チェックを挿入し、違反時は llvm.trap で即停止する（ランタイム不要のためnative/wasm両対応）
+// --sanitize=bounds の計装（最適化より前に実行する）。
+// O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため、address/thread/memoryと異なり最適化後では成立しない（#63）
+void LLVMCodeGen::instrumentBoundsChecks() {
+    if (!options.sanitizeBounds) {
+        return;
+    }
+
+    cm::debug::codegen::log(cm::debug::codegen::Id::LLVMOptimize,
+                            "Sanitizer instrumentation: bounds");
+
+    llvm::PassBuilder passBuilder(targetManager ? targetManager->getTargetMachine() : nullptr);
+    llvm::LoopAnalysisManager LAM;
+    llvm::FunctionAnalysisManager FAM;
+    llvm::CGSCCAnalysisManager CGAM;
+    llvm::ModuleAnalysisManager MAM;
+    passBuilder.registerModuleAnalyses(MAM);
+    passBuilder.registerCGSCCAnalyses(CGAM);
+    passBuilder.registerFunctionAnalyses(FAM);
+    passBuilder.registerLoopAnalyses(LAM);
+    passBuilder.crossRegisterProxies(LAM, FAM, CGAM, MAM);
+
+    llvm::ModulePassManager MPM;
+    MPM.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::BoundsCheckingPass()));
+    MPM.run(context->getModule(), MAM);
+}
+
 void LLVMCodeGen::instrumentSanitizers() {
     const bool needsRuntimeSanitizer =
         options.sanitizeAddress || options.sanitizeThread || options.sanitizeMemory;
-    if (!needsRuntimeSanitizer && !options.sanitizeBounds) {
+    if (!needsRuntimeSanitizer) {
         return;
     }
 
     cm::debug::codegen::log(
         cm::debug::codegen::Id::LLVMOptimize,
         std::string("Sanitizer instrumentation:") + (options.sanitizeAddress ? " address" : "") +
-            (options.sanitizeThread ? " thread" : "") + (options.sanitizeMemory ? " memory" : "") +
-            (options.sanitizeBounds ? " bounds" : ""));
+            (options.sanitizeThread ? " thread" : "") + (options.sanitizeMemory ? " memory" : ""));
 
     if (needsRuntimeSanitizer) {
         for (auto& func : context->getModule()) {
@@ -245,9 +270,6 @@ void LLVMCodeGen::instrumentSanitizers() {
     passBuilder.crossRegisterProxies(LAM, FAM, CGAM, MAM);
 
     llvm::ModulePassManager MPM;
-    if (options.sanitizeBounds) {
-        MPM.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::BoundsCheckingPass()));
-    }
     if (options.sanitizeAddress) {
         MPM.addPass(llvm::AddressSanitizerPass(llvm::AddressSanitizerOptions()));
     }
