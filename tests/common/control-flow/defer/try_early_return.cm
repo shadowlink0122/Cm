@@ -1,0 +1,29 @@
+// ?による早期returnでも登録済みdeferが走る回帰（#66）。
+// 従来は?のErr伝播経路がdefer展開とデストラクタ呼び出しを丸ごとスキップしてreturnし、エラー経路でクリーンアップが走らなかった
+import std::io::println;
+
+Result<int, string> may(int x) {
+    if (x < 0) {
+        return Result::Err("neg");
+    }
+    return Result::Ok(x);
+}
+
+Result<int, string> f(int x) {
+    defer println("cleanup {x}");
+    const int v = may(x)?;
+    println("got {v}");
+    return Result::Ok(v + 1);
+}
+
+int main() {
+    match (f(3)) {
+        Result::Ok(v) => println("ok {v}"),
+        Result::Err(e) => println("err {e}"),
+    }
+    match (f(-2)) {
+        Result::Ok(v) => println("ok2 {v}"),
+        Result::Err(e) => println("err2 {e}"),
+    }
+    return 0;
+}
