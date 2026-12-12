@@ -167,11 +167,14 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         return reinterpret + "(64, (" + blhs + " " + op + " " + brhs + "))";
                     case mir::MirBinaryOp::Div:
                     case mir::MirBinaryOp::Mod: {
-                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー
+                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー。
+                        // 符号なしはLLVMのudiv/urem相当としてオペランドをasUintN(64)で符号なし再解釈してから演算する（結果のみの再解釈では2^63以上のulong/usizeが-1n/2n=0nのように誤る、#72）
+                        const std::string dlhs = uns ? "BigInt.asUintN(64, " + blhs + ")" : blhs;
+                        const std::string drhs = uns ? "BigInt.asUintN(64, " + brhs + ")" : brhs;
                         std::string safe_rhs =
-                            "((" + brhs +
+                            "((" + drhs +
                             ") || (() => { throw new Error(\"integer division by zero\"); })())";
-                        return reinterpret + "(64, (" + blhs + " " + op + " " + safe_rhs + "))";
+                        return reinterpret + "(64, (" + dlhs + " " + op + " " + safe_rhs + "))";
                     }
                     case mir::MirBinaryOp::Shr:
                         // シフト量は幅-1でマスク（V8のmod幅意味論。BigIntシフトはマスクされないため明示する）

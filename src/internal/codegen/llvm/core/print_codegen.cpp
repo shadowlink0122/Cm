@@ -29,10 +29,12 @@ llvm::Value* MIRToLLVM::generateValueToString(llvm::Value* value, const hir::Typ
         auto intType = llvm::cast<llvm::IntegerType>(valueType);
         bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
         bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
+        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
         bool isUnsigned =
             hirType &&
             (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
-             hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong);
+             hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong ||
+             hirType->kind == hir::TypeKind::USize);
 
         if (isBoolType) {
             auto boolVal = value;
@@ -230,10 +232,12 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
         auto intType = llvm::cast<llvm::IntegerType>(valueType);
         bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
         bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
+        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
         bool isUnsigned =
             hirType &&
             (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
-             hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong);
+             hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong ||
+             hirType->kind == hir::TypeKind::USize);
 
         if (isBoolType) {
             auto boolVal = value;
@@ -585,10 +589,12 @@ void MIRToLLVM::generatePrintCall(const mir::MirTerminator::CallData& callData, 
             auto intType = llvm::cast<llvm::IntegerType>(argType);
             bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
             bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
+            // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
             bool isUnsigned =
                 hirType &&
                 (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
-                 hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong);
+                 hirType->kind == hir::TypeKind::UInt || hirType->kind == hir::TypeKind::ULong ||
+                 hirType->kind == hir::TypeKind::USize);
 
             if (isBoolType) {
                 auto boolArg = arg;

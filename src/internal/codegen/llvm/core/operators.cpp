@@ -18,6 +18,8 @@ static bool isUnsignedType(const hir::TypePtr& type) {
         case ast::TypeKind::UShort:
         case ast::TypeKind::UInt:
         case ast::TypeKind::ULong:
+        // usizeも符号なし演算（USize漏れでdiv/mod/shr/比較がsdiv/srem/ashr/sltになっていた、#72。isizeは符号付きのため含めない）
+        case ast::TypeKind::USize:
         case ast::TypeKind::UFloat:
         case ast::TypeKind::UDouble:
         case ast::TypeKind::Char:
