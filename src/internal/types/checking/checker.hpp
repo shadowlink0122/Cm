@@ -299,6 +299,8 @@ class TypeChecker {
     // ============================================================
     ScopeStack scopes_;
     ast::TypePtr current_return_type_;
+    // ラムダ文ボディの戻り値型推論モード: check_returnが実行順で最初の値付きreturnからcurrent_return_type_を確定する（#76）
+    bool lambda_return_inference_ = false;
 
     // ループ本体のネスト深度（break/continueのループ外使用診断用。Z4穴3。
     // Cmのswitchは自動breakのため明示break/continueはループ専用）

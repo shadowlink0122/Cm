@@ -1700,6 +1700,12 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
+    // TcCannotReturnCapturingClosure
+    {"Cannot return a capturing closure: closures lose their captured environment when returned as values (call it within the defining scope, or use builtin higher-order methods like map/filter)",
+     "キャプチャ付きクロージャをreturnで返せません: クロージャは値として返すとキャプチャ環境を失います（定義スコープ内で直接呼び出すか、map/filter等の組み込み高階メソッドを使用してください）"},
+    // TcComparisonBoolNumericRequiresCast
+    {"Cannot compare '{0}' with '{1}': bool and numeric types are not comparable without an explicit cast (use 'as int' on the bool side or compare boolean expressions directly)",
+     "'{0}' と '{1}' は比較できません: boolと数値型の比較には明示的なキャストが必要です（bool側に 'as int' を付けるか、bool式同士で比較してください）"},
     // TypeMoveOfOuterVariableInLoop
     {"Cannot move variable '{0}' declared outside the loop inside the loop: the next iteration would use it after move (move it outside the loop, or declare it inside the loop body)",
      "ループ外で宣言された変数 '{0}' をループ内でmoveできません: 次の反復でmove済み変数の使用になります（ループ外でmoveするか、ループ本体内で宣言してください）"},

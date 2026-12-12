@@ -16,12 +16,21 @@ LocalId cm_lower_union_equality(bool is_ne, LocalId lhs, LocalId rhs, const hir:
                                 const hir::TypePtr& rt, bool l_union, bool r_union,
                                 LoweringContext& ctx);
 
+// 前方宣言（?演算子の早期return経路が関数退出クリーンアップを呼ぶための逆参照、#66）
+class StmtLowering;
+
 // ============================================================
 // 式のLowering
 // HIRの各種式をMIRのローカル変数に変換
 // ============================================================
 class ExprLowering : public MirLoweringBase {
+   private:
+    // 関数退出クリーンアップ（defer・dtor）発行用の逆参照（set_expr_loweringの対称形）
+    StmtLowering* stmt_lowering = nullptr;
+
    public:
+    void set_stmt_lowering(StmtLowering* sl) { stmt_lowering = sl; }
+
     // 式のlowering（結果を一時変数に格納して返す）
     LocalId lower_expression(const hir::HirExpr& expr, LoweringContext& ctx);
 

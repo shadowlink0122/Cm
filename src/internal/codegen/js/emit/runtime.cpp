@@ -58,6 +58,18 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // 範囲外格納の吸収（#65）: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any)）
+    if (needs("__cm_slice_store_ptr")) {
+        emitter.emitLine("function __cm_slice_store_ptr(arr, idx) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const i = Number(idx);");
+        emitter.emitLine(
+            "return (i >= 0 && i < arr.length) ? {__arr: arr, __idx: i} : {__arr: [], __idx: 0};");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // fat pointer（{__arr, __idx}）の間接参照。生値・構造体直接参照はそのまま返す（TS上は (p: any) => any）
     if (needs("__cm_deref")) {
         emitter.emitLine("function __cm_deref(p) {");
@@ -80,6 +92,29 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
             "if (a.__arr !== undefined && b.__arr !== undefined) { return a.__arr === b.__arr && "
             "a.__idx === b.__idx; }");
         emitter.emitLine("return a === b;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
+    // 文字列のコードポイント順比較（a<b: -1, a==b: 0, a>b: 1）。
+    // JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
+    // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント単位で比較する（#61）
+    if (needs("__cm_str_cmp")) {
+        emitter.emitLine("function __cm_str_cmp(a, b) {");
+        emitter.increaseIndent();
+        emitter.emitLine("let i = 0, j = 0;");
+        emitter.emitLine("while (i < a.length && j < b.length) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const ca = a.codePointAt(i), cb = b.codePointAt(j);");
+        emitter.emitLine("if (ca !== cb) { return ca < cb ? -1 : 1; }");
+        emitter.emitLine("i += ca > 0xFFFF ? 2 : 1;");
+        emitter.emitLine("j += cb > 0xFFFF ? 2 : 1;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("if (i < a.length) { return 1; }");
+        emitter.emitLine("if (j < b.length) { return -1; }");
+        emitter.emitLine("return 0;");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
@@ -200,6 +235,27 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // float（f32）整形（#57）: 32bit精度へ丸めたうえで、fround往復が一致する最短桁のtoPrecision表現を選ぶ。
+    // nativeランタイムのfloat最短round-trip表示（0.1f→0.1・1/3→0.33333334）と一致させる
+    if (needs("__cm_fmt_float")) {
+        emitter.emitLine("function __cm_fmt_float(v) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (v === Infinity) return \"inf\";");
+        emitter.emitLine("if (v === -Infinity) return \"-inf\";");
+        emitter.emitLine("if (v !== v) return \"nan\";");
+        emitter.emitLine("const f = Math.fround(v);");
+        emitter.emitLine("for (let p = 1; p <= 9; p++) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const s = f.toPrecision(p);");
+        emitter.emitLine("if (Math.fround(Number(s)) === f) return __cm_fmt_double(Number(s));");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("return __cm_fmt_double(f);");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // double整形（非有限値・-0の表記をnativeランタイムと一致させる: inf/-inf/nan/0）
     if (needs("__cm_fmt_double")) {
         emitter.emitLine("function __cm_fmt_double(v) {");
@@ -217,10 +273,23 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
     if (need_format) {
         emitter.emitLine("function __cm_format(val, spec) {");
         emitter.increaseIndent();
+        emitter.emitLine("// float（f32）引数は{__f32: v}でタグ付けされて届く（#57）。");
         emitter.emitLine(
-            "if (!spec) return (typeof val === 'number') ? __cm_fmt_double(val) : String(val);");
+            "// "
+            "spec無しはf32最短表現で表示し、spec付きはf32正確値のまま数値経路（toFixed等はdouble="
+            "f32値で一致）へ流す");
+        emitter.emitLine("let isF32 = false;");
+        emitter.emitLine(
+            "if (val !== null && typeof val === 'object' && val.__f32 !== undefined) { isF32 = "
+            "true; val = val.__f32; }");
+        emitter.emitLine(
+            "if (!spec) return (typeof val === 'number') ? (isF32 ? __cm_fmt_float(val) : "
+            "__cm_fmt_double(val)) : String(val);");
         emitter.emitLine("// char型変換");
-        emitter.emitLine("if (spec === 'c') return String.fromCharCode(val);");
+        emitter.emitLine(
+            "// long/ulong引数はBigIntで届くためNumberへ明示変換する（#73: "
+            "fromCharCode(BigInt)はTypeError）");
+        emitter.emitLine("if (spec === 'c') return String.fromCharCode(Number(val));");
         emitter.emitLine(
             "// 基数指定（負数は型幅の2の補数へ正規化: "
             "bigint=64bit、number整数=32bit。nativeと一致させる）");

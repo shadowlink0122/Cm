@@ -35,6 +35,7 @@ class MirLowering : public MirLoweringBase {
     MirLowering() {
         // 相互参照の設定
         stmt_lowering.set_expr_lowering(&expr_lowering);
+        expr_lowering.set_stmt_lowering(&stmt_lowering);
         // impl_infoを共有
         expr_lowering.set_shared_impl_info(&impl_info);
         stmt_lowering.set_shared_impl_info(&impl_info);

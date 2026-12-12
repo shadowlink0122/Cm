@@ -416,10 +416,25 @@ static const char* wasm_strstr(const char* haystack, const char* needle) {
     return 0;
 }
 
+// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える（#60）。
+// ヘッダ無し文字列はstrlen長で従来のwasm_strstrと同じ結果になる（replace等の他経路はwasm_strstrを維持）
+static const char* cm_str_find(const char* haystack, const char* needle) {
+    size_t hlen = cm_string_byte_len(haystack);
+    size_t nlen = cm_string_byte_len(needle);
+    if (nlen == 0) return haystack;
+    if (nlen > hlen) return 0;
+    for (size_t i = 0; i + nlen <= hlen; i++) {
+        size_t j = 0;
+        while (j < nlen && haystack[i + j] == needle[j]) j++;
+        if (j == nlen) return haystack + i;
+    }
+    return 0;
+}
+
 // indexOfの戻り値はコードポイント添字（H9。従来はバイトオフセットでjs=UTF-16単位と不一致だった）。未検出は-1
 int64_t __builtin_string_indexOf(const char* str, const char* substr) {
     if (!str || !substr) return -1;
-    const char* pos = wasm_strstr(str, substr);
+    const char* pos = cm_str_find(str, substr);
     if (!pos) return -1;
     int64_t cp_index = 0;
     for (const unsigned char* p = (const unsigned char*)str; p < (const unsigned char*)pos; p++) {
@@ -511,7 +526,8 @@ bool __builtin_string_endsWith(const char* str, const char* suffix) {
 
 bool __builtin_string_includes(const char* str, const char* substr) {
     if (!str || !substr) return false;
-    return wasm_strstr(str, substr) != 0;
+    // NUL混入文字列対応の長さベース探索を使う（#60）
+    return cm_str_find(str, substr) != 0;
 }
 
 char* __builtin_string_repeat(const char* str, int64_t count) {
@@ -792,98 +808,417 @@ char* cm_format_char(char value) {
 // libc（snprintf/strtod）が無いため、桁列生成と復元検証を自前実装する。
 // JSのNumber→String規則と整合: 小数点位置nが(-6, 21]は10進表記、それ以外は指数表記。
 
-// 10^n をdoubleで返す（1e0..1e22は正確、超過分は分割乗算）
-static double wasm_pow10d(int n) {
-    static const double exact[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
-                                     1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
-                                     1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
-    if (n >= 0) {
-        double r = 1.0;
-        while (n > 22) {
-            r *= 1e22;
-            n -= 22;
+// ============================================================
+// 正確な10進整形コア（#59: Dragon4系・u32リム固定長bignum）
+// ============================================================
+// 従来のdouble近似演算（wasm_pow10d/wasm_dtoa_prec/wasm_atod_digits）は
+// 10^±300級の値で桁誤り・1ULPずれ・サブノーマル桁落ちを生んでいたため、
+// 値の正確な10進展開と中点比較による整数演算のみの桁生成へ置換した。
+// libc・__int128・大型テーブルは使わない（wasm32-wasi -nostdlibビルド適合）。
+
+
+typedef unsigned int cm_u32;
+typedef unsigned long long cm_u64;
+typedef int cm_i32;
+
+// 最大リム数: 5^1075×2^53（約2550bit）に余裕を持たせる
+#define CM_BIG_LIMBS 112
+// 正確な10進展開の最大桁数: doubleの最長有限展開は約767有効桁（subnormal）
+#define CM_DEC_MAX 800
+
+typedef struct {
+    cm_u32 limb[CM_BIG_LIMBS];  // リトルエンディアン（limb[0]が最下位）
+    int n;                      // 使用リム数（0なら値0）
+} cm_big;
+
+static void cm_big_from_u64(cm_big* x, cm_u64 v) {
+    x->limb[0] = (cm_u32)(v & 0xffffffffu);
+    x->limb[1] = (cm_u32)(v >> 32);
+    x->n = x->limb[1] ? 2 : (x->limb[0] ? 1 : 0);
+}
+
+// x *= mul（mulは32bit）
+static void cm_big_mul_u32(cm_big* x, cm_u32 mul) {
+    cm_u64 carry = 0;
+    for (int i = 0; i < x->n; ++i) {
+        cm_u64 t = (cm_u64)x->limb[i] * mul + carry;
+        x->limb[i] = (cm_u32)(t & 0xffffffffu);
+        carry = t >> 32;
+    }
+    while (carry && x->n < CM_BIG_LIMBS) {
+        x->limb[x->n++] = (cm_u32)(carry & 0xffffffffu);
+        carry >>= 32;
+    }
+}
+
+// x *= 5^k（5^13 = 1220703125 < 2^31 ずつ掛ける）
+static void cm_big_mul_pow5(cm_big* x, int k) {
+    static const cm_u32 pow5tab[14] = {1u,       5u,        25u,        125u,      625u,
+                                       3125u,    15625u,    78125u,     390625u,   1953125u,
+                                       9765625u, 48828125u, 244140625u, 1220703125u};
+    while (k >= 13) {
+        cm_big_mul_u32(x, pow5tab[13]);
+        k -= 13;
+    }
+    if (k > 0)
+        cm_big_mul_u32(x, pow5tab[k]);
+}
+
+// x <<= k ビット
+static void cm_big_shl(cm_big* x, int k) {
+    if (x->n == 0 || k <= 0)
+        return;
+    int limb_shift = k >> 5;
+    int bit_shift = k & 31;
+    int new_n = x->n + limb_shift + (bit_shift ? 1 : 0);
+    if (new_n > CM_BIG_LIMBS)
+        new_n = CM_BIG_LIMBS;
+    for (int i = new_n - 1; i >= 0; --i) {
+        int src = i - limb_shift;
+        cm_u32 hi = (src >= 0 && src < x->n) ? x->limb[src] : 0;
+        cm_u32 lo = (src - 1 >= 0 && src - 1 < x->n) ? x->limb[src - 1] : 0;
+        x->limb[i] = bit_shift ? ((hi << bit_shift) | (bit_shift ? (lo >> (32 - bit_shift)) : 0))
+                               : hi;
+    }
+    x->n = new_n;
+    while (x->n > 0 && x->limb[x->n - 1] == 0)
+        x->n--;
+}
+
+// x /= div（32bit）し、余りを返す
+static cm_u32 cm_big_divmod_u32(cm_big* x, cm_u32 div) {
+    cm_u64 rem = 0;
+    for (int i = x->n - 1; i >= 0; --i) {
+        cm_u64 cur = (rem << 32) | x->limb[i];
+        x->limb[i] = (cm_u32)(cur / div);
+        rem = cur % div;
+    }
+    while (x->n > 0 && x->limb[x->n - 1] == 0)
+        x->n--;
+    return (cm_u32)rem;
+}
+
+// 比較: a<b→-1, a==b→0, a>b→1
+static int cm_big_cmp(const cm_big* a, const cm_big* b) {
+    if (a->n != b->n)
+        return a->n < b->n ? -1 : 1;
+    for (int i = a->n - 1; i >= 0; --i) {
+        if (a->limb[i] != b->limb[i])
+            return a->limb[i] < b->limb[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------
+// 正確な10進展開
+// ------------------------------------------------------------
+
+// v = m×2^E（m>0）の正確な10進展開。
+// digits（'1'..'9'始まりの有効桁列、NUL終端）と exp10（先頭桁の10進指数）を返し、桁数を返す。
+// 展開は有限（2^-kは有限小数）なので誤差は一切ない
+static int cm_exact_decimal(cm_u64 m, int E, char* digits, int* exp10_out) {
+    cm_big big;
+    int frac_digits = 0;  // 小数部の桁数（10^-frac_digitsの位まで）
+    cm_big_from_u64(&big, m);
+    if (E >= 0) {
+        cm_big_shl(&big, E);
+    } else {
+        // m / 2^-E = m×5^-E / 10^-E
+        cm_big_mul_pow5(&big, -E);
+        frac_digits = -E;
+    }
+    // 10進文字列化（1e9ずつ割る）
+    char tmp[CM_DEC_MAX + 16];
+    int len = 0;
+    while (big.n > 0) {
+        cm_u32 r = cm_big_divmod_u32(&big, 1000000000u);
+        for (int i = 0; i < 9; ++i) {
+            tmp[len++] = (char)('0' + (r % 10u));
+            r /= 10u;
         }
-        return r * exact[n];
     }
-    double r = 1.0;
-    while (n < -22) {
-        r /= 1e22;
-        n += 22;
-    }
-    return r / exact[-n];
-}
-
-// valueの10進指数（floor(log10(value))）を求める（value > 0 前提）
-static int wasm_exp10_of(double value) {
-    int e = 0;
-    // 粗い範囲寄せ（大きなステップで反復回数を抑える）
-    while (value >= 1e22) {
-        value /= 1e22;
-        e += 22;
-    }
-    while (value < 1e-22) {
-        value *= 1e22;
-        e -= 22;
-    }
-    while (value >= 10.0) {
-        value /= 10.0;
-        e += 1;
-    }
-    while (value < 1.0) {
-        value *= 10.0;
-        e -= 1;
-    }
-    return e;
-}
-
-// 有効桁p（1..17）でvalueを桁列へ変換し、10進指数を返す（value > 0 前提）
-static void wasm_dtoa_prec(double value, int p, char* digits, int* exp10_out) {
-    int e = wasm_exp10_of(value);
-    // 仮数を [10^(p-1), 10^p) のu64へスケーリング（四捨五入）
-    double scaled = value / wasm_pow10d(e - p + 1);
-    unsigned long long m = (unsigned long long)(scaled + 0.5);
-    unsigned long long lo = 1;
-    for (int i = 1; i < p; ++i)
-        lo *= 10ull;
-    unsigned long long hi = lo * 10ull;
-    if (m >= hi) {
-        m /= 10ull;
-        e += 1;
-    }
-    if (p > 1 && m < lo) {
-        m = lo;  // スケーリング誤差の下振れ補正（round-trip検証で棄却される）
-    }
-    for (int i = p - 1; i >= 0; --i) {
-        digits[i] = (char)('0' + (int)(m % 10ull));
-        m /= 10ull;
-    }
-    digits[p] = 0;
-    *exp10_out = e;
-}
-
-// 桁列+指数をdoubleへ戻す（round-trip検証用）
-static double wasm_atod_digits(const char* digits, int nd, int exp10) {
-    unsigned long long m = 0;
+    while (len > 1 && tmp[len - 1] == '0')
+        len--;  // 先頭（=tmp末尾）の余分な0を除去
+    // tmpは逆順（tmp[0]が最下位桁）。末尾の0（最下位）は有効桁から外し、位置はexp10で表す
+    int low_zeros = 0;
+    while (low_zeros < len - 1 && tmp[low_zeros] == '0')
+        low_zeros++;
+    int nd = len - low_zeros;
     for (int i = 0; i < nd; ++i)
-        m = m * 10ull + (unsigned long long)(digits[i] - '0');
-    int k = exp10 - nd + 1;
-    double md = (double)m;
-    if (k >= 0)
-        return md * wasm_pow10d(k);
-    // 負の指数は除算の方が正確（10^|k|が正確な範囲で正しく丸む）
-    return md / wasm_pow10d(-k);
+        digits[i] = tmp[len - 1 - i];
+    digits[nd] = 0;
+    // 先頭桁の10進指数: 整数としての桁数len、全体はさらに10^-frac_digits倍
+    *exp10_out = (len - 1) - frac_digits;
+    return nd;
 }
 
-// double値のビット表現比較（round-trip判定。==はNaNや-0.0で不適切）
-static int wasm_double_bits_equal(double a, double b) {
+// ------------------------------------------------------------
+// 半偶数丸め（正確展開からp桁を切り出す）
+// ------------------------------------------------------------
+
+// full（nd桁・正確）からp有効桁へ半偶数丸めする。
+// out（NUL終端）に桁列、戻り値は丸め繰り上がりで桁が増えた場合1（exp10を+1する）
+static int cm_round_digits(const char* full, int nd, int p, char* out) {
+    if (p >= nd) {
+        for (int i = 0; i < nd; ++i)
+            out[i] = full[i];
+        for (int i = nd; i < p; ++i)
+            out[i] = '0';
+        out[p] = 0;
+        return 0;
+    }
+    for (int i = 0; i < p; ++i)
+        out[i] = full[i];
+    out[p] = 0;
+    // 丸め判定: 次桁と残りの正確な情報
+    char next = full[p];
+    int round_up;
+    if (next > '5') {
+        round_up = 1;
+    } else if (next < '5') {
+        round_up = 0;
+    } else {
+        // 残りが全て0なら正確な半分→偶数へ、そうでなければ切り上げ
+        int exact_half = 1;
+        for (int i = p + 1; i < nd; ++i) {
+            if (full[i] != '0') {
+                exact_half = 0;
+                break;
+            }
+        }
+        round_up = exact_half ? ((out[p - 1] - '0') & 1) : 1;
+    }
+    if (round_up) {
+        int i = p - 1;
+        while (i >= 0) {
+            if (out[i] != '9') {
+                out[i]++;
+                break;
+            }
+            out[i] = '0';
+            i--;
+        }
+        if (i < 0) {
+            // 全桁繰り上がり: 1000...0
+            out[0] = '1';
+            for (int j = 1; j < p; ++j)
+                out[j] = '0';
+            out[p] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------
+// round-trip判定（中点との正確比較）
+// ------------------------------------------------------------
+
+// c×10^k と M×2^F の比較（c,Mはu64に収まる整数）: -1/0/1
+static int cm_cmp_scaled(cm_u64 c, int k, cm_u64 M, int F) {
+    cm_big L, R;
+    cm_big_from_u64(&L, c);
+    cm_big_from_u64(&R, M);
+    // 10^k = 2^k×5^k。5の冪は片側に掛けて消し、2の指数（l2/r2）は別途正規化する
+    int l2 = k, r2 = F;
+    if (k >= 0) {
+        cm_big_mul_pow5(&L, k);
+    } else {
+        // 両辺×5^-k: 5の冪はR側に移る。2の指数はl2=k, r2=Fのまま変わらない
+        cm_big_mul_pow5(&R, -k);
+    }
+    // 2の指数差を非負側に寄せる
+    int d = l2 - r2;
+    if (d >= 0) {
+        cm_big_shl(&L, d);
+    } else {
+        cm_big_shl(&R, -d);
+    }
+    return cm_big_cmp(&L, &R);
+}
+
+// 候補 c×10^k が v=m×2^E（mant_bits桁の仮数、正規化最小仮数min_m）へ正しく丸まるか。
+// 隣接表現との中点（半開区間+偶数タイ）で判定する
+static int cm_roundtrips(cm_u64 c, int k, cm_u64 m, int E, cm_u64 min_m, int E_min) {
+    // 上側中点: (2m+1)×2^(E-1)
+    int hi_cmp = cm_cmp_scaled(c, k, 2 * m + 1, E - 1);
+    // 下側中点: 仮数が正規化最小（かつE>E_min）なら指数が1下がる側の隙間は半分
+    int lo_cmp;
+    if (m == min_m && E > E_min) {
+        lo_cmp = cm_cmp_scaled(c, k, 4 * m - 1, E - 2);
+    } else {
+        lo_cmp = cm_cmp_scaled(c, k, 2 * m - 1, E - 1);
+    }
+    // 開区間内は常にOK。中点ちょうどは偶数仮数のときのみv側へ丸まる
+    if (hi_cmp < 0 && lo_cmp > 0)
+        return 1;
+    if ((hi_cmp == 0 || lo_cmp == 0) && (m & 1) == 0)
+        return 1;
+    return 0;
+}
+
+// ------------------------------------------------------------
+// 公開インターフェース
+// ------------------------------------------------------------
+
+// IEEE754分解の結果
+typedef struct {
+    cm_u64 m;     // 仮数（暗黙ビット込み。subnormalは生のまま）
+    int E;        // v = m×2^E
+    cm_u64 min_m; // 正規化数の最小仮数（2^52 / 2^23）
+    int E_min;    // 最小指数（subnormal含む最下限）
+} cm_fp_parts;
+
+static void cm_decompose_double(double value, cm_fp_parts* out) {
     union {
         double d;
-        unsigned long long u;
-    } ua, ub;
-    ua.d = a;
-    ub.d = b;
-    return ua.u == ub.u;
+        cm_u64 u;
+    } bits;
+    bits.d = value;
+    cm_u64 frac = bits.u & 0xfffffffffffffull;
+    int biased = (int)((bits.u >> 52) & 0x7ff);
+    if (biased == 0) {
+        out->m = frac;
+        out->E = -1074;
+    } else {
+        out->m = frac | (1ull << 52);
+        out->E = biased - 1075;
+    }
+    out->min_m = 1ull << 52;
+    out->E_min = -1074;
 }
+
+static void cm_decompose_float(float value, cm_fp_parts* out) {
+    union {
+        float f;
+        cm_u32 u;
+    } bits;
+    bits.f = value;
+    cm_u32 frac = bits.u & 0x7fffffu;
+    int biased = (int)((bits.u >> 23) & 0xff);
+    if (biased == 0) {
+        out->m = frac;
+        out->E = -149;
+    } else {
+        out->m = frac | (1u << 23);
+        out->E = biased - 150;
+    }
+    out->min_m = 1u << 23;
+    out->E_min = -149;
+}
+
+// 最短round-trip桁列の生成（value > 0・有限）。
+// float_sourceが真ならfloat精度（最大9桁・float中点）で判定する。
+// digitsへ桁列（NUL終端）、*exp10_outへ先頭桁の10進指数を書き、桁数を返す
+static int cm_exact_shortest(double value, int float_source, char* digits, int* exp10_out) {
+    cm_fp_parts fp;
+    if (float_source) {
+        cm_decompose_float((float)value, &fp);
+    } else {
+        cm_decompose_double(value, &fp);
+    }
+    static char full[CM_DEC_MAX];
+    int full_exp10 = 0;
+    int nd = cm_exact_decimal(fp.m, fp.E, full, &full_exp10);
+    int max_p = float_source ? 9 : 17;
+    char cand[24];
+    for (int p = 1; p <= max_p; ++p) {
+        int bumped = cm_round_digits(full, nd, p, cand);
+        int e10 = full_exp10 + bumped;
+        // 候補を整数cへ（p<=17なのでu64に収まる）
+        cm_u64 c = 0;
+        for (int i = 0; i < p; ++i)
+            c = c * 10ull + (cm_u64)(cand[i] - '0');
+        int k = e10 - p + 1;
+        if (cm_roundtrips(c, k, fp.m, fp.E, fp.min_m, fp.E_min)) {
+            for (int i = 0; i <= p; ++i)
+                digits[i] = cand[i];
+            *exp10_out = e10;
+            return p;
+        }
+    }
+    // 到達しない（17桁/9桁は常にround-tripする）が、安全側で正確展開の先頭max_p桁を返す
+    int bumped = cm_round_digits(full, nd, max_p, digits);
+    *exp10_out = full_exp10 + bumped;
+    return max_p;
+}
+
+// p有効桁への正確な丸め（value > 0・有限、p >= 1）。
+// digitsへ桁列（NUL終端）、*exp10_outへ先頭桁の10進指数を書く
+static void cm_exact_prec(double value, int p, char* digits, int* exp10_out) {
+    cm_fp_parts fp;
+    cm_decompose_double(value, &fp);
+    static char full[CM_DEC_MAX];
+    int full_exp10 = 0;
+    int nd = cm_exact_decimal(fp.m, fp.E, full, &full_exp10);
+    if (p > CM_DEC_MAX - 1)
+        p = CM_DEC_MAX - 1;
+    int bumped = cm_round_digits(full, nd, p, digits);
+    *exp10_out = full_exp10 + bumped;
+}
+
+// 小数点以下N桁の固定表記（printfの%.Nf相当・半偶数丸め）を正確に生成する（value > 0・有限）。
+// out_int: 整数部（NUL終端・最低"0"）、out_frac: 小数部N桁（NUL終端。N=0なら空文字列）
+static void cm_exact_fixed(double value, int N, char* out_int, int out_int_cap, char* out_frac) {
+    cm_fp_parts fp;
+    cm_decompose_double(value, &fp);
+    static char full[CM_DEC_MAX];
+    int full_exp10 = 0;
+    int nd = cm_exact_decimal(fp.m, fp.E, full, &full_exp10);
+    // 有効桁数に換算: 小数点以下N桁 = 先頭から (full_exp10 + 1 + N) 桁
+    int p = full_exp10 + 1 + N;
+    char rounded[CM_DEC_MAX];
+    int e10;
+    if (p <= 0) {
+        // 全桁が丸め落ち: 0.5×10^-N との比較で0か10^-Nかを決める（半偶数: ちょうど半分は0側=偶数）
+        // full×10^full_exp10 と 0.5×10^-N の比較 = 先頭桁位置で判定
+        int cmp;
+        if (full_exp10 + 1 + N == 0) {
+            // 先頭桁が丸め位置の直後: 5より上なら繰り上げ、5ちょうどは残りが0なら偶数(0)側
+            if (full[0] > '5') {
+                cmp = 1;
+            } else if (full[0] < '5') {
+                cmp = -1;
+            } else {
+                cmp = (nd > 1) ? 1 : 0;
+            }
+        } else {
+            cmp = -1;  // さらに小さい（先頭桁がもっと下の位）
+        }
+        out_int[0] = '0';
+        out_int[1] = 0;
+        for (int i = 0; i < N; ++i)
+            out_frac[i] = '0';
+        out_frac[N] = 0;
+        if (cmp > 0 && N > 0)
+            out_frac[N - 1] = '1';
+        else if (cmp > 0 && N == 0)
+            out_int[0] = '1';
+        return;
+    }
+    int bumped = cm_round_digits(full, nd, p, rounded);
+    e10 = full_exp10 + bumped;
+    int int_len = e10 + 1;  // 整数部の桁数（1以上とは限らない）
+    int w = 0;
+    // roundedは常にp文字（繰り上がり時は"10..0"でe10が+1済み）。p文字以降の位は'0'
+    if (int_len <= 0) {
+        out_int[w++] = '0';
+    } else {
+        for (int i = 0; i < int_len && w < out_int_cap - 1; ++i)
+            out_int[w++] = (i < p) ? rounded[i] : '0';
+    }
+    out_int[w] = 0;
+    // 小数部: 位置 int_len .. int_len+N-1（負位置は'0'）
+    for (int i = 0; i < N; ++i) {
+        int pos = int_len + i;
+        char ch = '0';
+        if (pos >= 0 && pos < p)
+            ch = rounded[pos];
+        out_frac[i] = ch;
+    }
+    out_frac[N] = 0;
+}
+
 
 // 浮動小数の最短round-trip整形（native実装と同一規則）。
 // float_sourceが真のときはfloat由来の値としてfloat精度（最大9桁）でround-trip判定する。
@@ -922,37 +1257,12 @@ static char* wasm_format_fp(double value, int float_source) {
         return buffer;
     }
 
-    // round-tripする最小桁数の桁列を選ぶ。
-    // double値は常にdouble精度（最大17桁）、float由来の値はfloat精度（最大9桁）で判定する
+    // round-tripする最小桁数の桁列を正確整数演算で選ぶ（#59）。
+    // double値は常にdouble精度（最大17桁）、float由来の値はfloat精度（最大9桁・float中点）で判定する
     char digits[24];
     int exp10 = 0;
-    int nd = 17;
-    int found = 0;
-    if (float_source) {
-        for (int p = 1; p <= 9; ++p) {
-            wasm_dtoa_prec(value, p, digits, &exp10);
-            if ((double)(float)wasm_atod_digits(digits, p, exp10) == value) {
-                nd = p;
-                found = 1;
-                break;
-            }
-        }
-    }
-    if (!found) {
-        for (int p = 1; p <= 17; ++p) {
-            wasm_dtoa_prec(value, p, digits, &exp10);
-            if (wasm_double_bits_equal(wasm_atod_digits(digits, p, exp10), value)) {
-                nd = p;
-                found = 1;
-                break;
-            }
-        }
-    }
-    if (!found) {
-        wasm_dtoa_prec(value, 17, digits, &exp10);
-        nd = 17;
-    }
-    // 末尾の0を除去
+    int nd = cm_exact_shortest(value, float_source, digits, &exp10);
+    // 末尾の0を除去（保険。最短選択では通常発生しない）
     while (nd > 1 && digits[nd - 1] == '0')
         nd--;
 
@@ -1032,33 +1342,57 @@ char* cm_float_to_string(float value) {
 }
 
 char* cm_format_double_precision(double value, int precision) {
-    char* buffer = (char*)wasm_alloc(64);
-    
-    double round_adj = 0.5;
-    for (int i = 0; i < precision; i++) {
-        round_adj /= 10.0;
+    // printfの%.Nfと同じ半偶数丸めの固定小数表記を正確な10進展開から生成する（#73問題3。
+    // 従来の+0.5e-N加算は二重丸めで2.675:.2→2.68系の誤差を生み、precision=0で末尾ドットが残り、
+    // 整数部のint切り捨ては32bitで溢れていた）
+    if (precision < 0)
+        precision = 6;
+    if (precision > 330)
+        precision = 330;  // doubleの小数部有限展開の上限+余裕（バッファ保護）
+    if (value != value) {
+        char* buffer = (char*)wasm_alloc(4);
+        buffer[0] = 'n'; buffer[1] = 'a'; buffer[2] = 'n'; buffer[3] = 0;
+        return buffer;
     }
-    if (value >= 0) {
-        value += round_adj;
+    int is_negative = 0;
+    if (value < 0) {
+        is_negative = 1;
+        value = -value;
+    }
+    if (value > 1.7976931348623157e308) {
+        char* buffer = (char*)wasm_alloc(5);
+        size_t len = 0;
+        if (is_negative)
+            buffer[len++] = '-';
+        buffer[len++] = 'i'; buffer[len++] = 'n'; buffer[len++] = 'f';
+        buffer[len] = 0;
+        return buffer;
+    }
+    static char ipart[340];
+    static char fpart[340];
+    if (value == 0.0) {
+        ipart[0] = '0';
+        ipart[1] = 0;
+        for (int i = 0; i < precision; ++i)
+            fpart[i] = '0';
+        fpart[precision] = 0;
+        is_negative = 0;  // -0は0へ正規化（ランタイム共通表記）
     } else {
-        value -= round_adj;
+        cm_exact_fixed(value, precision, ipart, (int)sizeof(ipart), fpart);
     }
-    
-    int int_part = (int)value;
-    double frac_part = value - int_part;
-    if (frac_part < 0) frac_part = -frac_part;
-
-    size_t len;
-    wasm_int_to_str(int_part, buffer, &len);
-    buffer[len++] = '.';
-
-    for (int i = 0; i < precision; i++) {
-        frac_part *= 10;
-        int digit = (int)frac_part % 10;
-        buffer[len++] = '0' + digit;
+    size_t ilen = wasm_strlen(ipart);
+    char* buffer = (char*)wasm_alloc(ilen + (size_t)precision + 4);
+    size_t len = 0;
+    if (is_negative)
+        buffer[len++] = '-';
+    for (size_t i = 0; i < ilen; ++i)
+        buffer[len++] = ipart[i];
+    if (precision > 0) {
+        buffer[len++] = '.';
+        for (int i = 0; i < precision; ++i)
+            buffer[len++] = fpart[i];
     }
-    buffer[len] = '\0';
-
+    buffer[len] = 0;
     return buffer;
 }
 
@@ -1182,68 +1516,68 @@ char* cm_format_int_octal(long long value) {
 // ============================================================
 // 精度指定つき指数表記（{pi:.2e} → 3.14e+00。指数はC/printf互換の2桁ゼロ埋めが正準仕様。R20）
 char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
-    char* buffer = (char*)wasm_alloc(48);
+    // printfの%.Neと同じ半偶数丸めの指数表記を正確な10進展開から生成する（#59。
+    // 従来は反復スケーリング+0.5加算の近似丸めで、指数は2桁固定のため|exp|>=100が壊れていた）
     int frac_digits = (precision < 0) ? 6 : precision;
-    if (frac_digits > 9) frac_digits = 9;
-
+    if (frac_digits > 40)
+        frac_digits = 40;  // バッファ保護（実用域を十分覆う）
+    char* buffer = (char*)wasm_alloc(64 + (size_t)frac_digits);
+    if (value != value) {
+        buffer[0] = 'n'; buffer[1] = 'a'; buffer[2] = 'n'; buffer[3] = 0;
+        return buffer;
+    }
     int is_negative = 0;
     if (value < 0) {
         is_negative = 1;
         value = -value;
     }
-
-    int exponent = 0;
-    double mantissa = value;
-
-    if (value != 0.0) {
-        while (mantissa >= 10.0) {
-            mantissa /= 10.0;
-            exponent++;
-        }
-        while (mantissa < 1.0) {
-            mantissa *= 10.0;
-            exponent--;
-        }
+    if (value > 1.7976931348623157e308) {
+        size_t ilen = 0;
+        if (is_negative)
+            buffer[ilen++] = '-';
+        buffer[ilen++] = 'i'; buffer[ilen++] = 'n'; buffer[ilen++] = 'f';
+        buffer[ilen] = 0;
+        return buffer;
     }
-
-    // 丸め（指定桁の次で四捨五入）
-    double round_add = 0.5;
-    for (int i = 0; i < frac_digits; i++) round_add /= 10.0;
-    mantissa += round_add;
-    if (mantissa >= 10.0) {
-        mantissa /= 10.0;
-        exponent++;
+    static char digits[48];
+    int exp10 = 0;
+    if (value == 0.0) {
+        for (int i = 0; i <= frac_digits; ++i)
+            digits[i] = '0';
+        digits[frac_digits + 1] = 0;
+        is_negative = 0;  // -0は0へ正規化
+    } else {
+        cm_exact_prec(value, frac_digits + 1, digits, &exp10);
     }
-
-    int mantissa_int = (int)mantissa;
-    long long scale = 1;
-    for (int i = 0; i < frac_digits; i++) scale *= 10;
-    long long mantissa_frac = (long long)((mantissa - mantissa_int) * (double)scale);
-
-    int idx = 0;
-    if (is_negative) buffer[idx++] = '-';
-    buffer[idx++] = '0' + mantissa_int;
+    size_t idx = 0;
+    if (is_negative)
+        buffer[idx++] = '-';
+    buffer[idx++] = digits[0];
     if (frac_digits > 0) {
         buffer[idx++] = '.';
-        long long divisor = scale / 10;
-        for (int i = 0; i < frac_digits; i++) {
-            buffer[idx++] = '0' + (char)((mantissa_frac / divisor) % 10);
-            divisor /= 10;
-        }
+        for (int i = 1; i <= frac_digits; ++i)
+            buffer[idx++] = digits[i];
     }
-
     buffer[idx++] = uppercase ? 'E' : 'e';
+    int exponent = exp10;
     if (exponent < 0) {
         buffer[idx++] = '-';
         exponent = -exponent;
     } else {
         buffer[idx++] = '+';
     }
-
-    buffer[idx++] = '0' + (exponent / 10);
-    buffer[idx++] = '0' + (exponent % 10);
-    buffer[idx] = '\0';
-
+    // printf互換: 指数は最低2桁ゼロ埋め、3桁以上はそのまま
+    char eb[8];
+    int el = 0;
+    while (exponent > 0) {
+        eb[el++] = (char)('0' + exponent % 10);
+        exponent /= 10;
+    }
+    while (el < 2)
+        eb[el++] = '0';
+    while (el > 0)
+        buffer[idx++] = eb[--el];
+    buffer[idx] = 0;
     return buffer;
 }
 
@@ -1272,7 +1606,8 @@ static char wasm_spec_type_char(const char* specifier) {
     while (specifier[len])
         len++;
     char c = specifier[len - 1];
-    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f')
+    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f' ||
+        c == 'c')
         return c;
     return 0;
 }
@@ -1740,6 +2075,10 @@ char* cm_format_replace_int(const char* format, int value) {
         case 'o':
             value_str = cm_format_int_octal((long long)(unsigned int)value);
             break;
+        case 'c':
+            // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+            value_str = cm_format_char((char)value);
+            break;
         default:
             value_str = cm_format_int(value);
             break;
@@ -1806,6 +2145,10 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
             break;
         case 'o':
             value_str = cm_format_int_octal((long long)value);
+            break;
+        case 'c':
+            // 文字変換（ASCII域を想定）
+            value_str = cm_format_char((char)value);
             break;
         default:
             value_str = cm_format_uint(value);
@@ -1957,6 +2300,10 @@ char* cm_format_replace_long(const char* format, long long value) {
         case 'o':
             value_str = cm_format_int_octal(value);
             break;
+        case 'c':
+            // 文字変換（ASCII域を想定）
+            value_str = cm_format_char((char)value);
+            break;
         default:
             value_str = cm_format_long(value);
             break;
@@ -1967,9 +2314,80 @@ char* cm_format_replace_long(const char* format, long long value) {
 }
 
 char* cm_format_replace_ulong(const char* format, unsigned long long value) {
+    // 従来は指定子を無視して素の10進のみだった（#73問題2）。
+    // replace_longと同じR20パターン（指定子抽出+型文字ディスパッチ+幅・整列・ゼロ埋めの一元適用）で実装する
     if (!format) return 0;
 
-    char* value_str = cm_format_ulong(value);
+    size_t fmt_len = wasm_strlen(format);
+
+    size_t start = 0;
+    int found = 0;
+    for (size_t i = 0; i < fmt_len; i++) {
+        if (format[i] == '{') {
+            if (i + 1 < fmt_len && format[i + 1] == '{') {
+                // エスケープされた{{はプレースホルダ開始とみなさない
+                i++;
+                continue;
+            }
+            start = i;
+            found = 1;
+            break;
+        }
+    }
+
+    if (!found) {
+        char* result = cm_str_alloc(fmt_len);
+        for (size_t i = 0; i < fmt_len; i++) {
+            result[i] = format[i];
+        }
+        result[fmt_len] = '\0';
+        return result;
+    }
+
+    size_t end = start;
+    for (size_t i = start + 1; i < fmt_len; i++) {
+        if (format[i] == '}') {
+            end = i;
+            break;
+        }
+    }
+
+    char spec = extract_format_spec(format, start, end);
+
+    char specifier[32];
+    wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
+    // 型文字は末尾から取り直す（":8x"等の幅+基数複合対応）
+    {
+        char tc = wasm_spec_type_char(specifier);
+        if (tc)
+            spec = tc;
+    }
+
+    char* value_str;
+    switch (spec) {
+        case 'x':
+            // 基数変換は符号なし値のビットをそのまま使う（0xプレフィックスなし）
+            value_str = cm_format_int_hex((long long)value);
+            break;
+        case 'X':
+            value_str = cm_format_int_HEX((long long)value);
+            break;
+        case 'b':
+            value_str = cm_format_int_binary((long long)value);
+            break;
+        case 'o':
+            value_str = cm_format_int_octal((long long)value);
+            break;
+        case 'c':
+            // 文字変換（ASCII域を想定）
+            value_str = cm_format_char((char)value);
+            break;
+        default:
+            value_str = cm_format_ulong(value);
+            break;
+    }
+    value_str = wasm_apply_numeric_spec(specifier, value_str);
+
     return cm_format_replace(format, value_str);
 }
 
@@ -2223,16 +2641,23 @@ char* cm_format_string(const char* fmt, int num_args, ...) {
 // ============================================================
 // String Compare (Cm runtime functions)
 // ============================================================
+// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する（#60）。
+// ヘッダ無し（リテラル等のC文字列）はcm_string_byte_lenがstrlenへフォールバックするため従来のNUL終端比較と同じ結果になる
 int cm_strcmp(const char* s1, const char* s2) {
     if (!s1 && !s2) return 0;
     if (!s1) return -1;
     if (!s2) return 1;
-    
-    while (*s1 && (*s1 == *s2)) {
-        s1++;
-        s2++;
+
+    size_t len1 = cm_string_byte_len(s1);
+    size_t len2 = cm_string_byte_len(s2);
+    size_t n = len1 < len2 ? len1 : len2;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c1 = (unsigned char)s1[i];
+        unsigned char c2 = (unsigned char)s2[i];
+        if (c1 != c2) return (int)c1 - (int)c2;
     }
-    return (unsigned char)*s1 - (unsigned char)*s2;
+    if (len1 == len2) return 0;
+    return len1 < len2 ? -1 : 1;
 }
 
 int cm_strncmp(const char* s1, const char* s2, size_t n) {

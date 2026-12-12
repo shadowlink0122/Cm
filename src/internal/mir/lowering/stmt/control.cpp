@@ -73,61 +73,8 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
         }
     }
 
-    // 有効な全スコープのdefer文を内側から外側の順に実行する（分岐・ブロック内からの早期returnでも外側スコープのdeferを発火させる。#47）
-    auto defers = ctx.get_all_defer_stmts();
-    for (const auto* defer_stmt : defers) {
-        lower_statement(*defer_stmt, ctx);
-    }
-
-    // デストラクタを呼び出す（逆順）
-    auto destructor_vars = ctx.get_all_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
-        // ネストジェネリック型名の正規化（Vector<int> → Vector__int）
-        std::string normalized_name = type_name;
-        if (normalized_name.find('<') != std::string::npos) {
-            std::string result;
-            for (char c : normalized_name) {
-                if (c == '<' || c == '>') {
-                    if (c == '<')
-                        result += "__";
-                    // '>'は省略
-                } else if (c == ',' || c == ' ') {
-                    // カンマと空白は省略
-                } else {
-                    result += c;
-                }
-            }
-            normalized_name = result;
-        }
-        std::string dtor_name = normalized_name + "__dtor";
-
-        // デストラクタ呼び出しを生成（selfはポインタとして渡す）
-        // ローカル変数の型を取得
-        hir::TypePtr local_type = std::make_shared<hir::Type>(hir::TypeKind::Struct);
-        local_type->name = type_name;
-        LocalId ref_temp = ctx.new_temp(hir::make_pointer(local_type));
-        ctx.push_statement(
-            MirStatement::assign(MirPlace{ref_temp}, MirRvalue::ref(MirPlace{local_id}, false)));
-
-        std::vector<MirOperandPtr> args;
-        args.push_back(MirOperand::copy(MirPlace{ref_temp}));
-
-        BlockId success_block = ctx.new_block();
-
-        auto func_operand = MirOperand::function_ref(dtor_name);
-        auto call_term = std::make_unique<MirTerminator>();
-        call_term->kind = MirTerminator::Call;
-        call_term->data = MirTerminator::CallData{std::move(func_operand),
-                                                  std::move(args),
-                                                  std::nullopt,  // void戻り値
-                                                  success_block,
-                                                  std::nullopt,
-                                                  "",
-                                                  "",
-                                                  false};  // 通常の関数呼び出し
-        ctx.set_terminator(std::move(call_term));
-        ctx.switch_to_block(success_block);
-    }
+    // 関数退出クリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し。?演算子の早期return経路と共有、#66）
+    emit_function_exit_cleanup(ctx);
 
     // return終端命令
     ctx.set_terminator(MirTerminator::return_value());

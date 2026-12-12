@@ -18,6 +18,8 @@ static bool isUnsignedType(const hir::TypePtr& type) {
         case ast::TypeKind::UShort:
         case ast::TypeKind::UInt:
         case ast::TypeKind::ULong:
+        // usizeも符号なし演算（USize漏れでdiv/mod/shr/比較がsdiv/srem/ashr/sltになっていた、#72。isizeは符号付きのため含めない）
+        case ast::TypeKind::USize:
         case ast::TypeKind::UFloat:
         case ast::TypeKind::UDouble:
         case ast::TypeKind::Char:
@@ -573,7 +575,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
         case mir::MirBinaryOp::Ne: {
             if (lhs->getType()->isFloatingPointTy() || rhs->getType()->isFloatingPointTy()) {
                 coerceFloatTypes(builder, lhs, rhs);
-                return builder->CreateFCmpONE(lhs, rhs, "fne");
+                // IEEE754/Cの!=はunordered-not-equal（NaN != NaNはtrue）なのでUNEを使う（ONEだとNaN比較で==と!=が両方falseになる、#55）
+                return builder->CreateFCmpUNE(lhs, rhs, "fne");
             }
             // HIR型がポインタ型のオペランド同士はアドレスのicmp比較（キャスト付きnull比較を含む、B5、Eqと同じ理由）
             if (pointer_compare && !string_compare && lhs->getType()->isPointerTy() &&

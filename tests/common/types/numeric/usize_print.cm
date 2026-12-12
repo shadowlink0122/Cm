@@ -1,0 +1,16 @@
+//! platform: !sv
+// usizeの2^63以上の値の表示回帰（#72）。
+// 従来はLLVM codegenのprint経路の符号なし判定からUSizeが漏れ、jit/nativeで符号付き表示（a=-1等）になりjs/tsと分裂していた
+import std::io::println;
+
+int main() {
+    usize a = 18446744073709551615;
+    println("a={a}");
+    usize b = 10000000000000000000;
+    println("b={b}");
+    ulong c = 10000000000000000000;
+    println("c={c}");
+    usize d = 5;
+    println("d={d}");
+    return 0;
+}

@@ -1,0 +1,10 @@
+SIM_OK
+TEST 1: band=136
+TEST 1: bor=238
+TEST 1: bxor=102
+TEST 1: bnot=51
+TEST 1: shl=152
+TEST 1: shr=51
+TEST 1: lt=0
+TEST 1: eq=0
+TEST 1: add=118

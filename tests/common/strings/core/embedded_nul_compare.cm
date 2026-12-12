@@ -1,0 +1,42 @@
+//! platform: !sv
+// NUL混入文字列の比較（==/!=/<）と探索（indexOf/contains）が全バイトを見る回帰（#60）。
+// 従来はnative/jit/wasmのcm_strcmpとstrstr系がNUL終端で打ち切り、"A\0B"=="A\0C"がtrue・indexOf("B")が-1・contains("B")がfalseになっていた（jsは元々正しい）
+import std::io::println;
+import std::strings::from_bytes;
+
+string make3(int a, int b, int c) {
+    utiny[] raw = [];
+    raw.push(a as utiny);
+    raw.push(b as utiny);
+    raw.push(c as utiny);
+    return from_bytes(raw);
+}
+
+string make2(int a, int b) {
+    utiny[] raw = [];
+    raw.push(a as utiny);
+    raw.push(b as utiny);
+    return from_bytes(raw);
+}
+
+int main() {
+    string s = make3(65, 0, 66);
+    string t = make3(65, 0, 66);
+    string u = make3(65, 0, 67);
+    const bool eq_same = s == t;
+    println("eq_same={eq_same}");
+    const bool eq_diff = s == u;
+    println("eq_diff={eq_diff}");
+    const bool ne_diff = s != u;
+    println("ne_diff={ne_diff}");
+    const bool lt = s < u;
+    println("lt={lt}");
+    const int idx = s.indexOf("B");
+    println("idx={idx}");
+    const bool has = s.contains("B");
+    println("has={has}");
+    string nul_needle = make2(0, 66);
+    const bool has_nul = s.contains(nul_needle);
+    println("has_nul={has_nul}");
+    return 0;
+}
