@@ -164,7 +164,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // step(n): テスト関数（#[test]、SVプラットフォーム）専用の組み込み。
         // nクロック進める（SVでは repeat(n) @(posedge clk) に変換される）
-        if (ident->name == "step") {
+        // #[test]本体に限ってビルトイン扱いし、通常コードのユーザー定義step関数を横取りしない（#69）。
+        // 非SVプラットフォームの#[test]でもビルトイン扱いを維持する（cm testのJITフローがMIR中のstep呼び出しを検出して「platform: sv専用」ガードを出す設計のため。src/cmd/cm/backend/run.cpp）
+        if (ident->name == "step" && in_test_function_) {
             if (call.args.size() != 1) {
                 error(current_span_, i18n::msg(i18n::MsgId::TypeStepMustBeUsedAs));
                 return ast::make_void();
