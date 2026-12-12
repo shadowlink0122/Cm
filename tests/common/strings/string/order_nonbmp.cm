@@ -1,0 +1,25 @@
+// 文字列の順序比較が非BMP文字（サロゲートペア）でもコードポイント順になる回帰（#61）。
+// 従来はjsのみUTF-16コード単位順で比較され、"！"(U+FF01) < "😀"(U+1F600) がfalseに逆転していた（LLVM系はUTF-8バイト順=コードポイント順）
+import std::io::println;
+
+string pass(string s) {
+    return s;
+}
+
+int main() {
+    const bool a = pass("！") < pass("😀");
+    println("a={a}");
+    const bool b = pass("😀") < pass("！");
+    println("b={b}");
+    const bool c = pass("か") < pass("😀");
+    println("c={c}");
+    const bool d = pass("！") == pass("😀");
+    println("d={d}");
+    const bool e = pass("abc") < pass("abd");
+    println("e={e}");
+    const bool f = pass("ab") <= pass("ab");
+    println("f={f}");
+    const bool g = pass("😀a") > pass("😀");
+    println("g={g}");
+    return 0;
+}

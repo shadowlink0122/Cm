@@ -92,6 +92,19 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // 文字列の順序比較: JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
+            // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント比較ヘルパーを通す（#61）。
+            // Eq/Neは両表現で結果が一致するため従来どおり
+            if (data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Gt ||
+                data.op == mir::MirBinaryOp::Le || data.op == mir::MirBinaryOp::Ge) {
+                auto is_string_type = [](const hir::TypePtr& t) {
+                    return t && (t->kind == TypeKind::String || t->kind == TypeKind::CString);
+                };
+                if (is_string_type(lhsType) || is_string_type(rhsType)) {
+                    return "(__cm_str_cmp(" + lhs + ", " + rhs + ") " + op + " 0)";
+                }
+            }
+
             // 配列・構造体の比較には深い比較を使用
             if (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne) {
                 if (lhsType &&
@@ -167,11 +180,14 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         return reinterpret + "(64, (" + blhs + " " + op + " " + brhs + "))";
                     case mir::MirBinaryOp::Div:
                     case mir::MirBinaryOp::Mod: {
-                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー
+                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー。
+                        // 符号なしはLLVMのudiv/urem相当としてオペランドをasUintN(64)で符号なし再解釈してから演算する（結果のみの再解釈では2^63以上のulong/usizeが-1n/2n=0nのように誤る、#72）
+                        const std::string dlhs = uns ? "BigInt.asUintN(64, " + blhs + ")" : blhs;
+                        const std::string drhs = uns ? "BigInt.asUintN(64, " + brhs + ")" : brhs;
                         std::string safe_rhs =
-                            "((" + brhs +
+                            "((" + drhs +
                             ") || (() => { throw new Error(\"integer division by zero\"); })())";
-                        return reinterpret + "(64, (" + blhs + " " + op + " " + safe_rhs + "))";
+                        return reinterpret + "(64, (" + dlhs + " " + op + " " + safe_rhs + "))";
                     }
                     case mir::MirBinaryOp::Shr:
                         // シフト量は幅-1でマスク（V8のmod幅意味論。BigIntシフトはマスクされないため明示する）
@@ -556,12 +572,15 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                            data.target_type->kind == TypeKind::ISize ||
                                            data.target_type->kind == TypeKind::USize;
                         if (tgt64) {
-                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n、範囲外はclamp
-                            return "(" + vp +
-                                   " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0n : "
-                                   "BigInt(Math.min(" +
-                                   max_lit + ", Math.max(" + min_lit + ", t))); })(" + operand +
-                                   ")";
+                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n。
+                            // clampはBigInt空間で行う（Number空間ではmax_litが2^63/2^64へ丸まり境界値が値域外になる、#56）。
+                            // ±InfinityはBigInt()が例外を投げるため明示分岐で飽和させる
+                            return "(" + vp + " => { const t = __cm_trunc(v); " +
+                                   "if (Number.isNaN(t)) return 0n; " +
+                                   "if (!Number.isFinite(t)) return t > 0 ? " + max_lit + "n : (" +
+                                   min_lit + "n); " + "const b = BigInt(t); " + "return b > " +
+                                   max_lit + "n ? " + max_lit + "n : (b < (" + min_lit + "n) ? (" +
+                                   min_lit + "n) : b); })(" + operand + ")";
                         }
                         return "(" + vp +
                                " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0 : "

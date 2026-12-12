@@ -206,20 +206,16 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             collect_from_stmt(*stmt);
         }
 
-        // まず戻り値の型を先に推論
-        for (auto& stmt : stmts) {
-            if (auto* ret = stmt->as<ast::ReturnStmt>()) {
-                if (ret->value) {
-                    return_type = infer_type(*ret->value);
-                    break;
-                }
-            }
-        }
-
-        // 戻り値型を設定してから文をチェック
-        current_return_type_ = return_type;
+        // 戻り値型は本体文チェック中に実行順で最初の値付きreturnから確定する（check_returnの推論モード）。
+        // 従来はトップレベルreturnを本体文チェックより前にinfer_typeしており、returnが参照する本体ローカル宣言がスコープ未定義のままUndefined variableになっていた（#76）
+        const bool saved_inference = lambda_return_inference_;
+        lambda_return_inference_ = true;
         for (auto& stmt : stmts) {
             check_statement(*stmt);
+        }
+        lambda_return_inference_ = saved_inference;
+        if (current_return_type_) {
+            return_type = current_return_type_;
         }
     }
 

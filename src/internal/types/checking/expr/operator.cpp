@@ -227,6 +227,24 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                ((a->kind == ast::TypeKind::Bool && b->is_numeric()) ||
                 (b->kind == ast::TypeKind::Bool && a->is_numeric()));
     };
+    // SVのbitベクタ型（bit[N] = Bit要素の配列）か（#80）。
+    // bit[N]は非SVターゲットでは未定義型として拒否されるため、この受理はSVプラットフォーム専用に閉じる
+    auto is_bit_vector = [](const ast::TypePtr& t) {
+        return t && t->kind == ast::TypeKind::Array && t->element_type &&
+               t->element_type->kind == ast::TypeKind::Bit;
+    };
+    // bitベクタ演算の受理判定: bit[N]同士またはbit[N]と整数の混在（#80）
+    auto is_bit_vector_op = [&](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return (is_bit_vector(a) && (is_bit_vector(b) || b->is_integer())) ||
+               (a->is_integer() && is_bit_vector(b));
+    };
+    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]（#80）
+    auto bit_vector_result = [&](const ast::TypePtr& a, const ast::TypePtr& b) -> ast::TypePtr {
+        if (is_bit_vector(a) && is_bit_vector(b)) {
+            return a->array_size.value_or(1) >= b->array_size.value_or(1) ? a : b;
+        }
+        return is_bit_vector(a) ? a : b;
+    };
 
     switch (binary.op) {
         case ast::BinaryOp::Eq:
@@ -452,6 +470,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                 type_implements_operator(ltype, "+", "Add")) {
                 return ltype;
             }
+            // SVのbitベクタ算術（counter + 1等）を受理する（#80）
+            if (is_bit_vector_op(ltype, rtype)) {
+                return bit_vector_result(ltype, rtype);
+            }
             error(current_span_, i18n::msg(i18n::MsgId::TcAddOperatorRequiresNumericOperands));
             return ast::make_error();
 
@@ -471,6 +493,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
             if (ltype->kind == ast::TypeKind::Struct &&
                 type_implements_operator(ltype, "-", "Sub")) {
                 return ltype;
+            }
+            // SVのbitベクタ算術（counter - 1等）を受理する（#80）
+            if (is_bit_vector_op(ltype, rtype)) {
+                return bit_vector_result(ltype, rtype);
             }
             error(current_span_, i18n::msg(i18n::MsgId::TcSubOperatorRequiresNumericOperands));
             return ast::make_error();
@@ -501,6 +527,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                         type_implements_operator(ltype, op_symbol_for(iface_name), iface_name)) {
                         return ltype;
                     }
+                }
+                // SVのbitベクタのビット演算・シフト・乗除剰余を受理する（#80）
+                if (is_bit_vector_op(ltype, rtype)) {
+                    return bit_vector_result(ltype, rtype);
                 }
                 error(current_span_,
                       i18n::msg(i18n::MsgId::TcArithmeticOperatorsRequireNumericOperands));
@@ -566,7 +596,10 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
         case ast::UnaryOp::BitNot:
-            if (!otype->is_integer()) {
+            // SVのbitベクタ（bit[N]）のビット反転も受理する（#80）
+            if (!otype->is_integer() &&
+                !(otype->kind == ast::TypeKind::Array && otype->element_type &&
+                  otype->element_type->kind == ast::TypeKind::Bit)) {
                 error(current_span_, i18n::msg(i18n::MsgId::TcBitwiseNotRequiresIntegerOperand));
             }
             return otype;

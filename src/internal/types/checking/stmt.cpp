@@ -562,12 +562,26 @@ void TypeChecker::check_let(ast::LetStmt& let) {
 
 void TypeChecker::check_return(ast::ReturnStmt& ret) {
     Span stmt_span = current_span_;
-    if (!current_return_type_)
+    if (!current_return_type_) {
+        // ラムダ文ボディの推論モード: 実行順で最初の値付きreturnが戻り値型を確定する（#76）
+        if (lambda_return_inference_ && ret.value) {
+            current_return_type_ = infer_type(*ret.value);
+            // 推論でラムダのcapturesが確定した後に、キャプチャ付きクロージャのreturnを拒否する（#75）
+            if (is_capturing_closure_expr(*ret.value)) {
+                error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+            }
+        }
         return;
+    }
 
     if (ret.value) {
         // 戻り値型を期待型として渡す（return {..}; / return [..]; の無名リテラルを許容）
         auto val_type = infer_type_expecting(*ret.value, current_return_type_);
+        // キャプチャ付きクロージャのreturnを拒否する（引数渡し・フィールド格納・slice pushの拒否V5〜V7と同系。
+        // クロージャは値として返すとキャプチャ環境を失い、未定義動作になる。#75）
+        if (is_capturing_closure_expr(*ret.value)) {
+            error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+        }
         if (!types_compatible(current_return_type_, val_type)) {
             // ジェネリクスenum variant型推論: return Option::None のようなケース
             bool is_enum_variant_coercion = false;

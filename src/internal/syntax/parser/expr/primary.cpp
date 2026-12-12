@@ -251,7 +251,7 @@ ast::ExprPtr Parser::parse_primary() {
                     auto type_arg = parse_type();
                     // parse_type()がトークンを消費しなかった場合はスタック防止
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -260,8 +260,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 // :: とメソッド名を解析
@@ -287,7 +288,7 @@ ast::ExprPtr Parser::parse_primary() {
                     auto type_arg = parse_type();
                     // parse_type()がトークンを消費しなかった場合はスタック防止
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -295,8 +296,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 // ジェネリック関数名を構築: size_of<WorkerArg>
@@ -317,7 +319,7 @@ ast::ExprPtr Parser::parse_primary() {
                     size_t type_parse_pos = pos_;
                     auto type_arg = parse_type();
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -325,8 +327,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 std::string generic_name = name + type_args_str;
