@@ -1,5 +1,5 @@
 //! platform: !sv
-// 17桁級の最短round-trip表示を全バックエンドで統一する（#59: wasmの往復検証が近似で1ULPずれ・誤棄却）
+// 17桁級の最短round-trip表示を全バックエンドで統一する（wasmの往復検証が近似で1ULPずれ・誤棄却）
 import std::io::println;
 
 double pass(double v) {

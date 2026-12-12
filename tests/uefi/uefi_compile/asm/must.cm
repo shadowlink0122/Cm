@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#7回帰テスト: must { __asm__() } が制御フローを破壊しないこと
+// 回帰テスト: must { __asm__() } が制御フローを破壊しないこと
 // mustブロック内のASM命令がhltループを不正に終了させないことを検証
 // 修正: mustブロックのno_optフラグがASM side effectを正しく保持
 

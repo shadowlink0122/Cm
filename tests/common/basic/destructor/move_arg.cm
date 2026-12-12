@@ -1,5 +1,5 @@
 //! platform: !sv
-// moveで値渡しした引数のdtorがcallee退出時に丁度1回走る（#67: callee所有モデル）。
+// moveで値渡しした引数のdtorがcallee退出時に丁度1回走る（callee所有モデル）。
 // 従来は呼び出し側でmove解除・callee側は未登録のため、どこでもdtorが走らずリークしていた
 import std::io::println;
 

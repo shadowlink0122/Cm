@@ -299,7 +299,7 @@ TEST_F(SVCodegenTest, NamespacedExternInstance) {
 // //! test: ディレクティブからのテストベンチ生成
 // ============================================================
 
-// 組み合わせ回路: 複数ディレクティブが順にTEST 1/TEST 2として生成され、入力設定・伝搬遅延待ち（#10）・出力表示が含まれる
+// 組み合わせ回路: 複数ディレクティブが順にTEST 1/TEST 2として生成され、入力設定・伝搬遅延待ち・出力表示が含まれる
 TEST_F(SVCodegenTest, TestbenchDirectiveCombMultiCase) {
     std::string tb = compile_to_tb("testbench/directive_comb");
     expect_contains(tb, "a = 3;");
@@ -506,7 +506,7 @@ TEST_F(SVCodegenTest, ImmediateAssertion) {
     expect_contains(sv, "else $error(\"assertion failed: value out of range\");");
 }
 
-// エッジ型パラメータを本体で読んでも（rst_n == false）、MIR一時（_tNNNN）が感度リストの幻トリガや幻のinputポートにならない（issue #52: 走査をarg_locals由来のエッジ型パラメータに限定）
+// エッジ型パラメータを本体で読んでも（rst_n == false）、MIR一時（_tNNNN）が感度リストの幻トリガや幻のinputポートにならない（走査をarg_locals由来のエッジ型パラメータに限定）
 TEST_F(SVCodegenTest, EdgeParamBodyReadNoPhantomPortOrTrigger) {
     const std::string code = load_case("process/edge_param_body_read");
     std::string sv = compile_to_sv(code);
@@ -536,7 +536,7 @@ TEST_F(SVCodegenTest, LatchInferenceOneSidedAssignIsLatch) {
 TEST_F(SVCodegenTest, StructuralTernaryChain) {
     const std::string code = load_case("expr/structural_ternary_chain");
     std::string sv = compile_to_sv(code);
-    // アーム式はスプライスされたテンポラリのため宣言幅の自己確定キャスト32'(...)が付く（#78/#79）
+    // アーム式はスプライスされたテンポラリのため宣言幅の自己確定キャスト32'(...)が付く
     expect_contains(sv,
                     "r = (op == 32'sd0) ? 32'(a + b) : (op == 32'sd1) ? 32'(a - b) : 32'(a ^ b);");
     expect_not_contains(sv, "if (op");
@@ -635,7 +635,7 @@ TEST_F(SVCodegenTest, ConstDeclDerivedExpressions) {
 }
 
 // O0相当（畳み込みなし）では従来どおり式がそのまま出力される（後方互換）。
-// スプライスされたテンポラリは宣言幅の自己確定キャスト32'(...)で包まれるため（#78/#79）、部分式単位で未畳み込みを検証する
+// スプライスされたテンポラリは宣言幅の自己確定キャスト32'(...)で包まれるため、部分式単位で未畳み込みを検証する
 TEST_F(SVCodegenTest, ConstantFoldingNotAppliedByDefault) {
     const std::string code = load_case("expr/const_fold");
     std::string sv = compile_to_sv(code);

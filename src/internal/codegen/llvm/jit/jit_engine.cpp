@@ -218,7 +218,7 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
     auto clonedModule = llvm::CloneModule(llvmModule);
 
     // --sanitize=bounds: 静的にサイズが分かるメモリアクセスへ境界チェックを挿入する（違反時は llvm.trap → SIGILL相当で即時停止。ランタイム不要のためJITでも動作する）。
-    // 計装は最適化より前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため。#63）
+    // 計装は最適化より前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため）
     if (sanitizeBounds) {
         llvm::LoopAnalysisManager sanLAM;
         llvm::FunctionAnalysisManager sanFAM;

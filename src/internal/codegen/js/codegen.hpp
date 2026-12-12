@@ -204,7 +204,7 @@ class JSCodeGen {
     // 構造体型からMirStruct定義を解決する（名前直引き→ジェネリックは$正準キーで再検索）
     const mir::MirStruct* findStructDef(const hir::Type& type) const;
 
-    // 構造体コピーの型駆動ヘルパー（#64）: スライスは参照共有・固定長配列は深複製・ネスト構造体は専用ヘルパーへ再帰
+    // 構造体コピーの型駆動ヘルパー: スライスは参照共有・固定長配列は深複製・ネスト構造体は専用ヘルパーへ再帰
     std::string structCopyHelperName(const mir::MirStruct& st) const;
     std::string structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
                                   std::vector<const mir::MirStruct*>* discover = nullptr,

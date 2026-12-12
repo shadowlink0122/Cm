@@ -1,5 +1,5 @@
 //! platform: !sv
-// derive Cloneのclone()はスライスフィールドを1段複製し、clone後の変更が独立する（#64）。
+// derive Cloneのclone()はスライスフィールドを1段複製し、clone後の変更が独立する。
 // 従来はreturn self（集約コピー）合成でヘッダ共有のままになり、clone先への書き込みが元へ波及していた
 import std::io::println;
 

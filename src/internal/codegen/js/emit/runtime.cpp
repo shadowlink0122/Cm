@@ -58,7 +58,7 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
-    // 範囲外格納の吸収（#65）: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any)）
+    // 範囲外格納の吸収: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any)）
     if (needs("__cm_slice_store_ptr")) {
         emitter.emitLine("function __cm_slice_store_ptr(arr, idx) {");
         emitter.increaseIndent();
@@ -99,7 +99,7 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
 
     // 文字列のコードポイント順比較（a<b: -1, a==b: 0, a>b: 1）。
     // JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
-    // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント単位で比較する（#61）
+    // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント単位で比較する
     if (needs("__cm_str_cmp")) {
         emitter.emitLine("function __cm_str_cmp(a, b) {");
         emitter.increaseIndent();
@@ -235,7 +235,7 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
-    // float（f32）整形（#57）: 32bit精度へ丸めたうえで、fround往復が一致する最短桁のtoPrecision表現を選ぶ。
+    // float（f32）整形: 32bit精度へ丸めたうえで、fround往復が一致する最短桁のtoPrecision表現を選ぶ。
     // nativeランタイムのfloat最短round-trip表示（0.1f→0.1・1/3→0.33333334）と一致させる
     if (needs("__cm_fmt_float")) {
         emitter.emitLine("function __cm_fmt_float(v) {");

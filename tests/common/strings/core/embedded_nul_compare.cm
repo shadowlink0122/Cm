@@ -1,5 +1,5 @@
 //! platform: !sv
-// NUL混入文字列の比較（==/!=/<）と探索（indexOf/contains）が全バイトを見る回帰（#60）。
+// NUL混入文字列の比較（==/!=/<）と探索（indexOf/contains）が全バイトを見る回帰。
 // 従来はnative/jit/wasmのcm_strcmpとstrstr系がNUL終端で打ち切り、"A\0B"=="A\0C"がtrue・indexOf("B")が-1・contains("B")がfalseになっていた（jsは元々正しい）
 import std::io::println;
 import std::strings::from_bytes;

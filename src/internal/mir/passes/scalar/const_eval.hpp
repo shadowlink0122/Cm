@@ -72,7 +72,7 @@ inline int64_t normalize_int(int64_t value, const hir::TypePtr& type) {
 }
 
 // int64値を演算幅へゼロ拡張正規化した符号なし値を返す（符号なし演算のオペランド用）。
-// 符号付き値を64bit幅のままudiv/urem/lshr/符号なし比較すると符号拡張ビットが混入し、実行時コード生成のudiv i32等と結果が分裂する（#53）
+// 符号付き値を64bit幅のままudiv/urem/lshr/符号なし比較すると符号拡張ビットが混入し、実行時コード生成のudiv i32等と結果が分裂する
 inline uint64_t normalize_uint(int64_t value, const hir::TypePtr& type) {
     int width = integer_bit_width(type);
     if (width == 0 || width >= 64) {

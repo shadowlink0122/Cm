@@ -126,7 +126,7 @@ HirExprPtr HirLowering::lower_match(ast::MatchExpr& match, TypePtr type) {
                             }
                         }
                     }
-                    // typedefエイリアスは実体型へ解決してから束縛する（#106）
+                    // typedefエイリアスは実体型へ解決してから束縛する
                     payload_type = resolve_typedef_alias(payload_type);
                     // ペイロード抽出式を生成
                     auto payload_extract = std::make_unique<HirEnumPayload>();
@@ -174,7 +174,7 @@ HirExprPtr HirLowering::lower_match(ast::MatchExpr& match, TypePtr type) {
                         }
                     }
                 }
-                // typedefエイリアスは実体型へ解決してから束縛する（#106）
+                // typedefエイリアスは実体型へ解決してから束縛する
                 payload_type = resolve_typedef_alias(payload_type);
                 // ペイロード抽出式を生成
                 auto payload_extract = std::make_unique<HirEnumPayload>();

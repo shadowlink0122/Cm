@@ -35,14 +35,14 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
     if (asmData.operands.empty()) {
         // オペランドなし: シンプルなasm
         auto* asmFuncTy = llvm::FunctionType::get(ctx.getVoidType(), false);
-        // Bug#7修正: 全ASMにhasSideEffects=trueとフラグクロバーを設定
+        // 全ASMにhasSideEffects=trueとフラグクロバーを設定
         // must { __asm__("hlt"); } がループから脱出する問題を防止
         // LLVMがASM周辺の制御フローを不正に最適化しないようにする
         std::string constraints = "~{memory},~{dirflag},~{fpsr},~{flags}";
         auto* inlineAsm = llvm::InlineAsm::get(asmFuncTy, asmCodeRemapped, constraints,
                                                true  // hasSideEffects: 常にtrue
         );
-        // Bug#7修正: must { __asm__() } の場合のみコンパイラバリアを挿入
+        // must { __asm__() } の場合のみコンパイラバリアを挿入
         // LLVMの制御フロー最適化（hlt後のコードを到達不能と判断）を阻止
         // ハードウェアfence (mfence) ではなくコンパイラバリアを使用（UEFIベアメタル環境ではmfenceがGPFを引き起こす可能性があるため）
         if (asmData.is_must) {

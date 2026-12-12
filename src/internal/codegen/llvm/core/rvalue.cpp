@@ -207,7 +207,7 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
                             sourceHirType = castData.operand->type;
                         }
 
-                        // 同一タグ付きユニオンへの自己キャスト（Opt::None as Opt等）は表現が同一のため素通しする（#44）。
+                        // 同一タグ付きユニオンへの自己キャスト（Opt::None as Opt等）は表現が同一のため素通しする。
                         // 従来はユニオン梱包経路へ入り、タグを0で上書きしペイロードへ元値のポインタを格納した壊れた値を生成していた
                         if (sourceHirType && convertType(sourceHirType) == structTy) {
                             if (value->getType()->isPointerTy()) {
@@ -708,7 +708,7 @@ llvm::Value* MIRToLLVM::convertFormatConvert(llvm::Value* value, const std::stri
     } else {
         // デフォルト：toString相当
         if (valueType->isFloatTy()) {
-            // float値はdoubleへ昇格させずfloat精度の整形関数へ渡す（#58）
+            // float値はdoubleへ昇格させずfloat精度の整形関数へ渡す
             formatFunc = module->getOrInsertFunction(
                 "cm_format_float", llvm::FunctionType::get(stringType, {ctx.getF32Type()}, false));
             return builder->CreateCall(formatFunc, {value});

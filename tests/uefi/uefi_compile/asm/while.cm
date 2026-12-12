@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#5回帰テスト: ASM出力変数がwhile条件で正しく動作すること
+// 回帰テスト: ASM出力変数がwhile条件で正しく動作すること
 // 定数畳み込みがASM出力変数を定数として固定化しないことを検証
 // 修正: detect_multi_assignedでASM出力変数を複数代入として認識
 

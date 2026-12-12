@@ -1,4 +1,4 @@
-// if/else両分岐のdeferは選択された側のみが分岐ブロック退出時に発火することを検証（#47）
+// if/else両分岐のdeferは選択された側のみが分岐ブロック退出時に発火することを検証
 import std::io::println;
 
 void check(int x) {

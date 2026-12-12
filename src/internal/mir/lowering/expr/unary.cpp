@@ -123,7 +123,7 @@ LocalId ExprLowering::lower_unary(const hir::HirUnary& unary, LoweringContext& c
         ctx.switch_to_block(propagate_block);
         ctx.push_statement(MirStatement::assign(
             MirPlace{ctx.func->return_local}, MirRvalue::use(MirOperand::copy(MirPlace{operand}))));
-        // 早期returnの前にreturn文と同じ退出クリーンアップ（defer展開→dtor呼び出し）を発行する（従来はエラー伝播経路でdefer・dtorが丸ごとスキップされていた、#66）
+        // 早期returnの前にreturn文と同じ退出クリーンアップ（defer展開→dtor呼び出し）を発行する（従来はエラー伝播経路でdefer・dtorが丸ごとスキップされていた）
         if (stmt_lowering) {
             stmt_lowering->emit_function_exit_cleanup(ctx);
         }

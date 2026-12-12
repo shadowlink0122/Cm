@@ -1,5 +1,5 @@
 //! platform: !sv
-// 空スライスのpop/first/lastは0を返しlen=0を維持する（#65）
+// 空スライスのpop/first/lastは0を返しlen=0を維持する
 import std::io::println;
 
 int main() {

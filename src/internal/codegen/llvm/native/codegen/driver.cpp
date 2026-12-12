@@ -78,7 +78,7 @@ void LLVMCodeGen::compile(const mir::MirProgram& program) {
         }
     }
 
-    // 3.9. bounds計装は最適化前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査が素通りするため。#63）
+    // 3.9. bounds計装は最適化前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査が素通りするため）
     instrumentBoundsChecks();
 
     // 4. 最適化
@@ -190,7 +190,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
         }
     }
     config.debugInfo = options.debugInfo;
-    // Bug#13修正: UEFIターゲットではCodeGen最適化を無効化
+    // UEFIターゲットではCodeGen最適化を無効化
     // LLVM TargetMachineのISel/SelectionDAG最適化がefi_mainのcall/ret命令を削除してフォールスルークラッシュを起こす
     if (config.target == BuildTarget::BaremetalUEFI) {
         config.optLevel = 0;
@@ -243,7 +243,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
     }
 
     // モジュール固有部: 自関数の全文 + extern関数の全文
-    // extern関数はシグネチャ宣言に加えBug#45経路でbodyも生成されるため、全文を含める（過剰無効化側に倒す）
+    // extern関数はシグネチャ宣言に加え経路でbodyも生成されるため、全文を含める（過剰無効化側に倒す）
     auto module_key = [&](const mir::ModuleProgram& mod_program) {
         std::string text = shared_key;
         for (const auto* func : mod_program.functions) {
@@ -370,7 +370,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
             }
 
             // 最適化
-            // Bug#13修正: UEFIターゲットではLLVM最適化パスをスキップ
+            // UEFIターゲットではLLVM最適化パスをスキップ
             // O2のインライン展開+DCEがefi_mainの制御フローを破壊し、call/ret命令が消滅してフォールスルークラッシュを引き起こす
             bool isUefiModule = config.target == BuildTarget::BaremetalUEFI;
             if (options.optimizationLevel > 0 && !isUefiModule) {
@@ -494,7 +494,7 @@ void LLVMCodeGen::initialize(const std::string& moduleName) {
         }
     }
     config.debugInfo = options.debugInfo;
-    // Bug#13修正: UEFIターゲットではCodeGen最適化を無効化
+    // UEFIターゲットではCodeGen最適化を無効化
     // LLVM最適化パスがefi_mainのcall/ret命令を削除してフォールスルークラッシュを起こす
     if (options.target == BuildTarget::BaremetalUEFI) {
         config.optLevel = 0;

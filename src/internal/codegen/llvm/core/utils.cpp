@@ -16,7 +16,7 @@ llvm::Function* MIRToLLVM::declareExternalFunction(const std::string& name) {
     if (auto it = functions.find(name); it != functions.end() && it->second) {
         return it->second;
     }
-    // Bug#45修正: functionsテーブルからベース名の前方一致で検索
+    // functionsテーブルからベース名の前方一致で検索
     // impl for内から外部関数を呼ぶ場合、マングリング名の不一致により
     // functionsテーブルに登録済みの正しいシグネチャの関数が見つからない。
     // 前方一致候補が複数ある場合は不定動作防止のためスキップ
@@ -110,7 +110,7 @@ llvm::Function* MIRToLLVM::declareExternalFunction(const std::string& name) {
         }
     }
 
-    // Bug#45修正: ベース名の前方一致検索（マングリング名の不一致を解決）
+    // ベース名の前方一致検索（マングリング名の不一致を解決）
     // impl for ブロック内から外部関数を呼ぶ場合、呼び出し側はベース名（例: heap_size_to_class）を使用するが、currentProgram内の関数名はマングリング済み（例: heap_size_to_class_u64）。
     // 完全一致で見つからなかった場合、name + "_" で始まる関数を検索して正しいシグネチャを取得する。
     if (currentProgram) {

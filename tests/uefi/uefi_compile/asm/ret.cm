@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#12回帰テスト: ASM内ret命令を含む関数のコンパイル検証
+// 回帰テスト: ASM内ret命令を含む関数のコンパイル検証
 // naked関数 (ret含むASM) はprologue/epilogueなしで生成される
 // - operandあり + ret: module-level asmで関数body全体を定義
 // - operandなし + ret: Naked属性で直接生成

@@ -117,7 +117,7 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
                         }
                     }
                 }
-                // typedefエイリアス（typedef Ints = int[] 等）は実体型へ解決してから束縛する（未解決だとv.len()等のメソッド解決が失敗し、MIRの添字loweringもスライスと認識できない、#106）
+                // typedefエイリアス（typedef Ints = int[] 等）は実体型へ解決してから束縛する（未解決だとv.len()等のメソッド解決が失敗し、MIRの添字loweringもスライスと認識できない）
                 binding_type = resolve_typedef(binding_type);
                 scopes_.current().define(arm.pattern->binding_name, binding_type);
                 mark_variable_initialized(arm.pattern->binding_name);

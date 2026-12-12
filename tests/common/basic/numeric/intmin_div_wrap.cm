@@ -1,6 +1,6 @@
 import std::io::println;
 
-// INT_MIN / -1（および%）が全バックエンド・全最適化レベルでラップ値（div=INT_MIN、rem=0）へ確定することを検証する（#74）
+// INT_MIN / -1（および%）が全バックエンド・全最適化レベルでラップ値（div=INT_MIN、rem=0）へ確定することを検証する
 int main() {
     // 実行時に除数-1が確定するケース（最適化の定数伝播でLLVM sdivのpoisonが顕在化していた再現系）
     int imin = -2147483648;

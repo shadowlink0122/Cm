@@ -1,4 +1,4 @@
-// キャプチャ付き比較子のsortBy（Bug#49: _closure変種が無くjit/nativeで入力順をサイレント返却・jsはReferenceError・wasmはtrapだった）
+// キャプチャ付き比較子のsortBy（_closure変種が無くjit/nativeで入力順をサイレント返却・jsはReferenceError・wasmはtrapだった）
 import std::io::println;
 
 int main() {

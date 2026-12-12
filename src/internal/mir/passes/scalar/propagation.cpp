@@ -71,7 +71,7 @@ bool CopyPropagation::process_block(BasicBlock& block, std::unordered_map<LocalI
         }
 
         // no_opt文は値の置換対象外だが、書き込み効果は消費してコピー情報を無効化する
-        // フィールド・配列要素代入でベース変数を無効化しないと、ブロック外の読み出しが初期化用一時変数へ付け替えられ古い値を読む誤コンパイルになる（Bug B3）
+        // フィールド・配列要素代入でベース変数を無効化しないと、ブロック外の読み出しが初期化用一時変数へ付け替えられ古い値を読む誤コンパイルになる
         if (effects.no_opt) {
             if (effects.deref_clobber) {
                 copies.clear();

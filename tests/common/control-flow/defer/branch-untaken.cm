@@ -1,4 +1,4 @@
-// 実行されない分岐内のdeferが発火しないことを検証（#47: 分岐内deferが関数末尾で無条件発火していた）
+// 実行されない分岐内のdeferが発火しないことを検証（分岐内deferが関数末尾で無条件発火していた）
 import std::io::println;
 
 bool cond(int x) {

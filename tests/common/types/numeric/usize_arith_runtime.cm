@@ -1,5 +1,5 @@
 //! platform: !sv
-// usizeの実行時演算（div/mod/shr/比較）の符号なし回帰（#72）。
+// usizeの実行時演算（div/mod/shr/比較）の符号なし回帰。
 // 従来はoperators.cppのisUnsignedTypeからUSizeが漏れ、関数境界越し（畳み込み不能）のusize演算がsdiv/srem/ashr/sltで誤値（div=0・mod=-1・shr=-1・lt=true）になった
 import std::io::println;
 

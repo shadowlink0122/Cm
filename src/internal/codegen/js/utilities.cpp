@@ -179,7 +179,7 @@ std::string JSCodeGen::structCopyHelperName(const mir::MirStruct& st) const {
     return "__cm_copy_" + sanitizeIdentifier(st.name);
 }
 
-// 型に応じた値コピー式を生成する（#64）。
+// 型に応じた値コピー式を生成する。
 // スライス（サイズ未確定Array）はヘッダ共有（裸スライス代入のエイリアス仕様に一致）、固定長配列は要素ごとの深複製、
 // ネスト構造体は専用ヘルパーへ再帰、定義を引けない型（interface値・union等）は従来の__cm_clone深複製へフォールバックする。
 // discover/seenを渡すとヘルパー生成時のネスト構造体発見に使う（呼び出し式生成だけなら不要）
@@ -210,7 +210,7 @@ std::string JSCodeGen::structCopyExprFor(const hir::TypePtr& type, const std::st
     return expr;
 }
 
-// 生成コード本文が参照する__cm_copy_*ヘルパーを、ネスト構造体の分も含む閉包で関数定義として生成する（#64）。
+// 生成コード本文が参照する__cm_copy_*ヘルパーを、ネスト構造体の分も含む閉包で関数定義として生成する。
 // ヘルパー名はsanitizeIdentifierの$を含みused_runtime_helpers_の識別子スキャンでは途中で切れるため、本文の直接検索で判定する
 std::string JSCodeGen::buildStructCopyHelpers() const {
     const std::string code = emitter_.getCode();

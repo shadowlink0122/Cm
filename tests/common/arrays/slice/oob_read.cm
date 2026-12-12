@@ -1,5 +1,5 @@
 //! platform: !sv
-// スライスの範囲外・負添字の読みは全バックエンドで0を返す（#65。診断が必要な場合は--sanitize=bounds）
+// スライスの範囲外・負添字の読みは全バックエンドで0を返す（診断が必要な場合は--sanitize=bounds）
 import std::io::println;
 
 int pass(int v) {

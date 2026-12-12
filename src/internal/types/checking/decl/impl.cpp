@@ -242,7 +242,7 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
     if (!impl.target_type)
         return;
 
-    // derive合成impl（#[__derived]）の本体では、ネスト構造体フィールドのEq未実装==を許容する（#44）
+    // derive合成impl（#[__derived]）の本体では、ネスト構造体フィールドのEq未実装==を許容する
     in_derived_impl_body_ = false;
     for (const auto& attr : impl.attributes) {
         if (attr.name == "__derived") {

@@ -1,4 +1,4 @@
-// for文の本体でのループ外変数moveも同様に拒否される（#68）
+// for文の本体でのループ外変数moveも同様に拒否される
 import std::io::println;
 
 string take(string s) {

@@ -563,10 +563,10 @@ void TypeChecker::check_let(ast::LetStmt& let) {
 void TypeChecker::check_return(ast::ReturnStmt& ret) {
     Span stmt_span = current_span_;
     if (!current_return_type_) {
-        // ラムダ文ボディの推論モード: 実行順で最初の値付きreturnが戻り値型を確定する（#76）
+        // ラムダ文ボディの推論モード: 実行順で最初の値付きreturnが戻り値型を確定する
         if (lambda_return_inference_ && ret.value) {
             current_return_type_ = infer_type(*ret.value);
-            // 推論でラムダのcapturesが確定した後に、キャプチャ付きクロージャのreturnを拒否する（#75）
+            // 推論でラムダのcapturesが確定した後に、キャプチャ付きクロージャのreturnを拒否する
             if (is_capturing_closure_expr(*ret.value)) {
                 error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
             }
@@ -578,7 +578,7 @@ void TypeChecker::check_return(ast::ReturnStmt& ret) {
         // 戻り値型を期待型として渡す（return {..}; / return [..]; の無名リテラルを許容）
         auto val_type = infer_type_expecting(*ret.value, current_return_type_);
         // キャプチャ付きクロージャのreturnを拒否する（引数渡し・フィールド格納・slice pushの拒否V5〜V7と同系。
-        // クロージャは値として返すとキャプチャ環境を失い、未定義動作になる。#75）
+        // クロージャは値として返すとキャプチャ環境を失い、未定義動作になる）
         if (is_capturing_closure_expr(*ret.value)) {
             error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
         }
@@ -701,7 +701,7 @@ void TypeChecker::check_while(ast::WhileStmt& while_stmt) {
 
     scopes_.push();
     loop_depth_++;
-    // 本体スコープより外で宣言された変数のmoveを次反復use-after-moveとして検出する（#68）
+    // 本体スコープより外で宣言された変数のmoveを次反復use-after-moveとして検出する
     loop_body_scope_levels_.push_back(scopes_.current().level());
     for (auto& s : while_stmt.body) {
         check_statement(*s);
@@ -718,7 +718,7 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     if (for_stmt.init) {
         check_statement(*for_stmt.init);
     }
-    // 条件・更新・本体は反復実行されるため、forスコープより外で宣言された変数のmoveを検出する（#68。initは1回のみ実行なので対象外）
+    // 条件・更新・本体は反復実行されるため、forスコープより外で宣言された変数のmoveを検出する（initは1回のみ実行なので対象外）
     loop_body_scope_levels_.push_back(scopes_.current().level());
     if (for_stmt.condition) {
         auto cond_type = infer_type(*for_stmt.condition);
@@ -874,7 +874,7 @@ void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
     mark_variable_initialized(for_in.var_name);
 
     loop_depth_++;
-    // 本体は反復実行されるため、for-inスコープより外で宣言された変数のmoveを検出する（#68。iterable式は1回のみ評価なので対象外、ループ変数は毎周再束縛されるため対象外）
+    // 本体は反復実行されるため、for-inスコープより外で宣言された変数のmoveを検出する（iterable式は1回のみ評価なので対象外、ループ変数は毎周再束縛されるため対象外）
     loop_body_scope_levels_.push_back(scopes_.current().level());
     for (auto& s : for_in.body) {
         check_statement(*s);

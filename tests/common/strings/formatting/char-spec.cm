@@ -1,5 +1,5 @@
 //! platform: !sv
-// {v:c}の文字変換を全バックエンドで統一する（#73問題1）。
+// {v:c}の文字変換を全バックエンドで統一する。
 // long/ulongの:cはjsでBigInt引数になるため、Number変換なしのString.fromCharCodeがTypeErrorになる回帰も兼ねる
 import std::io::println;
 

@@ -1,4 +1,4 @@
-// HashMapのentries確保量がEntry実サイズ（__sizeof__）に基づくことの回帰テスト（issue #50）
+// HashMapのentries確保量がEntry実サイズ（__sizeof__）に基づくことの回帰テスト
 // Entry<int, Big>は64バイト超（約136B）になるため、固定値64での確保ではコンストラクタ初期化とinsertがヒープ外へ書き込んでいた
 import std::io::println;
 import std::collections::hashmap::*;

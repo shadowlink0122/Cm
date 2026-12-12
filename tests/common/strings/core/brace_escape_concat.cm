@@ -1,4 +1,4 @@
-// Issue #40回帰: {{}}エスケープ文字列のヘッダbyte_lenが生バイト長のまま残り、連結で右辺消失・NUL混入が起きていた
+// 回帰: {{}}エスケープ文字列のヘッダbyte_lenが生バイト長のまま残り、連結で右辺消失・NUL混入が起きていた
 int byte_len_via_arg(string s) {
     return s.byte_len();
 }

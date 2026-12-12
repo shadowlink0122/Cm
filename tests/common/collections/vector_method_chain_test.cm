@@ -1,6 +1,6 @@
 // Vector<T>メソッドチェーンテスト
 // ジェネリックコレクションでのメソッド連鎖が正しく動作することを検証
-// 注意: Hazard #5.15により、get()の結果を中間変数に保存する必要がある
+// 注意: メソッドチェーン上のget()結果の直接連鎖は未対応のため、結果を中間変数に保存する必要がある
 
 import std::io::println;
 import std::collections::vector::*;
@@ -71,7 +71,7 @@ int main() {
         return 1;
     }
 
-    // getの結果を中間変数に取得（Hazard #5.15回避）
+    // getの結果を中間変数に取得（直接連鎖の未対応回避）
     const Point got = *vp.get(0);
     println("  vp.get(0) = ({got.x}, {got.y})");
     if (got.x != 1 || got.y != 2) {

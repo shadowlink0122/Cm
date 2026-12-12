@@ -1,5 +1,5 @@
 //! platform: !js|sv
-// HashMap.removeが線形探索チェーンを切断しないことの回帰テスト（issue #51）
+// HashMap.removeが線形探索チェーンを切断しないことの回帰テスト
 // キー1と17はcap=16で同一バケット（1）に衝突し、墓石なし削除ではremove(1)でキー17が到達不能になっていた
 import std::io::println;
 import std::collections::hashmap::*;

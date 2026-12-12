@@ -88,7 +88,7 @@ class LoweringContext {
     // must{}ブロック内かどうか（最適化禁止フラグ）
     bool in_must_block = false;
 
-    // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ、#66）
+    // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ）
     bool in_exit_cleanup = false;
 
     // ============================================================

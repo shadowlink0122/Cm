@@ -300,7 +300,7 @@ void SVCodeGen::analyzeFunction(const mir::MirFunction& func, SVModule& mod) {
     // 複数エッジ: 非同期リセット用 (always void f(posedge clk, negedge rst_n))
     std::vector<std::pair<std::string, std::string>> all_edges;  // {edge_type, signal_name}
 
-    // 感度リストに入れてよいのはソース宣言のエッジ型パラメータ（arg_locals由来）のみ。本体でエッジ型パラメータを読むとMIRが同型の一時（_tNNNN）をcopy先として生成するため、func.locals全体を走査すると一時が幻のトリガ・入力ポートになる（issue #52）
+    // 感度リストに入れてよいのはソース宣言のエッジ型パラメータ（arg_locals由来）のみ。本体でエッジ型パラメータを読むとMIRが同型の一時（_tNNNN）をcopy先として生成するため、func.locals全体を走査すると一時が幻のトリガ・入力ポートになる
     for (auto arg_id : func.arg_locals) {
         if (arg_id >= func.locals.size())
             continue;

@@ -17,7 +17,7 @@ namespace cm::codegen::llvm_backend {
 
 // 最適化
 void LLVMCodeGen::optimize() {
-    // Bug#13修正: UEFIターゲットでは全最適化をスキップ
+    // UEFIターゲットでは全最適化をスキップ
     // O2のインライン展開+DCEがefi_mainの制御フローを破壊する
     if (context->getTargetConfig().target == BuildTarget::BaremetalUEFI) {
         return;
@@ -203,7 +203,7 @@ std::string LLVMCodeGen::findSanitizerLinkDriver() {
 // address/thread/memory: 本体を持つ関数へ対応する sanitize_* 属性を付与してから各LLVM計装パスを実行する（ランタイムはリンク時に -fsanitize= で解決）
 // bounds: BoundsCheckingPass（clang -fsanitize=local-bounds 相当）で静的にサイズが分かるメモリアクセスへ境界チェックを挿入し、違反時は llvm.trap で即停止する（ランタイム不要のためnative/wasm両対応）
 // --sanitize=bounds の計装（最適化より前に実行する）。
-// O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため、address/thread/memoryと異なり最適化後では成立しない（#63）
+// O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため、address/thread/memoryと異なり最適化後では成立しない
 void LLVMCodeGen::instrumentBoundsChecks() {
     if (!options.sanitizeBounds) {
         return;

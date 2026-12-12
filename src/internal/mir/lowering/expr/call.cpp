@@ -30,7 +30,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
     // 通常の関数呼び出し
     std::vector<MirOperandPtr> args;
 
-    // Bug#10修正: ptr->method()後の書き戻し情報
+    // ptr->method()後の書き戻し情報
     // deref_tempへの変更を*ptrに書き戻すために記録
     struct PtrWriteback {
         LocalId deref_temp;
@@ -130,7 +130,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
 
             // 引数が構造体型の場合、アドレスを取得
             if (arg_type && arg_type->kind == hir::TypeKind::Struct) {
-                // Bug#10修正: ptr->method() パターン検出
+                // ptr->method() パターン検出
                 // パーサーが -> を Deref(ptr) に変換するため、self引数が HirUnary(Deref, HirVarRef(ptr)) の形式になる。
                 // Deref結果への参照を作成して渡す（通常のs.method()と同じRef方式）。
                 if (auto unary_ptr = std::get_if<std::unique_ptr<hir::HirUnary>>(&arg->kind)) {
@@ -453,7 +453,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
         ctx.note_slice_temp(result);
     }
 
-    // Bug#10修正: ptr->method()後の書き戻し
+    // ptr->method()後の書き戻し
     // メソッドがderef_temp(コピー)を変更した場合、*ptrに書き戻す
     if (pending_writeback) {
         MirPlace deref_place{pending_writeback->ptr_var};

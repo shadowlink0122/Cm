@@ -416,7 +416,7 @@ static const char* wasm_strstr(const char* haystack, const char* needle) {
     return 0;
 }
 
-// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える（#60）。
+// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える。
 // ヘッダ無し文字列はstrlen長で従来のwasm_strstrと同じ結果になる（replace等の他経路はwasm_strstrを維持）
 static const char* cm_str_find(const char* haystack, const char* needle) {
     size_t hlen = cm_string_byte_len(haystack);
@@ -526,7 +526,7 @@ bool __builtin_string_endsWith(const char* str, const char* suffix) {
 
 bool __builtin_string_includes(const char* str, const char* substr) {
     if (!str || !substr) return false;
-    // NUL混入文字列対応の長さベース探索を使う（#60）
+    // NUL混入文字列対応の長さベース探索を使う
     return cm_str_find(str, substr) != 0;
 }
 
@@ -809,7 +809,7 @@ char* cm_format_char(char value) {
 // JSのNumber→String規則と整合: 小数点位置nが(-6, 21]は10進表記、それ以外は指数表記。
 
 // ============================================================
-// 正確な10進整形コア（#59: Dragon4系・u32リム固定長bignum）
+// 正確な10進整形コア（Dragon4系・u32リム固定長bignum）
 // ============================================================
 // 従来のdouble近似演算（wasm_pow10d/wasm_dtoa_prec/wasm_atod_digits）は
 // 10^±300級の値で桁誤り・1ULPずれ・サブノーマル桁落ちを生んでいたため、
@@ -1223,7 +1223,7 @@ static void cm_exact_fixed(double value, int N, char* out_int, int out_int_cap, 
 // 浮動小数の最短round-trip整形（native実装と同一規則）。
 // float_sourceが真のときはfloat由来の値としてfloat精度（最大9桁）でround-trip判定する。
 // 従来は「(double)(float)value == value ならfloat精度を採用」の値ベース判定だったが、
-// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた（#58）。
+// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた。
 // float由来かは値からは判別できないため、呼び出し側が型情報で経路を分ける
 static char* wasm_format_fp(double value, int float_source) {
     char* buffer = (char*)wasm_alloc(64);
@@ -1257,7 +1257,7 @@ static char* wasm_format_fp(double value, int float_source) {
         return buffer;
     }
 
-    // round-tripする最小桁数の桁列を正確整数演算で選ぶ（#59）。
+    // round-tripする最小桁数の桁列を正確整数演算で選ぶ。
     // double値は常にdouble精度（最大17桁）、float由来の値はfloat精度（最大9桁・float中点）で判定する
     char digits[24];
     int exp10 = 0;
@@ -1327,7 +1327,7 @@ char* cm_format_double(double value) {
 }
 
 char* cm_format_float(float value) {
-    // float値はfloat精度の最短round-trip桁で整形する（#58: 型情報ベースの専用経路）
+    // float値はfloat精度の最短round-trip桁で整形する（型情報ベースの専用経路）
     return wasm_format_fp((double)value, 1);
 }
 
@@ -1337,12 +1337,12 @@ char* cm_double_to_string(double value) {
 }
 
 char* cm_float_to_string(float value) {
-    // float値の文字列化はfloat精度の整形経路を使う（#58）
+    // float値の文字列化はfloat精度の整形経路を使う
     return cm_format_float(value);
 }
 
 char* cm_format_double_precision(double value, int precision) {
-    // printfの%.Nfと同じ半偶数丸めの固定小数表記を正確な10進展開から生成する（#73問題3。
+    // printfの%.Nfと同じ半偶数丸めの固定小数表記を正確な10進展開から生成する（
     // 従来の+0.5e-N加算は二重丸めで2.675:.2→2.68系の誤差を生み、precision=0で末尾ドットが残り、
     // 整数部のint切り捨ては32bitで溢れていた）
     if (precision < 0)
@@ -1516,7 +1516,7 @@ char* cm_format_int_octal(long long value) {
 // ============================================================
 // 精度指定つき指数表記（{pi:.2e} → 3.14e+00。指数はC/printf互換の2桁ゼロ埋めが正準仕様。R20）
 char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
-    // printfの%.Neと同じ半偶数丸めの指数表記を正確な10進展開から生成する（#59。
+    // printfの%.Neと同じ半偶数丸めの指数表記を正確な10進展開から生成する（
     // 従来は反復スケーリング+0.5加算の近似丸めで、指数は2桁固定のため|exp|>=100が壊れていた）
     int frac_digits = (precision < 0) ? 6 : precision;
     if (frac_digits > 40)
@@ -2076,7 +2076,7 @@ char* cm_format_replace_int(const char* format, int value) {
             value_str = cm_format_int_octal((long long)(unsigned int)value);
             break;
         case 'c':
-            // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+            // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
             value_str = cm_format_char((char)value);
             break;
         default:
@@ -2314,7 +2314,7 @@ char* cm_format_replace_long(const char* format, long long value) {
 }
 
 char* cm_format_replace_ulong(const char* format, unsigned long long value) {
-    // 従来は指定子を無視して素の10進のみだった（#73問題2）。
+    // 従来は指定子を無視して素の10進のみだった。
     // replace_longと同じR20パターン（指定子抽出+型文字ディスパッチ+幅・整列・ゼロ埋めの一元適用）で実装する
     if (!format) return 0;
 
@@ -2483,7 +2483,7 @@ char* cm_format_replace_double(const char* format, double value) {
 char* cm_format_replace_float(const char* format, float value) {
     if (!format) return 0;
 
-    // 既定整形（指定子なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する（#58）
+    // 既定整形（指定子なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する
     size_t fmt_len = wasm_strlen(format);
     for (size_t i = 0; i < fmt_len; i++) {
         if (format[i] == '{') {
@@ -2641,7 +2641,7 @@ char* cm_format_string(const char* fmt, int num_args, ...) {
 // ============================================================
 // String Compare (Cm runtime functions)
 // ============================================================
-// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する（#60）。
+// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する。
 // ヘッダ無し（リテラル等のC文字列）はcm_string_byte_lenがstrlenへフォールバックするため従来のNUL終端比較と同じ結果になる
 int cm_strcmp(const char* s1, const char* s2) {
     if (!s1 && !s2) return 0;

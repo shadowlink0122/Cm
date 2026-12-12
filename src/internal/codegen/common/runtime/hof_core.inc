@@ -1162,7 +1162,7 @@ void* __builtin_array_sortBy(int32_t* arr, int64_t size, int (*comparator)(int32
     return __builtin_array_sortBy_i32(arr, size, comparator);
 }
 
-// クロージャ対応sortBy（Bug#49）: キャプチャ付き比較子は環境ポインタを先頭引数に取る形で呼び出す（他HOFの_closure変種と同じ受け渡し規約）
+// クロージャ対応sortBy: キャプチャ付き比較子は環境ポインタを先頭引数に取る形で呼び出す（他HOFの_closure変種と同じ受け渡し規約）
 #define CM_DEFINE_SORTBY_CLOSURE(suffix, ctype)                                                \
     void* __builtin_array_sortBy_##suffix##_closure(                                           \
         ctype* arr, int64_t size, int (*comparator)(void*, ctype, ctype), void* env) {         \

@@ -1,6 +1,6 @@
 import std::io::println;
 
-// issue #46回帰: インターフェイス値スライスの要素への代入（v[0]=x）の検証。
+// 回帰: インターフェイス値スライスの要素への代入（v[0]=x）の検証。
 // convertTypeが*Interfaceをfat pointer値型へマップするため、cm_slice_get_element_ptrの戻り値（要素アドレス）が値コピーへ潰れ、jit/native/wasmではderef格納がローカル一時へ書かれてスライス実体へ届かず黙ってno-opになっていた。
 // 具象値・ローカルのインターフェイス値・要素間（w[0]=w[1]）の各代入形態と、push後の代入・ループ読み出しを検証する
 

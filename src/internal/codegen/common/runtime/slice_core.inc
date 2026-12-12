@@ -262,7 +262,7 @@ void cm_slice_push_ptr(void* slice_ptr, void* value) {
 }
 
 // スライス要素をpush（格納時スナップショット: ヘッダだけでなくdataバッファも深コピーする）
-// ヘッダ値コピーのみだとdataを元変数と共有し、元変数のpush/growがreallocで旧バッファを解放した時点で格納済みヘッダがdanglingしUAFになる（#42）
+// ヘッダ値コピーのみだとdataを元変数と共有し、元変数のpush/growがreallocで旧バッファを解放した時点で格納済みヘッダがdanglingしUAFになる
 void cm_slice_push_slice(void* slice_ptr, void* inner_slice_ptr) {
     if (!slice_ptr || !inner_slice_ptr)
         return;
@@ -1021,7 +1021,7 @@ void* cm_slice_get_subslice_ref(void* slice_ptr, int64_t index) {
 }
 
 // ============================================================
-// 範囲外格納の吸収先（#65）
+// 範囲外格納の吸収先
 // ============================================================
 // 範囲外添字への格納は要素ポインタがこのシンク領域を指すことで無害なno-opになる（従来はNULL返却で、デリファレンス格納がSIGSEGV・wasmでは番地0近傍の破壊になっていた）。
 // 診断が必要な場合は--sanitize=boundsが呼び出し前のcm_bounds_errorで停止する。
@@ -1041,7 +1041,7 @@ static void* cm_slice_oob_sink_for(int64_t elem_size) {
     return cm_slice_oob_sink;
 }
 
-// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスはシンクを返す（#65）
+// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスはシンクを返す
 void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index) {
     void* p = cm_slice_get_element_ptr(slice_ptr, index);
     if (p)
@@ -1050,7 +1050,7 @@ void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index) {
     return cm_slice_oob_sink_for(slice_ptr ? slice->elem_size : 16);
 }
 
-// 格納経路の内側スライス参照: 範囲外は毎回リセットされる空のダミーヘッダを返し、後続の内側格納もシンクへ吸収させる（#65）
+// 格納経路の内側スライス参照: 範囲外は毎回リセットされる空のダミーヘッダを返し、後続の内側格納もシンクへ吸収させる
 void* cm_slice_subslice_ref_for_store(void* slice_ptr, int64_t index) {
     void* p = cm_slice_get_subslice_ref(slice_ptr, index);
     if (p)
