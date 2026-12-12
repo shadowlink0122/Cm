@@ -1,0 +1,29 @@
+// ラムダ文ボディ内のローカル宣言をreturnで参照できる回帰（#76）。
+// 従来は戻り値型の先行推論が本体文チェックより前にreturn式をinfer_typeしており、Undefined variable 'd'で全ターゲット拒否されていた
+import std::io::println;
+
+int*(int) make_doubler() {
+    // キャプチャ無しラムダのreturnは引き続き許可される（#75の拒否対象外）
+    return (int x) => { return x * 2; };
+}
+
+int main() {
+    const int*(int) f = (int x) => {
+        int d = x * 2;
+        return d;
+    };
+    println("f={f(21)}");
+    const int*(int) g = (int x) => {
+        int y = x + 1;
+        if (y > 10) {
+            int big = y * 100;
+            return big;
+        }
+        return y;
+    };
+    println("g1={g(20)}");
+    println("g2={g(3)}");
+    const int*(int) dbl = make_doubler();
+    println("d={dbl(8)}");
+    return 0;
+}
