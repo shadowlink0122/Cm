@@ -78,6 +78,9 @@ void LLVMCodeGen::compile(const mir::MirProgram& program) {
         }
     }
 
+    // 3.9. bounds計装は最適化前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査が素通りするため。#63）
+    instrumentBoundsChecks();
+
     // 4. 最適化
     optimize();
 
