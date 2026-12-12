@@ -1,0 +1,23 @@
+//! platform: !sv
+// 小数精度指定の丸めをprintf正準（半偶数丸め・.0は小数点なし）へ統一する（#73問題3）。
+// 正確な0.5タイ値（2.5等）はjsのtoFixed（切り上げ）とprintf（偶数丸め）が分かれる既知差のため避ける
+import std::io::println;
+
+double pass(double v) {
+    return v;
+}
+
+int main() {
+    double a = pass(2.675);
+    double b = pass(3.14159);
+    double c = pass(9.9999);
+    double d = pass(1234567.891);
+    double e = pass(0.0001);
+    println("a2={a:.2}");
+    println("b0={b:.0}");
+    println("c0={c:.0}");
+    println("c2={c:.2}");
+    println("d2={d:.2}");
+    println("e2={e:.2}");
+    return 0;
+}
