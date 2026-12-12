@@ -1,0 +1,9 @@
+// キャプチャ無しラムダは真の間接呼び出しなので再代入は従来どおり許可される（の許可側回帰）
+import std::io::println;
+int main() {
+    int*(int) f = (int x) => { return x * 2; };
+    println(f(2));
+    f = (int x) => { return x * 3; };
+    println(f(2));
+    return 0;
+}

@@ -164,9 +164,8 @@ std::string synthesize_eq_impl(const ast::StructDecl& st) {
         body = "        return " + expr + ";\n";
     }
     std::string source;
-    if (!st.generic_params.empty()) {
-        source += "#[__derived]\n";
-    }
+    // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がネスト構造体フィールドの==（Eq未実装の生比較）をderive合成本体に限り許容するための判別に使う
+    source += "#[__derived]\n";
     source += "impl " + type_text + " for Eq {\n";
     source += "    operator bool ==(" + type_text + " other) {\n";
     source += body;
@@ -198,16 +197,46 @@ std::string synthesize_ord_impl(const ast::StructDecl& st) {
     return source;
 }
 
-// Clone: 自己の値コピーを返す（構造体代入の集約コピー意味論に委譲。手組み実装と同一）
+// Clone: 自己の値コピーを返す。
+// スライスフィールド（サイズ未確定Array）はヘッダ共有を断つため要素を1段複製し、clone後の変更を独立させる。
+// それ以外（スカラ・固定長配列・ネスト構造体）は構造体代入の集約コピー意味論に委譲する（手組み実装と同一）。
+// typedef越しのスライスはAST上で判別できないため従来どおり集約コピーになる
 std::string synthesize_clone_impl(const ast::StructDecl& st) {
     const std::string type_text = struct_type_text(st);
+    bool has_slice_field = false;
+    for (const auto& field : st.fields) {
+        const auto& t = field.type;
+        if (t && t->kind == ast::TypeKind::Array && !t->array_size.has_value() && t->element_type) {
+            has_slice_field = true;
+            break;
+        }
+    }
     std::string source;
     if (!st.generic_params.empty()) {
         source += "#[__derived]\n";
     }
     source += "impl " + type_text + " for Clone {\n";
     source += "    " + type_text + " clone() {\n";
-    source += "        return self;\n";
+    if (!has_slice_field) {
+        source += "        return self;\n";
+    } else {
+        source += "        " + type_text + " cloneResult = self;\n";
+        for (const auto& field : st.fields) {
+            const auto& t = field.type;
+            if (!(t && t->kind == ast::TypeKind::Array && !t->array_size.has_value() &&
+                  t->element_type)) {
+                continue;
+            }
+            const std::string elem_text = ast::type_to_string(*t->element_type);
+            const std::string tmp = "cloned_" + field.name;
+            source += "        " + elem_text + "[] " + tmp + " = [];\n";
+            source += "        for (usize i_ = 0; i_ < self." + field.name + ".len(); i_++) {\n";
+            source += "            " + tmp + ".push(self." + field.name + "[i_]);\n";
+            source += "        }\n";
+            source += "        cloneResult." + field.name + " = " + tmp + ";\n";
+        }
+        source += "        return cloneResult;\n";
+    }
     source += "    }\n";
     source += "}\n";
     return source;

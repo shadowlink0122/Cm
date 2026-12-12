@@ -1,0 +1,21 @@
+//! platform: !sv
+// 極端な指数域のdouble最短round-trip表示を全バックエンドで統一する（wasmの近似10^n合成の誤差）
+import std::io::println;
+
+double pass(double v) {
+    return v;
+}
+
+int main() {
+    double a = pass(1e-300);
+    double b = pass(1.2345678901234567e250);
+    double c = pass(2.2250738585072014e-308);
+    double d = pass(1.7976931348623157e308);
+    double e = pass(1e-300) / pass(1e20);
+    println("a={a}");
+    println("b={b}");
+    println("c={c}");
+    println("d={d}");
+    println("e={e}");
+    return 0;
+}

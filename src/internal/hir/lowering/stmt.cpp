@@ -913,6 +913,9 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
                     }
                 }
 
+                // typedefエイリアスは実体型へ解決してから束縛する（未解決だとMIRの添字loweringがスライスと認識できない）
+                payload_type = resolve_typedef_alias(payload_type);
+
                 // HirEnumPayloadノードを生成してペイロード抽出を表現
                 auto payload_extract = std::make_unique<HirEnumPayload>();
                 payload_extract->scrutinee = clone_hir_expr(scrutinee);
@@ -1010,6 +1013,8 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
                         }
                     }
                 }
+                // typedefエイリアスは実体型へ解決してから束縛する
+                payload_type = resolve_typedef_alias(payload_type);
                 // ペイロード抽出式を生成
                 auto payload_extract = std::make_unique<HirEnumPayload>();
                 payload_extract->scrutinee = clone_hir_expr(scrutinee);

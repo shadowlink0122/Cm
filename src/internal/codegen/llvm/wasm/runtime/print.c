@@ -139,8 +139,9 @@ void cm_println_ulong(unsigned long long value) {
 // ============================================================
 // Floating Point Output (simplified)
 // ============================================================
-// cm_format_double は format.c で定義（このTUより前にインクルードされる）
+// cm_format_double / cm_format_float は format.c で定義（このTUより前にインクルードされる）
 char* cm_format_double(double value);
+char* cm_format_float(float value);
 
 void cm_print_double(double value) {
     // 小数部を切り捨てず、補間 {} と同じcm_format_doubleで整形する（C15）
@@ -159,14 +160,15 @@ void cm_println_double(double value) {
 }
 
 void cm_print_float(float value) {
-    char* str = cm_format_double((double)value);
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
+    char* str = cm_format_float(value);
     if (str) {
         wasm_write_stdout(str, wasm_strlen(str));
     }
 }
 
 void cm_println_float(float value) {
-    char* str = cm_format_double((double)value);
+    char* str = cm_format_float(value);
     if (str) {
         wasm_write_stdout(str, wasm_strlen(str));
     }

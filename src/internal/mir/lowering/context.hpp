@@ -25,6 +25,8 @@ struct LoopContext {
     BlockId exit;        // ループ出口（break先）
     BlockId update;      // forループの更新ブロック（forループのcontinue先）
     LocalId update_var;  // for文の更新変数（オプション）
+    // ループ進入時のスコープ深さ（push_loopが記録）。break/continueはこの深さ以降のスコープ（ループ本体と内側の分岐・ブロック）のdefer/デストラクタを発火してから脱出する
+    size_t scope_depth = 0;
 
     // whileループ用コンストラクタ（continueはヘッダへ）
     LoopContext(BlockId h, BlockId e)
@@ -77,12 +79,17 @@ class LoweringContext {
 
     // Tagged Union名のセット - 親クラスから参照
     const std::unordered_set<std::string>* tagged_union_names = nullptr;
+    // ペイロード付きenum（タグ付きユニオン）のMIR定義一覧（layout_size/layout_alignのペイロードサイズ計算用）
+    const std::vector<MirEnumPtr>* mir_enums = nullptr;
 
     // グローバルconst変数の値 - 親クラスから参照
     const std::unordered_map<std::string, MirConstant>* global_const_values = nullptr;
 
     // must{}ブロック内かどうか（最適化禁止フラグ）
     bool in_must_block = false;
+
+    // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ）
+    bool in_exit_cleanup = false;
 
     // ============================================================
     // 文単位一時オブジェクトのトラッキング（C12 dropパス）
@@ -170,7 +177,10 @@ class LoweringContext {
     void set_terminator(MirTerminatorPtr term);
 
     // ループコンテキスト管理
-    void push_loop(BlockId header, BlockId exit) { loop_stack.emplace(header, exit); }
+    void push_loop(BlockId header, BlockId exit) {
+        loop_stack.emplace(header, exit);
+        loop_stack.top().scope_depth = defer_stacks.size();
+    }
     void push_loop(BlockId header, BlockId exit, BlockId continue_target);
     void pop_loop();
     LoopContext* current_loop() { return loop_stack.empty() ? nullptr : &loop_stack.top(); }
@@ -186,6 +196,10 @@ class LoweringContext {
     // defer文管理
     void add_defer(const hir::HirStmt* stmt);
     std::vector<const hir::HirStmt*> get_defer_stmts();
+    // 指定深さ以降の全スコープのdefer文を内側から外側の順（各スコープ内は逆順）で取得する（break/continueのループ脱出用）
+    std::vector<const hir::HirStmt*> get_defer_stmts_from(size_t depth);
+    // 有効な全スコープのdefer文を内側から外側の順で取得する（return用）
+    std::vector<const hir::HirStmt*> get_all_defer_stmts();
 
     // デストラクタ変数管理
     void register_destructor_var(LocalId id, const std::string& type_name);
@@ -193,6 +207,8 @@ class LoweringContext {
     void unregister_destructor_var(LocalId id);
     std::vector<std::pair<LocalId, std::string>> get_all_destructor_vars();
     std::vector<std::pair<LocalId, std::string>> get_current_scope_destructor_vars();
+    // 指定深さ以降の全スコープのデストラクタ変数を内側から外側の順で取得する（break/continueのループ脱出用）
+    std::vector<std::pair<LocalId, std::string>> get_destructor_vars_from(size_t depth);
 
     // デストラクタ型管理
     bool has_destructor(const std::string& type_name) const;
@@ -252,6 +268,8 @@ class LoweringContext {
     // LLVMのDataLayout（自然アライメント）と一致する型サイズ/アライメントを計算する
     // スライスのblob要素サイズ算出用（calculate_type_sizeは見積もりでありレイアウト非互換）
     int64_t layout_size(const hir::TypePtr& type) const;
+    // タグ付きユニオン型名（__TaggedUnion_接頭辞・enum名・特殊化名）に対応するMIR enum定義を引く（なければnullptr）
+    const MirEnum* find_tagged_enum(const std::string& raw_name) const;
     int64_t layout_align(const hir::TypePtr& type) const;
 };
 

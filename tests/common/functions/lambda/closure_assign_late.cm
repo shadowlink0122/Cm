@@ -1,0 +1,10 @@
+// 宣言後の変数へのキャプチャ付きクロージャ代入も静的束縛と矛盾する（代入前の呼び出しまで差し替わる）ため型検査でエラーにする
+import std::io::println;
+int main() {
+    int three = 3;
+    int*(int) f = (int x) => { return x * 2; };
+    println(f(2));
+    f = (int x) => { return x * three; };
+    println(f(2));
+    return 0;
+}

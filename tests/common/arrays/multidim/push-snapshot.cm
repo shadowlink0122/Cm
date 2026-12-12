@@ -1,0 +1,32 @@
+// : ネストスライスへのpushは格納時スナップショット（ヘッダとdataバッファの深コピー）
+// ヘッダ値コピーのみだと元変数のpush/growのreallocで格納済みヘッダのdataがdanglingしUAFになる
+import std::io::println;
+
+int main() {
+    int[][] rows = [];
+    int[] r0 = [1, 2];
+    rows.push(r0);
+
+    // 元変数を大きく成長させてreallocの移動を強制しても、格納済み要素は格納時点の値を保つ
+    for (int i = 0; i < 1000; i++) {
+        r0.push(i);
+    }
+    r0[0] = 42;
+    println("rows00={rows[0][0]} rows01={rows[0][1]} r0len={r0.len()}");
+
+    // 格納後の変異は格納済み要素側に効き、元変数へは波及しない
+    rows[0].push(7);
+    rows[0][0] = 99;
+    println("rows00={rows[0][0]} rows02={rows[0][2]} rows0len={rows[0].len()} r00={r0[0]} r0len={r0.len()}");
+
+    // 空の内側スライスを格納してから成長させる（data=NULLヘッダのgrow経路）
+    int[] empty = [];
+    rows.push(empty);
+    rows[1].push(5);
+    println("rows10={rows[1][0]} rows1len={rows[1].len()} emptylen={empty.len()}");
+
+    // 配列リテラルの直接push
+    rows.push([3, 4]);
+    println("rows20={rows[2][0]} rows21={rows[2][1]} rowslen={rows.len()}");
+    return 0;
+}

@@ -206,20 +206,16 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             collect_from_stmt(*stmt);
         }
 
-        // まず戻り値の型を先に推論
-        for (auto& stmt : stmts) {
-            if (auto* ret = stmt->as<ast::ReturnStmt>()) {
-                if (ret->value) {
-                    return_type = infer_type(*ret->value);
-                    break;
-                }
-            }
-        }
-
-        // 戻り値型を設定してから文をチェック
-        current_return_type_ = return_type;
+        // 戻り値型は本体文チェック中に実行順で最初の値付きreturnから確定する（check_returnの推論モード）。
+        // 従来はトップレベルreturnを本体文チェックより前にinfer_typeしており、returnが参照する本体ローカル宣言がスコープ未定義のままUndefined variableになっていた
+        const bool saved_inference = lambda_return_inference_;
+        lambda_return_inference_ = true;
         for (auto& stmt : stmts) {
             check_statement(*stmt);
+        }
+        lambda_return_inference_ = saved_inference;
+        if (current_return_type_) {
+            return_type = current_return_type_;
         }
     }
 
@@ -250,6 +246,14 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
                            debug::Level::Debug);
         }
         // 見つからない場合は、グローバル変数や関数かもしれないので無視
+    }
+
+    // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する
+    for (const auto& cap : lambda.captures) {
+        if (closure_vars_.count(cap.name) > 0) {
+            error(current_span_,
+                  i18n::msgf(i18n::MsgId::TcCannotCaptureCapturingClosure, cap.name));
+        }
     }
 
     // 値キャプチャした変数への書き込みは元の変数に反映されないため診断で拒否する（キャプチャは読み取り専用。R4）

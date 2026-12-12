@@ -1,0 +1,27 @@
+import std::io::println;
+
+// INT_MIN / -1（および%）が全バックエンド・全最適化レベルでラップ値（div=INT_MIN、rem=0）へ確定することを検証する
+int main() {
+    // 実行時に除数-1が確定するケース（最適化の定数伝播でLLVM sdivのpoisonが顕在化していた再現系）
+    int imin = -2147483648;
+    int m1 = 1;
+    for (int i = 0; i < 2; i++) {
+        m1 = m1 - 1;
+    }
+    println("{imin / m1} {imin % m1}");
+    // 定数畳み込み経路（MIRの定数伝播で両辺が定数になるケース）
+    int im1 = -1;
+    println("{imin / im1} {imin % im1}");
+    // long版（LONG_MIN / -1）
+    long lmin = -9223372036854775807 - 1;
+    long lm1 = 1;
+    for (int i = 0; i < 2; i++) {
+        lm1 = lm1 - 1;
+    }
+    println("{lmin / lm1} {lmin % lm1}");
+    long lc1 = -1;
+    println("{lmin / lc1} {lmin % lc1}");
+    // 最小値以外の-1除算はラップせず通常の符号反転のまま
+    println("{7 / -1} {7 % -1} {-2147483647 / -1}");
+    return 0;
+}

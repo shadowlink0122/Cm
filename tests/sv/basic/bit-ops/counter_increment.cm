@@ -1,0 +1,14 @@
+//! platform: sv
+//! test: cycles=3 -> count=3, msb=0
+
+// bit[4]カウンタのインクリメント（counter + 1）が受理されて動作する回帰。
+// 従来は「Add operator requires numeric operands」で型検査拒否されていた
+
+#[input] posedge clk;
+#[output] bit[4] count = 0;
+#[output] bit[1] msb = 0;
+
+async void tick(posedge clk) {
+    count = count + 1;
+    msb = count[3:3];
+}

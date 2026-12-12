@@ -105,6 +105,31 @@ int main() {
 }
 ```
 
+## Type Inference from Function Pointer Signatures
+
+When a type parameter appears in the signature of a function pointer argument (its return type or parameter types), it is inferred from the signature of the lambda or named function you pass (v0.18.0).
+
+```cm
+import std::io::println;
+
+<T, U> U[] mapv(T[] xs, U*(T) f) {
+    U[] out = [];
+    for (int i = 0; i < xs.len(); i++) {
+        out.push(f(xs[i]));
+    }
+    return out;
+}
+
+int main() {
+    int[] xs = [1, 2, 3];
+    double[] ds = mapv(xs, (int x) => x * 0.5);  // T=int, U=double (inferred from the lambda's return type)
+    println("{ds[0]} {ds[1]} {ds[2]}");          // 0.5 1 1.5
+    return 0;
+}
+```
+
+Explicit type arguments (`mapv<int, double>(xs, f)`) take precedence over inference. A call where a type parameter appearing in an argument position cannot be inferred (for example, passing `null` as the function pointer argument) is a compile error (`Cannot infer type parameter 'U' in call to generic function 'mapv'`).
+
 ## Generic Collections and RAII
 
 Generic collections (like `Vector<T>`) have `self()` constructors and `~self()` destructors.
@@ -183,4 +208,12 @@ println("{nested.first.v} {nested.second.v}");  // 42 deep
 
 Box<Pair<int, string>> outer = Box { v: Pair { first: 5, second: "inner" } };
 println("{outer.v.first} {outer.v.second}");    // 5 inner
+```
+
+The closing `>>` of nested type arguments can also be written as-is in expressions (v0.18.0; previously a space like `Box<Box<int> >` was required).
+This works in type-qualified struct literals, static method calls, and generic function calls.
+
+```cm
+Box<Box<int>> bb = Box<Box<int>>{v: Box<int>{v: 7}};  // OK: >> without a space
+Box<Box<int>> made = Box<Box<int>>::new(Box<int>{v: 7});  // OK: nested type-argument substitution in static calls also resolves correctly
 ```

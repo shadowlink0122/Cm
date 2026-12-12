@@ -1,0 +1,11 @@
+// 回帰: 引数位置に現れる型パラメータが束縛できない呼び出しは診断で停止する（旧: 無診断で既定intの偽特殊化が生成されゴミ値/SIGSEGVになっていた）
+
+<T, U> U first(U*(T) f, T x) {
+    return f(x);
+}
+
+int main() {
+    // nullからはUもTも推論できないためコンパイルエラー
+    int r = first(null, 1);
+    return r;
+}

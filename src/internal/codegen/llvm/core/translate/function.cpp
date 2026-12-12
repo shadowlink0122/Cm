@@ -70,9 +70,10 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         blocks.clear();
         allocatedLocals.clear();
         asmReferencedLocals.clear();
+        ifaceElemPtrLocals.clear();
         // NOTE: heapAllocatedLocalsはベアメタル対応のため削除（malloc不使用）
 
-        // Bug#12修正: naked関数（ret/iret含むASM）の専用コード生成パス
+        // naked関数（ret/iret含むASM）の専用コード生成パス
         // naked関数ではalloca/load/storeを生成せず、関数引数をASMオペランドに直接マッピングする
         if (currentFunction->hasFnAttribute(llvm::Attribute::Naked)) {
             // エントリーブロック作成（ASM呼び出しのみ）
@@ -88,7 +89,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         continue;
                     auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
 
-                    // Bug#11修正: UEFIターゲットのレジスタリマップ
+                    // UEFIターゲットのレジスタリマップ
                     std::string nakedAsmCode = asmData.code;
                     if (isUefiTarget) {
                         struct RegMapping {
@@ -231,7 +232,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
             }
         }
 
-        // Hazard #45修正: パラメータlocalsの再代入を事前スキャン
+        // パラメータlocalsの再代入を事前スキャン
         // MIRで再代入されるパラメータはallocaが必要（cross-block domination回避）
         std::unordered_set<unsigned int> reassignedArgLocals;
         for (size_t bbIdx = 0; bbIdx < func.basic_blocks.size(); ++bbIdx) {
@@ -376,7 +377,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         locals[localIdx] = alloca;
                         allocatedLocals.insert(localIdx);
                     } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                        // Hazard #45修正: 再代入されるポインタ引数のみallocaに格納
+                        // 再代入されるポインタ引数のみallocaに格納
                         auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                             "arg_" + std::to_string(argIdx));
                         builder->CreateStore(&arg, alloca);
@@ -386,7 +387,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         locals[localIdx] = &arg;
                     }
                 } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                    // Hazard #45修正: 再代入される引数のみallocaに格納
+                    // 再代入される引数のみallocaに格納
                     // cross-block参照時のdomination error回避
                     auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                         "arg_" + std::to_string(argIdx));
@@ -417,15 +418,15 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     [[maybe_unused]] bool isAsmReferenced =
                         asmReferencedLocals.count(static_cast<unsigned int>(i)) > 0;
 
-                    // Hazard #45修正: 関数ポインタ型のallocaスキップを削除
+                    // 関数ポインタ型のallocaスキップを削除
                     // 以前はSSA形式で扱っていたが、cross-block参照でdomination errorが発生
                     // LLVM mem2regパスが自動的にSSA形式に最適化してくれる
-                    // 配列へのポインタ型の一時変数もallocaを生成する（Bug#9修正）
+                    // 配列へのポインタ型の一時変数もallocaを生成する（修正）
                     // 以前はSSA形式で扱っていたが、Ref(array)の結果がSSA代入されると
                     // locals[ref_result] = locals[array] (配列alloca) となり、Copy時にCreateLoad(allocatedType=[N x T])が配列全体をloadしてしまう。
                     // これにより後続のstore先(ptr alloca=8B)にバッファオーバーフローが発生。
                     // allocaを生成してstore ptr → load ptrの正しいパスを通すことで修正。
-                    // Hazard #45修正: 文字列一時変数のallocaスキップを削除
+                    // 文字列一時変数のallocaスキップを削除
                     // cross-block参照時のdomination error回避のため常にallocaを生成
 
                     // 動的配列（スライス）の場合

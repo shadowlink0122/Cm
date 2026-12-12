@@ -1,0 +1,44 @@
+//! platform: !sv
+// ペイロード4バイト以下のタグ付きユニオンを含む構造体のスライス回帰。
+// 従来はMIRのlayout_sizeが最大ペイロードを最低8バイトへクランプせず、codegenの {i32, [8 x i8]} より要素ストライドが4バイト過小になり、添字アクセスとフィールド書き込みが隣接要素を黙って破壊していた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int)
+}
+
+struct Cell {
+    Opt v;
+    int id;
+}
+
+int get(Opt o) {
+    match (o) {
+        Opt::Some(x) => { return x; }
+        Opt::None => { return -1; }
+    }
+    return -2;
+}
+
+int main() {
+    Cell a;
+    a.v = Opt::Some(1);
+    a.id = 10;
+    Cell b;
+    b.v = Opt::Some(2);
+    b.id = 20;
+    Cell[] cells = [];
+    cells.push(a);
+    cells.push(b);
+    // ストライドが正しければ各要素のidが独立して読める
+    println("id0={cells[0].id} id1={cells[1].id}");
+    // フィールド書き込みが隣接要素のタグへ波及しないこと
+    cells[0].id = 77;
+    println("after write: id0={cells[0].id} v1={get(cells[1].v)}");
+    // 配列リテラル経由のスライス化でも要素が独立していること
+    Cell[] lits = [a, b];
+    lits[1].id = 99;
+    println("lit: id0={lits[0].id} id1={lits[1].id} v0={get(lits[0].v)} v1={get(lits[1].v)}");
+    return 0;
+}

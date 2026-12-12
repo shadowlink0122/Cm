@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/base/target.hpp"
+#include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/mono/internal.hpp"
 #include "internal/mir/lowering/mono/monomorphization.hpp"
 #include "internal/mir/lowering/mono/utils.hpp"
@@ -267,6 +268,11 @@ int64_t Monomorphization::calculate_specialized_type_align(const hir::TypePtr& t
             // ポインタ幅はターゲット依存（wasm32/baremetal-armは4）
             return cm::target_pointer_size();
         case hir::TypeKind::Struct: {
+            // ペイロード付きenum（タグ付きユニオン {i32, [N x i8]}）のアライメントはUnionと同じ4
+            if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name);
+                e && e->is_tagged_union()) {
+                return 4;
+            }
             // 特殊化名・型引数を考慮した置換済みフィールド型で計算する（sizeと同一基準）
             auto fields = resolve_struct_field_types(type);
             if (fields) {
@@ -279,6 +285,10 @@ int64_t Monomorphization::calculate_specialized_type_align(const hir::TypePtr& t
             return 8;
         }
         case hir::TypeKind::Array:
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現のためポインタ幅アライメント
+            if (!type->array_size.has_value()) {
+                return cm::target_pointer_size();
+            }
             return calculate_specialized_type_align(type->element_type);
         case hir::TypeKind::Union:
             // tagged union {i32 tag, [N x i8]} のアライメントは4（layout_alignと同一基準）
@@ -321,6 +331,18 @@ int64_t Monomorphization::calculate_specialized_type_size(const hir::TypePtr& ty
             // ポインタ幅はターゲット依存（wasm32/baremetal-armは4）
             return cm::target_pointer_size();
         case hir::TypeKind::Struct: {
+            // ペイロード付きenum（タグ付きユニオン {i32 tag, [N x i8] payload}）はenum定義からallocサイズを計算する。
+            // 従来は__TaggedUnion_名がresolve_struct_field_typesで解決できずフォールバックの8になり、
+            // 特殊化内のcm_slice_new再計算が初期loweringの正しいストライドを8で上書きしてペイロードが切り捨てられていた
+            if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name);
+                e && e->is_tagged_union()) {
+                return layout::tagged_union_size_of(
+                    *e,
+                    [this](const hir::TypePtr& ft) { return calculate_specialized_type_size(ft); },
+                    [this](const hir::TypePtr& ft) {
+                        return calculate_specialized_type_align(ft);
+                    });
+            }
             // 自然アライメントのCレイアウトで計算する（従来のフィールド数×8はcodegenの実レイアウトとずれ、memcpyサイズ・要素ストライドの不一致で隣接データを破壊していた）
             // 特殊化名（フラット名・'$'エンコード名）は型引数を復元し置換済みフィールドで計算する（C9）
             auto fields = resolve_struct_field_types(type);
@@ -342,7 +364,8 @@ int64_t Monomorphization::calculate_specialized_type_size(const hir::TypePtr& ty
                 return calculate_specialized_type_size(type->element_type) *
                        type->array_size.value();
             }
-            return 8;
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現（wasm32は4バイト）
+            return cm::target_pointer_size();
         case hir::TypeKind::Union: {
             // tagged union {i32 tag, [N x i8] payload} のallocサイズ（LoweringContext::layout_sizeと同一基準）。
             // ペイロード = 最大バリアントサイズ（最低8バイト）。変種はtype_args/UnionType::variants両対応

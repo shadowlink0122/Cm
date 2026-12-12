@@ -183,6 +183,13 @@ static std::string emitBuiltinCallExact(const std::string& name,
         }
         return "console.log(__cm_fmt_double(" + argStrs[0] + "))";
     }
+    if (name == "cm_println_float") {
+        // floatはf32精度へ丸めた最短表現で表示する（従来はdouble整形で桁が分裂していた）
+        if (argStrs.empty()) {
+            return "console.log()";
+        }
+        return "console.log(__cm_fmt_float(" + argStrs[0] + "))";
+    }
     if (name == "cm_println_long") {
         // BigIntのconsole.log直渡しは"10n"表記になるため、64bit符号再解釈のうえStringで整形（H5）
         if (argStrs.empty()) {
@@ -288,6 +295,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     if (name == "cm_double_to_string" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
+    if (name == "cm_float_to_string" && argStrs.size() >= 1) {
+        // floatはf32精度の最短表現で文字列化する
+        return "__cm_fmt_float(" + argStrs[0] + ")";
+    }
     if (name == "cm_bool_to_string" && argStrs.size() >= 1) {
         return "String(" + argStrs[0] + ")";
     }
@@ -304,6 +315,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
     if (name == "cm_format_double" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
+    }
+    if (name == "cm_format_float" && argStrs.size() >= 1) {
+        // floatはf32精度の最短表現で整形する
+        return "__cm_fmt_float(" + argStrs[0] + ")";
     }
     if (name == "cm_format_bool" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + " ? \"true\" : \"false\")";
@@ -336,6 +351,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     // print系
     if (name == "cm_print_double" && argStrs.size() >= 1) {
         return "process.stdout.write(__cm_fmt_double(" + argStrs[0] + "))";
+    }
+    if (name == "cm_print_float" && argStrs.size() >= 1) {
+        // floatはf32精度へ丸めた最短表現で表示する
+        return "process.stdout.write(__cm_fmt_float(" + argStrs[0] + "))";
     }
     if (name == "cm_print_long" && argStrs.size() >= 1) {
         return "process.stdout.write(String(BigInt.asIntN(64, __cm_big(" + argStrs[0] + "))))";
@@ -410,10 +429,13 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".includes(" + argStrs[1] + ")";
     }
     if (name == "__builtin_string_repeat" && argStrs.size() >= 2) {
-        return argStrs[0] + ".repeat(" + argStrs[1] + ")";
+        // 負数カウントはnativeランタイムのclamp（count <= 0 → 空文字列）と一致させる（JSのrepeatはRangeErrorでクラッシュする）。
+        // Number()はBigIntカウント（long等）のToIntegerOrInfinity TypeErrorも防ぐ
+        return argStrs[0] + ".repeat(Math.max(0, Number(" + argStrs[1] + ")))";
     }
     if (name == "__builtin_string_replace" && argStrs.size() >= 3) {
-        return argStrs[0] + ".replace(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 置換文字列を関数置換で渡し、JSの特殊パターン（$&・$$・$'等）展開を無効化してnativeのリテラル置換と一致させる
+        return argStrs[0] + ".replace(" + argStrs[1] + ", () => (" + argStrs[2] + "))";
     }
     if (name == "__builtin_string_slice" && argStrs.size() >= 3) {
         return argStrs[0] + ".slice(" + argStrs[1] + ", " + argStrs[2] + ")";
@@ -549,19 +571,42 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ")." + method + "((x) => " + argStrs[2] + "(" + caps +
                "x))";
     }
+    // sortBy（クロージャー版）: キャプチャは[3..]で、比較子は(キャプチャ..., a, b)の並びで受ける
+    if (name.rfind("__builtin_array_sortBy", 0) == 0 && name.size() > 8 &&
+        name.compare(name.size() - 8, 8, "_closure") == 0 && argStrs.size() >= 4) {
+        std::string caps;
+        for (size_t i = 3; i < argStrs.size(); ++i) {
+            caps += argStrs[i] + ", ";
+        }
+        return "[...__cm_unwrap(" + argStrs[0] + ")].sort((a, b) => " + argStrs[2] + "(" + caps +
+               "a, b))";
+    }
 
-    // スライス操作
+    // スライス操作。
+    // 範囲外・空スライスの読みはランタイム規約（native/wasmと同じ0返却）に合わせ??でフォールバックする（素のa[idx]はundefinedになり演算をNaN汚染していた）
     if ((name == "cm_slice_get_i8" || name == "cm_slice_get_i16" || name == "cm_slice_get_i32" ||
-         name == "cm_slice_get_i64" || name == "cm_slice_get_f32" || name == "cm_slice_get_f64" ||
-         name == "cm_slice_get_ptr") &&
+         name == "cm_slice_get_f32" || name == "cm_slice_get_f64") &&
         argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "]";
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0)";
     }
-    if ((name == "cm_slice_first_i32" || name == "cm_slice_first_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[0]";
+    if (name == "cm_slice_get_i64" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0n)";
     }
-    if ((name == "cm_slice_last_i32" || name == "cm_slice_last_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1]";
+    if (name == "cm_slice_get_ptr" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? null)";
+    }
+    if (name == "cm_slice_first_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0)";
+    }
+    if (name == "cm_slice_first_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0n)";
+    }
+    if (name == "cm_slice_last_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1] ?? 0)";
+    }
+    if (name == "cm_slice_last_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] +
+               ").length - 1] ?? 0n)";
     }
     if ((name == "cm_slice_push_i8" || name == "cm_slice_push_i16" || name == "cm_slice_push_i32" ||
          name == "cm_slice_push_i64" || name == "cm_slice_push_f32" ||
@@ -582,10 +627,25 @@ static std::string emitBuiltinCallExact(const std::string& name,
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
         return "({__arr: __cm_unwrap(" + argStrs[0] + "), __idx: " + argStrs[1] + "})";
     }
-    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_i64" ||
-         name == "cm_slice_pop_f32" || name == "cm_slice_pop_f64" || name == "cm_slice_pop_ptr") &&
+    if (name == "cm_slice_elem_ptr_for_store" && argStrs.size() >= 2) {
+        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない
+        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
+    }
+    if (name == "cm_slice_subslice_ref_for_store" && argStrs.size() >= 2) {
+        // 格納経路の内側スライス参照: 範囲外は使い捨ての空配列へ吸収する
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? [])";
+    }
+    // 空スライスのpopはランタイム規約（0返却）に合わせる
+    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_f32" ||
+         name == "cm_slice_pop_f64") &&
         argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ").pop()";
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0)";
+    }
+    if (name == "cm_slice_pop_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0n)";
+    }
+    if (name == "cm_slice_pop_ptr" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? null)";
     }
     if (name == "cm_slice_pop_blob" && argStrs.size() >= 1) {
         return "__cm_unwrap(" + argStrs[0] + ").pop()";
@@ -611,7 +671,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] = " + argStrs[2] + ")";
     }
     if (name == "cm_slice_push_slice" && argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
+        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、JSも参照pushではなく1段の配列コピーを格納して意味論を揃える
+        return "__cm_unwrap(" + argStrs[0] + ").push([...__cm_unwrap(" + argStrs[1] + ")])";
     }
     if (name == "malloc" && argStrs.size() >= 1) {
         return "{value: 0}";

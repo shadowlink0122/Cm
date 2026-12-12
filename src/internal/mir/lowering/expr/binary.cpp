@@ -243,9 +243,10 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             }
 
             // 中間スライス段（要素がスライス）は参照版subsliceで内側ヘッダへ降下する（W2）。
-            // 最終要素段は要素ポインタ経由のデリファレンス格納にする
+            // 最終要素段は要素ポインタ経由のデリファレンス格納にする。
+            // 格納経路は範囲外でNULLではなくシンク/空ヘッダを返すfor_store系を使い、OOB書き込みを無害なno-opにする
             const std::string get_func =
-                elem_is_slice ? "cm_slice_get_subslice_ref" : "cm_slice_get_element_ptr";
+                elem_is_slice ? "cm_slice_subslice_ref_for_store" : "cm_slice_elem_ptr_for_store";
             hir::TypePtr dest_type = elem_is_slice ? elem_type : hir::make_pointer(elem_type);
             LocalId elem_ptr = ctx.new_temp(dest_type);
             BlockId next_block = ctx.new_block();
@@ -458,7 +459,7 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
                      rhs_type->kind == hir::TypeKind::Float) {
                 result_type = hir::make_float();
             }
-            // longがあればlong（unsigned区別: Bug2修正）
+            // longがあればlong（unsigned区別）
             else if (lhs_type->kind == hir::TypeKind::Long ||
                      rhs_type->kind == hir::TypeKind::Long ||
                      lhs_type->kind == hir::TypeKind::ULong ||
@@ -585,7 +586,7 @@ std::optional<LocalId> ExprLowering::try_lower_string_concat_chain(const hir::Hi
 }
 
 // lower_binaryの腕: 代入RHSが配列リテラルの場合の直接要素書き込み（非該当ならnullopt）
-// Bug#14修正: 右辺が配列リテラルの場合、temp経由のcopyを避けて
+// 右辺が配列リテラルの場合、temp経由のcopyを避けて
 // 直接ターゲット変数の各インデックスに要素を書き込む。
 // temp経由copyでは構造体要素の配列で正しくコピーされない問題がある。
 std::optional<LocalId> ExprLowering::try_lower_assign_array_literal_unroll(

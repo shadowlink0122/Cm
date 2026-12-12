@@ -1,4 +1,4 @@
-// Bug#5回帰テスト: LICM がASM出力変数をループ不変と誤判定しないことを確認
+// 回帰テスト: LICM がASM出力変数をループ不変と誤判定しないことを確認
 // LICMパスがASM出力制約(=r, +r)の変数をmodified_localsに追加し、while条件のプレヘッダへの不正ホイストを防ぐことを検証
 
 import std::io::println;
@@ -30,7 +30,7 @@ int main() {
         println("case2 inc_val: {inc_val}");
 
         // ケース3: ASM出力変数を比較条件で使用（!= 0パターン）
-        // Bug#5の元の症状を模倣
+        // の元の症状を模倣
         int iterations = 0;
         int flag = 1;
         while (flag != 0) {

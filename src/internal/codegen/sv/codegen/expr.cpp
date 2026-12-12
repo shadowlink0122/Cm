@@ -15,6 +15,28 @@
 
 namespace cm::codegen::sv {
 
+// スプライス時の幅自己確定（W'(...)）の対象となる整数スカラ型か。
+// bool（1bit論理値）・bitベクタ・SV固有型はサイズキャストで意味が変わり得るため対象外
+static bool is_width_wrap_target(const hir::TypePtr& t) {
+    if (!t)
+        return false;
+    switch (t->kind) {
+        case hir::TypeKind::Tiny:
+        case hir::TypeKind::UTiny:
+        case hir::TypeKind::Short:
+        case hir::TypeKind::UShort:
+        case hir::TypeKind::Int:
+        case hir::TypeKind::UInt:
+        case hir::TypeKind::Long:
+        case hir::TypeKind::ULong:
+        case hir::TypeKind::ISize:
+        case hir::TypeKind::USize:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // === Place（左辺値）生成 ===
 
 std::string SVCodeGen::emitPlace(const mir::MirPlace& place, const mir::MirFunction& func) {
@@ -160,6 +182,18 @@ std::string SVCodeGen::emitOperand(const mir::MirOperand& operand, const mir::Mi
                 auto it = temp_trees_.find(place.local);
                 if (it != temp_trees_.end()) {
                     result = it->second->to_string();
+                    // 非Atomツリーはテンポラリの宣言幅でサイズキャストし、MIRの評価幅境界を保存する。
+                    // スプライスで式が合成されるとSVの自己確定幅が式全体へ広がり、utinyの8bitラップやint積の32bitラップが消えていた
+                    if (it->second->kind() != SVExpr::Kind::Atom &&
+                        place.local < func.locals.size()) {
+                        const auto& decl_type = func.locals[place.local].type;
+                        if (is_width_wrap_target(decl_type)) {
+                            int w = getBitWidth(decl_type);
+                            if (w > 0) {
+                                result = std::to_string(w) + "'(" + result + ")";
+                            }
+                        }
+                    }
                     spliced = true;
                 }
             }
@@ -168,8 +202,10 @@ std::string SVCodeGen::emitOperand(const mir::MirOperand& operand, const mir::Mi
             }
             // target_width が指定されており、変数のビット幅が狭い場合はキャストを挿入
             // (int(32bit) + ushort(16bit) の混合演算での WIDTHEXPAND 警告防止)
-            if (target_width > 0 && operand.type) {
-                int var_width = getBitWidth(operand.type);
+            // 型未設定のオペランド（スプライスされたテンポラリ等）はローカル宣言の型で解決する
+            if (const auto resolved_type = resolve_operand_type(operand, func);
+                target_width > 0 && resolved_type) {
+                int var_width = getBitWidth(resolved_type);
                 if (var_width > 0 && var_width < target_width) {
                     result = std::to_string(target_width) + "'(" + result + ")";
                 }
@@ -244,15 +280,29 @@ SVExprPtr SVCodeGen::buildOperandTree(const mir::MirOperand& op, const mir::MirF
             if (place->projections.empty()) {
                 auto it = temp_trees_.find(place->local);
                 if (it != temp_trees_.end()) {
-                    // 幅拡張キャストが必要な場合はキャスト構文で原子化する
-                    if (target_width > 0 && op.type) {
-                        int var_width = getBitWidth(op.type);
-                        if (var_width > 0 && var_width < target_width) {
-                            return SVExpr::atom(std::to_string(target_width) + "'(" +
-                                                it->second->to_string() + ")");
+                    SVExprPtr tree = it->second;
+                    // 非Atomツリーはテンポラリの宣言幅でサイズキャストし、MIRの評価幅境界を保存する
+                    if (tree->kind() != SVExpr::Kind::Atom && place->local < func.locals.size()) {
+                        const auto& decl_type = func.locals[place->local].type;
+                        if (is_width_wrap_target(decl_type)) {
+                            int w = getBitWidth(decl_type);
+                            if (w > 0) {
+                                tree = SVExpr::atom(std::to_string(w) + "'(" + tree->to_string() +
+                                                    ")");
+                            }
                         }
                     }
-                    return it->second;
+                    // 幅拡張キャストが必要な場合はキャスト構文で原子化する
+                    // （型未設定のテンポラリはローカル宣言の型で解決する）
+                    if (const auto resolved_type = resolve_operand_type(op, func);
+                        target_width > 0 && resolved_type) {
+                        int var_width = getBitWidth(resolved_type);
+                        if (var_width > 0 && var_width < target_width) {
+                            return SVExpr::atom(std::to_string(target_width) + "'(" +
+                                                tree->to_string() + ")");
+                        }
+                    }
+                    return tree;
                 }
             }
         }
@@ -304,15 +354,18 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
         case mir::MirRvalue::BinaryOp: {
             const auto& bin = std::get<mir::MirRvalue::BinaryOpData>(rvalue.data);
             // ビット幅推論はemitRvalueのテキスト経路と同一ロジック
+            // （型未設定のオペランドはローカル宣言の型で解決し、定数が8'd2等の変数側の幅で出るようにする）
             int lhs_tw = 0, rhs_tw = 0;
             if (bin.lhs && bin.rhs) {
+                const auto lhs_type = resolve_operand_type(*bin.lhs, func);
+                const auto rhs_type = resolve_operand_type(*bin.rhs, func);
                 if (bin.lhs->kind == mir::MirOperand::Constant &&
-                    bin.rhs->kind != mir::MirOperand::Constant && bin.rhs->type) {
-                    lhs_tw = getBitWidth(bin.rhs->type);
+                    bin.rhs->kind != mir::MirOperand::Constant && rhs_type) {
+                    lhs_tw = getBitWidth(rhs_type);
                 }
                 if (bin.rhs->kind == mir::MirOperand::Constant &&
-                    bin.lhs->kind != mir::MirOperand::Constant && bin.lhs->type) {
-                    rhs_tw = getBitWidth(bin.lhs->type);
+                    bin.lhs->kind != mir::MirOperand::Constant && lhs_type) {
+                    rhs_tw = getBitWidth(lhs_type);
                 }
             }
             if (target_width > 0) {
@@ -325,11 +378,16 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
             SVExprPtr rhs = bin.rhs ? buildOperandTree(*bin.rhs, func, rhs_tw) : SVExpr::atom("0");
 
             // 混合ビット幅の拡張キャスト（キャスト構文は自己完結のため原子化）
+            // （型未設定のオペランドはローカル宣言の型で解決する）
             int lhs_w = 0, rhs_w = 0;
-            if (bin.lhs && bin.lhs->type)
-                lhs_w = getBitWidth(bin.lhs->type);
-            if (bin.rhs && bin.rhs->type)
-                rhs_w = getBitWidth(bin.rhs->type);
+            if (bin.lhs) {
+                if (const auto t = resolve_operand_type(*bin.lhs, func))
+                    lhs_w = getBitWidth(t);
+            }
+            if (bin.rhs) {
+                if (const auto t = resolve_operand_type(*bin.rhs, func))
+                    rhs_w = getBitWidth(t);
+            }
             if (lhs_w > 0 && rhs_w > 0 && lhs_w != rhs_w) {
                 int wider = std::max(lhs_w, rhs_w);
                 if (lhs_w < rhs_w && bin.lhs->kind != mir::MirOperand::Constant) {

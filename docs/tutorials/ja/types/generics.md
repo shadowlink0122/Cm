@@ -105,6 +105,31 @@ int main() {
 }
 ```
 
+## 関数ポインタ引数のシグネチャからの型推論
+
+型パラメータが関数ポインタ引数のシグネチャ（戻り値型・引数型）に現れる場合も、渡したラムダや名前付き関数のシグネチャから推論されます（v0.18.0）。
+
+```cm
+import std::io::println;
+
+<T, U> U[] mapv(T[] xs, U*(T) f) {
+    U[] out = [];
+    for (int i = 0; i < xs.len(); i++) {
+        out.push(f(xs[i]));
+    }
+    return out;
+}
+
+int main() {
+    int[] xs = [1, 2, 3];
+    double[] ds = mapv(xs, (int x) => x * 0.5);  // T=int、U=double（ラムダの戻り値型から推論）
+    println("{ds[0]} {ds[1]} {ds[2]}");          // 0.5 1 1.5
+    return 0;
+}
+```
+
+明示型引数（`mapv<int, double>(xs, f)`）は推論より優先されます。引数位置に現れる型パラメータが推論できない呼び出し（例: 関数ポインタ引数に`null`を渡す）はコンパイルエラーになります（`Cannot infer type parameter 'U' in call to generic function 'mapv'`）。
+
 ## ジェネリックコレクションのRAII
 
 ジェネリックコレクション（`Vector<T>`など）は、`self()`コンストラクタと`~self()`デストラクタを持ちます。
@@ -148,7 +173,7 @@ int main() {
 
 ---
 
-**最終更新:** 2026-02-08
+**最終更新:** 2026-12-13
 
 ---
 
@@ -184,4 +209,12 @@ println("{nested.first.v} {nested.second.v}");  // 42 deep
 
 Box<Pair<int, string>> outer = Box { v: Pair { first: 5, second: "inner" } };
 println("{outer.v.first} {outer.v.second}");    // 5 inner
+```
+
+式の中でもネストした型引数の終端 `>>` をそのまま書けます（v0.18.0。従来は `Box<Box<int> >` のような空白が必要でした）。
+型名を明示した構造体リテラル・静的メソッド呼び出し・ジェネリック関数呼び出しの全てで有効です。
+
+```cm
+Box<Box<int>> bb = Box<Box<int>>{v: Box<int>{v: 7}};  // OK: 空白なしの>>
+Box<Box<int>> made = Box<Box<int>>::new(Box<int>{v: 7});  // OK: 静的メソッドのネスト型引数置換も正しく解決される
 ```

@@ -1,0 +1,8 @@
+// 連鎖比較a < b < cが(a < b)のbool×数値比較として拒否される
+int main() {
+    int a = 1;
+    int b = 2;
+    int c = 3;
+    bool r = a < b < c;
+    return 0;
+}

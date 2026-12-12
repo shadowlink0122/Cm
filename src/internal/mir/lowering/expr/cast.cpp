@@ -41,6 +41,9 @@ LocalId ExprLowering::convert_to_string(LocalId value, const hir::TypePtr& type,
                 conv_func = "cm_ulong_to_string";
                 break;
             case hir::TypeKind::Float:
+                // floatはfloat精度の最短round-trip整形を使う（doubleへ集約すると型情報が失われる）
+                conv_func = "cm_float_to_string";
+                break;
             case hir::TypeKind::Double:
                 conv_func = "cm_double_to_string";
                 break;
@@ -119,7 +122,7 @@ LocalId ExprLowering::lower_cast(const hir::HirCast& cast, LoweringContext& ctx)
     }
 
     // 配列→ポインタ型キャストの場合、array-to-pointer decay（暗黙的Ref）を挿入
-    // Bug#9修正: パーサーは &b as void* を &(b as void*) として解析する
+    // パーサーは &b as void* を &(b as void*) として解析する
     // b as void* で配列全体がコピーされるのを防ぐため、配列のアドレスを取得してからポインタキャストを行う
     if (target_type &&
         (target_type->kind == hir::TypeKind::Pointer ||

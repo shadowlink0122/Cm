@@ -328,7 +328,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
     }
 
     // 関数作成
-    // Bug#45修正: 同名の既存関数がvoid()で先に作成されている場合がある（MIR内にarg_locals空のエントリと非空のエントリが重複して存在するため）
+    // 同名の既存関数がvoid()で先に作成されている場合がある（MIR内にarg_locals空のエントリと非空のエントリが重複して存在するため）
     // シグネチャ不一致の既存関数を削除してから正しいシグネチャで再作成
     if (auto existingFunc = module->getFunction(func.name)) {
         if (existingFunc->getFunctionType() != funcType) {
@@ -361,7 +361,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         llvmFunc->addFnAttr(llvm::Attribute::NoInline);
     }
 
-    // Bug#11/12修正: ASM文を含む関数にnoinline属性を追加
+    // ASM文を含む関数にnoinline属性を追加
     // MIRレベルではshould_inlineで抑制済みだが、LLVMの最適化パスによる
     // インライン展開も防止する必要がある（レジスタ割当変更・ret先不在を防ぐ）
     {
@@ -377,7 +377,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
                 if (stmt->kind == mir::MirStatement::Asm) {
                     hasAsm = true;
                     const auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
-                    // Bug#12修正: ASMコード内にret/iret命令があるか検出
+                    // ASMコード内にret/iret命令があるか検出
                     std::string code = asmData.code;
                     for (size_t p = 0; p < code.size(); ++p) {
                         bool found = false;
@@ -410,7 +410,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         }
         if (hasAsm) {
             llvmFunc->addFnAttr(llvm::Attribute::NoInline);
-            // Bug#12修正: ret/iretを含む純ASM関数にのみNaked属性を付与
+            // ret/iretを含む純ASM関数にのみNaked属性を付与
             // Naked属性でprologue/epilogue除去（operandの有無に関わらず）
             // 注意: ASMとCmコードが混在する関数（例: syscall_entry）には
             // Naked属性を付与しない。Naked関数ではASM文のみ出力されるため、混在関数の通常コード（関数呼び出し等）が省略されてGPFを引き起こす
@@ -420,15 +420,15 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         }
     }
 
-    // Bug#1修正: UEFIターゲットでは全関数にWin64呼出規約を設定
+    // UEFIターゲットでは全関数にWin64呼出規約を設定
     // UEFIはWindows x64 ABIを使用（RCX, RDX, R8, R9）
     // efi_mainだけでなく全関数に適用しないと3引数以上の関数でポインタが破損する
     if (isUefiTarget) {
         llvmFunc->setCallingConv(llvm::CallingConv::Win64);
-        // Bug#13修正: LLVMのO2パイプラインのインライン展開を防止
+        // LLVMのO2パイプラインのインライン展開を防止
         // インライン展開されるとefi_mainの引数レジスタ(rcx/rdx)がインライン展開されたコードのself/引数として上書きされ、UEFIデータ構造が破壊される
         llvmFunc->addFnAttr(llvm::Attribute::NoInline);
-        // Bug#17修正: スタックプローブ無効化
+        // スタックプローブ無効化
         // LLVMはWindowsターゲットで4KB以上のスタックフレームに___chkstk_msを挿入するが、UEFI/ベアメタル環境ではこの関数が存在しないためリンクエラーになる
         llvmFunc->addFnAttr("no-stack-arg-probe");
         // efi_mainはDLLExportで最適化除去を防ぎ、optnoneで全最適化を無効化

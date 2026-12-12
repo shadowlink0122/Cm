@@ -430,7 +430,7 @@ std::string SVCodeGen::translateSvaExpr(const hir::HirExpr& expr) {
             return translateSvaExpr(*c.args[0]) + " |-> " + translateSvaExpr(*c.args[1]);
         }
         if (c.func_name == "implies_next" && c.args.size() == 2) {
-            // a |=> b は a |-> ##1 b の略記のため、同じく $past(a, 1) |-> b で出力する
+            // a |=> b は a |-> # b の略記のため、同じく $past(a, 1) |-> b で出力する
             return "$past(" + translateSvaExpr(*c.args[0]) + ", 1) |-> " +
                    translateSvaExpr(*c.args[1]);
         }

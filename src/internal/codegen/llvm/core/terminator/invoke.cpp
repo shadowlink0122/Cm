@@ -19,13 +19,16 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
                                         const std::string& funcName,
                                         std::vector<llvm::Value*>& args) {
     // HOFごとのレイアウト: キャプチャ引数の開始位置と、サンクがenvの後に受け取る
-    // 追加パラメータ数（map/filter/述語系=要素1個、reduce=アキュムレータ+要素の2個）
+    // 追加パラメータ数（map/filter/述語系=要素1個、reduce=アキュムレータ+要素の2個、sortBy=比較する要素2個）
     size_t caps_start = 3;
     size_t extra_params = 1;
     const bool isReduce = funcName.find("_reduce_") != std::string::npos;
+    const bool isSortBy = funcName.find("_sortBy") != std::string::npos;
     if (isReduce) {
         caps_start = 4;  // [arr, size, fn, init, cap0...]
         extra_params = 2;
+    } else if (isSortBy) {
+        extra_params = 2;  // 比較子は(a, b)の2要素を取る（キャプチャ開始位置はmap等と同じ）
     }
 
     if (args.size() < caps_start + 1) {
@@ -98,6 +101,8 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
         retTy = ctx.getI8Type();
     } else if (isForEach) {
         retTy = ctx.getVoidType();
+    } else if (isSortBy) {
+        retTy = i32Ty;  // 比較子は要素型によらずint（負・0・正）を返す
     }
 
     // 環境配列は関数エントリブロックへalloca（ループ内呼び出しでスタックが伸び続けるのを防ぐ）
@@ -131,12 +136,15 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
     std::string thunkName = lambdaName + "$env_thunk_" + variant;
     llvm::Function* thunk = module->getFunction(thunkName);
     if (!thunk) {
-        // サンクの引数: env + （reduceはacc, elem / それ以外はelem）
+        // サンクの引数: env + （reduceはacc, elem / sortByはelem, elem / それ以外はelem）
         std::vector<llvm::Type*> thunkParams = {ptrTy};
         if (isReduce) {
             thunkParams.push_back(accTy);  // acc（混合幅版は要素型と異なる）
         }
         thunkParams.push_back(elemTy);  // elem
+        if (isSortBy) {
+            thunkParams.push_back(elemTy);  // 比較子の第2要素
+        }
         auto* thunkTy = llvm::FunctionType::get(retTy, thunkParams, false);
         thunk = llvm::Function::Create(thunkTy, llvm::Function::InternalLinkage, thunkName, module);
         auto* entry = llvm::BasicBlock::Create(ctx.getContext(), "entry", thunk);
@@ -223,7 +231,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             return n;
         };
 
-        // Bug#45修正: functionsテーブルのcalleeが不正なシグネチャ(void())の場合がある
+        // functionsテーブルのcalleeが不正なシグネチャ(void())の場合がある
         // convertFunctionSignatureがMIR内のarg_locals空の関数をvoid()で作成するため。
         // 実引数の数とcalleeの引数数が一致しない場合はcalleeを無効化する。
         // ただしvarargs関数は引数数 >= パラメータ数ならOK
@@ -239,7 +247,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
         }
 
         if (!callee) {
-            // Bug#45修正: ベース名の前方一致でfunctionsマップを検索
+            // ベース名の前方一致でfunctionsマップを検索
             for (const auto& [fName, fFunc] : functions) {
                 if (fFunc && fName.find(funcName + "_") == 0 &&
                     fFunc->getFunctionType()->getNumParams() == expected_params(fFunc)) {
@@ -281,7 +289,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             }
         }
         if (!callee) {
-            // Bug#45修正: import先のexport関数がprogram.functionsに含まれない場合、declareExternalFunctionのvoid()フォールバックに到達する。
+            // import先のexport関数がprogram.functionsに含まれない場合、declareExternalFunctionのvoid()フォールバックに到達する。
             // 実引数のLLVM型とdestinationの戻り値型から正しいFunctionTypeを構築して宣言する。
             std::vector<llvm::Type*> paramTypes;
             for (const auto& arg : args) {
@@ -532,8 +540,25 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
                 }
             }
 
+            // インターフェイス要素ポインタの保持: cm_slice_get_element_ptrの戻り値はfat pointer格納スロットの実アドレスだが、*InterfaceはconvertTypeでfat pointer値型にマップされるため、下のptr→structロードに入ると要素アドレスが失われv[0]=xのderef格納がスライス実体に届かなくなる。
+            // 生ポインタのまま格納し、Deref投影を実デリファレンスへ切り替えるためにローカルを記録する
+            bool keepIfaceElemPtr = false;
+            if ((funcName == "cm_slice_get_element_ptr" ||
+                 funcName == "cm_slice_elem_ptr_for_store") &&
+                result->getType()->isPointerTy() && currentMIRFunction &&
+                destLocal < currentMIRFunction->locals.size()) {
+                const auto& destHirType = currentMIRFunction->locals[destLocal].type;
+                if (destHirType && destHirType->kind == hir::TypeKind::Pointer &&
+                    destHirType->element_type &&
+                    destHirType->element_type->kind == hir::TypeKind::Struct &&
+                    isInterfaceType(destHirType->element_type->name)) {
+                    keepIfaceElemPtr = true;
+                    ifaceElemPtrLocals.insert(destLocal);
+                }
+            }
+
             // 型変換が必要な場合
-            if (destType && result->getType() != destType) {
+            if (!keepIfaceElemPtr && destType && result->getType() != destType) {
                 // bool戻り値（i1）をメモリ格納用（i8）に変換
                 if (result->getType()->isIntegerTy(1) && destType->isIntegerTy(8)) {
                     resultToStore = builder->CreateZExt(result, ctx.getI8Type(), "bool_ext");

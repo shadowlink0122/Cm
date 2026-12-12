@@ -21,6 +21,7 @@ char* cm_format_uint(unsigned int value);
 char* cm_format_long(long long value);
 char* cm_format_ulong(unsigned long long value);
 char* cm_format_double(double value);
+char* cm_format_float(float value);
 
 // 内部ヘルパー: 文字列を標準出力に書き込む
 static inline void cm_print_str(const char* str) {
@@ -204,7 +205,12 @@ void cm_print_float(float value) {
 #ifdef CM_NO_STD
     (void)value;
 #else
-    cm_print_double((double)value);
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
+    char* str = cm_format_float(value);
+    if (str) {
+        cm_print_str(str);
+        cm_string_free((char*)str);
+    }
 #endif
 }
 
@@ -212,7 +218,12 @@ void cm_println_float(float value) {
 #ifdef CM_NO_STD
     (void)value;
 #else
-    cm_println_double((double)value);
+    char* str = cm_format_float(value);
+    if (str) {
+        cm_print_str(str);
+        cm_write_stdout("\n", 1);
+        cm_string_free((char*)str);
+    }
 #endif
 }
 

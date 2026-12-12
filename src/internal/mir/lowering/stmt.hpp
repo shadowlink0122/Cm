@@ -22,6 +22,10 @@ class StmtLowering : public MirLoweringBase {
     // 文のlowering
     void lower_statement(const hir::HirStmt& stmt, LoweringContext& ctx);
 
+    // 関数退出時のクリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し）を生成する。
+    // return文と?演算子の早期return経路が同じ順序（defer→dtor→return）を共有する（実装はstmt/scope.cpp）
+    void emit_function_exit_cleanup(LoweringContext& ctx);
+
    private:
     // let文のlowering
     void lower_let(const hir::HirLet& let, LoweringContext& ctx);
@@ -55,6 +59,13 @@ class StmtLowering : public MirLoweringBase {
 
     // スコープ終了時のデストラクタ呼び出しを生成
     void emit_scope_destructors(LoweringContext& ctx);
+
+    // 指定したデストラクタ変数列の呼び出しを生成（break/continueのスコープ横断脱出用。実装はstmt/scope.cpp）
+    void emit_destructor_calls(const std::vector<std::pair<LocalId, std::string>>& vars,
+                               LoweringContext& ctx);
+
+    // 文列を独立したdeferスコープ境界で下げる（if/matchアーム・switch case・ループ本体共通。退出時にdefer逆順→デストラクタの順で発火し、lower_blockと同一規約にする）
+    void lower_scoped_stmts(const std::vector<hir::HirStmtPtr>& stmts, LoweringContext& ctx);
 
     // 文単位一時オブジェクトのトラッキング開始/終了（C12 dropパス、実装はstmt/temp_drop.cpp）
     void begin_stmt_temp_scope(LoweringContext& ctx);

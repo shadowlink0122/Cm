@@ -502,6 +502,7 @@ enum class MsgId : int {
     TcCannotAssignThroughConstPointer,
     TcCannotAssignThroughPointerConst,
     TcTypeDoesNotImplementOperator,
+    TcStructComparisonRequiresEq,
     TcAssignmentTypeMismatch,
     TcAddOperatorRequiresNumericOperands,
     TcSubOperatorRequiresNumericOperands,
@@ -585,6 +586,14 @@ enum class MsgId : int {
     TcPrintAggregateUnsupported,
     PsTupleUnsupported,
     TcImplicitDtorCopy,
+    TcCannotReassignClosureVar,
+    TcCannotAssignCapturingClosure,
+    TcCannotCaptureCapturingClosure,
+    TcCannotInferTypeParameter,
+    TcCannotReturnCapturingClosure,
+    TcComparisonBoolNumericRequiresCast,
+    TcArrayIndexOutOfBounds,
+    TypeMoveOfOuterVariableInLoop,
     Count,
 };
 

@@ -1,0 +1,20 @@
+// ネストジェネリクスの静的メソッド呼び出しBox<Box<int>>::name()で>>が終端として認識される回帰。
+// 従来は式位置の型引数ループがGtGt分割の仮想'>'を認識できず「Expected type」で構文エラーになっていた
+import std::io::println;
+
+struct Box<T> {
+    T v;
+}
+
+impl<T> Box<T> {
+    static int kind() {
+        return 1;
+    }
+}
+
+int main() {
+    const int k1 = Box<int>::kind();
+    const int k2 = Box<Box<int>>::kind();
+    println("k1={k1} k2={k2}");
+    return 0;
+}

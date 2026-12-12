@@ -358,6 +358,12 @@ int main() {
 
 ## Copying Structs
 
+### Copy semantics (unified in v0.18.0)
+
+A plain struct copy (`Bag b = a;`) is a shallow copy, and slice fields share their header (the original and the copy see the same data).
+For an independent duplicate, use `clone()` from `#[derive(Clone)]` (slice fields are copied one level deep, so changes to the clone do not propagate back).
+Both semantics are identical on every backend.
+
 ### Pass by Value
 
 ```cm
@@ -413,11 +419,13 @@ Point p;
 
 ### ❌ Direct Comparison
 
+Comparing structs with `==` / `!=` requires an `Eq` implementation. Comparing without one is a compile error (diagnostics tightened in v0.18.0).
+
 ```cm
 Point p1(10, 20);
 Point p2(10, 20);
-// if (p1 == p2) { }  // Error: == operator not defined
-// Solution: Use `with Eq` or implement operator==
+// if (p1 == p2) { }  // Error: implement Eq (with Eq) for 'Point'
+// Solution: struct Point with Eq { ... } / #[derive(Eq)] / implement operator==
 ```
 
 ---

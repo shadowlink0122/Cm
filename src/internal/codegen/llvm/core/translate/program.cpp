@@ -948,7 +948,7 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
         declaredFunctions.insert(funcId);
         convertFunction(*func);
     }
-    // Bug#45修正: extern_functionsにbody付きのimport先export関数が含まれる場合、bodyも生成する (declareだけだとリンカエラーになる)
+    // extern_functionsにbody付きのimport先export関数が含まれる場合、bodyも生成する (declareだけだとリンカエラーになる)
     // 定義元モジュールも同じbodyを定義するため、linkonce_odrで重複定義をリンク時にマージする（同一MIR由来なのでODR安全）
     for (const auto* func : module.extern_functions) {
         if (!func->basic_blocks.empty() && !func->is_extern) {

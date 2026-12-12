@@ -71,9 +71,13 @@ string str = "Hello"; // String
 ### Basic Declaration
 
 ```cm
-int x;           // Declaration only
+int x;           // Declaration only (zero-initialized)
 int y = 10;      // Declaration and initialization
 ```
+
+Variables declared without an initializer are initialized with the zero value of their type (`0` for integers, `0.0` for floating point, `false` for `bool`, `'\0'` for `char`, `""` for `string`, `null` for pointers).
+This behavior is consistent across all backends (jit, native, js, wasm) and all optimization levels.
+Reading a variable before initializing it is still reported by `cm check` as a warning (an error with `--strict`), so initialize at declaration when a meaningful value is intended.
 
 ### Multiple Declarations
 
@@ -211,18 +215,20 @@ int truncated = pi as int;  // 3
 | `ufloat` | 32bit | Non-negative Single |
 | `udouble` | 64bit | Non-negative Double |
 | `bool` | 8bit | true/false |
-| `char` | 8bit | ASCII Character |
+| `char` | 8bit | ASCII Character (unsigned, range 0..255; conversion to integers is zero-extension, comparison is unsigned) |
 
 ---
 
 ## Common Mistakes
 
-### ❌ Using Uninitialized Variables
+### ❌ Using Variables Before Initialization
 
 ```cm
 int x;
-println("{x}");  // Warning: Potentially uninitialized
+println("{x}");  // 0 (zero-initialized); cm check warns, --strict errors
 ```
+
+Uninitialized variables are zero-initialized, so they never contain garbage values, but reading before initialization is still diagnosed by `cm check`. Initialize explicitly at declaration when a meaningful value is intended.
 
 ### ❌ Type Mismatch
 

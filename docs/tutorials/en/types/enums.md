@@ -144,6 +144,25 @@ int main() {
 }
 ```
 
+### Equality (==)
+
+Comparing two payload-carrying enums with `==` / `!=` performs a structural comparison of both the tag and the payload (no `Eq` implementation required; semantics unified across all backends in v0.18.0).
+
+```cm
+enum Opt {
+    None,
+    Some(int)
+}
+
+int main() {
+    Opt a = Opt::Some(5);
+    Opt b = Opt::Some(6);
+    println("{a == b}");          // false (same tag, different payload)
+    println("{a == Opt::Some}");  // true (comparing against a variant name checks the tag only)
+    return 0;
+}
+```
+
 ---
 
 ## Enum Methods (inherent impl)
@@ -375,6 +394,9 @@ Result<int, string> calc(int a, int b) {
     return Result::Ok(q2 * 10);
 }
 ```
+
+An early return via `?` runs the same exit cleanup as a normal `return` (deferred statements in reverse order, then destructor calls) (v0.18.0).
+
 
 ### must_use (Static Check for Unused Results)
 

@@ -20,7 +20,7 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
         return;
     }
 
-    // Bug#14修正: 右辺が配列リテラルの場合、temp経由のcopyを避けて
+    // 右辺が配列リテラルの場合、temp経由のcopyを避けて
     // 直接ターゲット変数の各インデックスに要素を書き込む。
     // temp経由copyでは構造体要素の配列で正しくコピーされない問題がある。
     if (auto* arr_lit_ptr =

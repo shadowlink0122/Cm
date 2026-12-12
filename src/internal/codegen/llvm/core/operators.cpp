@@ -1,6 +1,7 @@
 /// @file llvm_operators.cpp
 /// @brief 二項演算・単項演算・論理演算処理
 
+#include "internal/syntax/ast/typekey.hpp"
 #include "mir_to_llvm.hpp"
 
 #include <functional>
@@ -8,7 +9,7 @@
 
 namespace cm::codegen::llvm_backend {
 
-// 符号なし型かどうかを判定するヘルパー
+// 符号なし型かどうかを判定するヘルパー（charは符号なし8bit=0..255。キャストのzextと比較の符号性を一致させる）
 static bool isUnsignedType(const hir::TypePtr& type) {
     if (!type)
         return false;
@@ -17,8 +18,11 @@ static bool isUnsignedType(const hir::TypePtr& type) {
         case ast::TypeKind::UShort:
         case ast::TypeKind::UInt:
         case ast::TypeKind::ULong:
+        // usizeも符号なし演算（USize漏れでdiv/mod/shr/比較がsdiv/srem/ashr/sltになっていた、。isizeは符号付きのため含めない）
+        case ast::TypeKind::USize:
         case ast::TypeKind::UFloat:
         case ast::TypeKind::UDouble:
+        case ast::TypeKind::Char:
             return true;
         default:
             return false;
@@ -48,6 +52,47 @@ static void emitDivByZeroCheck(llvm::IRBuilder<>* builder, llvm::LLVMContext& ll
     builder->SetInsertPoint(failBB);
     panic("integer division by zero");
     builder->SetInsertPoint(contBB);
+}
+
+// 符号付き整数のINT_MIN/-1（および%）はLLVMのsdiv/sremが未定義動作（poison）になり、最適化レベルやバックエンドごとに異なるガベージが出力されていた。
+// -O0の実測挙動（ハードウェアラップ: INT_MIN/-1=INT_MIN、INT_MIN%-1=0）を全レベル・全LLVM系バックエンドの確定仕様とし、該当時は除数を1へ差し替えてsdiv/sremのUBを回避した上でselectで確定値（div=lhs自身、rem=0）を選択する。
+static llvm::Value* emitGuardedSignedDivRem(llvm::IRBuilder<>* builder, llvm::Value* lhs,
+                                            llvm::Value* rhs, bool is_rem) {
+    auto* type = lhs->getType();
+    // ビット幅統一済みの整数同士のみ対象（それ以外は従来どおり直接発行）
+    if (!type->isIntegerTy() || type != rhs->getType()) {
+        return is_rem ? builder->CreateSRem(lhs, rhs, "mod") : builder->CreateSDiv(lhs, rhs, "div");
+    }
+    // 定数でオーバーフローが起きないと確定する場合はガード不要（除数が-1以外、または被除数が最小値以外）
+    bool may_overflow = true;
+    if (auto* c = llvm::dyn_cast<llvm::ConstantInt>(rhs)) {
+        if (!c->isMinusOne()) {
+            may_overflow = false;
+        }
+    }
+    if (auto* c = llvm::dyn_cast<llvm::ConstantInt>(lhs)) {
+        if (!c->isMinValue(/*isSigned=*/true)) {
+            may_overflow = false;
+        }
+    }
+    if (!may_overflow) {
+        return is_rem ? builder->CreateSRem(lhs, rhs, "mod") : builder->CreateSDiv(lhs, rhs, "div");
+    }
+    const auto bits = type->getIntegerBitWidth();
+    auto min_val = llvm::ConstantInt::get(type, llvm::APInt::getSignedMinValue(bits));
+    auto minus_one = llvm::Constant::getAllOnesValue(type);
+    auto lhs_is_min = builder->CreateICmpEQ(lhs, min_val, "divovf.lhs_min");
+    auto rhs_is_m1 = builder->CreateICmpEQ(rhs, minus_one, "divovf.rhs_m1");
+    auto is_ovf = builder->CreateAnd(lhs_is_min, rhs_is_m1, "divovf.check");
+    // 除数を1へ差し替えることでsdiv/srem自体が定義された演算になる（LLVMのsdivオーバーフローは実行即UBなので結果selectだけでは不十分）
+    auto one = llvm::ConstantInt::get(type, 1);
+    auto safe_rhs = builder->CreateSelect(is_ovf, one, rhs, "divovf.safe_rhs");
+    if (is_rem) {
+        auto rem = builder->CreateSRem(lhs, safe_rhs, "mod");
+        return builder->CreateSelect(is_ovf, llvm::ConstantInt::get(type, 0), rem, "divovf.rem");
+    }
+    auto div = builder->CreateSDiv(lhs, safe_rhs, "div");
+    return builder->CreateSelect(is_ovf, lhs, div, "divovf.div");
 }
 
 // 浮動小数点型の型昇格（float/doubleの統一）
@@ -115,6 +160,36 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
         return t && t->kind == ast::TypeKind::Array && !t->array_size.has_value();
     };
     const bool slice_compare = is_dyn_slice_type(lhs_type) && is_dyn_slice_type(rhs_type);
+    // 構造体値（ペイロード付きenumのタグ付きユニオンを含む）の判定。
+    // MIRローカルのenumは__TaggedUnion_名へ正規化済みだが、構造体フィールド経由などは元のenum名のまま届くため、enumDefs照合でも判定する。
+    // インターフェース値（fat pointer）は除外する
+    auto is_struct_value_type = [this](const hir::TypePtr& t) {
+        if (!t || (t->kind != ast::TypeKind::Struct && t->kind != ast::TypeKind::Generic)) {
+            return false;
+        }
+        if (t->name.rfind("__TaggedUnion_", 0) == 0) {
+            return true;
+        }
+        return !isInterfaceType(t->name);
+    };
+    const bool struct_value_compare =
+        is_struct_value_type(lhs_type) && is_struct_value_type(rhs_type);
+    // 構造体値同士の等値を全バイト内容比較として発行する（Eq/Ne共用。LLVM構造体型へ解決できない場合はnullptrでcatch-allへ委ねる）。
+    // 従来はstrcmpのcatch-allへ落ち、enumはタグ1のリトルエンディアン表現01 00 00 00の2バイト目のNULで比較が打ち切られSome(5)==Some(6)がtrue、構造体は最初の0バイトで打ち切られP{256,1}==P{512,2}がtrueになっていた。
+    // 集約allocaはH4で全体ゼロ初期化され、enum構築時も未使用ペイロード領域は0のまま・コピーは全バイト伝播のため、cm_array_equal（要素サイズ1のバイト比較）で構造的等値を判定できる。
+    // Eq実装のある構造体はMIRでop_eq呼び出しへ脱糖済みのため、ここへ届く生Eqはenum・derive合成本体のネスト構造体フィールド・総称特殊化後の本体のみ
+    auto emitStructByteEquals = [this](llvm::Value* lp, llvm::Value* rp,
+                                       const hir::TypePtr& t) -> llvm::Value* {
+        llvm::Type* aggTy = convertType(t);
+        if (!aggTy || !aggTy->isStructTy()) {
+            return nullptr;
+        }
+        const uint64_t size = module->getDataLayout().getTypeAllocSize(aggTy);
+        auto equalFunc = declareExternalFunction("cm_array_equal");
+        auto sizeVal = llvm::ConstantInt::get(ctx.getI64Type(), size);
+        auto oneVal = llvm::ConstantInt::get(ctx.getI64Type(), 1);
+        return builder->CreateCall(equalFunc, {lp, rp, sizeVal, sizeVal, oneVal}, "struct_eq");
+    };
     switch (op) {
         // 算術演算
         case mir::MirBinaryOp::Add: {
@@ -398,7 +473,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
             if (operands_unsigned) {
                 return builder->CreateUDiv(lhs, rhs, "udiv");
             }
-            return builder->CreateSDiv(lhs, rhs, "div");
+            // 符号付きはINT_MIN/-1のオーバーフローUBをガードしてラップ値（INT_MIN）へ確定させる
+            return emitGuardedSignedDivRem(builder, lhs, rhs, /*is_rem=*/false);
         }
         case mir::MirBinaryOp::Mod: {
             if (lhs->getType()->isFloatingPointTy() || rhs->getType()->isFloatingPointTy()) {
@@ -427,7 +503,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
             if (operands_unsigned) {
                 return builder->CreateURem(lhs, rhs, "umod");
             }
-            return builder->CreateSRem(lhs, rhs, "mod");
+            // 符号付きはINT_MIN%-1のオーバーフローUBをガードしてラップ値（0）へ確定させる
+            return emitGuardedSignedDivRem(builder, lhs, rhs, /*is_rem=*/true);
         }
 
         // 比較演算
@@ -450,6 +527,13 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 auto eqResult = builder->CreateCall(sliceEqFunc, {lhs, rhs}, "slice_eq");
                 return builder->CreateICmpNE(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_eq_b");
+            }
+            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較（strcmpのcatch-allより先に判定する）
+            if (struct_value_compare && lhs->getType()->isPointerTy() &&
+                rhs->getType()->isPointerTy()) {
+                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                    return structEq;
+                }
             }
             // 文字列比較 (cm_strcmp: 自前実装、no_std対応)
             // 残りのptr同士（string/cstringのほか、派生Eqが構造体フィールドを直接Eqに落とすケース等）は既存挙動のstrcmpを維持する（C2）
@@ -491,7 +575,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
         case mir::MirBinaryOp::Ne: {
             if (lhs->getType()->isFloatingPointTy() || rhs->getType()->isFloatingPointTy()) {
                 coerceFloatTypes(builder, lhs, rhs);
-                return builder->CreateFCmpONE(lhs, rhs, "fne");
+                // IEEE754/Cの!=はunordered-not-equal（NaN != NaNはtrue）なのでUNEを使う（ONEだとNaN比較で==と!=が両方falseになる）
+                return builder->CreateFCmpUNE(lhs, rhs, "fne");
             }
             // HIR型がポインタ型のオペランド同士はアドレスのicmp比較（キャスト付きnull比較を含む、B5、Eqと同じ理由）
             if (pointer_compare && !string_compare && lhs->getType()->isPointerTy() &&
@@ -507,6 +592,13 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 auto eqResult = builder->CreateCall(sliceEqFunc, {lhs, rhs}, "slice_eq");
                 return builder->CreateICmpEQ(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_ne_b");
+            }
+            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較の否定（Eqと同じ理由）
+            if (struct_value_compare && lhs->getType()->isPointerTy() &&
+                rhs->getType()->isPointerTy()) {
+                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                    return builder->CreateNot(structEq, "struct_ne");
+                }
             }
             // 文字列比較 (cm_strcmp: 自前実装、no_std対応)
             // 残りのptr同士は既存挙動のstrcmpを維持する（Eqと同じ理由、C2）

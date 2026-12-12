@@ -186,6 +186,36 @@ else
     skip "bounds/wasm: wasmtime not installed"
 fi
 
+# ---------- bounds: -O3（計装が最適化より前に走り、UB畳み込みで検査が消えないことの回帰。#63） ----------
+if $CM compile --sanitize=bounds -O3 "$CASES/oob/write.cm" -o "$WORK/oob_bounds_o3" >/dev/null 2>&1; then
+    run_expect "bounds/native: out-of-bounds write traps at -O3" trap "$WORK/oob_bounds_o3"
+else
+    fail "bounds/native: compile oob/write.cm at -O3"
+fi
+if $CM compile --sanitize=bounds -O3 "$CASES/oob/read.cm" -o "$WORK/oob_read_o3" >/dev/null 2>&1; then
+    run_expect "bounds/native: out-of-bounds read traps at -O3" trap "$WORK/oob_read_o3"
+else
+    fail "bounds/native: compile oob/read.cm at -O3"
+fi
+if $CM compile --sanitize=bounds -O3 "$CASES/valid/ok.cm" -o "$WORK/ok_bounds_o3" >/dev/null 2>&1; then
+    run_expect "bounds/native: in-bounds program runs normally at -O3" zero "$WORK/ok_bounds_o3"
+else
+    fail "bounds/native: compile valid/ok.cm at -O3"
+fi
+run_expect "bounds/jit: out-of-bounds write traps at -O3" trap \
+    "$CM" run --sanitize=bounds -O3 "$CASES/oob/write.cm"
+run_expect "bounds/jit: in-bounds program runs normally at -O3" zero \
+    "$CM" run --sanitize=bounds -O3 "$CASES/valid/ok.cm"
+if command -v wasmtime >/dev/null 2>&1; then
+    if $CM compile --target=wasm --sanitize=bounds -O3 "$CASES/oob/write.cm" -o "$WORK/oob_bounds_o3.wasm" >/dev/null 2>&1; then
+        run_expect "bounds/wasm: out-of-bounds write traps at -O3" trap wasmtime "$WORK/oob_bounds_o3.wasm"
+    else
+        fail "bounds/wasm: compile oob/write.cm at -O3"
+    fi
+else
+    skip "bounds/wasm: -O3 wasmtime not installed"
+fi
+
 # ---------- bounds: スライス境界（M1。全実行系で同一メッセージのトラップ） ----------
 if $CM compile --sanitize=bounds -O0 "$CASES/oob/slice_read.cm" -o "$WORK/slice_oob" >/dev/null 2>&1; then
     expect_msg "bounds/native: slice out-of-bounds read traps with message" "index out of bounds" "$WORK/slice_oob"

@@ -59,6 +59,17 @@ void Monomorphization::unify_type_param(
         return;
     }
 
+    // 関数ポインタ: 戻り値型・引数型を対で再帰照合（U*(T) ← double*(int)。fnptr戻り値位置にのみ現れる型パラメータもここで束縛する）
+    if (param_type->kind == hir::TypeKind::Function && arg_type->kind == hir::TypeKind::Function) {
+        unify_type_param(param_type->return_type, arg_type->return_type, callee, inferred);
+        for (size_t i = 0; i < param_type->param_types.size() && i < arg_type->param_types.size();
+             ++i) {
+            unify_type_param(param_type->param_types[i], arg_type->param_types[i], callee,
+                             inferred);
+        }
+        return;
+    }
+
     // ポインタ/配列（スライス含む）: 要素型を再帰照合
     if ((param_type->kind == hir::TypeKind::Pointer || param_type->kind == hir::TypeKind::Array ||
          param_type->kind == hir::TypeKind::Reference) &&

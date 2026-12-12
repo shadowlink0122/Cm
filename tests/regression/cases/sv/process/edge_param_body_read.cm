@@ -1,0 +1,14 @@
+// エッジ型パラメータ（negedge rst_n）を本体で読む非同期リセットの正準パターン（の再現）
+module edge_param_body_read;
+
+#[input]  posedge clk;
+#[input]  negedge rst_n;
+#[output] uint count = 0;
+
+always void tick(posedge clk, negedge rst_n) {
+    if (rst_n == false) {
+        count = 0;
+    } else {
+        count = count + 1;
+    }
+}

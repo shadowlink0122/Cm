@@ -16,6 +16,80 @@
 
 namespace cm {
 
+// 静的メソッド呼び出しの受け手型名のプリミティブ葉を構築する
+static ast::TypePtr make_static_recv_leaf(const std::string& n) {
+    if (n == "int")
+        return ast::make_int();
+    if (n == "uint")
+        return ast::make_uint();
+    if (n == "long")
+        return ast::make_long();
+    if (n == "ulong")
+        return ast::make_ulong();
+    if (n == "short")
+        return ast::make_short();
+    if (n == "ushort")
+        return ast::make_ushort();
+    if (n == "tiny")
+        return ast::make_tiny();
+    if (n == "utiny")
+        return ast::make_utiny();
+    if (n == "isize")
+        return ast::make_isize();
+    if (n == "usize")
+        return ast::make_usize();
+    if (n == "float")
+        return ast::make_float();
+    if (n == "double")
+        return ast::make_double();
+    if (n == "bool")
+        return ast::make_bool();
+    if (n == "char")
+        return ast::make_char();
+    if (n == "string")
+        return ast::make_string();
+    return ast::make_named(n);
+}
+
+// 静的メソッド呼び出しの受け手型名（"Box<Box<int>>"等のフラット文字列）から構造化型を再帰構築する（
+// 従来はトップレベルのカンマ区切り単純名のみ対応で、ネスト総称の型引数が構造なしのmake_namedになり
+// 「expected Box<int>, got Box<int>」の同名不一致でコンパイル不能だった）
+static ast::TypePtr parse_static_recv_type(const std::string& s) {
+    size_t b = s.find_first_not_of(' ');
+    size_t e = s.find_last_not_of(' ');
+    if (b == std::string::npos)
+        return ast::make_error();
+    std::string t = s.substr(b, e - b + 1);
+    // 末尾のスライス・ポインタ修飾を再帰で剥がす
+    if (t.size() >= 2 && t.compare(t.size() - 2, 2, "[]") == 0) {
+        return ast::make_array(parse_static_recv_type(t.substr(0, t.size() - 2)));
+    }
+    if (!t.empty() && t.back() == '*') {
+        return ast::make_pointer(parse_static_recv_type(t.substr(0, t.size() - 1)));
+    }
+    size_t lt = t.find('<');
+    if (lt == std::string::npos || t.back() != '>') {
+        return make_static_recv_leaf(t);
+    }
+    auto recv = ast::make_named(t.substr(0, lt));
+    // 山括弧深さを数えてトップレベルのカンマで分割する（Map<string, Box<int>>等のネスト対応）
+    std::string args = t.substr(lt + 1, t.size() - lt - 2);
+    int depth = 0;
+    size_t start = 0;
+    for (size_t i = 0; i <= args.size(); ++i) {
+        if (i == args.size() || (args[i] == ',' && depth == 0)) {
+            if (i > start)
+                recv->type_args.push_back(parse_static_recv_type(args.substr(start, i - start)));
+            start = i + 1;
+        } else if (args[i] == '<') {
+            depth++;
+        } else if (args[i] == '>') {
+            depth--;
+        }
+    }
+    return recv;
+}
+
 ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
     if (auto* ident = call.callee->as<ast::IdentExpr>()) {
         // 関数ポインタ・ラムダを保持する変数経由の呼び出しを使用としてマークする（W001未使用の誤検出防止。関数名の場合はlookup対象外なので影響しない）
@@ -164,7 +238,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // step(n): テスト関数（#[test]、SVプラットフォーム）専用の組み込み。
         // nクロック進める（SVでは repeat(n) @(posedge clk) に変換される）
-        if (ident->name == "step") {
+        // #[test]本体に限ってビルトイン扱いし、通常コードのユーザー定義step関数を横取りしない。
+        // 非SVプラットフォームの#[test]でもビルトイン扱いを維持する（cm testのJITフローがMIR中のstep呼び出しを検出して「platform: sv専用」ガードを出す設計のため。src/cmd/cm/backend/run.cpp）
+        if (ident->name == "step" && in_test_function_) {
             if (call.args.size() != 1) {
                 error(current_span_, i18n::msg(i18n::MsgId::TypeStepMustBeUsedAs));
                 return ast::make_void();
@@ -361,62 +437,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                 std::string method_name = ident->name.substr(last_colon + 2);
 
                 // レシーバ型を構築して統一解決API（resolve_method）へ委譲する。
-                // Vec<int>は基底名+型引数の構造化ツリーへ変換する（型引数のパースは単純名のみ対応＝従来と同じ制限。
-                // プリミティブ名は正しいTypeKindで作らないと型同一性が壊れる。R22）
-                ast::TypePtr recv;
-                {
-                    size_t lt_pos = type_name.find('<');
-                    if (lt_pos != std::string::npos && type_name.back() == '>') {
-                        recv = ast::make_named(type_name.substr(0, lt_pos));
-                        std::string type_args_str =
-                            type_name.substr(lt_pos + 1, type_name.size() - lt_pos - 2);
-                        auto make_type_arg = [](const std::string& n) -> ast::TypePtr {
-                            if (n == "int")
-                                return ast::make_int();
-                            if (n == "uint")
-                                return ast::make_uint();
-                            if (n == "long")
-                                return ast::make_long();
-                            if (n == "ulong")
-                                return ast::make_ulong();
-                            if (n == "short")
-                                return ast::make_short();
-                            if (n == "ushort")
-                                return ast::make_ushort();
-                            if (n == "tiny")
-                                return ast::make_tiny();
-                            if (n == "utiny")
-                                return ast::make_utiny();
-                            if (n == "isize")
-                                return ast::make_isize();
-                            if (n == "usize")
-                                return ast::make_usize();
-                            if (n == "float")
-                                return ast::make_float();
-                            if (n == "double")
-                                return ast::make_double();
-                            if (n == "bool")
-                                return ast::make_bool();
-                            if (n == "char")
-                                return ast::make_char();
-                            if (n == "string")
-                                return ast::make_string();
-                            return ast::make_named(n);
-                        };
-                        std::istringstream iss(type_args_str);
-                        std::string type_arg_name;
-                        while (std::getline(iss, type_arg_name, ',')) {
-                            size_t s_pos = type_arg_name.find_first_not_of(" ");
-                            size_t e_pos = type_arg_name.find_last_not_of(" ");
-                            if (s_pos != std::string::npos && e_pos != std::string::npos) {
-                                type_arg_name = type_arg_name.substr(s_pos, e_pos - s_pos + 1);
-                            }
-                            recv->type_args.push_back(make_type_arg(type_arg_name));
-                        }
-                    } else {
-                        recv = ast::make_named(type_name);
-                    }
-                }
+                // フラット名はネスト総称を含むため、再帰パースで構造化ツリーへ変換する（
+                // R22の「型引数は単純名のみ」の制限を撤廃し、プリミティブ葉は正しいTypeKindで作る）
+                ast::TypePtr recv = parse_static_recv_type(type_name);
 
                 if (auto res = resolve_method(recv, method_name)) {
                     const auto& method_info = *res->info;
@@ -455,6 +478,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                                       i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                  ident->name, expected, actual));
                             }
+                            // dtor持ち型の値渡し引数の暗黙コピー診断
+                            check_dtor_copy_policy(arg_type, call.args[i].get(),
+                                                   call.args[i]->span);
                         }
                     }
 
@@ -624,6 +650,8 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // 関数ポインタ型の変数からの呼び出しをチェック
         if (!sym->is_function && sym->type && sym->type->kind == ast::TypeKind::Function) {
+            // 呼び出しもcallee変数の読み出しなので初期化前使用を検査する（未初期化（=null初期化）の関数ポインタ呼び出しを無診断にしない）
+            check_uninitialized_use(ident->name, current_span_);
             auto fn_type = sym->type;
             size_t arg_count = call.args.size();
             size_t param_count = fn_type->param_types.size();
@@ -677,6 +705,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                          ident->name, expected, actual));
                     }
+                    // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（
+                    // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
+                    check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                     // キャプチャ付きクロージャの関数引数渡しは環境喪失でゴミ値になるため拒否（V5）
                     if (sym->param_types[i] &&
                         sym->param_types[i]->kind == ast::TypeKind::Function &&
@@ -712,6 +743,9 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                     error(current_span_, i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                     ident->name, expected, actual));
                 }
+                // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（
+                // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
+                check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                 // 関数引数の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）
                 if (sym->param_types[i] && arg_type) {
                     check_numeric_conversion_policy(sym->param_types[i], arg_type,

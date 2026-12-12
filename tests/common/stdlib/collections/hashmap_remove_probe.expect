@@ -1,0 +1,4 @@
+before remove: contains17=true get17=1700
+after remove(1): contains17=true get17=1700 len=1
+after reinsert: len=1 get17=9999
+after remove(17): len=0 contains17=false get17=-1

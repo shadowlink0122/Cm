@@ -659,7 +659,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
         // まず、全ブロックのCopy代入をスキャンしてコピー元マップを構築
         // copy_sources[dest_local] = source_local
         std::unordered_map<LocalId, LocalId> copy_sources;
-        // Bug#10修正: Deref経由のコピー元マップ
+        // Deref経由のコピー元マップ
         // deref_sources[dest_local] = ptr_local （_tmp = Use(Copy(Deref(ptr)))）
         std::unordered_map<LocalId, LocalId> deref_sources;
 
@@ -686,7 +686,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
                 } else if (assign_data.place.projections.empty() &&
                            source_place.projections.size() == 1 &&
                            source_place.projections[0].kind == ProjectionKind::Deref) {
-                    // Bug#10: _tmp = Use(Copy(Deref(ptr))) パターン
+                    // _tmp = Use(Copy(Deref(ptr))) パターン
                     // ポインタ経由のimplメソッド呼出し（ptr->method()）で発生
                     deref_sources[assign_data.place.local] = source_place.local;
                 }
@@ -736,7 +736,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
                 chain_depth++;
             }
 
-            // Bug#10修正: コピーチェーン末端がderef_sourcesにある場合
+            // コピーチェーン末端がderef_sourcesにある場合
             // ptr->method() パターン: original_localはDeref(ptr)で作られた一時変数
             // Derefコピー先(original_local)への参照を作成して渡す
             // メソッド呼び出し後にoriginal_localの内容をptr先に書き戻す
@@ -803,7 +803,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
             if (!local_type)
                 continue;
 
-            // Bug#10修正: ネスト呼出しでselfが既にポインタ型の場合
+            // ネスト呼出しでselfが既にポインタ型の場合
             // Ref経由で作られたポインタ（expr/call.cppのDeref+Ref処理）は正しく構築済みなのでそのまま維持する。
             // 元のポインタ変数（Pointer型ローカル）が直接渡された場合のみ
             // 引数を維持してスキップする。

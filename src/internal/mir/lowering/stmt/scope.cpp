@@ -25,8 +25,30 @@ void StmtLowering::lower_defer(const hir::HirDefer& defer_stmt, LoweringContext&
 
 // スコープ終了時のデストラクタ呼び出しを生成
 void StmtLowering::emit_scope_destructors(LoweringContext& ctx) {
-    auto destructor_vars = ctx.get_current_scope_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
+    emit_destructor_calls(ctx.get_current_scope_destructor_vars(), ctx);
+}
+
+// 関数退出時のクリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し）を生成する。
+// return文と?演算子の早期return経路で共有し、どちらの退出でもdefer→dtor→returnの順序を保証する
+void StmtLowering::emit_function_exit_cleanup(LoweringContext& ctx) {
+    // defer本体内の?演算子が再びクリーンアップを展開すると無限再帰になるため、展開中は発行しない
+    if (ctx.in_exit_cleanup) {
+        return;
+    }
+    ctx.in_exit_cleanup = true;
+    // 有効な全スコープのdefer文を内側から外側の順に実行する（分岐・ブロック内からの早期returnでも外側スコープのdeferを発火させる）
+    for (const auto* defer_stmt : ctx.get_all_defer_stmts()) {
+        lower_statement(*defer_stmt, ctx);
+    }
+    // デストラクタを呼び出す（逆順。マングル名フォールバック付きの共通実装を使う）
+    emit_destructor_calls(ctx.get_all_destructor_vars(), ctx);
+    ctx.in_exit_cleanup = false;
+}
+
+// 指定したデストラクタ変数列の呼び出しを生成（break/continueのスコープ横断脱出用）
+void StmtLowering::emit_destructor_calls(const std::vector<std::pair<LocalId, std::string>>& vars,
+                                         LoweringContext& ctx) {
+    for (const auto& [local_id, type_name] : vars) {
         // 登録時の型名を優先使用（ジェネリック型の場合、マングル済み名が登録されている）
         // ローカル変数の型名はモノモフィゼーション前なので不正確な場合がある
         std::string actual_type_name = type_name;

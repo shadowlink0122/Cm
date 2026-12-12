@@ -299,10 +299,14 @@ class TypeChecker {
     // ============================================================
     ScopeStack scopes_;
     ast::TypePtr current_return_type_;
+    // ラムダ文ボディの戻り値型推論モード: check_returnが実行順で最初の値付きreturnからcurrent_return_type_を確定する
+    bool lambda_return_inference_ = false;
 
     // ループ本体のネスト深度（break/continueのループ外使用診断用。Z4穴3。
     // Cmのswitchは自動breakのため明示break/continueはループ専用）
     int loop_depth_ = 0;
+    // 反復実行されるループ区間のスコープレベルのスタック（区間より外で宣言された変数のmoveは次反復のuse-after-moveになるため拒否する）
+    std::vector<int> loop_body_scope_levels_;
     std::vector<Diagnostic> diagnostics_;
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
 
@@ -320,6 +324,10 @@ class TypeChecker {
 
     // 現在チェック中のimplのターゲット型（privateメソッド呼び出しチェック用）
     std::string current_impl_target_type_;
+
+    // 現在derive合成impl（#[__derived]）の本体をチェック中か。
+    // 合成Eq本体のネスト構造体フィールド==はEq未実装でも許容する（コード生成が全バイト内容比較で処理する）
+    bool in_derived_impl_body_ = false;
 
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;

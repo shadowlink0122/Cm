@@ -109,8 +109,20 @@ void JSCodeGen::compile(const mir::MirProgram& program) {
     // 生成コードから必要なランタイムヘルパーを抽出
     used_runtime_helpers_ = collectUsedRuntimeHelpers(emitter_.getCode());
     bool needs_web_runtime = emitter_.getCode().find("cm.web.") != std::string::npos;
+    // 構造体コピーの型駆動ヘルパー: 本文が参照する__cm_copy_*を閉包生成し、フォールバックの__cm_cloneを依存に含める
+    const std::string struct_copy_helpers = buildStructCopyHelpers();
+    if (struct_copy_helpers.find("__cm_clone(") != std::string::npos) {
+        used_runtime_helpers_.insert("__cm_clone");
+    }
     expandRuntimeHelperDependencies(used_runtime_helpers_);
     emitRuntime(emitter_, used_runtime_helpers_);
+    if (!struct_copy_helpers.empty()) {
+        std::istringstream helper_lines(struct_copy_helpers);
+        for (std::string line; std::getline(helper_lines, line);) {
+            emitter_.emitLine(line);
+        }
+        emitter_.emitLine();
+    }
     if (needs_web_runtime) {
         emitWebRuntime(emitter_);
     }

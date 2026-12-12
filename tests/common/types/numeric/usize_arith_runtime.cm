@@ -1,0 +1,21 @@
+//! platform: !sv
+// usizeの実行時演算（div/mod/shr/比較）の符号なし回帰。
+// 従来はoperators.cppのisUnsignedTypeからUSizeが漏れ、関数境界越し（畳み込み不能）のusize演算がsdiv/srem/ashr/sltで誤値（div=0・mod=-1・shr=-1・lt=true）になった
+import std::io::println;
+
+usize pass(usize v) {
+    return v;
+}
+
+int main() {
+    usize big = pass(18446744073709551615);
+    usize two = pass(2);
+    usize ten = pass(10);
+    usize five = pass(5);
+    usize one = pass(1);
+    println("div={big / two}");
+    println("mod={big % ten}");
+    println("shr={big >> one}");
+    println("lt={big < five}");
+    return 0;
+}

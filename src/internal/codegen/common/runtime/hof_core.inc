@@ -1162,6 +1162,60 @@ void* __builtin_array_sortBy(int32_t* arr, int64_t size, int (*comparator)(int32
     return __builtin_array_sortBy_i32(arr, size, comparator);
 }
 
+// クロージャ対応sortBy: キャプチャ付き比較子は環境ポインタを先頭引数に取る形で呼び出す（他HOFの_closure変種と同じ受け渡し規約）
+#define CM_DEFINE_SORTBY_CLOSURE(suffix, ctype)                                                \
+    void* __builtin_array_sortBy_##suffix##_closure(                                           \
+        ctype* arr, int64_t size, int (*comparator)(void*, ctype, ctype), void* env) {         \
+        CM_HOF_UNWRAP(arr, size);                                                              \
+        CmSlice_fmt* slice = (CmSlice_fmt*)CM_RT_ALLOC(sizeof(CmSlice_fmt));                   \
+        if (!slice)                                                                            \
+            return NULL;                                                                       \
+        if (!arr || size <= 0 || !comparator) {                                                \
+            slice->data = NULL;                                                                \
+            slice->len = 0;                                                                    \
+            slice->cap = 0;                                                                    \
+            slice->elem_size = sizeof(ctype);                                                  \
+            return slice;                                                                      \
+        }                                                                                      \
+        ctype* result = (ctype*)CM_RT_ALLOC(size * sizeof(ctype));                             \
+        if (!result) {                                                                         \
+            CM_RT_FREE(slice);                                                                 \
+            return NULL;                                                                       \
+        }                                                                                      \
+        for (int64_t i = 0; i < size; i++) {                                                   \
+            result[i] = arr[i];                                                                \
+        }                                                                                      \
+        for (int64_t i = 0; i < size - 1; i++) {                                               \
+            for (int64_t j = i + 1; j < size; j++) {                                           \
+                if (comparator(env, result[i], result[j]) > 0) {                               \
+                    ctype tmp = result[i];                                                     \
+                    result[i] = result[j];                                                     \
+                    result[j] = tmp;                                                           \
+                }                                                                              \
+            }                                                                                  \
+        }                                                                                      \
+        slice->data = result;                                                                  \
+        slice->len = size;                                                                     \
+        slice->cap = size;                                                                     \
+        slice->elem_size = sizeof(ctype);                                                      \
+        return slice;                                                                          \
+    }
+
+CM_DEFINE_SORTBY_CLOSURE(i8, int8_t)
+CM_DEFINE_SORTBY_CLOSURE(i16, int16_t)
+CM_DEFINE_SORTBY_CLOSURE(i32, int32_t)
+CM_DEFINE_SORTBY_CLOSURE(i64, int64_t)
+CM_DEFINE_SORTBY_CLOSURE(f32, float)
+CM_DEFINE_SORTBY_CLOSURE(f64, double)
+#undef CM_DEFINE_SORTBY_CLOSURE
+
+// 汎用sortByクロージャ版（エイリアス）: 無サフィックス基底名（i32要素）はi32変種へ委譲する
+void* __builtin_array_sortBy_closure(int32_t* arr, int64_t size,
+                                     int (*comparator)(void*, int32_t, int32_t), void* env) {
+    CM_HOF_UNWRAP(arr, size);
+    return __builtin_array_sortBy_i32_closure(arr, size, comparator, env);
+}
+
 void* __builtin_array_reverse_i32(int32_t* arr, int64_t size) {
     CM_HOF_UNWRAP(arr, size);
     CmSlice_fmt* slice = (CmSlice_fmt*)CM_RT_ALLOC(sizeof(CmSlice_fmt));

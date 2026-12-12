@@ -1,0 +1,37 @@
+import std::io::println;
+// 回帰: 初期化子なしスカラローカル（整数・浮動小数・bool・char・文字列・ポインタ）がゼロ初期化されること
+// 以前はnative/jit=スタックゴミ・wasm/js=ゼロで挙動が分裂していた（構造体・配列はH4で修正済み、素のスカラだけ残存）
+
+typedef Meters = int;
+
+int main() {
+    // 複数の未初期化intの読み出し（レジスタ/スタック再利用でゴミが入りやすい並び）
+    int a;
+    int b;
+    int c;
+    println("{a} {b} {c}");
+
+    // 各スカラ型のゼロ値
+    long l;
+    double d;
+    float fl;
+    bool flag;
+    char ch;
+    println("{l} {d} {fl} {flag} {ch as int}");
+
+    // 文字列は空文字列、ポインタはnull
+    string s;
+    int* p;
+    const bool p_is_null = p == (0 as int*);
+    println("s=[{s}] p_is_null={p_is_null}");
+
+    // typedef経由のスカラもゼロ初期化
+    Meters m;
+    println("m={m}");
+
+    // ゼロ初期化後の通常代入が機能すること
+    a = 42;
+    s = "ok";
+    println("{a} {s}");
+    return 0;
+}

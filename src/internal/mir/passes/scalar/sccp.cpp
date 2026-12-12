@@ -77,7 +77,7 @@ bool SparseConditionalConstantPropagation::run(MirFunction& func) {
         }
     }
 
-    // Bug#5修正: ASM出力変数を事前にOverdefined化
+    // ASM出力変数を事前にOverdefined化
     // インラインアセンブリの出力変数は実行時に決定されるため、定数として扱えない。
     // ループ前の初期代入（例: byte_val = 0）により定数推論されると、compute_successorsがループ本体への到達を遮断し、ASM出力のOverdefined化が反復解析で反映されない。事前マーキングで安全に回避する。
     for (const auto& block : func.basic_blocks) {
@@ -574,7 +574,7 @@ bool SparseConditionalConstantPropagation::can_bind_constant(const MirFunction& 
     if (same_type(local_type, const_type)) {
         return true;
     }
-    // Bug#8修正: 整数型同士の場合は型が異なっても定数バインドを許可
+    // 整数型同士の場合は型が異なっても定数バインドを許可
     // const ulong同士の加算結果がint型変数に代入される場合等に定数畳み込みが効かない問題を解消する
     auto is_integer_type = [](const hir::TypePtr& t) -> bool {
         if (!t)
@@ -617,8 +617,9 @@ std::optional<MirConstant> SparseConditionalConstantPropagation::eval_binary_op(
             const int64_t rv = const_eval::normalize_int(*rhs_int, rhs.type);
             // どちらかが符号なし型なら比較・除算・剰余・右シフトは符号なしで行う
             const bool uns = const_eval::use_unsigned_op(lhs.type, rhs.type);
-            const uint64_t ulv = static_cast<uint64_t>(lv);
-            const uint64_t urv = static_cast<uint64_t>(rv);
+            // 符号なし演算のオペランドは演算幅（結果型幅。比較は昇格型幅）へゼロ拡張正規化する（64bit幅のままだと符号拡張ビットが混入し実行時のudiv i32等と分裂する）
+            const uint64_t ulv = const_eval::normalize_uint(lv, result.type);
+            const uint64_t urv = const_eval::normalize_uint(rv, result.type);
             switch (op) {
                 case MirBinaryOp::Add:
                     result.value = const_eval::normalize_int(lv + rv, result.type);
@@ -631,15 +632,20 @@ std::optional<MirConstant> SparseConditionalConstantPropagation::eval_binary_op(
                     return result;
                 case MirBinaryOp::Div:
                     if (rv != 0) {
+                        // 符号付きの除数-1は符号なし否定でラップさせる（INT_MIN/-1=INT_MINの確定仕様。lv/rvだとINT64_MIN/-1がC++側UBになる。ConstantFoldingと同一実装）
                         result.value = const_eval::normalize_int(
-                            uns ? static_cast<int64_t>(ulv / urv) : lv / rv, result.type);
+                            uns ? static_cast<int64_t>(ulv / urv)
+                                : (rv == -1 ? static_cast<int64_t>(0 - ulv) : lv / rv),
+                            result.type);
                         return result;
                     }
                     break;
                 case MirBinaryOp::Mod:
                     if (rv != 0) {
+                        // 符号付きの除数-1は常に剰余0（INT_MIN%-1=0の確定仕様。lv%rvだとINT64_MIN%-1がC++側UBになる。ConstantFoldingと同一実装）
                         result.value = const_eval::normalize_int(
-                            uns ? static_cast<int64_t>(ulv % urv) : lv % rv, result.type);
+                            uns ? static_cast<int64_t>(ulv % urv) : (rv == -1 ? 0 : lv % rv),
+                            result.type);
                         return result;
                     }
                     break;
@@ -669,11 +675,12 @@ std::optional<MirConstant> SparseConditionalConstantPropagation::eval_binary_op(
                         result.type);
                     return result;
                 }
+                // 比較は符号混在時に実行時のicmp i32等と同じく演算幅のビットパターンで比較する
                 case MirBinaryOp::Eq:
-                    result.value = (lv == rv);
+                    result.value = uns ? (ulv == urv) : (lv == rv);
                     return result;
                 case MirBinaryOp::Ne:
-                    result.value = (lv != rv);
+                    result.value = uns ? (ulv != urv) : (lv != rv);
                     return result;
                 case MirBinaryOp::Lt:
                     result.value = uns ? (ulv < urv) : (lv < rv);
@@ -974,7 +981,7 @@ bool SparseConditionalConstantPropagation::rewrite_operand(const MirFunction& fu
     }
 
     // 定数の型がローカル変数の型と異なる場合、定数の型を更新
-    // Bug#8修正でcan_bind_constantが整数型間の定数バインドを許可したため、int定数がlong型ローカルに伝播される場合がある。
+    // 修正でcan_bind_constantが整数型間の定数バインドを許可したため、int定数がlong型ローカルに伝播される場合がある。
     // その際、定数の型もlongに更新しないと、union cast（例: long as IntOrLong）で不正なタグ値が設定される問題がある。
     MirConstant adjusted_constant = value.constant;
     if (place->local < func.locals.size()) {
