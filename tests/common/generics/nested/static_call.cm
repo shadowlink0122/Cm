@@ -1,0 +1,42 @@
+//! platform: !sv
+// ネスト総称型の静的メソッド呼び出し（#114: 受け手型名の型引数が構造なしの名前型になり同名不一致だった）
+import std::io::println;
+
+struct Box<T> {
+    T v;
+}
+
+struct Pair<A, B> {
+    A a;
+    B b;
+}
+
+impl<T> Box<T> {
+    static Box<T> make(T value) {
+        Box<T> b;
+        b.v = value;
+        return b;
+    }
+}
+
+impl<A, B> Pair<A, B> {
+    static Pair<A, B> of(A x, B y) {
+        Pair<A, B> p;
+        p.a = x;
+        p.b = y;
+        return p;
+    }
+}
+
+int main() {
+    Box<int> bi = Box<int>::make(7);
+    Box<Box<int>> bb = Box<Box<int>>::make(bi);
+    println("bb={bb.v.v}");
+    Box<Box<Box<int>>> b3 = Box<Box<Box<int>>>::make(bb);
+    println("b3={b3.v.v.v}");
+    Pair<int, Box<int>> pb = Pair<int, Box<int>>::of(1, bi);
+    println("pa={pb.a} pbv={pb.b.v}");
+    Box<Pair<int, bool>> bp = Box<Pair<int, bool>>::make(Pair<int, bool>::of(2, true));
+    println("bpa={bp.v.a} bpb={bp.v.b}");
+    return 0;
+}
