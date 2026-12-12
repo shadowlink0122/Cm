@@ -185,6 +185,8 @@ static inline char* cm_strcat_impl(char* dst, const char* src) {
 
 // 自前のstrcmp実装 (文字列比較)
 // 戻り値: 0 = 等しい, <0 = str1 < str2, >0 = str1 > str2
+// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する（#60）。
+// ヘッダ無し（リテラル等のC文字列）はcm_string_byte_lenがstrlenへフォールバックするため従来のNUL終端比較と同じ結果になる
 int cm_strcmp(const char* str1, const char* str2) {
     if (!str1 && !str2)
         return 0;
@@ -193,11 +195,18 @@ int cm_strcmp(const char* str1, const char* str2) {
     if (!str2)
         return 1;
 
-    while (*str1 && (*str1 == *str2)) {
-        str1++;
-        str2++;
+    size_t len1 = cm_string_byte_len(str1);
+    size_t len2 = cm_string_byte_len(str2);
+    size_t n = len1 < len2 ? len1 : len2;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c1 = (unsigned char)str1[i];
+        unsigned char c2 = (unsigned char)str2[i];
+        if (c1 != c2)
+            return (int)c1 - (int)c2;
     }
-    return (unsigned char)*str1 - (unsigned char)*str2;
+    if (len1 == len2)
+        return 0;
+    return len1 < len2 ? -1 : 1;
 }
 
 // 自前のstrncmp実装
@@ -1135,11 +1144,30 @@ uint32_t __builtin_string_codepoint_at(const char* str, int64_t index) {
     return 0;
 }
 
+// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える（#60）。
+// ヘッダ無し文字列はstrlen長で従来のstrstrと同じ結果になる
+static const char* cm_str_find(const char* haystack, const char* needle) {
+    size_t hlen = cm_string_byte_len(haystack);
+    size_t nlen = cm_string_byte_len(needle);
+    if (nlen == 0)
+        return haystack;
+    if (nlen > hlen)
+        return NULL;
+    for (size_t i = 0; i + nlen <= hlen; i++) {
+        size_t j = 0;
+        while (j < nlen && haystack[i + j] == needle[j])
+            j++;
+        if (j == nlen)
+            return haystack + i;
+    }
+    return NULL;
+}
+
 // indexOfの戻り値はコードポイント添字（H9。従来はバイトオフセットでjs=UTF-16単位と不一致だった）。未検出は-1
 int64_t __builtin_string_indexOf(const char* str, const char* substr) {
     if (!str || !substr)
         return -1;
-    const char* pos = strstr(str, substr);
+    const char* pos = cm_str_find(str, substr);
     if (!pos)
         return -1;
     int64_t cp_index = 0;
@@ -1228,7 +1256,8 @@ bool __builtin_string_endsWith(const char* str, const char* suffix) {
 bool __builtin_string_includes(const char* str, const char* substr) {
     if (!str || !substr)
         return false;
-    return strstr(str, substr) != NULL;
+    // NUL混入文字列対応の長さベース探索を使う（#60）
+    return cm_str_find(str, substr) != NULL;
 }
 
 char* __builtin_string_repeat(const char* str, int64_t count) {
