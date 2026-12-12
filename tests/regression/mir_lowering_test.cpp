@@ -380,3 +380,18 @@ TEST_F(MirLoweringTest, NoErrorArtifactSymbolsInRepresentativeProgram) {
     EXPECT_TRUE(mir_lowering.mir_diagnostics().empty())
         << "MIR診断が発生: " << mir_lowering.mir_diagnostics().front().message;
 }
+
+// ============================================================
+// スライスfirst/lastのloweringテスト（ポインタ・文字列要素）
+// ============================================================
+TEST_F(MirLoweringTest, SliceStringFirstLastCallsPtrvalRuntime) {
+    // string要素スライスのfirst()/last()は値返却のcm_slice_*_ptrval変種を呼ぶ
+    // （アドレス返却のcm_slice_first_ptr/cm_slice_last_ptrに割り当てると要素スロットの番地が文字列ハンドルに化ける）
+    auto mir = check_and_lower_case("slice_str_first_last");
+    const auto& func = *mir->functions[0];
+    EXPECT_EQ(func.name, "main");
+    EXPECT_EQ(count_calls(func, "cm_slice_first_ptrval"), 1);
+    EXPECT_EQ(count_calls(func, "cm_slice_last_ptrval"), 1);
+    EXPECT_EQ(count_calls(func, "cm_slice_first_ptr"), 0);
+    EXPECT_EQ(count_calls(func, "cm_slice_last_ptr"), 0);
+}

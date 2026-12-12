@@ -1111,6 +1111,29 @@ void* cm_slice_last_ptr(void* slice_ptr) {
     return (char*)slice->data + ((slice->len - 1) * slice->elem_size);
 }
 
+// ポインタ・文字列要素の先頭値を取得（スロットをデリファレンスして値を返す。空スライスはNULL）
+// cm_slice_first_ptr/cm_slice_last_ptrは要素スロットのアドレスを返す汎用関数で、
+// 多次元スライスのlast()がヘッダ参照として使うため意味を変えられない。
+// ptr要素のfirst()/last()はpop（cm_slice_pop_ptr）や添字（cm_slice_get_ptr）と同じ値返却規約で読む
+void* cm_slice_first_ptrval(void* slice_ptr) {
+    if (!slice_ptr)
+        return NULL;
+    CmSlice* slice = (CmSlice*)slice_ptr;
+    if (slice->len <= 0 || !slice->data)
+        return NULL;
+    return (void*)(uintptr_t) * (uint64_t*)slice->data;
+}
+
+// ポインタ・文字列要素の末尾値を取得（スロットをデリファレンスして値を返す。空スライスはNULL）
+void* cm_slice_last_ptrval(void* slice_ptr) {
+    if (!slice_ptr)
+        return NULL;
+    CmSlice* slice = (CmSlice*)slice_ptr;
+    if (slice->len <= 0 || !slice->data)
+        return NULL;
+    return (void*)(uintptr_t) * (uint64_t*)((char*)slice->data + ((slice->len - 1) * slice->elem_size));
+}
+
 // 要素サイズを取得
 int64_t cm_slice_elem_size(void* slice_ptr) {
     if (!slice_ptr)
