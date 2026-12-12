@@ -571,18 +571,31 @@ static std::string emitBuiltinCallExact(const std::string& name,
                "a, b))";
     }
 
-    // スライス操作
+    // スライス操作。
+    // 範囲外・空スライスの読みはランタイム規約（native/wasmと同じ0返却）に合わせ??でフォールバックする（#65。素のa[idx]はundefinedになり演算をNaN汚染していた）
     if ((name == "cm_slice_get_i8" || name == "cm_slice_get_i16" || name == "cm_slice_get_i32" ||
-         name == "cm_slice_get_i64" || name == "cm_slice_get_f32" || name == "cm_slice_get_f64" ||
-         name == "cm_slice_get_ptr") &&
+         name == "cm_slice_get_f32" || name == "cm_slice_get_f64") &&
         argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "]";
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0)";
     }
-    if ((name == "cm_slice_first_i32" || name == "cm_slice_first_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[0]";
+    if (name == "cm_slice_get_i64" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0n)";
     }
-    if ((name == "cm_slice_last_i32" || name == "cm_slice_last_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1]";
+    if (name == "cm_slice_get_ptr" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? null)";
+    }
+    if (name == "cm_slice_first_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0)";
+    }
+    if (name == "cm_slice_first_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0n)";
+    }
+    if (name == "cm_slice_last_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1] ?? 0)";
+    }
+    if (name == "cm_slice_last_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] +
+               ").length - 1] ?? 0n)";
     }
     if ((name == "cm_slice_push_i8" || name == "cm_slice_push_i16" || name == "cm_slice_push_i32" ||
          name == "cm_slice_push_i64" || name == "cm_slice_push_f32" ||
@@ -603,10 +616,25 @@ static std::string emitBuiltinCallExact(const std::string& name,
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
         return "({__arr: __cm_unwrap(" + argStrs[0] + "), __idx: " + argStrs[1] + "})";
     }
-    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_i64" ||
-         name == "cm_slice_pop_f32" || name == "cm_slice_pop_f64" || name == "cm_slice_pop_ptr") &&
+    if (name == "cm_slice_elem_ptr_for_store" && argStrs.size() >= 2) {
+        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない（#65）
+        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
+    }
+    if (name == "cm_slice_subslice_ref_for_store" && argStrs.size() >= 2) {
+        // 格納経路の内側スライス参照: 範囲外は使い捨ての空配列へ吸収する（#65）
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? [])";
+    }
+    // 空スライスのpopはランタイム規約（0返却）に合わせる（#65）
+    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_f32" ||
+         name == "cm_slice_pop_f64") &&
         argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ").pop()";
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0)";
+    }
+    if (name == "cm_slice_pop_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0n)";
+    }
+    if (name == "cm_slice_pop_ptr" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? null)";
     }
     if (name == "cm_slice_pop_blob" && argStrs.size() >= 1) {
         return "__cm_unwrap(" + argStrs[0] + ").pop()";

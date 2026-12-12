@@ -58,6 +58,18 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // 範囲外格納の吸収（#65）: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any)）
+    if (needs("__cm_slice_store_ptr")) {
+        emitter.emitLine("function __cm_slice_store_ptr(arr, idx) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const i = Number(idx);");
+        emitter.emitLine(
+            "return (i >= 0 && i < arr.length) ? {__arr: arr, __idx: i} : {__arr: [], __idx: 0};");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // fat pointer（{__arr, __idx}）の間接参照。生値・構造体直接参照はそのまま返す（TS上は (p: any) => any）
     if (needs("__cm_deref")) {
         emitter.emitLine("function __cm_deref(p) {");

@@ -543,8 +543,10 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             // インターフェイス要素ポインタの保持（issue #46）: cm_slice_get_element_ptrの戻り値はfat pointer格納スロットの実アドレスだが、*InterfaceはconvertTypeでfat pointer値型にマップされるため、下のptr→structロードに入ると要素アドレスが失われv[0]=xのderef格納がスライス実体に届かなくなる。
             // 生ポインタのまま格納し、Deref投影を実デリファレンスへ切り替えるためにローカルを記録する
             bool keepIfaceElemPtr = false;
-            if (funcName == "cm_slice_get_element_ptr" && result->getType()->isPointerTy() &&
-                currentMIRFunction && destLocal < currentMIRFunction->locals.size()) {
+            if ((funcName == "cm_slice_get_element_ptr" ||
+                 funcName == "cm_slice_elem_ptr_for_store") &&
+                result->getType()->isPointerTy() && currentMIRFunction &&
+                destLocal < currentMIRFunction->locals.size()) {
                 const auto& destHirType = currentMIRFunction->locals[destLocal].type;
                 if (destHirType && destHirType->kind == hir::TypeKind::Pointer &&
                     destHirType->element_type &&
