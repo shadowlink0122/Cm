@@ -1,9 +1,11 @@
 # featureブランチをベースにしたPRのマージ時に、本文の Closes #N / Fixes #N / Resolves #N を解釈して対応issueをクローズする。
-# GitHubの標準自動クローズはデフォルトブランチ（main）向けPRにしか効かないため、bug/#N → feature/vX.Y.Z の運用を補完する
+# GitHubの標準自動クローズはデフォルトブランチ（main）向けPRにしか効かないため、bug/#N → feature/vX.Y.Z の運用を補完する。
+# トリガーはpull_requestを使う: pull_request_targetはpublicリポジトリで既定ブロックされ全実行がstartup_failureになる
+# （Actionsポリシーでの明示許可が必要）。同一リポジトリのブランチ運用ではpull_requestでもissues: writeが付与される
 name: Close linked issues
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -11,8 +13,12 @@ permissions:
 
 jobs:
   close-linked-issues:
-    # マージされたPRのみ対象（クローズのみのPRでは発火させない）。main向けは標準機能に任せる
-    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref != 'main'
+    # マージされたPRのみ対象（クローズのみのPRでは発火させない）。main向けは標準機能に任せる。
+    # フォーク発PRはGITHUB_TOKENがread-onlyでクローズできないため対象外にする（本リポジトリの運用は同一リポジトリ内ブランチ）
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref != 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Close issues referenced by "Closes #N"
