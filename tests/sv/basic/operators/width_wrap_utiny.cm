@@ -1,0 +1,21 @@
+//! platform: sv
+//! test: a=200, b=100 -> s=44, avg=22, lt=1, eq44=1, m=4
+
+// utiny（8bit）演算の合成式がMIRの評価幅（8bitラップ）を保って出力される回帰（#78）。
+// 従来は単一定義テンポラリのスプライスでSVの自己確定幅が式全体へ広がり、(a+b)が300のまま/2=150・<比較=0・==44=0になっていた
+
+#[input]  utiny a = 0;
+#[input]  utiny b = 0;
+#[output] utiny s = 0;
+#[output] utiny avg = 0;
+#[output] bool lt = false;
+#[output] bool eq44 = false;
+#[output] utiny m = 0;
+
+void calc() {
+    s = a + b;
+    avg = ((a + b) / 2) as utiny;
+    lt = (a + b) < a;
+    eq44 = (a + b) == 44;
+    m = ((a + b) % 10) as utiny;
+}

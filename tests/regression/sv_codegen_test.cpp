@@ -536,7 +536,9 @@ TEST_F(SVCodegenTest, LatchInferenceOneSidedAssignIsLatch) {
 TEST_F(SVCodegenTest, StructuralTernaryChain) {
     const std::string code = load_case("expr/structural_ternary_chain");
     std::string sv = compile_to_sv(code);
-    expect_contains(sv, "r = (op == 32'sd0) ? a + b : (op == 32'sd1) ? a - b : a ^ b;");
+    // アーム式はスプライスされたテンポラリのため宣言幅の自己確定キャスト32'(...)が付く（#78/#79）
+    expect_contains(sv,
+                    "r = (op == 32'sd0) ? 32'(a + b) : (op == 32'sd1) ? 32'(a - b) : 32'(a ^ b);");
     expect_not_contains(sv, "if (op");
 }
 
@@ -632,11 +634,14 @@ TEST_F(SVCodegenTest, ConstDeclDerivedExpressions) {
     expect_contains(sv, "CLK_FREQ * 0.02");          // float混在はSV側で評価
 }
 
-// O0相当（畳み込みなし）では従来どおり式がそのまま出力される（後方互換）
+// O0相当（畳み込みなし）では従来どおり式がそのまま出力される（後方互換）。
+// スプライスされたテンポラリは宣言幅の自己確定キャスト32'(...)で包まれるため（#78/#79）、部分式単位で未畳み込みを検証する
 TEST_F(SVCodegenTest, ConstantFoldingNotAppliedByDefault) {
     const std::string code = load_case("expr/const_fold");
     std::string sv = compile_to_sv(code);
-    expect_contains(sv, "32'sd2 * 32'sd3 + 32'sd4");
+    expect_contains(sv, "32'sd2 * 32'sd3");
+    expect_contains(sv, " + 32'sd4");
+    expect_not_contains(sv, "c = 32'd10");  // 畳み込み結果が出ていない
 }
 
 // don't-careビットパターンのmatch（SV-N3）: mask三項チェーンでなく native casez を出力し、パターンはスクルーチニ幅の2進リテラル（?=don't-care）になる。互いに素なパターンは unique casez
