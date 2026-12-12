@@ -10,10 +10,68 @@
 #include "context.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/syntax/ast/typekey.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace cm::mir::layout {
+
+// タグ付きユニオン型名に対応するMIR enum定義を引く（__TaggedUnion_接頭辞・ジェネリック引数・特殊化サフィックスを剥がして照合）。
+// LoweringContext::find_tagged_enumとmono側のサイズ再計算が同じ照合規則を共有する
+inline const MirEnum* find_tagged_enum_def(const std::vector<MirEnumPtr>* enums,
+                                           const std::string& raw_name) {
+    if (!enums) {
+        return nullptr;
+    }
+    std::string name = raw_name;
+    if (name.rfind("__TaggedUnion_", 0) == 0) {
+        name = name.substr(14);
+    }
+    auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    const std::string base = cm::ast::typekey::spec_base_name(name);
+    for (const auto& e : *enums) {
+        if (e && (e->name == name || e->name == base)) {
+            return e.get();
+        }
+    }
+    return nullptr;
+}
+
+// タグ付きユニオン {i32 tag, [N x i8] payload} のallocサイズをenum定義から計算する。
+// フィールドのサイズ・アライメントは呼び出し側の計算系（LoweringContext::layout_* / monoのcalculate_specialized_type_*）へ委譲し、
+// 初期lowering・モノモーフ化のどちらで計算してもcodegenの実レイアウトと一致させる
+template <typename SizeFn, typename AlignFn>
+int64_t tagged_union_size_of(const MirEnum& e, SizeFn&& size_of, AlignFn&& align_of) {
+    auto align_to = [](int64_t offset, int64_t align) {
+        return (offset + align - 1) / align * align;
+    };
+    int64_t payload = 8;
+    int64_t max_payload = 0;
+    for (const auto& member : e.members) {
+        int64_t offset = 0;
+        int64_t member_align = 1;
+        for (const auto& [field_name, field_type] : member.fields) {
+            if (!field_type) {
+                continue;
+            }
+            const int64_t fa = align_of(field_type);
+            member_align = std::max(member_align, fa);
+            offset = align_to(offset, fa) + size_of(field_type);
+        }
+        max_payload = std::max(max_payload, align_to(offset, member_align));
+    }
+    if (max_payload > 0) {
+        // codegenの {i32, [N x i8]} はペイロード最低8バイトなので下限8へクランプして一致させる
+        payload = std::max<int64_t>(max_payload, 8);
+    }
+    return align_to(4 + payload, 4);
+}
 
 // CmSliceヘッダサイズ（data/len/cap/elem_sizeの4フィールド。ランタイムのCmSlice構造体と一致）。
 // 多次元スライスの内側ヘッダは外側dataバッファへこのサイズでインライン格納される

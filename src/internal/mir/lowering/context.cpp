@@ -5,6 +5,7 @@
 #include "internal/base/target.hpp"
 #include "internal/syntax/ast/convkind.hpp"
 #include "internal/syntax/ast/typekey.hpp"
+#include "internal/syntax/ast/types.hpp"
 #include "layout.hpp"
 
 #include <memory>
@@ -18,6 +19,11 @@ namespace cm::mir {
 // 型名がタグ付きユニオン（ペイロード付きenum）を指すか（実装はlayout_size付近）
 static bool is_tagged_union_name(const std::unordered_set<std::string>* tagged_union_names,
                                  const std::string& raw_name);
+
+// 構造体の実フィールド型（ジェネリック置換済み）を得る（実装はfind_tagged_enum付近）
+static std::optional<std::vector<hir::TypePtr>> struct_layout_fields(
+    const std::unordered_map<std::string, const hir::HirStruct*>* struct_defs,
+    const hir::TypePtr& t);
 
 // 新しいブロックを作成
 BlockId LoweringContext::new_block() {
@@ -700,12 +706,11 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
         case hir::TypeKind::UFloat:
             return 4;
         case hir::TypeKind::Struct: {
-            // 構造体のアライメント = フィールドの最大アライメント
-            if (struct_defs && struct_defs->count(t->name)) {
-                const auto* st = struct_defs->at(t->name);
+            // 構造体のアライメント = フィールドの最大アライメント（ジェネリックは置換済みフィールドで測る）
+            if (auto fields = struct_layout_fields(struct_defs, t)) {
                 int64_t max_align = 1;
-                for (const auto& f : st->fields) {
-                    max_align = std::max(max_align, layout_align(f.type));
+                for (const auto& f : *fields) {
+                    max_align = std::max(max_align, layout_align(f));
                 }
                 return max_align;
             }
@@ -716,6 +721,10 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
             return 8;
         }
         case hir::TypeKind::Array:
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現のためポインタ幅アライメント
+            if (!t->array_size.has_value()) {
+                return cm::target_pointer_size();
+            }
             return layout_align(t->element_type);
         case hir::TypeKind::Union:
             // tagged union {i32 tag, [N x i8]} のアライメントは4
@@ -729,26 +738,49 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
     }
 }
 
-// タグ付きユニオン型名に対応するMIR enum定義を引く（__TaggedUnion_接頭辞・ジェネリック引数・特殊化サフィックスを剥がして照合）
+// タグ付きユニオン型名に対応するMIR enum定義を引く（照合規則はlayout::find_tagged_enum_defへ一元化）
 const MirEnum* LoweringContext::find_tagged_enum(const std::string& raw_name) const {
-    if (!mir_enums) {
-        return nullptr;
+    return layout::find_tagged_enum_def(mir_enums, raw_name);
+}
+
+// 構造体の実フィールド型を得る（ジェネリックは型引数をフィールドへ置換して返す。monoのresolve_struct_field_typesと同一基準）。
+// 従来はPair<int>のような型引数付き参照を未置換のT（既定8バイト）で測っており、スライス要素ストライドがcodegenの実レイアウトとずれていた
+static std::optional<std::vector<hir::TypePtr>> struct_layout_fields(
+    const std::unordered_map<std::string, const hir::HirStruct*>* struct_defs,
+    const hir::TypePtr& t) {
+    if (!t || !struct_defs) {
+        return std::nullopt;
     }
-    std::string name = raw_name;
-    if (name.rfind("__TaggedUnion_", 0) == 0) {
-        name = name.substr(14);
+    const hir::HirStruct* st = nullptr;
+    std::vector<hir::TypePtr> args = t->type_args;
+    auto it = struct_defs->find(t->name);
+    if (it != struct_defs->end()) {
+        st = it->second;
     }
-    auto lt = name.find('<');
-    if (lt != std::string::npos) {
-        name = name.substr(0, lt);
-    }
-    const std::string base = cm::ast::typekey::spec_base_name(name);
-    for (const auto& e : *mir_enums) {
-        if (e && (e->name == name || e->name == base)) {
-            return e.get();
+    // '$'エンコード名（Pair$1$3$int等）は基底名で引き、型引数をキーから復元する
+    if (!st && ast::typekey::is_encoded_key(t->name)) {
+        const std::string base = ast::typekey::base_name_of(t->name);
+        it = struct_defs->find(base);
+        if (it != struct_defs->end()) {
+            st = it->second;
+            if (args.empty()) {
+                args = ast::typekey::decode_type_args(t->name);
+            }
         }
     }
-    return nullptr;
+    if (!st) {
+        return std::nullopt;
+    }
+    std::unordered_map<std::string, hir::TypePtr> subst;
+    for (size_t i = 0; i < st->generic_params.size() && i < args.size(); ++i) {
+        subst[st->generic_params[i].name] = args[i];
+    }
+    std::vector<hir::TypePtr> fields;
+    fields.reserve(st->fields.size());
+    for (const auto& f : st->fields) {
+        fields.push_back(subst.empty() ? f.type : ast::substitute_type_params(f.type, subst));
+    }
+    return fields;
 }
 
 // 型名がタグ付きユニオン（ペイロード付きenum）を指すか
@@ -805,41 +837,24 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
             }
             // ペイロード付きenum（タグ付きユニオン）: codegenの {i32 tag, [N x i8] payload} と一致させる。
             // 従来はstruct_defs未登録の__TaggedUnion_名がフォールバックの8になり、スライス要素の
-            // ストライドが不足してペイロードが黙って破損していた
+            // ストライドが不足してペイロードが黙って破損していた。
+            // サイズ計算本体はlayout::tagged_union_size_ofへ一元化（monoの再計算と同一基準）
             if (is_tagged_union_name(tagged_union_names, t->name)) {
-                int64_t payload = 8;
-                const MirEnum* e = this->find_tagged_enum(t->name);
-                if (e) {
-                    int64_t max_payload = 0;
-                    for (const auto& member : e->members) {
-                        int64_t offset = 0;
-                        int64_t member_align = 1;
-                        for (const auto& [field_name, field_type] : member.fields) {
-                            if (!field_type) {
-                                continue;
-                            }
-                            const int64_t fa = layout_align(field_type);
-                            member_align = std::max(member_align, fa);
-                            offset = align_to(offset, fa) + layout_size(field_type);
-                        }
-                        max_payload = std::max(max_payload, align_to(offset, member_align));
-                    }
-                    if (max_payload > 0) {
-                        // codegenの {i32, [N x i8]} はペイロード最低8バイトなので下限8へクランプして一致させる
-                        payload = std::max<int64_t>(max_payload, 8);
-                    }
+                if (const MirEnum* e = this->find_tagged_enum(t->name)) {
+                    return layout::tagged_union_size_of(
+                        *e, [this](const hir::TypePtr& ft) { return layout_size(ft); },
+                        [this](const hir::TypePtr& ft) { return layout_align(ft); });
                 }
-                return align_to(4 + payload, 4);
+                return align_to(4 + 8, 4);
             }
-            // フィールドを自然アライメントで並べたCレイアウトのサイズ
-            if (struct_defs && struct_defs->count(t->name)) {
-                const auto* st = struct_defs->at(t->name);
+            // フィールドを自然アライメントで並べたCレイアウトのサイズ（ジェネリックは置換済みフィールドで測る）
+            if (auto fields = struct_layout_fields(struct_defs, t)) {
                 int64_t offset = 0;
                 int64_t max_align = 1;
-                for (const auto& f : st->fields) {
-                    int64_t fa = layout_align(f.type);
+                for (const auto& f : *fields) {
+                    int64_t fa = layout_align(f);
                     max_align = std::max(max_align, fa);
-                    offset = align_to(offset, fa) + layout_size(f.type);
+                    offset = align_to(offset, fa) + layout_size(f);
                 }
                 int64_t size = align_to(offset, max_align);
                 return size > 0 ? size : 8;
@@ -850,7 +865,8 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
             if (t->element_type && t->array_size.has_value()) {
                 return layout_size(t->element_type) * static_cast<int64_t>(t->array_size.value());
             }
-            return 8;
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現（wasm32は4バイト）
+            return cm::target_pointer_size();
         case hir::TypeKind::Union: {
             // tagged union {i32 tag, [N x i8] payload} のallocサイズと一致させる
             // ペイロード = 最大バリアントサイズ（構造体バリアント含む・最低8バイト）

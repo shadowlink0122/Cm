@@ -1,0 +1,39 @@
+//! platform: !sv
+// 動的スライス（int[]）フィールドを含む構造体をペイロードに持つenumのスライス回帰。
+// 従来はlayout_size/layout_alignが未確定サイズのArrayを8バイト・要素アライメント扱いし、
+// codegenのポインタ表現（native64は8バイト・8アライン）とずれてスライスポインタの上位バイトが切り捨てられていた
+import std::io::println;
+
+struct P {
+    int marker;
+    int[] xs;
+}
+
+struct Tag {
+    int t;
+}
+
+enum E {
+    Has(P),
+    Mark(Tag)
+}
+
+int main() {
+    int[] data = [];
+    data.push(100);
+    data.push(200);
+    E[] arena = [];
+    arena.push(E::Has(P{marker: 7, xs: data}));
+    arena.push(E::Mark(Tag{t: 9}));
+    for (int i = 0; i < arena.len(); i++) {
+        match (arena[i]) {
+            E::Has(p) => {
+                println("has {p.marker} {p.xs[0]} {p.xs[1]}");
+            }
+            E::Mark(m) => {
+                println("mark {m.t}");
+            }
+        }
+    }
+    return 0;
+}
