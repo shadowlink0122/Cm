@@ -305,6 +305,8 @@ class TypeChecker {
     // ループ本体のネスト深度（break/continueのループ外使用診断用。Z4穴3。
     // Cmのswitchは自動breakのため明示break/continueはループ専用）
     int loop_depth_ = 0;
+    // 反復実行されるループ区間のスコープレベルのスタック（区間より外で宣言された変数のmoveは次反復のuse-after-moveになるため拒否する、#68）
+    std::vector<int> loop_body_scope_levels_;
     std::vector<Diagnostic> diagnostics_;
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
 

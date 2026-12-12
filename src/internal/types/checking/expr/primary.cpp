@@ -757,6 +757,14 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
 // ============================================================
 
 void TypeChecker::mark_variable_moved(const std::string& name) {
+    // ループ区間（本体・for条件/更新）より外で宣言された変数のmoveは、次の反復でmove済み変数の使用になるため拒否する（#68）。
+    // moveより後の再代入でmove状態を解除する経路は言語仕様上存在しない（moved変数への再代入はエラー）ため、この保守的規則に偽陽性の再代入パターンは無い
+    if (!loop_body_scope_levels_.empty()) {
+        const int var_level = scopes_.current().get_scope_level(name);
+        if (var_level < loop_body_scope_levels_.back()) {
+            error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfOuterVariableInLoop, name));
+        }
+    }
     // Scopeベースの移動状態管理
     scopes_.current().mark_moved(name);
 }

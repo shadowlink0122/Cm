@@ -593,6 +593,7 @@ enum class MsgId : int {
     TcCannotReturnCapturingClosure,
     TcComparisonBoolNumericRequiresCast,
     TcArrayIndexOutOfBounds,
+    TypeMoveOfOuterVariableInLoop,
     Count,
 };
 

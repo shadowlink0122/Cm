@@ -1709,6 +1709,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcArrayIndexOutOfBounds
     {"Array index {0} is out of bounds for an array of size {1}",
      "配列添字 {0} は要素数 {1} の配列の範囲外です"},
+    // TypeMoveOfOuterVariableInLoop
+    {"Cannot move variable '{0}' declared outside the loop inside the loop: the next iteration would use it after move (move it outside the loop, or declare it inside the loop body)",
+     "ループ外で宣言された変数 '{0}' をループ内でmoveできません: 次の反復でmove済み変数の使用になります（ループ外でmoveするか、ループ本体内で宣言してください）"},
 };
 // clang-format on
 

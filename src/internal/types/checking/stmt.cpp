@@ -701,9 +701,12 @@ void TypeChecker::check_while(ast::WhileStmt& while_stmt) {
 
     scopes_.push();
     loop_depth_++;
+    // 本体スコープより外で宣言された変数のmoveを次反復use-after-moveとして検出する（#68）
+    loop_body_scope_levels_.push_back(scopes_.current().level());
     for (auto& s : while_stmt.body) {
         check_statement(*s);
     }
+    loop_body_scope_levels_.pop_back();
     loop_depth_--;
     scopes_.pop();
 }
@@ -715,6 +718,8 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     if (for_stmt.init) {
         check_statement(*for_stmt.init);
     }
+    // 条件・更新・本体は反復実行されるため、forスコープより外で宣言された変数のmoveを検出する（#68。initは1回のみ実行なので対象外）
+    loop_body_scope_levels_.push_back(scopes_.current().level());
     if (for_stmt.condition) {
         auto cond_type = infer_type(*for_stmt.condition);
         if (cond_type && cond_type->kind != ast::TypeKind::Bool) {
@@ -731,6 +736,7 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
         check_statement(*s);
     }
     loop_depth_--;
+    loop_body_scope_levels_.pop_back();
 
     scopes_.pop();
 }
@@ -868,9 +874,12 @@ void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
     mark_variable_initialized(for_in.var_name);
 
     loop_depth_++;
+    // 本体は反復実行されるため、for-inスコープより外で宣言された変数のmoveを検出する（#68。iterable式は1回のみ評価なので対象外、ループ変数は毎周再束縛されるため対象外）
+    loop_body_scope_levels_.push_back(scopes_.current().level());
     for (auto& s : for_in.body) {
         check_statement(*s);
     }
+    loop_body_scope_levels_.pop_back();
     loop_depth_--;
 
     scopes_.pop();
