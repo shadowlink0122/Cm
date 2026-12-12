@@ -243,9 +243,10 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             }
 
             // 中間スライス段（要素がスライス）は参照版subsliceで内側ヘッダへ降下する（W2）。
-            // 最終要素段は要素ポインタ経由のデリファレンス格納にする
+            // 最終要素段は要素ポインタ経由のデリファレンス格納にする。
+            // 格納経路は範囲外でNULLではなくシンク/空ヘッダを返すfor_store系を使い、OOB書き込みを無害なno-opにする（#65）
             const std::string get_func =
-                elem_is_slice ? "cm_slice_get_subslice_ref" : "cm_slice_get_element_ptr";
+                elem_is_slice ? "cm_slice_subslice_ref_for_store" : "cm_slice_elem_ptr_for_store";
             hir::TypePtr dest_type = elem_is_slice ? elem_type : hir::make_pointer(elem_type);
             LocalId elem_ptr = ctx.new_temp(dest_type);
             BlockId next_block = ctx.new_block();

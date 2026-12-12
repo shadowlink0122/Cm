@@ -1020,6 +1020,49 @@ void* cm_slice_get_subslice_ref(void* slice_ptr, int64_t index) {
     return &slice_array[index];
 }
 
+// ============================================================
+// 範囲外格納の吸収先（#65）
+// ============================================================
+// 範囲外添字への格納は要素ポインタがこのシンク領域を指すことで無害なno-opになる（従来はNULL返却で、デリファレンス格納がSIGSEGV・wasmでは番地0近傍の破壊になっていた）。
+// 診断が必要な場合は--sanitize=boundsが呼び出し前のcm_bounds_errorで停止する。
+// 容量不足時は新領域を確保し、旧領域は意図的に解放しない（並行スレッドが旧領域へ書き込み中でも安全。容量は単調増加なので確保は高々対数回）
+static void* cm_slice_oob_sink = NULL;
+static int64_t cm_slice_oob_sink_cap = 0;
+
+static void* cm_slice_oob_sink_for(int64_t elem_size) {
+    int64_t need = elem_size > 16 ? elem_size : 16;
+    if (need > cm_slice_oob_sink_cap) {
+        void* grown = CM_RT_ALLOC((size_t)need);
+        if (!grown)
+            return NULL;
+        cm_slice_oob_sink = grown;
+        cm_slice_oob_sink_cap = need;
+    }
+    return cm_slice_oob_sink;
+}
+
+// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスはシンクを返す（#65）
+void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index) {
+    void* p = cm_slice_get_element_ptr(slice_ptr, index);
+    if (p)
+        return p;
+    CmSlice* slice = (CmSlice*)slice_ptr;
+    return cm_slice_oob_sink_for(slice_ptr ? slice->elem_size : 16);
+}
+
+// 格納経路の内側スライス参照: 範囲外は毎回リセットされる空のダミーヘッダを返し、後続の内側格納もシンクへ吸収させる（#65）
+void* cm_slice_subslice_ref_for_store(void* slice_ptr, int64_t index) {
+    void* p = cm_slice_get_subslice_ref(slice_ptr, index);
+    if (p)
+        return p;
+    static CmSlice oob_empty_header;
+    oob_empty_header.data = NULL;
+    oob_empty_header.len = 0;
+    oob_empty_header.cap = 0;
+    oob_empty_header.elem_size = 0;
+    return &oob_empty_header;
+}
+
 void* cm_slice_get_subslice(void* slice_ptr, int64_t index) {
     if (!slice_ptr)
         return NULL;
