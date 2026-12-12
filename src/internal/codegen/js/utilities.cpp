@@ -284,7 +284,12 @@ void JSCodeGen::expandRuntimeHelperDependencies(std::unordered_set<std::string>&
         used.insert("__cm_output_element");
     }
     if (used.count("__cm_format") || used.count("__cm_format_string")) {
-        // __cm_formatのspec無し経路が数値整形に__cm_fmt_doubleを使う
+        // __cm_formatのspec無し経路が数値整形に__cm_fmt_double/__cm_fmt_floatを使う
+        used.insert("__cm_fmt_double");
+        used.insert("__cm_fmt_float");
+    }
+    if (used.count("__cm_fmt_float")) {
+        // f32最短表現の検証にfroundを使うのみで追加依存は無いが、doubleフォールバックを共有する
         used.insert("__cm_fmt_double");
     }
 }
