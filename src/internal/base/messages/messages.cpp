@@ -1700,6 +1700,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
+    // TcComparisonBoolNumericRequiresCast
+    {"Cannot compare '{0}' with '{1}': bool and numeric types are not comparable without an explicit cast (use 'as int' on the bool side or compare boolean expressions directly)",
+     "'{0}' と '{1}' は比較できません: boolと数値型の比較には明示的なキャストが必要です（bool側に 'as int' を付けるか、bool式同士で比較してください）"},
 };
 // clang-format on
 
