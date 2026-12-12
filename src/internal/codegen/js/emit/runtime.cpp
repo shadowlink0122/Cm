@@ -286,7 +286,10 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
             "if (!spec) return (typeof val === 'number') ? (isF32 ? __cm_fmt_float(val) : "
             "__cm_fmt_double(val)) : String(val);");
         emitter.emitLine("// char型変換");
-        emitter.emitLine("if (spec === 'c') return String.fromCharCode(val);");
+        emitter.emitLine(
+            "// long/ulong引数はBigIntで届くためNumberへ明示変換する（#73: "
+            "fromCharCode(BigInt)はTypeError）");
+        emitter.emitLine("if (spec === 'c') return String.fromCharCode(Number(val));");
         emitter.emitLine(
             "// 基数指定（負数は型幅の2の補数へ正規化: "
             "bigint=64bit、number整数=32bit。nativeと一致させる）");

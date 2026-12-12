@@ -1,0 +1,24 @@
+//! platform: !sv
+// 17桁級の最短round-trip表示を全バックエンドで統一する（#59: wasmの往復検証が近似で1ULPずれ・誤棄却）
+import std::io::println;
+
+double pass(double v) {
+    return v;
+}
+
+int main() {
+    double h = 0.0;
+    for (int i = 1; i <= 10; i++) {
+        h = h + 1.0 / pass(i as double);
+    }
+    println("h={h}");
+    double r = pass(123456789.123456789);
+    println("r={r}");
+    double m = pass(2.2250738585072016);
+    println("m={m}");
+    double x = pass(1.7976931348623158);
+    println("x={x}");
+    double p = pass(1073741824.0);
+    println("p={p}");
+    return 0;
+}

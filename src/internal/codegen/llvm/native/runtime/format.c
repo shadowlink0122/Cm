@@ -870,66 +870,6 @@ static inline int cm_dtoa_buf(double value, char* buf, size_t bufsize, int preci
     return pos;
 }
 
-// 指数表記変換
-static inline int cm_dtoa_exp_buf(double value, char* buf, size_t bufsize, bool uppercase,
-                                  int precision) {
-    if (!buf || bufsize == 0)
-        return 0;
-
-    int pos = 0;
-    int exponent = 0;
-
-    // 負の数
-    if (value < 0) {
-        if (pos < (int)bufsize - 1)
-            buf[pos++] = '-';
-        value = -value;
-    }
-
-    // 0の場合
-    if (value == 0) {
-        const char* s = uppercase ? "0E+00" : "0e+00";
-        while (*s && pos < (int)bufsize - 1)
-            buf[pos++] = *s++;
-        buf[pos] = '\0';
-        return pos;
-    }
-
-    // 指数を計算して正規化
-    while (value >= 10.0) {
-        value /= 10.0;
-        exponent++;
-    }
-    while (value < 1.0 && value > 0) {
-        value *= 10.0;
-        exponent--;
-    }
-
-    // 仮数部（精度指定。未指定は6桁）
-    pos += cm_dtoa_buf(value, buf + pos, bufsize - pos, precision < 0 ? 6 : precision);
-
-    // 指数部
-    if (pos < (int)bufsize - 1)
-        buf[pos++] = uppercase ? 'E' : 'e';
-    if (pos < (int)bufsize - 1)
-        buf[pos++] = (exponent >= 0) ? '+' : '-';
-    if (exponent < 0)
-        exponent = -exponent;
-
-    // 指数を2桁で出力
-    if (exponent < 10) {
-        if (pos < (int)bufsize - 1)
-            buf[pos++] = '0';
-    }
-    char exp_buf[8];
-    int exp_len = cm_itoa_buf(exponent, exp_buf, sizeof(exp_buf));
-    for (int i = 0; i < exp_len && pos < (int)bufsize - 1; i++) {
-        buf[pos++] = exp_buf[i];
-    }
-
-    buf[pos] = '\0';
-    return pos;
-}
 
 // ============================================================
 // QuickSort Implementation (no_std compatible)
@@ -1414,10 +1354,29 @@ char* cm_format_float(float value) {
 }
 
 char* cm_format_double_precision(double value, int precision) {
-    char tmp[64];
-    tmp[0] = 0;
-        cm_dtoa_buf(value, tmp, 64, precision);
-    return cm_str_dup(tmp);
+    // libcのprintf（%.*f）で整形する（#73問題3。
+    // 従来のcm_dtoa_buf精度経路は+0.5e-N加算の二重丸めで2.675:.2→2.68系の誤差を生んでいた）
+    if (precision < 0)
+        precision = 6;
+    if (precision > 330)
+        precision = 330;
+    // 非有限値・-0はランタイム共通トークンへ正規化する
+    if (value != value)
+        return cm_str_dup("nan");
+    if (value > 1.7976931348623157e308)
+        return cm_str_dup("inf");
+    if (value < -1.7976931348623157e308)
+        return cm_str_dup("-inf");
+    if (value == 0.0)
+        value = 0.0;
+    int need = snprintf(NULL, 0, "%.*f", precision, value);
+    if (need < 0)
+        return cm_str_dup("");
+    char* buffer = (char*)cm_alloc((size_t)need + 1);
+    if (!buffer)
+        return NULL;
+    snprintf(buffer, (size_t)need + 1, "%.*f", precision, value);
+    return buffer;
 }
 
 char* cm_format_bool(char value) {
@@ -1499,24 +1458,32 @@ char* cm_format_int_octal(long long value) {
 // Double Format Variants (no_std compatible)
 // ============================================================
 char* cm_format_double_exp(double value) {
-    char tmp[64];
-    tmp[0] = 0;
-    cm_dtoa_exp_buf(value, tmp, 64, false, -1);
-    return cm_str_dup(tmp);
+    return cm_format_double_exp_prec(value, -1, 0);
 }
 
 char* cm_format_double_EXP(double value) {
-    char tmp[64];
-    tmp[0] = 0;
-    cm_dtoa_exp_buf(value, tmp, 64, true, -1);
-    return cm_str_dup(tmp);
+    return cm_format_double_exp_prec(value, -1, 1);
 }
 
 // 精度指定つき指数表記（{pi:.2e} → 3.14e+00。指数はC/printf互換の2桁ゼロ埋めが正準仕様。R20）
 char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
-    char tmp[64];
-    tmp[0] = 0;
-    cm_dtoa_exp_buf(value, tmp, 64, uppercase != 0, precision);
+    // libcのprintf（%.*e）で整形する（#73問題3。
+    // 従来のcm_dtoa_exp_buf（反復スケーリング+0.5加算の近似丸め）は二重丸め誤差があり、infで無限ループしていた）
+    if (precision < 0)
+        precision = 6;
+    if (precision > 60)
+        precision = 60;
+    // 非有限値・-0はランタイム共通の小文字トークンへ正規化する（%Eは"NAN"/"INF"になるため前置きで処理）
+    if (value != value)
+        return cm_str_dup("nan");
+    if (value > 1.7976931348623157e308)
+        return cm_str_dup("inf");
+    if (value < -1.7976931348623157e308)
+        return cm_str_dup("-inf");
+    if (value == 0.0)
+        value = 0.0;
+    char tmp[128];
+    snprintf(tmp, sizeof(tmp), uppercase ? "%.*E" : "%.*e", precision, value);
     return cm_str_dup(tmp);
 }
 
@@ -1532,7 +1499,8 @@ static char cm_spec_type_char(const char* specifier) {
     while (specifier[len])
         len++;
     char c = specifier[len - 1];
-    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f')
+    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f' ||
+        c == 'c')
         return c;
     return 0;
 }
@@ -1966,6 +1934,9 @@ char* cm_format_replace_int(const char* format, int value) {
         formatted_value = cm_format_int_binary((long long)(unsigned int)value);
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)(unsigned int)value);
+    } else if (type == 'c') {
+        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_int(value);
     }
@@ -2001,6 +1972,9 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
         formatted_value = cm_format_int_binary((long long)value);
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
+    } else if (type == 'c') {
+        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_uint(value);
     }
@@ -2120,6 +2094,9 @@ char* cm_format_replace_long(const char* format, long long value) {
         formatted_value = cm_format_int_binary(value);
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal(value);
+    } else if (type == 'c') {
+        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_long(value);
     }
@@ -2156,6 +2133,9 @@ char* cm_format_replace_ulong(const char* format, unsigned long long value) {
         formatted_value = cm_format_int_binary((long long)value);
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
+    } else if (type == 'c') {
+        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_ulong(value);
     }
