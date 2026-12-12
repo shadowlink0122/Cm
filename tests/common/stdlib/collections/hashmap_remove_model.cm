@@ -1,3 +1,4 @@
+//! platform: !js|sv
 // HashMapのinsert/remove/contains/get_or計1000件超を配列ベースの参照モデルと照合する回帰テスト（issue #51）
 // キーは (j % 10) + 1024 * (j / 10) で、capが2の冪（16..256）の間ずっと j%10 が同じキー同士が同一バケットへ衝突する
 import std::io::println;
