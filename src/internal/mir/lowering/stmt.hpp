@@ -22,6 +22,10 @@ class StmtLowering : public MirLoweringBase {
     // 文のlowering
     void lower_statement(const hir::HirStmt& stmt, LoweringContext& ctx);
 
+    // 関数退出時のクリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し）を生成する。
+    // return文と?演算子の早期return経路が同じ順序（defer→dtor→return）を共有する（#66。実装はstmt/scope.cpp）
+    void emit_function_exit_cleanup(LoweringContext& ctx);
+
    private:
     // let文のlowering
     void lower_let(const hir::HirLet& let, LoweringContext& ctx);
