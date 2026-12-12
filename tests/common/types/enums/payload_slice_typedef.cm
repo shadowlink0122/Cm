@@ -1,0 +1,37 @@
+//! platform: !sv
+// typedefされた動的スライス（int[]）を直接ペイロードに持つenumの回帰（#106）。
+// 従来はmatchのペイロード束縛型にtypedefエイリアスが未解決のまま残り、MIRの添字loweringがスライスと認識できず生Index投影を生成して、v[0]の読みでSIGBUS/SEGVになっていた（v.len()もUnknown methodで拒否されていた）
+import std::io::println;
+
+typedef Ints = int[];
+
+enum E {
+    S(Ints),
+    M(int)
+}
+
+int main() {
+    Ints xs = [];
+    xs.push(1);
+    xs.push(2);
+    xs.push(3);
+    E e = E::S(xs);
+    match (e) {
+        E::S(v) => {
+            println("v0={v[0]} v2={v[2]} len={v.len()}");
+        }
+        E::M(m) => {
+            println("m={m}");
+        }
+    }
+    E e2 = E::M(9);
+    match (e2) {
+        E::S(v) => {
+            println("unexpected");
+        }
+        E::M(m) => {
+            println("m={m}");
+        }
+    }
+    return 0;
+}
