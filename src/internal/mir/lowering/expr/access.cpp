@@ -520,7 +520,8 @@ LocalId ExprLowering::lower_index(const hir::HirIndex& index_expr, LoweringConte
     hir::TypePtr current_type = nullptr;
 
     if (index_expr.object && index_expr.object->type) {
-        current_type = index_expr.object->type;
+        // typedefエイリアスは実体へ解決してから判定する（matchペイロード束縛経由の型に残ることがある防御、#106）
+        current_type = ctx.resolve_typedef(index_expr.object->type);
         // 多次元配列またはポインタの場合、インデックス数の深さまで要素型を辿る
         for (size_t i = 0; i < index_locals.size() && current_type; ++i) {
             if (current_type->kind == hir::TypeKind::Array) {
