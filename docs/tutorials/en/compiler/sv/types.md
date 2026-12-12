@@ -45,6 +45,18 @@ This is a detail page of the [SystemVerilog Backend](index.html). It covers type
 bit[26] counter;              // → logic [25:0] counter
 ```
 
+Bit vectors `bit[N]` support arithmetic, bitwise operations, shifts, and comparisons directly (v0.18.0).
+
+```cm
+counter = counter + 1;        // arithmetic (wraps naturally at N bits)
+bit[8] m = a & b;             // bitwise (& | ^ ~)
+bit[8] sh = a << 2;           // shift
+bool full = counter == 25;    // comparison (==/!=/</<= etc.)
+```
+
+- An operation between two `bit[N]` values takes the wider width; between `bit[N]` and an integer, the result type is `bit[N]`
+- `bit[N]` is an SV-target-only type (other backends reject it as an undefined type)
+
 ### Non-Synthesizable Types (Compile Errors)
 
 Pointer types (`*T`) cause a **compile error** (`error[SV002]`) in the SV backend. `float`/`double` also cause a **compile error** (`error[SV004]`, changed from a warning in v0.16.0; an IP core is required for synthesis). `string` is only practical as a const constant (non-const strings longer than 3 characters raise `error[SV005]`; see [Data Structures](data.html#strings)).

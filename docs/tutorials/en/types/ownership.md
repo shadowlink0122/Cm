@@ -137,6 +137,49 @@ Res make() {
 
 Assigning temporaries whose source does not outlive the copy (constructor calls, method return values) is not diagnosed.
 
+### Callee ownership of moved arguments (v0.18.0)
+
+When a value with a destructor is passed to a by-value parameter with `move`, ownership transfers to the callee, and the destructor runs exactly once when the callee exits.
+
+```cm
+struct Res { int id; }
+
+impl Res {
+    self(int id) { self.id = id; }
+    ~self() { println("D{self.id}"); }
+}
+
+void consume(Res r) {
+    println("consume {r.id}");
+}   // r's destructor runs here
+
+int main() {
+    Res x(1);
+    consume(move x);   // ownership moves into consume
+    println("after");  // output order: consume 1 → D1 → after
+    return 0;
+}
+```
+
+- If the callee stores or returns the parameter with `move param`, the destination becomes the owner and no double destruction occurs
+- Passing a destructor-bearing value as an argument without `move` is an implicit copy and gets the same warning as let/assignment/return (an error under `--strict`)
+
+### Restriction on moves inside loops (v0.18.0)
+
+Moving a variable declared outside a loop from inside the loop body is rejected as a compile error, because the second iteration would use an already-moved variable.
+
+```cm
+int main() {
+    string msg = "hello";
+    while (has_next()) {
+        take(move msg);  // error: move of a variable declared outside the loop
+    }
+    return 0;
+}
+```
+
+Moving a variable declared inside the loop body every iteration remains valid, since each iteration creates a fresh binding.
+
 ---
 
 ## Borrowing (Address-based Borrow Counting)

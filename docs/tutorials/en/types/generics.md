@@ -209,3 +209,11 @@ println("{nested.first.v} {nested.second.v}");  // 42 deep
 Box<Pair<int, string>> outer = Box { v: Pair { first: 5, second: "inner" } };
 println("{outer.v.first} {outer.v.second}");    // 5 inner
 ```
+
+The closing `>>` of nested type arguments can also be written as-is in expressions (v0.18.0; previously a space like `Box<Box<int> >` was required).
+This works in type-qualified struct literals, static method calls, and generic function calls.
+
+```cm
+Box<Box<int>> bb = Box<Box<int>>{v: Box<int>{v: 7}};  // OK: >> without a space
+Box<Box<int>> made = Box<Box<int>>::new(Box<int>{v: 7});  // OK: nested type-argument substitution in static calls also resolves correctly
+```

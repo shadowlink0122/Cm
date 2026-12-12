@@ -173,6 +173,28 @@ const int*(int) h = (int x) => { return g(x); };  // error: Cannot capture the c
 
 Use capturing closures by calling them directly through the declared variable, or by passing the lambda directly to builtin higher-order methods such as `map`/`filter`.
 
+A capturing closure also **cannot be returned from a function** (v0.18.0; returning it by value would lose its capture environment, so the type checker rejects it).
+
+```cm
+int*(int) make_adder(int n) {
+    return (int x) => { return x + n; };  // error: Cannot return a capturing closure
+}
+```
+
+Returning a non-capturing lambda remains allowed.
+
+## Local variables in statement bodies (v0.18.0)
+
+A statement-form lambda body can declare and use local variables.
+The return type is inferred from the first value-bearing `return` in execution order.
+
+```cm
+int*(int) f = (int x) => {
+    int d = x * 2;
+    return d;  // OK: a body-local variable can be returned
+};
+```
+
 ---
 
 ## Next Steps

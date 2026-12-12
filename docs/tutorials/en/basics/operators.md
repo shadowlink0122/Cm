@@ -97,6 +97,15 @@ int main() {
 }
 ```
 
+String ordering comparisons (`<`/`<=`/`>`/`>=`) use code-point order, with identical results on every backend (unified in v0.18.0).
+
+### Comparison rules (v0.18.0)
+
+- Directly comparing `bool` with a number (such as `flag == 1`) is a type error (convert explicitly with `as` before comparing)
+- Floating-point `!=` is an IEEE 754 unordered comparison, so `NaN != NaN` is `true` (`==` and the `<` family yield `false` when NaN is involved)
+- `==`/`!=` between structs requires an Eq implementation (`with Eq` or `#[derive(Eq)]`)
+- `==`/`!=` on enums with payloads compares the tag and the payload structurally
+
 ---
 
 ## Logical Operators
