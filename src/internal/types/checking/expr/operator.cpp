@@ -219,6 +219,14 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                                binary.right->span.start != 0 ? binary.right->span : current_span_);
     }
 
+    // bool×数値の混在比較を拒否する共通判定（仕様10.3でint↔boolはas必須。#81）。
+    // LLVM系はboolをi1→ゼロ拡張して数値比較する一方、jsは素の===でtrue==1がfalseになり、バックエンド間で結果が分裂していた。
+    // a<b<cのような連鎖比較も(a<b)のbool×数値としてここで拒否される
+    auto is_bool_numeric_mix = [](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return a && b &&
+               ((a->kind == ast::TypeKind::Bool && b->is_numeric()) ||
+                (b->kind == ast::TypeKind::Bool && a->is_numeric()));
+    };
     // SVのbitベクタ型（bit[N] = Bit要素の配列）か（#80）。
     // bit[N]は非SVターゲットでは未定義型として拒否されるため、この受理はSVプラットフォーム専用に閉じる
     auto is_bit_vector = [](const ast::TypePtr& t) {
@@ -241,6 +249,12 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
     switch (binary.op) {
         case ast::BinaryOp::Eq:
         case ast::BinaryOp::Ne:
+            if (is_bool_numeric_mix(ltype, rtype)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcComparisonBoolNumericRequiresCast,
+                                 ast::type_to_string(*ltype), ast::type_to_string(*rtype)));
+                return ast::make_error();
+            }
             // struct同士の==/!=はEq実装（with Eq等）が必須（#44）。未実装のまま受理するとコード生成が構造体の生バイトをcm_strcmp（NUL終端のC文字列比較）へ落とし、P{256,1}==P{512,2}がtrueのような無意味な結果を黙って返していた。
             // enum（タグ付きユニオン）はタグ+ペイロードの等値比較が言語組込みのため対象外。インターフェース値は対象外。
             // 型パラメータ（総称derive合成のフィールド比較本体でStruct kindのまま届く）は境界未解決のため対象外とし、従来挙動を維持する。
@@ -264,6 +278,12 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
         case ast::BinaryOp::Gt:
         case ast::BinaryOp::Le:
         case ast::BinaryOp::Ge:
+            if (is_bool_numeric_mix(ltype, rtype)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcComparisonBoolNumericRequiresCast,
+                                 ast::type_to_string(*ltype), ast::type_to_string(*rtype)));
+                return ast::make_error();
+            }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
 
         case ast::BinaryOp::And:
