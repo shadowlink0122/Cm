@@ -85,6 +85,29 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // 文字列のコードポイント順比較（a<b: -1, a==b: 0, a>b: 1）。
+    // JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
+    // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント単位で比較する（#61）
+    if (needs("__cm_str_cmp")) {
+        emitter.emitLine("function __cm_str_cmp(a, b) {");
+        emitter.increaseIndent();
+        emitter.emitLine("let i = 0, j = 0;");
+        emitter.emitLine("while (i < a.length && j < b.length) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const ca = a.codePointAt(i), cb = b.codePointAt(j);");
+        emitter.emitLine("if (ca !== cb) { return ca < cb ? -1 : 1; }");
+        emitter.emitLine("i += ca > 0xFFFF ? 2 : 1;");
+        emitter.emitLine("j += cb > 0xFFFF ? 2 : 1;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("if (i < a.length) { return 1; }");
+        emitter.emitLine("if (j < b.length) { return -1; }");
+        emitter.emitLine("return 0;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // ポインタ演算ヘルパー
     if (needs("__cm_ptr_add")) {
         emitter.emitLine("function __cm_ptr_add(p, n) {");

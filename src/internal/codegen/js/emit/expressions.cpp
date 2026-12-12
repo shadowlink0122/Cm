@@ -92,6 +92,19 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // 文字列の順序比較: JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
+            // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント比較ヘルパーを通す（#61）。
+            // Eq/Neは両表現で結果が一致するため従来どおり
+            if (data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Gt ||
+                data.op == mir::MirBinaryOp::Le || data.op == mir::MirBinaryOp::Ge) {
+                auto is_string_type = [](const hir::TypePtr& t) {
+                    return t && (t->kind == TypeKind::String || t->kind == TypeKind::CString);
+                };
+                if (is_string_type(lhsType) || is_string_type(rhsType)) {
+                    return "(__cm_str_cmp(" + lhs + ", " + rhs + ") " + op + " 0)";
+                }
+            }
+
             // 配列・構造体の比較には深い比較を使用
             if (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne) {
                 if (lhsType &&
