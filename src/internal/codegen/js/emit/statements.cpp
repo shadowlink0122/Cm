@@ -446,7 +446,14 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                                                  aft->kind == ast::TypeKind::ISize ||
                                                  aft->kind == ast::TypeKind::USize);
                         if (w64) {
-                            argStr = "__cm_big(" + argStr + ")";
+                            // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
+                            // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
+                            // 18446744073709551615が-1と表示される。#72のjs補間経路）
+                            const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
+                                                      aft->kind == ast::TypeKind::USize;
+                            argStr = std::string("BigInt.") +
+                                     (w64_unsigned ? "asUintN" : "asIntN") + "(64, __cm_big(" +
+                                     argStr + "))";
                         }
                     }
 
@@ -779,7 +786,14 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                                                  aft->kind == ast::TypeKind::ISize ||
                                                  aft->kind == ast::TypeKind::USize);
                         if (w64) {
-                            argStr = "__cm_big(" + argStr + ")";
+                            // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
+                            // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
+                            // 18446744073709551615が-1と表示される。#72のjs補間経路）
+                            const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
+                                                      aft->kind == ast::TypeKind::USize;
+                            argStr = std::string("BigInt.") +
+                                     (w64_unsigned ? "asUintN" : "asIntN") + "(64, __cm_big(" +
+                                     argStr + "))";
                         }
                     }
 
