@@ -1,0 +1,7 @@
+eq_same=true
+eq_diff=false
+ne_diff=true
+lt=true
+idx=2
+has=true
+has_nul=true

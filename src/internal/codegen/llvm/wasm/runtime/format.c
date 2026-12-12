@@ -416,10 +416,25 @@ static const char* wasm_strstr(const char* haystack, const char* needle) {
     return 0;
 }
 
+// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える（#60）。
+// ヘッダ無し文字列はstrlen長で従来のwasm_strstrと同じ結果になる（replace等の他経路はwasm_strstrを維持）
+static const char* cm_str_find(const char* haystack, const char* needle) {
+    size_t hlen = cm_string_byte_len(haystack);
+    size_t nlen = cm_string_byte_len(needle);
+    if (nlen == 0) return haystack;
+    if (nlen > hlen) return 0;
+    for (size_t i = 0; i + nlen <= hlen; i++) {
+        size_t j = 0;
+        while (j < nlen && haystack[i + j] == needle[j]) j++;
+        if (j == nlen) return haystack + i;
+    }
+    return 0;
+}
+
 // indexOfの戻り値はコードポイント添字（H9。従来はバイトオフセットでjs=UTF-16単位と不一致だった）。未検出は-1
 int64_t __builtin_string_indexOf(const char* str, const char* substr) {
     if (!str || !substr) return -1;
-    const char* pos = wasm_strstr(str, substr);
+    const char* pos = cm_str_find(str, substr);
     if (!pos) return -1;
     int64_t cp_index = 0;
     for (const unsigned char* p = (const unsigned char*)str; p < (const unsigned char*)pos; p++) {
@@ -511,7 +526,8 @@ bool __builtin_string_endsWith(const char* str, const char* suffix) {
 
 bool __builtin_string_includes(const char* str, const char* substr) {
     if (!str || !substr) return false;
-    return wasm_strstr(str, substr) != 0;
+    // NUL混入文字列対応の長さベース探索を使う（#60）
+    return cm_str_find(str, substr) != 0;
 }
 
 char* __builtin_string_repeat(const char* str, int64_t count) {
@@ -2223,16 +2239,23 @@ char* cm_format_string(const char* fmt, int num_args, ...) {
 // ============================================================
 // String Compare (Cm runtime functions)
 // ============================================================
+// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する（#60）。
+// ヘッダ無し（リテラル等のC文字列）はcm_string_byte_lenがstrlenへフォールバックするため従来のNUL終端比較と同じ結果になる
 int cm_strcmp(const char* s1, const char* s2) {
     if (!s1 && !s2) return 0;
     if (!s1) return -1;
     if (!s2) return 1;
-    
-    while (*s1 && (*s1 == *s2)) {
-        s1++;
-        s2++;
+
+    size_t len1 = cm_string_byte_len(s1);
+    size_t len2 = cm_string_byte_len(s2);
+    size_t n = len1 < len2 ? len1 : len2;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c1 = (unsigned char)s1[i];
+        unsigned char c2 = (unsigned char)s2[i];
+        if (c1 != c2) return (int)c1 - (int)c2;
     }
-    return (unsigned char)*s1 - (unsigned char)*s2;
+    if (len1 == len2) return 0;
+    return len1 < len2 ? -1 : 1;
 }
 
 int cm_strncmp(const char* s1, const char* s2, size_t n) {
