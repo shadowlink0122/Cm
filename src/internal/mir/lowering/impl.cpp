@@ -4,6 +4,7 @@
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/mir/lowering/layout.hpp"
+#include "internal/syntax/ast/typekey.hpp"
 #include "lowering.hpp"
 
 #include <memory>
@@ -242,6 +243,22 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         LocalId param_id = ctx.new_local(param.name, resolved_param_type, false);
         mir_func->arg_locals.push_back(param_id);
         ctx.register_variable(param.name, param_id);
+
+        // 値渡しのdtor持ちパラメータをcallee所有として関数ルートスコープへ登録する（#67。
+        // 呼び出し側はmove引数で登録解除するため、calleeが破棄しないと誰も破棄せずリークしていた。
+        // 本体がmove paramで格納・返却すれば既存のis_moved_from経路で解除され1回破棄が保たれる。
+        // selfはポインタ渡し（enum値selfも呼び出し側所有）のため対象外。
+        // 総称パラメータ（T）はlowering時点でdtor有無が確定しないため従来どおり未登録（既知の残課題）
+        if (param.name != "self" && resolved_param_type &&
+            resolved_param_type->kind == hir::TypeKind::Struct) {
+            std::string param_type_name = resolved_param_type->name;
+            if (!resolved_param_type->type_args.empty()) {
+                param_type_name = ast::typekey::fn_prefix_from_tree(*resolved_param_type);
+            }
+            if (ctx.has_destructor(param_type_name)) {
+                ctx.register_destructor_var(param_id, param_type_name);
+            }
+        }
 
         debug::log(
             debug::Stage::Mir, debug::Level::Debug,
