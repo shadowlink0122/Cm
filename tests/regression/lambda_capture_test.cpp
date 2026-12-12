@@ -1,0 +1,141 @@
+#include "../../src/internal/syntax/ast/decl.hpp"
+#include "../../src/internal/syntax/lexer/lexer.hpp"
+#include "../../src/internal/syntax/parser/parser.hpp"
+#include "../../src/internal/types/checking/checker.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <gtest/gtest.h>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace cm;
+
+// ============================================================
+// ラムダのキャプチャ解析回帰テスト
+// ============================================================
+// 文字列補間・match・メソッド実引数・スライス境界の走査と、宣言位置を考慮したシャドーイングの回帰。
+// Cmソースは tests/regression/cases/lambda_capture/ の .cm ファイルに分割
+class LambdaCaptureTest : public ::testing::Test {
+   protected:
+    std::string load_case(const std::string& name) {
+        std::string path = std::string(CM_LAMBDA_CAPTURE_CASE_DIR) + "/" + name + ".cm";
+        std::ifstream ifs(path);
+        EXPECT_TRUE(ifs.is_open()) << "ケースファイルを読み込めません: " << path;
+        std::stringstream ss;
+        ss << ifs.rdbuf();
+        return ss.str();
+    }
+
+    // 型検査を実行し、main内で最初にラムダを初期化式に持つlet宣言のキャプチャ名（ソート済み）を返す
+    std::vector<std::string> capture_names(const std::string& code) {
+        Lexer lex(code);
+        std::vector<Token> tokens = lex.tokenize();
+        Parser p(tokens);
+        auto program = p.parse();
+
+        TypeChecker checker;
+        checker.check(program);
+        error_messages_.clear();
+        for (const auto& d : checker.diagnostics()) {
+            if (d.severity == Severity::Error) {
+                error_messages_.push_back(d.message);
+            }
+        }
+
+        std::vector<std::string> names;
+        for (auto& decl : program.declarations) {
+            auto* func = decl->as<ast::FunctionDecl>();
+            if (!func || func->name != "main") {
+                continue;
+            }
+            for (auto& stmt : func->body) {
+                auto* let = stmt->as<ast::LetStmt>();
+                if (!let || !let->init) {
+                    continue;
+                }
+                if (auto* lam = let->init->as<ast::LambdaExpr>()) {
+                    for (const auto& cap : lam->captures) {
+                        names.push_back(cap.name);
+                    }
+                    std::sort(names.begin(), names.end());
+                    return names;
+                }
+            }
+        }
+        return names;
+    }
+
+    // 直近のcapture_names実行で出たエラーに指定文字列を含むものがあるか
+    bool has_error_containing(const std::string& needle) const {
+        for (const auto& msg : error_messages_) {
+            if (msg.find(needle) != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::vector<std::string> error_messages_;
+};
+
+// 補間プレースホルダ内でだけ参照される外側変数はキャプチャされる
+TEST_F(LambdaCaptureTest, InterpolationOnlyReferenceIsCaptured) {
+    EXPECT_EQ(capture_names(load_case("interp")), (std::vector<std::string>{"x"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// hoistプリパスが走らない位置（三項演算子の分岐）の補間も走査時に脱糖されキャプチャされる
+TEST_F(LambdaCaptureTest, TernaryBranchInterpolationIsCaptured) {
+    EXPECT_EQ(capture_names(load_case("interp_ternary")), (std::vector<std::string>{"b", "x"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// matchのscrutinee・アーム本体内でだけ参照される外側変数はキャプチャされる
+TEST_F(LambdaCaptureTest, MatchScrutineeAndArmReferencesAreCaptured) {
+    EXPECT_EQ(capture_names(load_case("match_arm")), (std::vector<std::string>{"k", "op"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// matchアーム内でのキャプチャ変数への代入は診断で拒否される
+TEST_F(LambdaCaptureTest, MutationInMatchArmIsRejected) {
+    capture_names(load_case("match_mutate"));
+    EXPECT_TRUE(has_error_containing("Cannot assign to captured variable 'x'"));
+}
+
+// matchパターンの束縛名はアーム内に閉じ、同名の外側変数をキャプチャしない
+TEST_F(LambdaCaptureTest, PatternBindingDoesNotLeakCapture) {
+    EXPECT_EQ(capture_names(load_case("pattern_binding")), (std::vector<std::string>{"n"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// ネストブロックの後置シャドーイングは先行する外側変数使用のキャプチャを落とさない
+TEST_F(LambdaCaptureTest, LateShadowKeepsEarlierCapture) {
+    EXPECT_EQ(capture_names(load_case("shadow_late")), (std::vector<std::string>{"x"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// 先行ブロック内のシャドーイングはブロック外の自由使用のキャプチャに影響しない
+TEST_F(LambdaCaptureTest, SiblingBlockShadowDoesNotHideLaterUse) {
+    EXPECT_EQ(capture_names(load_case("shadow_sibling")), (std::vector<std::string>{"y"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// メソッド呼び出しの実引数・スライス境界内でだけ参照される外側変数はキャプチャされる
+TEST_F(LambdaCaptureTest, MethodArgsAndSliceBoundsAreCaptured) {
+    EXPECT_EQ(capture_names(load_case("method_slice")),
+              (std::vector<std::string>{"hi", "k", "lo"}));
+    EXPECT_TRUE(error_messages_.empty());
+}
+
+// ネストしたラムダだけが参照する外側関数の変数は外側ラムダもキャプチャする
+TEST_F(LambdaCaptureTest, NestedLambdaFreeVarPropagatesToOuter) {
+    EXPECT_EQ(capture_names(load_case("nested_free")), (std::vector<std::string>{"a"}));
+}
+
+// ラムダ内ローカルだけを使う場合はキャプチャされない（許可側回帰）
+TEST_F(LambdaCaptureTest, LocalOnlyLambdaHasNoCaptures) {
+    EXPECT_EQ(capture_names(load_case("local_only")), (std::vector<std::string>{}));
+    EXPECT_TRUE(error_messages_.empty());
+}

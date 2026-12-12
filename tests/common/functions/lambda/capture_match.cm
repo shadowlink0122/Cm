@@ -1,0 +1,22 @@
+// matchのscrutinee・アーム本体内でだけ参照される外側変数のキャプチャ回帰
+import std::io::println;
+
+enum Op {
+    Add,
+    Mul
+}
+
+int main() {
+    int k = 10;
+    Op op = Op::Add;
+    int*(int) f = (int x) => {
+        int r = 0;
+        match (op) {
+            Op::Add => { r = x + k; }
+            Op::Mul => { r = x * k; }
+        }
+        return r;
+    };
+    println("{f(5)}");
+    return 0;
+}
