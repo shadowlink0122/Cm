@@ -1,0 +1,24 @@
+// double→long/ulongの飽和キャストが境界値で値域内へclampされる回帰（#56）。
+// 従来はjsのみNumber空間でclampしており、2^63/2^64へ丸まったmax_litがBigInt化で値域外の9223372036854775808/18446744073709551616を生んでいた
+import std::io::println;
+
+double pass(double v) {
+    return v;
+}
+
+int main() {
+    const long back = pass(9223372036854775808.0) as long;
+    println("back={back}");
+    const ulong uback = pass(18446744073709551616.0) as ulong;
+    println("uback={uback}");
+    const long lbig = pass(1.0e30) as long;
+    println("lbig={lbig}");
+    const long lneg = pass(-1.0e30) as long;
+    println("lneg={lneg}");
+    const double nan = pass(0.0) / pass(0.0);
+    const long lnan = nan as long;
+    println("lnan={lnan}");
+    const ulong uneg = pass(-2.5) as ulong;
+    println("uneg={uneg}");
+    return 0;
+}
