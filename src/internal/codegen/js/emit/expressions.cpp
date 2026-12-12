@@ -559,12 +559,15 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                            data.target_type->kind == TypeKind::ISize ||
                                            data.target_type->kind == TypeKind::USize;
                         if (tgt64) {
-                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n、範囲外はclamp
-                            return "(" + vp +
-                                   " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0n : "
-                                   "BigInt(Math.min(" +
-                                   max_lit + ", Math.max(" + min_lit + ", t))); })(" + operand +
-                                   ")";
+                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n。
+                            // clampはBigInt空間で行う（Number空間ではmax_litが2^63/2^64へ丸まり境界値が値域外になる、#56）。
+                            // ±InfinityはBigInt()が例外を投げるため明示分岐で飽和させる
+                            return "(" + vp + " => { const t = __cm_trunc(v); " +
+                                   "if (Number.isNaN(t)) return 0n; " +
+                                   "if (!Number.isFinite(t)) return t > 0 ? " + max_lit + "n : (" +
+                                   min_lit + "n); " + "const b = BigInt(t); " + "return b > " +
+                                   max_lit + "n ? " + max_lit + "n : (b < (" + min_lit + "n) ? (" +
+                                   min_lit + "n) : b); })(" + operand + ")";
                         }
                         return "(" + vp +
                                " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0 : "
