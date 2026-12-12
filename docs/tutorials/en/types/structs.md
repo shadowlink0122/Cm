@@ -358,6 +358,12 @@ int main() {
 
 ## Copying Structs
 
+### Copy semantics (unified in v0.18.0)
+
+A plain struct copy (`Bag b = a;`) is a shallow copy, and slice fields share their header (the original and the copy see the same data).
+For an independent duplicate, use `clone()` from `#[derive(Clone)]` (slice fields are copied one level deep, so changes to the clone do not propagate back).
+Both semantics are identical on every backend.
+
 ### Pass by Value
 
 ```cm

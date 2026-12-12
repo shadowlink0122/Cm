@@ -395,6 +395,9 @@ Result<int, string> calc(int a, int b) {
 }
 ```
 
+An early return via `?` runs the same exit cleanup as a normal `return` (deferred statements in reverse order, then destructor calls) (v0.18.0).
+
+
 ### must_use (Static Check for Unused Results)
 
 Discarding a Result value as a bare statement produces a `[must_use]` compile-time warning (like Rust's unused_must_use). Always handle it with match, is_ok(), etc.

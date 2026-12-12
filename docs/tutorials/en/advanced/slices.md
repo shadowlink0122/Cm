@@ -59,6 +59,15 @@ int main() {
 }
 ```
 
+### Default out-of-bounds behavior (unified in v0.18.0)
+
+Out-of-bounds slice access has the same default behavior on every backend.
+
+- Reading an out-of-range or negative index silently returns `0`
+- Writing out of range is a harmless no-op; the length and existing elements do not change
+- `pop()`/`first()`/`last()` on an empty slice return `0` and leave the length unchanged
+- To detect out-of-bounds access at runtime, compile with `--sanitize=bounds` (effective at every optimization level)
+
 ---
 
 ## Slice-Only Methods

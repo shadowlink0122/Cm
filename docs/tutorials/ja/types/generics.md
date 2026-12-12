@@ -173,7 +173,7 @@ int main() {
 
 ---
 
-**最終更新:** 2026-02-08
+**最終更新:** 2026-12-13
 
 ---
 
@@ -209,4 +209,12 @@ println("{nested.first.v} {nested.second.v}");  // 42 deep
 
 Box<Pair<int, string>> outer = Box { v: Pair { first: 5, second: "inner" } };
 println("{outer.v.first} {outer.v.second}");    // 5 inner
+```
+
+式の中でもネストした型引数の終端 `>>` をそのまま書けます（v0.18.0。従来は `Box<Box<int> >` のような空白が必要でした）。
+型名を明示した構造体リテラル・静的メソッド呼び出し・ジェネリック関数呼び出しの全てで有効です。
+
+```cm
+Box<Box<int>> bb = Box<Box<int>>{v: Box<int>{v: 7}};  // OK: 空白なしの>>
+Box<Box<int>> made = Box<Box<int>>::new(Box<int>{v: 7});  // OK: 静的メソッドのネスト型引数置換も正しく解決される
 ```
