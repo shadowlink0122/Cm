@@ -741,6 +741,39 @@ ast::TypePtr TypeChecker::infer_index(ast::IndexExpr& idx) {
     obj_type = resolve_typedef(obj_type);
 
     if (obj_type->kind == ast::TypeKind::Array) {
+        // 固定長配列への定数添字は範囲をコンパイル時に検査する（#63。従来は--strictでも素通りし実行時にゴミ読み・スタック破壊になっていた）。
+        // bit[N]はSVのビット選択で別の幅規則を持つため対象外、サイズ未確定（スライス）は実行時の領分なので対象外。
+        // 多次元配列（int[2][3]等）は型の入れ子順とアクセスの添字順が逆のため、1次元配列かつ添字チェーンの先頭のみを対象にする（多次元の検査は--sanitize=boundsの領分）
+        if (obj_type->array_size.has_value() && obj_type->element_type &&
+            obj_type->element_type->kind != ast::TypeKind::Bit &&
+            obj_type->element_type->kind != ast::TypeKind::Array && idx.object &&
+            !idx.object->as<ast::IndexExpr>()) {
+            auto const_index = [](const ast::Expr& e) -> std::optional<int64_t> {
+                if (const auto* lit = e.as<ast::LiteralExpr>()) {
+                    if (const auto* iv = std::get_if<int64_t>(&lit->value)) {
+                        return *iv;
+                    }
+                }
+                if (const auto* un = e.as<ast::UnaryExpr>()) {
+                    if (un->op == ast::UnaryOp::Neg && un->operand) {
+                        if (const auto* lit = un->operand->as<ast::LiteralExpr>()) {
+                            if (const auto* iv = std::get_if<int64_t>(&lit->value)) {
+                                return -*iv;
+                            }
+                        }
+                    }
+                }
+                return std::nullopt;
+            };
+            if (auto v = const_index(*idx.index)) {
+                const auto size = static_cast<int64_t>(*obj_type->array_size);
+                if (*v < 0 || *v >= size) {
+                    error(current_span_, i18n::msgf(i18n::MsgId::TcArrayIndexOutOfBounds,
+                                                    std::to_string(*v), std::to_string(size)));
+                    return ast::make_error();
+                }
+            }
+        }
         // 要素型もtypedefを解決
         return resolve_typedef(obj_type->element_type);
     }
