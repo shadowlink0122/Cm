@@ -175,6 +175,76 @@ bool JSCodeGen::structIsForeignObject(const std::string& struct_name) const {
     return false;
 }
 
+std::string JSCodeGen::structCopyHelperName(const mir::MirStruct& st) const {
+    return "__cm_copy_" + sanitizeIdentifier(st.name);
+}
+
+// 型に応じた値コピー式を生成する（#64）。
+// スライス（サイズ未確定Array）はヘッダ共有（裸スライス代入のエイリアス仕様に一致）、固定長配列は要素ごとの深複製、
+// ネスト構造体は専用ヘルパーへ再帰、定義を引けない型（interface値・union等）は従来の__cm_clone深複製へフォールバックする。
+// discover/seenを渡すとヘルパー生成時のネスト構造体発見に使う（呼び出し式生成だけなら不要）
+std::string JSCodeGen::structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
+                                         std::vector<const mir::MirStruct*>* discover,
+                                         std::unordered_set<std::string>* seen) const {
+    if (!type) {
+        return "__cm_clone(" + expr + ")";
+    }
+    if (type->kind == ast::TypeKind::Array) {
+        if (!type->array_size.has_value()) {
+            return expr;
+        }
+        return expr + ".map((e_) => " +
+               structCopyExprFor(type->element_type, "e_", discover, seen) + ")";
+    }
+    if (type->kind == ast::TypeKind::Struct && !structIsForeignObject(type->name)) {
+        if (const auto* sd = findStructDef(*type)) {
+            if (discover && seen && seen->insert(sd->name).second) {
+                discover->push_back(sd);
+            }
+            return structCopyHelperName(*sd) + "(" + expr + ")";
+        }
+    }
+    if (type->kind == ast::TypeKind::Struct || type->kind == ast::TypeKind::Union) {
+        return "__cm_clone(" + expr + ")";
+    }
+    return expr;
+}
+
+// 生成コード本文が参照する__cm_copy_*ヘルパーを、ネスト構造体の分も含む閉包で関数定義として生成する（#64）。
+// ヘルパー名はsanitizeIdentifierの$を含みused_runtime_helpers_の識別子スキャンでは途中で切れるため、本文の直接検索で判定する
+std::string JSCodeGen::buildStructCopyHelpers() const {
+    const std::string code = emitter_.getCode();
+    std::vector<const mir::MirStruct*> queue;
+    std::unordered_set<std::string> seen;
+    for (const auto& [name, st] : struct_map_) {
+        if (st && code.find(structCopyHelperName(*st) + "(") != std::string::npos &&
+            seen.insert(st->name).second) {
+            queue.push_back(st);
+        }
+    }
+    std::string out;
+    for (size_t qi = 0; qi < queue.size(); ++qi) {
+        const auto* st = queue[qi];
+        std::string body = "{ ";
+        for (size_t i = 0; i < st->fields.size(); ++i) {
+            const auto& f = st->fields[i];
+            if (i > 0) {
+                body += ", ";
+            }
+            const std::string key = formatStructFieldKey(*st, f.name);
+            const std::string access =
+                (!key.empty() && key[0] == '"') ? "v[" + key + "]" : "v." + key;
+            body += key + ": " + structCopyExprFor(f.type, access, &queue, &seen);
+        }
+        body += " }";
+        out += "function " + structCopyHelperName(*st) + "(v) {\n";
+        out += "  if (v === null || typeof v !== \"object\") return v;\n";
+        out += "  return " + body + ";\n";
+        out += "}\n";
+    }
+    return out;
+}
+
 std::unordered_set<std::string> JSCodeGen::collectUsedRuntimeHelpers(
     const std::string& code) const {
     std::unordered_set<std::string> used;

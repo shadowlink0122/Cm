@@ -1,0 +1,29 @@
+//! platform: !sv
+// 構造体の素のコピー（b = a）はスライスメンバのヘッダを共有する（#64）。
+// 裸スライスの代入が全バックエンドで参照共有＝エイリアスであることに合わせた統一仕様。
+// 従来jsだけ深いコピーで、片側へのpush/書き込みが他方に見えず分裂していた
+import std::io::println;
+
+struct Bag {
+    int[] items;
+    int tag;
+}
+
+int main() {
+    Bag a;
+    a.items = [1, 2];
+    a.tag = 7;
+
+    Bag b = a;
+    b.items[0] = 42;
+    for (int i = 0; i < 1000; i++) {
+        b.items.push(i);
+    }
+
+    println("a0={a.items[0]}");
+    println("a1={a.items[1]}");
+    println("alen={a.items.len()}");
+    println("blen={b.items.len()}");
+    println("atag={a.tag} btag={b.tag}");
+    return 0;
+}
