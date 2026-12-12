@@ -159,6 +159,29 @@ void JSCodeGen::emitStatement(const mir::MirStatement& stmt, const mir::MirFunct
             }
 
             std::string rvalue = emitRvalue(*data.rvalue, func);
+            // *Struct→Structの暗黙デリファレンスコピー（#64）: MIRはselfのような構造体ポインタからの読みを
+            // Deref射影なしのcopy/moveで表すため、宛先が構造体値のときは型駆動コピーを適用する
+            // （素通りするとJSではエイリアスになり、clone()合成のcloneResult = selfがselfを書き換えていた）
+            if (data.place.projections.empty() && target_local < func.locals.size() &&
+                data.rvalue->kind == mir::MirRvalue::Use) {
+                const auto& dest_type = func.locals[target_local].type;
+                if (dest_type && dest_type->kind == ast::TypeKind::Struct &&
+                    !structIsForeignObject(dest_type->name)) {
+                    const auto& useData = std::get<mir::MirRvalue::UseData>(data.rvalue->data);
+                    if (useData.operand && (useData.operand->kind == mir::MirOperand::Copy ||
+                                            useData.operand->kind == mir::MirOperand::Move)) {
+                        const auto& src_place = std::get<mir::MirPlace>(useData.operand->data);
+                        if (src_place.projections.empty() && src_place.local < func.locals.size()) {
+                            const auto& src_type = func.locals[src_place.local].type;
+                            if (src_type && src_type->kind == ast::TypeKind::Pointer &&
+                                src_type->element_type &&
+                                src_type->element_type->kind == ast::TypeKind::Struct) {
+                                rvalue = structCopyExprFor(src_type->element_type, rvalue);
+                            }
+                        }
+                    }
+                }
+            }
             if (data.place.projections.empty() && target_local < func.locals.size()) {
                 // 32bit以下の整数スロットへwide64静的型の値を代入する場合はNumber化する（H5）。
                 // MIRはlong型定数を無キャストでuint等へ流すことがあり、BigIntのまま漏れると後続のNumber演算でTypeErrorになる
@@ -495,7 +518,8 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        argStr = "__cm_clone(" + argStr + ")";
+                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 
                     args.push_back(argStr);
@@ -835,7 +859,8 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        argStr = "__cm_clone(" + argStr + ")";
+                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 
                     args.push_back(argStr);

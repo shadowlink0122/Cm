@@ -772,7 +772,8 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                     const auto& local = func.locals[place.local];
                     if (local.type && local.type->kind == ast::TypeKind::Struct &&
                         !structIsForeignObject(local.type->name)) {
-                        return "__cm_clone(" + it->second + ")";
+                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        return structCopyExprFor(local.type, it->second);
                     }
                 }
                 if (copies_fixed_array()) {
@@ -781,21 +782,40 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                 return it->second;
             }
         }
-        if (operand.kind == mir::MirOperand::Copy) {
+        // Deref/Index射影付きMoveは移動元（ポインタの指し先・配列要素スロット）が生存し続けるため、構造体値はCopy同様に集約コピーが必要（#64。
+        // `T x = self` はselfの最終使用としてMove(Deref(selfポインタ))に低下し、素通りするとxがselfをエイリアスしてcloneがselfを書き換えていた）
+        const bool projected_move =
+            operand.kind == mir::MirOperand::Move && !place.projections.empty();
+        if (operand.kind == mir::MirOperand::Copy || projected_move) {
             std::string result = emitPlace(place, func);
-            // 構造体の場合は深いコピーを作成
-            // ただしimplメソッドのself引数ソースの場合はスキップ（JSの参照渡しでselfの変更を元変数に伝搬させるため）
-            if (place.local < func.locals.size() && place.projections.empty()) {
-                const auto& local = func.locals[place.local];
-                if (local.type && local.type->kind == ast::TypeKind::Struct &&
-                    !structIsForeignObject(local.type->name)) {
-                    if (impl_self_sources_.count(place.local) == 0) {
-                        return "__cm_clone(" + result + ")";
+            // コピー結果の最終型をIndex/Deref射影で辿る（Field等はnullptrとなり従来挙動を維持）
+            ast::TypePtr final_type = nullptr;
+            if (place.local < func.locals.size()) {
+                final_type = func.locals[place.local].type;
+                for (const auto& proj : place.projections) {
+                    if (!final_type) {
+                        break;
                     }
-                    // impl selfソース: クローンなしで参照渡し
+                    if (proj.kind == mir::ProjectionKind::Index &&
+                        final_type->kind == ast::TypeKind::Array) {
+                        final_type = final_type->element_type;
+                    } else if (proj.kind == mir::ProjectionKind::Deref &&
+                               final_type->kind == ast::TypeKind::Pointer) {
+                        final_type = final_type->element_type;
+                    } else {
+                        final_type = nullptr;
+                    }
                 }
             }
-            if (copies_fixed_array() && impl_self_sources_.count(place.local) == 0) {
+            if (final_type && final_type->kind == ast::TypeKind::Struct &&
+                !structIsForeignObject(final_type->name)) {
+                // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製。
+                // selfのデリファレンス値使用（T x = self / return self。MIRではselfポインタ温存テンポラリ越しのコピー）もLLVM系と同じく集約コピーする（旧スキップはclone()合成のcloneResult = selfをエイリアス化させ、cloneがselfを書き換えていた）。
+                // レシーバ・引数としてのself参照渡しはstatements側のstructArgNeedsClone（argIndex==0除外）が独立に維持するためここでは考慮不要
+                return structCopyExprFor(final_type, result);
+            }
+            if (operand.kind == mir::MirOperand::Copy && copies_fixed_array() &&
+                impl_self_sources_.count(place.local) == 0) {
                 return "__cm_clone(" + result + ")";
             }
             return result;
