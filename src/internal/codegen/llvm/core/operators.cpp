@@ -573,7 +573,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
         case mir::MirBinaryOp::Ne: {
             if (lhs->getType()->isFloatingPointTy() || rhs->getType()->isFloatingPointTy()) {
                 coerceFloatTypes(builder, lhs, rhs);
-                return builder->CreateFCmpONE(lhs, rhs, "fne");
+                // IEEE754/Cの!=はunordered-not-equal（NaN != NaNはtrue）なのでUNEを使う（ONEだとNaN比較で==と!=が両方falseになる、#55）
+                return builder->CreateFCmpUNE(lhs, rhs, "fne");
             }
             // HIR型がポインタ型のオペランド同士はアドレスのicmp比較（キャスト付きnull比較を含む、B5、Eqと同じ理由）
             if (pointer_compare && !string_compare && lhs->getType()->isPointerTy() &&

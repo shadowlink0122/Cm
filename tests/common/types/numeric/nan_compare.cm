@@ -1,0 +1,21 @@
+//! platform: !sv
+// NaNを含む浮動小数比較の回帰（#55）。
+// 従来は!=がFCmpONE（ordered）で生成され、NaN != NaNがjit/native/wasmでfalseになりjs（true）と分裂し、==と!=が両方falseになる矛盾があった
+import std::io::println;
+
+double make_nan(double a, double b) {
+    return a / b;
+}
+
+int main() {
+    double nan = make_nan(0.0, 0.0);
+    double one = 1.0;
+    double two = 2.0;
+    println("{nan == nan}");
+    println("{nan != nan}");
+    println("{nan < one}");
+    println("{nan >= one}");
+    println("{one != one}");
+    println("{one != two}");
+    return 0;
+}
