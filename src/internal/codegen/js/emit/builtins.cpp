@@ -176,13 +176,19 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
 
     // println系
-    if (name == "cm_println_double" || name == "cm_println_float") {
-        // 非有限値・-0の表記をnativeランタイム（inf/-inf/nan/0）へ統一する。
-        // jsのfloatはdoubleそのもの（float32丸めを行わない）ため、floatも同じ整形でよい
+    if (name == "cm_println_double") {
+        // 非有限値・-0の表記をnativeランタイム（inf/-inf/nan/0）へ統一する
         if (argStrs.empty()) {
             return "console.log()";
         }
         return "console.log(__cm_fmt_double(" + argStrs[0] + "))";
+    }
+    if (name == "cm_println_float") {
+        // floatはf32精度へ丸めた最短表現で表示する（#57。従来はdouble整形で桁が分裂していた）
+        if (argStrs.empty()) {
+            return "console.log()";
+        }
+        return "console.log(__cm_fmt_float(" + argStrs[0] + "))";
     }
     if (name == "cm_println_long") {
         // BigIntのconsole.log直渡しは"10n"表記になるため、64bit符号再解釈のうえStringで整形（H5）
@@ -290,8 +296,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
     if (name == "cm_float_to_string" && argStrs.size() >= 1) {
-        // jsのfloatはdoubleそのもの（float32丸めを行わない）ため、double整形と同一でよい
-        return "__cm_fmt_double(" + argStrs[0] + ")";
+        // floatはf32精度の最短表現で文字列化する（#57）
+        return "__cm_fmt_float(" + argStrs[0] + ")";
     }
     if (name == "cm_bool_to_string" && argStrs.size() >= 1) {
         return "String(" + argStrs[0] + ")";
@@ -311,7 +317,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
     if (name == "cm_format_float" && argStrs.size() >= 1) {
-        return "__cm_fmt_double(" + argStrs[0] + ")";
+        // floatはf32精度の最短表現で整形する（#57）
+        return "__cm_fmt_float(" + argStrs[0] + ")";
     }
     if (name == "cm_format_bool" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + " ? \"true\" : \"false\")";
@@ -342,8 +349,12 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
 
     // print系
-    if ((name == "cm_print_double" || name == "cm_print_float") && argStrs.size() >= 1) {
+    if (name == "cm_print_double" && argStrs.size() >= 1) {
         return "process.stdout.write(__cm_fmt_double(" + argStrs[0] + "))";
+    }
+    if (name == "cm_print_float" && argStrs.size() >= 1) {
+        // floatはf32精度へ丸めた最短表現で表示する（#57）
+        return "process.stdout.write(__cm_fmt_float(" + argStrs[0] + "))";
     }
     if (name == "cm_print_long" && argStrs.size() >= 1) {
         return "process.stdout.write(String(BigInt.asIntN(64, __cm_big(" + argStrs[0] + "))))";

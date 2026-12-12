@@ -223,6 +223,27 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // float（f32）整形（#57）: 32bit精度へ丸めたうえで、fround往復が一致する最短桁のtoPrecision表現を選ぶ。
+    // nativeランタイムのfloat最短round-trip表示（0.1f→0.1・1/3→0.33333334）と一致させる
+    if (needs("__cm_fmt_float")) {
+        emitter.emitLine("function __cm_fmt_float(v) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (v === Infinity) return \"inf\";");
+        emitter.emitLine("if (v === -Infinity) return \"-inf\";");
+        emitter.emitLine("if (v !== v) return \"nan\";");
+        emitter.emitLine("const f = Math.fround(v);");
+        emitter.emitLine("for (let p = 1; p <= 9; p++) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const s = f.toPrecision(p);");
+        emitter.emitLine("if (Math.fround(Number(s)) === f) return __cm_fmt_double(Number(s));");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("return __cm_fmt_double(f);");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // double整形（非有限値・-0の表記をnativeランタイムと一致させる: inf/-inf/nan/0）
     if (needs("__cm_fmt_double")) {
         emitter.emitLine("function __cm_fmt_double(v) {");
@@ -240,8 +261,18 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
     if (need_format) {
         emitter.emitLine("function __cm_format(val, spec) {");
         emitter.increaseIndent();
+        emitter.emitLine("// float（f32）引数は{__f32: v}でタグ付けされて届く（#57）。");
         emitter.emitLine(
-            "if (!spec) return (typeof val === 'number') ? __cm_fmt_double(val) : String(val);");
+            "// "
+            "spec無しはf32最短表現で表示し、spec付きはf32正確値のまま数値経路（toFixed等はdouble="
+            "f32値で一致）へ流す");
+        emitter.emitLine("let isF32 = false;");
+        emitter.emitLine(
+            "if (val !== null && typeof val === 'object' && val.__f32 !== undefined) { isF32 = "
+            "true; val = val.__f32; }");
+        emitter.emitLine(
+            "if (!spec) return (typeof val === 'number') ? (isF32 ? __cm_fmt_float(val) : "
+            "__cm_fmt_double(val)) : String(val);");
         emitter.emitLine("// char型変換");
         emitter.emitLine("if (spec === 'c') return String.fromCharCode(val);");
         emitter.emitLine(

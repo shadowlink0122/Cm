@@ -408,6 +408,20 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                             // char型は文字に変換（定数畳み込み済みの文字列リテラルはそのまま）
                             argStr = "String.fromCharCode(" + argStr + ")";
                         }
+                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（#57。spec付きはf32正確値のdoubleとして数値経路へ流れる）
+                        bool isFloatArg = arg->type && arg->type->kind == ast::TypeKind::Float;
+                        if (!isFloatArg && (arg->kind == mir::MirOperand::Copy ||
+                                            arg->kind == mir::MirOperand::Move)) {
+                            const auto& fplace = std::get<mir::MirPlace>(arg->data);
+                            if (fplace.projections.empty() && fplace.local < func.locals.size()) {
+                                const auto& flocal = func.locals[fplace.local];
+                                isFloatArg =
+                                    flocal.type && flocal.type->kind == ast::TypeKind::Float;
+                            }
+                        }
+                        if (isFloatArg) {
+                            argStr = "{__f32: " + argStr + "}";
+                        }
                     }
 
                     // H5: ランタイムスライスビルトインの値引数境界（callee情報が無いため名前で判定）。
@@ -736,6 +750,20 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                         if (isCharArg && !(argStr.size() >= 2 && argStr.front() == '"')) {
                             // 定数畳み込み済みの文字列リテラルはそのまま使う
                             argStr = "String.fromCharCode(" + argStr + ")";
+                        }
+                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（#57。spec付きはf32正確値のdoubleとして数値経路へ流れる）
+                        bool isFloatArg = arg->type && arg->type->kind == ast::TypeKind::Float;
+                        if (!isFloatArg && (arg->kind == mir::MirOperand::Copy ||
+                                            arg->kind == mir::MirOperand::Move)) {
+                            const auto& fplace = std::get<mir::MirPlace>(arg->data);
+                            if (fplace.projections.empty() && fplace.local < func.locals.size()) {
+                                const auto& flocal = func.locals[fplace.local];
+                                isFloatArg =
+                                    flocal.type && flocal.type->kind == ast::TypeKind::Float;
+                            }
+                        }
+                        if (isFloatArg) {
+                            argStr = "{__f32: " + argStr + "}";
                         }
 
                         // ユニオン型（タグ付き {field0, field1}）はペイロードへアンラップ
