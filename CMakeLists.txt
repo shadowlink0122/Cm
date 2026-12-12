@@ -1011,8 +1011,10 @@ if(BUILD_TESTING)
         gtest_discover_tests(derive_expansion_test PROPERTIES LABELS "regression")
 
         # Unit tests - レイアウト問い合わせAPI（layout-query-unification。スライス格納/配列実ストライドの2意味論）
+        # find_tagged_enum_defが特殊化基底名の照合でtypekeyを参照するためAST基盤ソースをリンクする
         add_executable(layout_test
             tests/unit/layout_test.cpp
+            ${CM_AST_SOURCES}
         )
         set_target_properties(layout_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
         target_include_directories(layout_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)

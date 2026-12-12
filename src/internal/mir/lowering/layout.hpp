@@ -34,9 +34,19 @@ inline const MirEnum* find_tagged_enum_def(const std::vector<MirEnumPtr>* enums,
     if (lt != std::string::npos) {
         name = name.substr(0, lt);
     }
-    const std::string base = cm::ast::typekey::spec_base_name(name);
+    // 完全一致を全件走査で先に探す（基底名との1パスOR照合だと、基底名側のenumが先に並んでいるとき完全一致より先に誤ヒットし、別enumのレイアウトで測ってしまう）
     for (const auto& e : *enums) {
-        if (e && (e->name == name || e->name == base)) {
+        if (e && e->name == name) {
+            return e.get();
+        }
+    }
+    // 完全一致が無い場合のみ、特殊化サフィックス・エンコードキーを剥がした基底名でフォールバック
+    const std::string base = cm::ast::typekey::spec_base_name(name);
+    if (base == name) {
+        return nullptr;
+    }
+    for (const auto& e : *enums) {
+        if (e && e->name == base) {
             return e.get();
         }
     }

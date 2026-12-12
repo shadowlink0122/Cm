@@ -24,10 +24,49 @@ hir::TypePtr t(hir::TypeKind k) {
     return std::make_shared<hir::Type>(k);
 }
 
+// 名前だけ持つMirEnumを作る（find_tagged_enum_defは名前照合のみでフィールドを見ない）
+MirEnumPtr make_enum(const std::string& name) {
+    auto e = std::make_unique<MirEnum>();
+    e->name = name;
+    return e;
+}
+
 // ネイティブ（64bit）ターゲットへ戻すRAIIガード（他テストへの汚染防止）
 struct NativeTargetGuard {
     ~NativeTargetGuard() { cm::set_target_pointer_size("native"); }
 };
+
+TEST(LayoutTest, FindTaggedEnumPrefersExactNameOverSpecBase) {
+    // 完全一致するenum定義が基底名一致の別enumより後に並んでいても、完全一致を優先して返す。
+    // 1パスのOR照合だと先頭のEが基底名で誤ヒットし、E__Wideを別enumのレイアウトで測ってしまう（PR #83 Copilotレビュー指摘）
+    std::vector<MirEnumPtr> enums;
+    enums.push_back(make_enum("E"));
+    enums.push_back(make_enum("E__Wide"));
+    const MirEnum* hit = find_tagged_enum_def(&enums, "__TaggedUnion_E__Wide");
+    ASSERT_NE(hit, nullptr);
+    EXPECT_EQ(hit->name, "E__Wide");
+}
+
+TEST(LayoutTest, FindTaggedEnumFallsBackToSpecBaseName) {
+    // 完全一致が無い特殊化名は、特殊化サフィックスを剥がした基底名の定義へフォールバックする
+    std::vector<MirEnumPtr> enums;
+    enums.push_back(make_enum("E"));
+    const MirEnum* hit = find_tagged_enum_def(&enums, "__TaggedUnion_E__int");
+    ASSERT_NE(hit, nullptr);
+    EXPECT_EQ(hit->name, "E");
+}
+
+TEST(LayoutTest, FindTaggedEnumStripsPrefixAndGenericArgs) {
+    // __TaggedUnion_接頭辞とジェネリック引数<...>を剥がして照合し、未登録名・リスト未設定はnullptr
+    std::vector<MirEnumPtr> enums;
+    enums.push_back(make_enum("Opt"));
+    ASSERT_NE(find_tagged_enum_def(&enums, "Opt<int>"), nullptr);
+    EXPECT_EQ(find_tagged_enum_def(&enums, "Opt<int>")->name, "Opt");
+    ASSERT_NE(find_tagged_enum_def(&enums, "__TaggedUnion_Opt"), nullptr);
+    EXPECT_EQ(find_tagged_enum_def(&enums, "__TaggedUnion_Opt")->name, "Opt");
+    EXPECT_EQ(find_tagged_enum_def(&enums, "Missing"), nullptr);
+    EXPECT_EQ(find_tagged_enum_def(nullptr, "Opt"), nullptr);
+}
 
 TEST(LayoutTest, SliceHeaderSizeIsFourPointerSlots) {
     // CmSliceヘッダ（data/len/cap/elem_size）はホストポインタ幅×4
