@@ -117,7 +117,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
     auto rtype = (binary.op == ast::BinaryOp::Assign) ? infer_type_expecting(*binary.right, ltype)
                                                       : infer_type(*binary.right);
 
-    // キャプチャ付きクロージャは宣言時のLocalDeclメタデータで静的束縛されるため、再代入してもMIRが最初のクロージャを呼び続けるサイレント誤動作になる（issue #48）。
+    // キャプチャ付きクロージャは宣言時のLocalDeclメタデータで静的束縛されるため、再代入してもMIRが最初のクロージャを呼び続けるサイレント誤動作になる。
     // クロージャを保持する変数への再代入と、宣言後の変数へのキャプチャ付きクロージャ代入をどちらも型検査段で拒否し、束縛は宣言初期化のみ許可する
     if (binary.op == ast::BinaryOp::Assign) {
         if (const auto* lhs_ident = binary.left->as<ast::IdentExpr>()) {
@@ -219,7 +219,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                                binary.right->span.start != 0 ? binary.right->span : current_span_);
     }
 
-    // bool×数値の混在比較を拒否する共通判定（仕様10.3でint↔boolはas必須。#81）。
+    // bool×数値の混在比較を拒否する共通判定（仕様10.3でint↔boolはas必須）。
     // LLVM系はboolをi1→ゼロ拡張して数値比較する一方、jsは素の===でtrue==1がfalseになり、バックエンド間で結果が分裂していた。
     // a<b<cのような連鎖比較も(a<b)のbool×数値としてここで拒否される
     auto is_bool_numeric_mix = [](const ast::TypePtr& a, const ast::TypePtr& b) {
@@ -227,18 +227,18 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                ((a->kind == ast::TypeKind::Bool && b->is_numeric()) ||
                 (b->kind == ast::TypeKind::Bool && a->is_numeric()));
     };
-    // SVのbitベクタ型（bit[N] = Bit要素の配列）か（#80）。
+    // SVのbitベクタ型（bit[N] = Bit要素の配列）か。
     // bit[N]は非SVターゲットでは未定義型として拒否されるため、この受理はSVプラットフォーム専用に閉じる
     auto is_bit_vector = [](const ast::TypePtr& t) {
         return t && t->kind == ast::TypeKind::Array && t->element_type &&
                t->element_type->kind == ast::TypeKind::Bit;
     };
-    // bitベクタ演算の受理判定: bit[N]同士またはbit[N]と整数の混在（#80）
+    // bitベクタ演算の受理判定: bit[N]同士またはbit[N]と整数の混在
     auto is_bit_vector_op = [&](const ast::TypePtr& a, const ast::TypePtr& b) {
         return (is_bit_vector(a) && (is_bit_vector(b) || b->is_integer())) ||
                (a->is_integer() && is_bit_vector(b));
     };
-    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]（#80）
+    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]
     auto bit_vector_result = [&](const ast::TypePtr& a, const ast::TypePtr& b) -> ast::TypePtr {
         if (is_bit_vector(a) && is_bit_vector(b)) {
             return a->array_size.value_or(1) >= b->array_size.value_or(1) ? a : b;
@@ -255,7 +255,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                                  ast::type_to_string(*ltype), ast::type_to_string(*rtype)));
                 return ast::make_error();
             }
-            // struct同士の==/!=はEq実装（with Eq等）が必須（#44）。未実装のまま受理するとコード生成が構造体の生バイトをcm_strcmp（NUL終端のC文字列比較）へ落とし、P{256,1}==P{512,2}がtrueのような無意味な結果を黙って返していた。
+            // struct同士の==/!=はEq実装（with Eq等）が必須。未実装のまま受理するとコード生成が構造体の生バイトをcm_strcmp（NUL終端のC文字列比較）へ落とし、P{256,1}==P{512,2}がtrueのような無意味な結果を黙って返していた。
             // enum（タグ付きユニオン）はタグ+ペイロードの等値比較が言語組込みのため対象外。インターフェース値は対象外。
             // 型パラメータ（総称derive合成のフィールド比較本体でStruct kindのまま届く）は境界未解決のため対象外とし、従来挙動を維持する。
             // derive合成impl本体（#[__derived]）のネスト構造体フィールド==も対象外（コード生成が全バイト内容比較で処理する）
@@ -470,7 +470,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                 type_implements_operator(ltype, "+", "Add")) {
                 return ltype;
             }
-            // SVのbitベクタ算術（counter + 1等）を受理する（#80）
+            // SVのbitベクタ算術（counter + 1等）を受理する
             if (is_bit_vector_op(ltype, rtype)) {
                 return bit_vector_result(ltype, rtype);
             }
@@ -494,7 +494,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                 type_implements_operator(ltype, "-", "Sub")) {
                 return ltype;
             }
-            // SVのbitベクタ算術（counter - 1等）を受理する（#80）
+            // SVのbitベクタ算術（counter - 1等）を受理する
             if (is_bit_vector_op(ltype, rtype)) {
                 return bit_vector_result(ltype, rtype);
             }
@@ -528,7 +528,7 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                         return ltype;
                     }
                 }
-                // SVのbitベクタのビット演算・シフト・乗除剰余を受理する（#80）
+                // SVのbitベクタのビット演算・シフト・乗除剰余を受理する
                 if (is_bit_vector_op(ltype, rtype)) {
                     return bit_vector_result(ltype, rtype);
                 }
@@ -596,7 +596,7 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
         case ast::UnaryOp::BitNot:
-            // SVのbitベクタ（bit[N]）のビット反転も受理する（#80）
+            // SVのbitベクタ（bit[N]）のビット反転も受理する
             if (!otype->is_integer() &&
                 !(otype->kind == ast::TypeKind::Array && otype->element_type &&
                   otype->element_type->kind == ast::TypeKind::Bit)) {
@@ -741,7 +741,7 @@ ast::TypePtr TypeChecker::infer_index(ast::IndexExpr& idx) {
     obj_type = resolve_typedef(obj_type);
 
     if (obj_type->kind == ast::TypeKind::Array) {
-        // 固定長配列への定数添字は範囲をコンパイル時に検査する（#63。従来は--strictでも素通りし実行時にゴミ読み・スタック破壊になっていた）。
+        // 固定長配列への定数添字は範囲をコンパイル時に検査する（従来は--strictでも素通りし実行時にゴミ読み・スタック破壊になっていた）。
         // bit[N]はSVのビット選択で別の幅規則を持つため対象外、サイズ未確定（スライス）は実行時の領分なので対象外。
         // 多次元配列（int[2][3]等）は型の入れ子順とアクセスの添字順が逆のため、1次元配列かつ添字チェーンの先頭のみを対象にする（多次元の検査は--sanitize=boundsの領分）
         if (obj_type->array_size.has_value() && obj_type->element_type &&

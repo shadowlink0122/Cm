@@ -103,7 +103,7 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] All passes complete" << std::endl;
 
-    // Bug#45修正: モジュール修飾名の正規化
+    // モジュール修飾名の正規化
     // import先の関数がモジュール修飾名（例: kmalloc::heap_size_to_class）でFunctionRefに登録されている場合、関数定義名（heap_size_to_class）と一致しないためDCEで誤削除される。全FunctionRefを単純名に統一する。
     {
         // まず関数名のマッピングを構築（修飾名 → 単純名）

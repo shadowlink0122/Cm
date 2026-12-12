@@ -25,7 +25,7 @@ bool is_indexed_slice_access(const std::string& name) {
         // subsliceは(start, end)の2インデックスで契約が異なるため対象外
         return name != "cm_slice_get_subslice";
     }
-    // 格納経路の要素ポインタ取得も契約（第0引数=スライス、第1引数=インデックス）が同じ検査対象（#65）
+    // 格納経路の要素ポインタ取得も契約（第0引数=スライス、第1引数=インデックス）が同じ検査対象
     if (name == "cm_slice_elem_ptr_for_store" || name == "cm_slice_subslice_ref_for_store") {
         return true;
     }

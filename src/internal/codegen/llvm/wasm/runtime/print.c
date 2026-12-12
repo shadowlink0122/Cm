@@ -160,7 +160,7 @@ void cm_println_double(double value) {
 }
 
 void cm_print_float(float value) {
-    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う（#58）
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
     char* str = cm_format_float(value);
     if (str) {
         wasm_write_stdout(str, wasm_strlen(str));

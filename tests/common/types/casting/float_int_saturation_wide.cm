@@ -1,4 +1,4 @@
-// double→long/ulongの飽和キャストが境界値で値域内へclampされる回帰（#56）。
+// double→long/ulongの飽和キャストが境界値で値域内へclampされる回帰。
 // 従来はjsのみNumber空間でclampしており、2^63/2^64へ丸まったmax_litがBigInt化で値域外の9223372036854775808/18446744073709551616を生んでいた
 import std::io::println;
 

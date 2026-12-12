@@ -231,7 +231,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             return n;
         };
 
-        // Bug#45修正: functionsテーブルのcalleeが不正なシグネチャ(void())の場合がある
+        // functionsテーブルのcalleeが不正なシグネチャ(void())の場合がある
         // convertFunctionSignatureがMIR内のarg_locals空の関数をvoid()で作成するため。
         // 実引数の数とcalleeの引数数が一致しない場合はcalleeを無効化する。
         // ただしvarargs関数は引数数 >= パラメータ数ならOK
@@ -247,7 +247,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
         }
 
         if (!callee) {
-            // Bug#45修正: ベース名の前方一致でfunctionsマップを検索
+            // ベース名の前方一致でfunctionsマップを検索
             for (const auto& [fName, fFunc] : functions) {
                 if (fFunc && fName.find(funcName + "_") == 0 &&
                     fFunc->getFunctionType()->getNumParams() == expected_params(fFunc)) {
@@ -289,7 +289,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             }
         }
         if (!callee) {
-            // Bug#45修正: import先のexport関数がprogram.functionsに含まれない場合、declareExternalFunctionのvoid()フォールバックに到達する。
+            // import先のexport関数がprogram.functionsに含まれない場合、declareExternalFunctionのvoid()フォールバックに到達する。
             // 実引数のLLVM型とdestinationの戻り値型から正しいFunctionTypeを構築して宣言する。
             std::vector<llvm::Type*> paramTypes;
             for (const auto& arg : args) {
@@ -540,7 +540,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
                 }
             }
 
-            // インターフェイス要素ポインタの保持（issue #46）: cm_slice_get_element_ptrの戻り値はfat pointer格納スロットの実アドレスだが、*InterfaceはconvertTypeでfat pointer値型にマップされるため、下のptr→structロードに入ると要素アドレスが失われv[0]=xのderef格納がスライス実体に届かなくなる。
+            // インターフェイス要素ポインタの保持: cm_slice_get_element_ptrの戻り値はfat pointer格納スロットの実アドレスだが、*InterfaceはconvertTypeでfat pointer値型にマップされるため、下のptr→structロードに入ると要素アドレスが失われv[0]=xのderef格納がスライス実体に届かなくなる。
             // 生ポインタのまま格納し、Deref投影を実デリファレンスへ切り替えるためにローカルを記録する
             bool keepIfaceElemPtr = false;
             if ((funcName == "cm_slice_get_element_ptr" ||

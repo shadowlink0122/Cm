@@ -164,7 +164,7 @@ std::string synthesize_eq_impl(const ast::StructDecl& st) {
         body = "        return " + expr + ";\n";
     }
     std::string source;
-    // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がネスト構造体フィールドの==（Eq未実装の生比較）をderive合成本体に限り許容するための判別に使う（#44）
+    // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がネスト構造体フィールドの==（Eq未実装の生比較）をderive合成本体に限り許容するための判別に使う
     source += "#[__derived]\n";
     source += "impl " + type_text + " for Eq {\n";
     source += "    operator bool ==(" + type_text + " other) {\n";
@@ -198,7 +198,7 @@ std::string synthesize_ord_impl(const ast::StructDecl& st) {
 }
 
 // Clone: 自己の値コピーを返す。
-// スライスフィールド（サイズ未確定Array）はヘッダ共有を断つため要素を1段複製し、clone後の変更を独立させる（#64）。
+// スライスフィールド（サイズ未確定Array）はヘッダ共有を断つため要素を1段複製し、clone後の変更を独立させる。
 // それ以外（スカラ・固定長配列・ネスト構造体）は構造体代入の集約コピー意味論に委譲する（手組み実装と同一）。
 // typedef越しのスライスはAST上で判別できないため従来どおり集約コピーになる
 std::string synthesize_clone_impl(const ast::StructDecl& st) {

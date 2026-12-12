@@ -553,7 +553,7 @@ llvm::Constant* MIRToLLVM::convertConstant(const mir::MirConstant& constant) {
                 case hir::TypeKind::String:
                 case hir::TypeKind::CString:
                 case hir::TypeKind::Function:
-                    // ポインタ型（関数ポインタ含む）の場合は null pointer（#77: i32 0へ落とすとptr allocaへの部分storeになり上位バイトがゴミのまま残る）
+                    // ポインタ型（関数ポインタ含む）の場合は null pointer（i32 0へ落とすとptr allocaへの部分storeになり上位バイトがゴミのまま残る）
                     return llvm::ConstantPointerNull::get(
                         llvm::PointerType::get(ctx.getContext(), 0));
                 case hir::TypeKind::Array:

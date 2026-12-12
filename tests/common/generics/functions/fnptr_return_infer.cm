@@ -1,4 +1,4 @@
-// issue #45回帰: fnptr引数の戻り値型位置にのみ現れる型パラメータUの推論（旧: 既定intで偽単相化されdouble/longはゴミ値・stringはSIGSEGVだった）
+// 回帰: fnptr引数の戻り値型位置にのみ現れる型パラメータUの推論（旧: 既定intで偽単相化されdouble/longはゴミ値・stringはSIGSEGVだった）
 import std::io::println;
 
 <T, U> U[] mapv(T[] xs, U*(T) f) {

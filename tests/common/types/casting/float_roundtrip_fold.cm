@@ -1,4 +1,4 @@
-// int→float→int往復の定数畳み込みがfloat（32bit）丸めを適用し、実行時のsitofp float→fptosiと同じ値になることを検証する（#54）
+// int→float→int往復の定数畳み込みがfloat（32bit）丸めを適用し、実行時のsitofp float→fptosiと同じ値になることを検証する
 import std::io::println;
 
 int main() {

@@ -261,7 +261,7 @@ ast::ExprPtr Parser::parse_primary() {
                         type_args_str += ", ";
                     }
                 } while (!at_type_args_close() && !is_at_end());
-                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
                 consume_gt_in_type_context();
                 type_args_str += ">";
 
@@ -297,7 +297,7 @@ ast::ExprPtr Parser::parse_primary() {
                         type_args_str += ", ";
                     }
                 } while (!at_type_args_close() && !is_at_end());
-                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
                 consume_gt_in_type_context();
                 type_args_str += ">";
 
@@ -328,7 +328,7 @@ ast::ExprPtr Parser::parse_primary() {
                         type_args_str += ", ";
                     }
                 } while (!at_type_args_close() && !is_at_end());
-                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う（#82）
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
                 consume_gt_in_type_context();
                 type_args_str += ">";
 

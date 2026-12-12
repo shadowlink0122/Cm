@@ -1,4 +1,4 @@
-// エッジ型パラメータ（negedge rst_n）を本体で読む非同期リセットの正準パターン（issue #52の再現）
+// エッジ型パラメータ（negedge rst_n）を本体で読む非同期リセットの正準パターン（の再現）
 module edge_param_body_read;
 
 #[input]  posedge clk;

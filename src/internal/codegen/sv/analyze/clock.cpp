@@ -39,7 +39,7 @@ void SVCodeGen::analyzeClockPorts(const mir::MirProgram& program, SVModule& mod,
             if (!func) {
                 continue;
             }
-            // ポート補完の対象はソース宣言のエッジ型パラメータ（arg_locals由来）のみ。本体でエッジ型パラメータを読むと生成されるMIR一時（_tNNNN）までfunc.locals全体の走査で拾うと、未知名として幻のinputポートが捏造される（issue #52）
+            // ポート補完の対象はソース宣言のエッジ型パラメータ（arg_locals由来）のみ。本体でエッジ型パラメータを読むと生成されるMIR一時（_tNNNN）までfunc.locals全体の走査で拾うと、未知名として幻のinputポートが捏造される
             for (auto arg_id : func->arg_locals) {
                 if (arg_id >= func->locals.size()) {
                     continue;

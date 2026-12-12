@@ -16,7 +16,7 @@
 
 namespace cm {
 
-// 静的メソッド呼び出しの受け手型名のプリミティブ葉を構築する（#114）
+// 静的メソッド呼び出しの受け手型名のプリミティブ葉を構築する
 static ast::TypePtr make_static_recv_leaf(const std::string& n) {
     if (n == "int")
         return ast::make_int();
@@ -51,7 +51,7 @@ static ast::TypePtr make_static_recv_leaf(const std::string& n) {
     return ast::make_named(n);
 }
 
-// 静的メソッド呼び出しの受け手型名（"Box<Box<int>>"等のフラット文字列）から構造化型を再帰構築する（#114。
+// 静的メソッド呼び出しの受け手型名（"Box<Box<int>>"等のフラット文字列）から構造化型を再帰構築する（
 // 従来はトップレベルのカンマ区切り単純名のみ対応で、ネスト総称の型引数が構造なしのmake_namedになり
 // 「expected Box<int>, got Box<int>」の同名不一致でコンパイル不能だった）
 static ast::TypePtr parse_static_recv_type(const std::string& s) {
@@ -238,7 +238,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // step(n): テスト関数（#[test]、SVプラットフォーム）専用の組み込み。
         // nクロック進める（SVでは repeat(n) @(posedge clk) に変換される）
-        // #[test]本体に限ってビルトイン扱いし、通常コードのユーザー定義step関数を横取りしない（#69）。
+        // #[test]本体に限ってビルトイン扱いし、通常コードのユーザー定義step関数を横取りしない。
         // 非SVプラットフォームの#[test]でもビルトイン扱いを維持する（cm testのJITフローがMIR中のstep呼び出しを検出して「platform: sv専用」ガードを出す設計のため。src/cmd/cm/backend/run.cpp）
         if (ident->name == "step" && in_test_function_) {
             if (call.args.size() != 1) {
@@ -437,7 +437,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                 std::string method_name = ident->name.substr(last_colon + 2);
 
                 // レシーバ型を構築して統一解決API（resolve_method）へ委譲する。
-                // フラット名はネスト総称を含むため、再帰パースで構造化ツリーへ変換する（#114。
+                // フラット名はネスト総称を含むため、再帰パースで構造化ツリーへ変換する（
                 // R22の「型引数は単純名のみ」の制限を撤廃し、プリミティブ葉は正しいTypeKindで作る）
                 ast::TypePtr recv = parse_static_recv_type(type_name);
 
@@ -478,7 +478,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                                       i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                  ident->name, expected, actual));
                             }
-                            // dtor持ち型の値渡し引数の暗黙コピー診断（#67）
+                            // dtor持ち型の値渡し引数の暗黙コピー診断
                             check_dtor_copy_policy(arg_type, call.args[i].get(),
                                                    call.args[i]->span);
                         }
@@ -650,7 +650,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
         // 関数ポインタ型の変数からの呼び出しをチェック
         if (!sym->is_function && sym->type && sym->type->kind == ast::TypeKind::Function) {
-            // 呼び出しもcallee変数の読み出しなので初期化前使用を検査する（#77: 未初期化（=null初期化）の関数ポインタ呼び出しを無診断にしない）
+            // 呼び出しもcallee変数の読み出しなので初期化前使用を検査する（未初期化（=null初期化）の関数ポインタ呼び出しを無診断にしない）
             check_uninitialized_use(ident->name, current_span_);
             auto fn_type = sym->type;
             size_t arg_count = call.args.size();
@@ -705,7 +705,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                          ident->name, expected, actual));
                     }
-                    // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（#67:
+                    // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（
                     // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
                     check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                     // キャプチャ付きクロージャの関数引数渡しは環境喪失でゴミ値になるため拒否（V5）
@@ -743,7 +743,7 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                     error(current_span_, i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
                                                     ident->name, expected, actual));
                 }
-                // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（#67:
+                // dtor持ち型の値渡し引数の暗黙コピーもlet/代入/returnと同じ規則で診断する（
                 // callee所有化によりコピー引数は両方のコピーでdtorが走るため、moveの明示を促す）
                 check_dtor_copy_policy(arg_type, call.args[i].get(), call.args[i]->span);
                 // 関数引数の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）

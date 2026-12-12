@@ -133,7 +133,7 @@ class HirLowering {
     int64_t calculate_type_size(const TypePtr& type);
     int64_t calculate_type_align(const TypePtr& type);
 
-    // typedefエイリアスを実体型へ再帰解決する（matchペイロード束縛型の決定用、#106）
+    // typedefエイリアスを実体型へ再帰解決する（matchペイロード束縛型の決定用）
     TypePtr resolve_typedef_alias(const TypePtr& type) const;
     std::pair<int64_t, int64_t> calculate_struct_layout(const std::vector<ast::Field>& fields);
 

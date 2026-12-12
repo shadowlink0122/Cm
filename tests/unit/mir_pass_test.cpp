@@ -264,7 +264,7 @@ TEST(MirPassTest, ConstantFolding_FoldsComparison) {
 }
 
 TEST(MirPassTest, ConstantFolding_IntMinDivMinusOneWraps) {
-    // INT_MIN / -1 はINT_MINへラップ、% は0（確定仕様。C++側のUBを踏まずに畳み込む。#74）
+    // INT_MIN / -1 はINT_MINへラップ、% は0（確定仕様。C++側のUBを踏まずに畳み込む）
     auto f = make_function();
     LocalId a = f->add_local("a", hir::make_int());
     LocalId b = f->add_local("b", hir::make_int());
@@ -279,7 +279,7 @@ TEST(MirPassTest, ConstantFolding_IntMinDivMinusOneWraps) {
 }
 
 TEST(MirPassTest, ConstantFolding_LongMinDivMinusOneWraps) {
-    // LONG_MIN / -1 はLONG_MINへラップ、% は0（int64でもC++側の符号付きオーバーフローUBを踏まない。#74）
+    // LONG_MIN / -1 はLONG_MINへラップ、% は0（int64でもC++側の符号付きオーバーフローUBを踏まない）
     auto clong = [](int64_t v) {
         MirConstant c;
         c.value = v;
@@ -1021,7 +1021,7 @@ TEST(MirPassTest, Effects_DetectMultiAssignedCountsDirectAndAsmWrites) {
         MirStatement::assign(MirPlace{proj, {PlaceProjection::field(0)}}, rv_use(cint(1))));
     f->basic_blocks[0]->add_statement(
         MirStatement::assign(MirPlace{proj, {PlaceProjection::field(1)}}, rv_use(cint(2))));
-    // ASM出力も代入としてカウント（Bug1）: 直接代入1回+ASM出力1回で複数回になる
+    // ASM出力も代入としてカウント: 直接代入1回+ASM出力1回で複数回になる
     emit(*f, 0, asm_out, rv_use(cint(0)));
     auto asm_stmt = std::make_unique<MirStatement>();
     asm_stmt->kind = MirStatement::Asm;

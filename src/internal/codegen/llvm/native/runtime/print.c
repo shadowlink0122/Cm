@@ -205,7 +205,7 @@ void cm_print_float(float value) {
 #ifdef CM_NO_STD
     (void)value;
 #else
-    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う（#58）
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
     char* str = cm_format_float(value);
     if (str) {
         cm_print_str(str);

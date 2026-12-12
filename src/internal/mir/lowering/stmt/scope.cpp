@@ -29,14 +29,14 @@ void StmtLowering::emit_scope_destructors(LoweringContext& ctx) {
 }
 
 // 関数退出時のクリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し）を生成する。
-// return文と?演算子の早期return経路で共有し、どちらの退出でもdefer→dtor→returnの順序を保証する（#66）
+// return文と?演算子の早期return経路で共有し、どちらの退出でもdefer→dtor→returnの順序を保証する
 void StmtLowering::emit_function_exit_cleanup(LoweringContext& ctx) {
     // defer本体内の?演算子が再びクリーンアップを展開すると無限再帰になるため、展開中は発行しない
     if (ctx.in_exit_cleanup) {
         return;
     }
     ctx.in_exit_cleanup = true;
-    // 有効な全スコープのdefer文を内側から外側の順に実行する（分岐・ブロック内からの早期returnでも外側スコープのdeferを発火させる。#47）
+    // 有効な全スコープのdefer文を内側から外側の順に実行する（分岐・ブロック内からの早期returnでも外側スコープのdeferを発火させる）
     for (const auto* defer_stmt : ctx.get_all_defer_stmts()) {
         lower_statement(*defer_stmt, ctx);
     }

@@ -73,7 +73,7 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
         }
     }
 
-    // 関数退出クリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し。?演算子の早期return経路と共有、#66）
+    // 関数退出クリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し。?演算子の早期return経路と共有）
     emit_function_exit_cleanup(ctx);
 
     // return終端命令
@@ -97,7 +97,7 @@ void StmtLowering::lower_if(const hir::HirIf& if_stmt, LoweringContext& ctx) {
     ctx.set_terminator(
         MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}), {{1, then_block}}, else_block));
 
-    // then部をlowering（分岐本体を独立したdeferスコープで下げる。従来はスコープ境界が無く、実行されない分岐のdeferまで囲いスコープへ静的登録されて関数末尾で無条件発火していた。#47）
+    // then部をlowering（分岐本体を独立したdeferスコープで下げる。従来はスコープ境界が無く、実行されない分岐のdeferまで囲いスコープへ静的登録されて関数末尾で無条件発火していた）
     ctx.switch_to_block(then_block);
     lower_scoped_stmts(if_stmt.then_block, ctx);
     if (!ctx.get_current_block()->terminator) {
@@ -224,7 +224,7 @@ void StmtLowering::lower_loop(const hir::HirLoop& loop_stmt, LoweringContext& ct
     // ループブロックへジャンプ
     ctx.set_terminator(MirTerminator::goto_block(loop_block));
 
-    // ループボディを独立したdeferスコープで下げる（while/forと同一のdefer境界規約。#47）
+    // ループボディを独立したdeferスコープで下げる（while/forと同一のdefer境界規約）
     ctx.switch_to_block(loop_block);
     ctx.push_loop(loop_block, loop_exit);
     lower_scoped_stmts(loop_stmt.body, ctx);
@@ -308,7 +308,7 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
                 continue;
             }
             ctx.switch_to_block(case_blocks[i]);
-            // case本体を独立したdeferスコープで下げる（#47）
+            // case本体を独立したdeferスコープで下げる
             lower_scoped_stmts(switch_stmt.cases[i].stmts, ctx);
             if (!ctx.get_current_block()->terminator) {
                 ctx.set_terminator(MirTerminator::goto_block(exit_block));
@@ -451,7 +451,7 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
             continue;
         }
         ctx.switch_to_block(case_blocks[i]);
-        // case本体を独立したdeferスコープで下げる（#47）
+        // case本体を独立したdeferスコープで下げる
         lower_scoped_stmts(switch_stmt.cases[i].stmts, ctx);
         if (!ctx.get_current_block()->terminator) {
             ctx.set_terminator(MirTerminator::goto_block(exit_block));
@@ -480,7 +480,7 @@ void StmtLowering::lower_block(const hir::HirBlock& block, LoweringContext& ctx)
     lower_scoped_stmts(block.stmts, ctx);
 }
 
-// 文列を独立したdeferスコープ境界で下げる（if/matchアーム・switch case・ループ本体・明示ブロック共通の唯一の実装。#47）
+// 文列を独立したdeferスコープ境界で下げる（if/matchアーム・switch case・ループ本体・明示ブロック共通の唯一の実装）
 void StmtLowering::lower_scoped_stmts(const std::vector<hir::HirStmtPtr>& stmts,
                                       LoweringContext& ctx) {
     // 新しいスコープを開始

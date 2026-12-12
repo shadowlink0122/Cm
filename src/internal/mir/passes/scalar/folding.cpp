@@ -54,7 +54,7 @@ bool ConstantFolding::process_block(const MirFunction& func, BasicBlock& block,
         }
 
         // no_opt文は値の置換対象外だが、書き込み効果は消費して定数情報を無効化する
-        // フィールド・配列要素代入でもベース変数を無効化しないと、ブロック外の読み出しが古い定数へ畳み込まれる誤コンパイルになる（Bug B3）
+        // フィールド・配列要素代入でもベース変数を無効化しないと、ブロック外の読み出しが古い定数へ畳み込まれる誤コンパイルになる
         if (effects.no_opt) {
             if (effects.deref_clobber) {
                 constants.clear();
@@ -282,7 +282,7 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
             const int64_t rv = const_eval::normalize_int(*rhs_int, rhs.type);
             // どちらかが符号なし型なら比較・除算・剰余・右シフトは符号なしで行う
             const bool uns = const_eval::use_unsigned_op(lhs.type, rhs.type);
-            // 符号なし演算のオペランドは演算幅（結果型幅。比較は昇格型幅）へゼロ拡張正規化する（64bit幅のままだと符号拡張ビットが混入し実行時のudiv i32等と分裂する。#53）
+            // 符号なし演算のオペランドは演算幅（結果型幅。比較は昇格型幅）へゼロ拡張正規化する（64bit幅のままだと符号拡張ビットが混入し実行時のudiv i32等と分裂する）
             const uint64_t ulv = const_eval::normalize_uint(lv, result.type);
             const uint64_t urv = const_eval::normalize_uint(rv, result.type);
 
@@ -298,7 +298,7 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
                     return result;
                 case MirBinaryOp::Div:
                     if (rv != 0) {
-                        // 符号付きの除数-1は符号なし否定でラップさせる（INT_MIN/-1=INT_MINの確定仕様。lv/rvだとINT64_MIN/-1がC++側UBになり、実行時のLLVMガードと分裂する。#74）
+                        // 符号付きの除数-1は符号なし否定でラップさせる（INT_MIN/-1=INT_MINの確定仕様。lv/rvだとINT64_MIN/-1がC++側UBになり、実行時のLLVMガードと分裂する）
                         result.value = const_eval::normalize_int(
                             uns ? static_cast<int64_t>(ulv / urv)
                                 : (rv == -1 ? static_cast<int64_t>(0 - ulv) : lv / rv),
@@ -308,7 +308,7 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
                     break;
                 case MirBinaryOp::Mod:
                     if (rv != 0) {
-                        // 符号付きの除数-1は常に剰余0（INT_MIN%-1=0の確定仕様。lv%rvだとINT64_MIN%-1がC++側UBになる。#74）
+                        // 符号付きの除数-1は常に剰余0（INT_MIN%-1=0の確定仕様。lv%rvだとINT64_MIN%-1がC++側UBになる）
                         result.value = const_eval::normalize_int(
                             uns ? static_cast<int64_t>(ulv % urv) : (rv == -1 ? 0 : lv % rv),
                             result.type);
@@ -342,7 +342,7 @@ std::optional<MirConstant> ConstantFolding::eval_binary_op(MirBinaryOp op, const
                     return result;
                 }
 
-                // 比較演算（bool結果）。符号混在時は実行時のicmp i32等と同じく演算幅のビットパターンで比較する（#53）
+                // 比較演算（bool結果）。符号混在時は実行時のicmp i32等と同じく演算幅のビットパターンで比較する
                 case MirBinaryOp::Eq:
                     result.value = uns ? (ulv == urv) : (lv == rv);
                     return result;
@@ -493,7 +493,7 @@ std::optional<MirConstant> ConstantFolding::eval_cast(const MirConstant& operand
             double converted = const_eval::is_unsigned_type(operand.type)
                                    ? static_cast<double>(static_cast<uint64_t>(*int_val))
                                    : static_cast<double>(*int_val);
-            // float（32bit）ターゲットはf32へ丸めてから保持する（MirConstantはdoubleのみ保持のため明示丸めが必要。実行時のsitofp floatと一致させる。#54）
+            // float（32bit）ターゲットはf32へ丸めてから保持する（MirConstantはdoubleのみ保持のため明示丸めが必要。実行時のsitofp floatと一致させる）
             if (target_type->kind == hir::TypeKind::Float ||
                 target_type->kind == hir::TypeKind::UFloat) {
                 converted = static_cast<double>(static_cast<float>(converted));

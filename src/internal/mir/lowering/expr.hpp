@@ -16,7 +16,7 @@ LocalId cm_lower_union_equality(bool is_ne, LocalId lhs, LocalId rhs, const hir:
                                 const hir::TypePtr& rt, bool l_union, bool r_union,
                                 LoweringContext& ctx);
 
-// 前方宣言（?演算子の早期return経路が関数退出クリーンアップを呼ぶための逆参照、#66）
+// 前方宣言（?演算子の早期return経路が関数退出クリーンアップを呼ぶための逆参照）
 class StmtLowering;
 
 // ============================================================

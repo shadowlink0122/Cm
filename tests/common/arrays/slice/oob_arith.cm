@@ -1,5 +1,5 @@
 //! platform: !sv
-// 範囲外読みの0が演算へ正しく伝播する（jsのundefined→NaN汚染の回帰、#65）
+// 範囲外読みの0が演算へ正しく伝播する（jsのundefined→NaN汚染の回帰）
 import std::io::println;
 
 int pass(int v) {

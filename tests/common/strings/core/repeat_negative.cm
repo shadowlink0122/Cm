@@ -1,5 +1,5 @@
 //! platform: !sv
-// repeat(負数・0)の挙動統一の回帰（#62）。
+// repeat(負数・0)の挙動統一の回帰。
 // 従来はjsだけ素のString.repeat直写像で、負数カウントが未捕捉RangeErrorになりプロセスがクラッシュしていた（LLVM系はcount <= 0で空文字列）
 import std::io::println;
 

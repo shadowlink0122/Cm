@@ -1,4 +1,4 @@
-// ?による早期returnでも登録済みdeferが走る回帰（#66）。
+// ?による早期returnでも登録済みdeferが走る回帰。
 // 従来は?のErr伝播経路がdefer展開とデストラクタ呼び出しを丸ごとスキップしてreturnし、エラー経路でクリーンアップが走らなかった
 import std::io::println;
 

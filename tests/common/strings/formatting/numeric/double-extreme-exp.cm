@@ -1,5 +1,5 @@
 //! platform: !sv
-// 極端な指数域のdouble最短round-trip表示を全バックエンドで統一する（#59: wasmの近似10^n合成の誤差）
+// 極端な指数域のdouble最短round-trip表示を全バックエンドで統一する（wasmの近似10^n合成の誤差）
 import std::io::println;
 
 double pass(double v) {

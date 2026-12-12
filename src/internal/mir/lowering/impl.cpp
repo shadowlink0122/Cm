@@ -160,7 +160,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
 
     // MirFunctionを作成
     auto mir_func = std::make_unique<MirFunction>();
-    // Bug#45修正: モジュール修飾名 (e.g. "kmalloc::heap_size_to_class") を単純名 (e.g. "heap_size_to_class") に正規化する。
+    // モジュール修飾名 (e.g. "kmalloc::heap_size_to_class") を単純名 (e.g. "heap_size_to_class") に正規化する。
     // ただし、current_module_pathと一致するプレフィックスのみを剥がす。
     // 他モジュールのnamespace修飾は保持し、シンボル衝突を防止する。
     std::string func_name = func.name;
@@ -244,7 +244,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         mir_func->arg_locals.push_back(param_id);
         ctx.register_variable(param.name, param_id);
 
-        // 値渡しのdtor持ちパラメータをcallee所有として関数ルートスコープへ登録する（#67。
+        // 値渡しのdtor持ちパラメータをcallee所有として関数ルートスコープへ登録する（
         // 呼び出し側はmove引数で登録解除するため、calleeが破棄しないと誰も破棄せずリークしていた。
         // 本体がmove paramで格納・返却すれば既存のis_moved_from経路で解除され1回破棄が保たれる。
         // selfはポインタ渡し（enum値selfも呼び出し側所有）のため対象外。

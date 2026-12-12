@@ -251,7 +251,7 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
         return;
     }
 
-    // 初期化子なしのスカラ宣言（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）にはゼロ値代入をMIRで発行する（#77）。
+    // 初期化子なしのスカラ宣言（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）にはゼロ値代入をMIRで発行する。
     // 従来はMIR上の初期化が無く、LLVM（jit/native）の素のallocaがスタックゴミを返して、ゼロ初期化されるjs/wasmと挙動が分裂していた。
     // 構造体・ユニオン・固定長配列はLLVM側のzeroInitAggregate memset（H4）とjs側のjsDefaultValueが既にゼロ初期化を担うため対象外
     if (!let.init && !let.ctor_call) {

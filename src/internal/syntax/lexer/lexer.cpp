@@ -300,7 +300,7 @@ Token Lexer::scan_number(uint32_t start) {
             advance();
         }
         std::string text = strip_separators(std::string(source_.substr(start, pos_ - start)));
-        // stoullで符号なし64bit全域をパース後、ビットキャスト（Bug3: 0x8000000000000000以上対応）
+        // stoullで符号なし64bit全域をパース後、ビットキャスト（0x8000000000000000以上対応）
         uint64_t uval = std::stoull(text, nullptr, 16);
         int64_t val = static_cast<int64_t>(uval);
         // uint32_t範囲を超える場合はunsignedフラグを設定

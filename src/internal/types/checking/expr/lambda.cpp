@@ -207,7 +207,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         }
 
         // 戻り値型は本体文チェック中に実行順で最初の値付きreturnから確定する（check_returnの推論モード）。
-        // 従来はトップレベルreturnを本体文チェックより前にinfer_typeしており、returnが参照する本体ローカル宣言がスコープ未定義のままUndefined variableになっていた（#76）
+        // 従来はトップレベルreturnを本体文チェックより前にinfer_typeしており、returnが参照する本体ローカル宣言がスコープ未定義のままUndefined variableになっていた
         const bool saved_inference = lambda_return_inference_;
         lambda_return_inference_ = true;
         for (auto& stmt : stmts) {
@@ -248,7 +248,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         // 見つからない場合は、グローバル変数や関数かもしれないので無視
     }
 
-    // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する（issue #48）
+    // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する
     for (const auto& cap : lambda.captures) {
         if (closure_vars_.count(cap.name) > 0) {
             error(current_span_,

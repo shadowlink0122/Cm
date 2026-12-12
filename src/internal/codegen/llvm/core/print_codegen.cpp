@@ -29,7 +29,7 @@ llvm::Value* MIRToLLVM::generateValueToString(llvm::Value* value, const hir::Typ
         auto intType = llvm::cast<llvm::IntegerType>(valueType);
         bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
         bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
-        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
+        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた）
         bool isUnsigned =
             hirType &&
             (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
@@ -92,7 +92,7 @@ llvm::Value* MIRToLLVM::generateValueToString(llvm::Value* value, const hir::Typ
     }
 
     if (valueType->isFloatingPointTy()) {
-        // float値はdoubleへ昇格させず型専用のランタイム関数へ渡す（#58:
+        // float値はdoubleへ昇格させず型専用のランタイム関数へ渡す（
         // 昇格すると型情報が失われ、値ベース判定ではfloat精度とdouble精度を正しく選べない）
         if (valueType->isFloatTy()) {
             auto formatFunc = module->getOrInsertFunction(
@@ -232,7 +232,7 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
         auto intType = llvm::cast<llvm::IntegerType>(valueType);
         bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
         bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
-        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
+        // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた）
         bool isUnsigned =
             hirType &&
             (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
@@ -313,7 +313,7 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
     }
 
     if (valueType->isFloatingPointTy()) {
-        // float値はdoubleへ昇格させず型専用の置換関数へ渡す（#58）
+        // float値はdoubleへ昇格させず型専用の置換関数へ渡す
         if (valueType->isFloatTy()) {
             auto replaceFunc = module->getOrInsertFunction(
                 "cm_format_replace_float",
@@ -589,7 +589,7 @@ void MIRToLLVM::generatePrintCall(const mir::MirTerminator::CallData& callData, 
             auto intType = llvm::cast<llvm::IntegerType>(argType);
             bool isBoolType = hirType && hirType->kind == hir::TypeKind::Bool;
             bool isCharType = hirType && hirType->kind == hir::TypeKind::Char;
-            // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた、#72）
+            // usizeも符号なし表示（USize漏れで2^63以上が符号付き表示になっていた）
             bool isUnsigned =
                 hirType &&
                 (hirType->kind == hir::TypeKind::UTiny || hirType->kind == hir::TypeKind::UShort ||
@@ -664,7 +664,7 @@ void MIRToLLVM::generatePrintCall(const mir::MirTerminator::CallData& callData, 
                 }
             }
         } else if (argType->isFloatingPointTy()) {
-            // float値はdoubleへ昇格させずfloat専用のprint関数へ渡す（#58）
+            // float値はdoubleへ昇格させずfloat専用のprint関数へ渡す
             if (argType->isFloatTy()) {
                 auto printFunc = module->getOrInsertFunction(
                     isNewline ? "cm_println_float" : "cm_print_float",

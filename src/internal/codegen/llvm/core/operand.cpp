@@ -1036,7 +1036,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                     currentType->element_type &&
                     currentType->element_type->kind == hir::TypeKind::Struct &&
                     isInterfaceType(currentType->element_type->name)) {
-                    // cm_slice_get_element_ptr由来の要素ポインタ一時はfat pointer格納スロットの実アドレスを保持するため、恒等ではなく実デリファレンスで要素アドレスへ降りる（issue #46）
+                    // cm_slice_get_element_ptr由来の要素ポインタ一時はfat pointer格納スロットの実アドレスを保持するため、恒等ではなく実デリファレンスで要素アドレスへ降りる
                     if (projIdx == 0 && ifaceElemPtrLocals.count(place.local) > 0) {
                         currentType = currentType->element_type;
                         if (addr && llvm::isa<llvm::AllocaInst>(addr)) {

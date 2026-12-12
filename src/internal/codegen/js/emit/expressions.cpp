@@ -93,7 +93,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             }
 
             // 文字列の順序比較: JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
-            // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント比較ヘルパーを通す（#61）。
+            // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント比較ヘルパーを通す。
             // Eq/Neは両表現で結果が一致するため従来どおり
             if (data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Gt ||
                 data.op == mir::MirBinaryOp::Le || data.op == mir::MirBinaryOp::Ge) {
@@ -142,7 +142,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 is_pre64(data.result_type) || is_pre64(lhsType) || is_pre64(rhsType);
             if ((data.op == mir::MirBinaryOp::Div || data.op == mir::MirBinaryOp::Mod) &&
                 int_divmod && !divmod_wide64) {
-                // 符号混在（いずれかが符号なし）はLLVMのudiv/urem相当: 両辺を>>>0でuint32へ再解釈してから演算する（#102）
+                // 符号混在（いずれかが符号なし）はLLVMのudiv/urem相当: 両辺を>>>0でuint32へ再解釈してから演算する
                 std::string div_lhs = uns ? "(" + lhs + " >>> 0)" : lhs;
                 std::string div_rhs = uns ? "(" + rhs + " >>> 0)" : rhs;
                 std::string safe_rhs =
@@ -150,7 +150,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     ") || (() => { throw new Error(\"integer division by zero\"); })())";
                 if (data.op == mir::MirBinaryOp::Div) {
                     std::string quot = "__cm_trunc(" + div_lhs + " / " + safe_rhs + ")";
-                    // 符号付きは|0で32bitへラップし、INT_MIN/-1をLLVM系バックエンドの確定値INT_MINへ揃える（型域外の2147483648を出さない。#74）。符号なしは2^31以上の商が負値化するため適用しない
+                    // 符号付きは|0で32bitへラップし、INT_MIN/-1をLLVM系バックエンドの確定値INT_MINへ揃える（型域外の2147483648を出さない）。符号なしは2^31以上の商が負値化するため適用しない
                     return uns ? quot : "(" + quot + " | 0)";
                 }
                 return "(" + div_lhs + " % " + safe_rhs + ")";
@@ -181,7 +181,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     case mir::MirBinaryOp::Div:
                     case mir::MirBinaryOp::Mod: {
                         // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー。
-                        // 符号なしはLLVMのudiv/urem相当としてオペランドをasUintN(64)で符号なし再解釈してから演算する（結果のみの再解釈では2^63以上のulong/usizeが-1n/2n=0nのように誤る、#72）
+                        // 符号なしはLLVMのudiv/urem相当としてオペランドをasUintN(64)で符号なし再解釈してから演算する（結果のみの再解釈では2^63以上のulong/usizeが-1n/2n=0nのように誤る）
                         const std::string dlhs = uns ? "BigInt.asUintN(64, " + blhs + ")" : blhs;
                         const std::string drhs = uns ? "BigInt.asUintN(64, " + brhs + ")" : brhs;
                         std::string safe_rhs =
@@ -221,7 +221,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
-            // float（f32）の算術はステップ毎にMath.froundで32bit精度へ丸める（#57。
+            // float（f32）の算術はステップ毎にMath.froundで32bit精度へ丸める（
             // 素のJS演算はdouble精度のため、2^24+1の和や0.1+0.2・1/3がLLVM系のfloat演算結果と分裂していた）
             if (data.result_type && data.result_type->kind == TypeKind::Float &&
                 (data.op == mir::MirBinaryOp::Add || data.op == mir::MirBinaryOp::Sub ||
@@ -236,7 +236,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             }
 
             // 比較: 符号混在（いずれかが符号なし）の32bit整数比較はLLVMのicmp ult相当。
-            // JSの数値比較は符号付きのままなので、両辺を>>>0でuint32へ再解釈して比較する（#102。64bit経路は上のBigInt.asUintNで正規化済み）
+            // JSの数値比較は符号付きのままなので、両辺を>>>0でuint32へ再解釈して比較する（64bit経路は上のBigInt.asUintNで正規化済み）
             if (uns && int_operands &&
                 (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne ||
                  data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Le ||
@@ -526,7 +526,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     const bool to_f32 = data.target_type->kind == TypeKind::Float;
                     hir::TypePtr fsrc = getOperandType(*data.operand, func);
                     if (fsrc && (fsrc->kind == TypeKind::ULong || fsrc->kind == TypeKind::USize)) {
-                        // 符号なし64bitはasUintNで符号なし再解釈してから変換する（LLVMのuitofp相当。素のNumber()だと-1nが-1になりulong max as doubleが2^64でなく-1になる。#102）
+                        // 符号なし64bitはasUintNで符号なし再解釈してから変換する（LLVMのuitofp相当。素のNumber()だと-1nが-1になりulong max as doubleが2^64でなく-1になる）
                         const std::string num =
                             "Number(BigInt.asUintN(64, __cm_big(" + operand + ")))";
                         return to_f32 ? "Math.fround(" + num + ")" : num;
@@ -535,7 +535,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         const std::string num = "Number(" + operand + ")";
                         return to_f32 ? "Math.fround(" + num + ")" : num;
                     }
-                    // floatターゲットへの数値変換は32bit精度へ丸める（#57。double→float縮小やint→floatが素通りしていた）
+                    // floatターゲットへの数値変換は32bit精度へ丸める（double→float縮小やint→floatが素通りしていた）
                     if (to_f32 && (!fsrc || fsrc->is_integer() || fsrc->is_floating() ||
                                    fsrc->kind == TypeKind::Bool || fsrc->kind == TypeKind::Char)) {
                         return "Math.fround(" + operand + ")";
@@ -591,7 +591,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                            data.target_type->kind == TypeKind::USize;
                         if (tgt64) {
                             // 64bitターゲットはBigIntで返す（H5）。NaNは0n。
-                            // clampはBigInt空間で行う（Number空間ではmax_litが2^63/2^64へ丸まり境界値が値域外になる、#56）。
+                            // clampはBigInt空間で行う（Number空間ではmax_litが2^63/2^64へ丸まり境界値が値域外になる）。
                             // ±InfinityはBigInt()が例外を投げるため明示分岐で飽和させる
                             return "(" + vp + " => { const t = __cm_trunc(v); " +
                                    "if (Number.isNaN(t)) return 0n; " +
@@ -700,7 +700,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
-            // float（f32）値はタグ付けして渡し、spec無し表示をf32最短表現にする（#57）
+            // float（f32）値はタグ付けして渡し、spec無し表示をf32最短表現にする
             {
                 hir::TypePtr conv_type = data.operand ? data.operand->type : nullptr;
                 if (!conv_type && data.operand &&
@@ -805,7 +805,7 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                     const auto& local = func.locals[place.local];
                     if (local.type && local.type->kind == ast::TypeKind::Struct &&
                         !structIsForeignObject(local.type->name)) {
-                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
                         return structCopyExprFor(local.type, it->second);
                     }
                 }
@@ -815,7 +815,7 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                 return it->second;
             }
         }
-        // Deref/Index射影付きMoveは移動元（ポインタの指し先・配列要素スロット）が生存し続けるため、構造体値はCopy同様に集約コピーが必要（#64。
+        // Deref/Index射影付きMoveは移動元（ポインタの指し先・配列要素スロット）が生存し続けるため、構造体値はCopy同様に集約コピーが必要（
         // `T x = self` はselfの最終使用としてMove(Deref(selfポインタ))に低下し、素通りするとxがselfをエイリアスしてcloneがselfを書き換えていた）
         const bool projected_move =
             operand.kind == mir::MirOperand::Move && !place.projections.empty();
@@ -842,7 +842,7 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
             }
             if (final_type && final_type->kind == ast::TypeKind::Struct &&
                 !structIsForeignObject(final_type->name)) {
-                // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製。
+                // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製。
                 // selfのデリファレンス値使用（T x = self / return self。MIRではselfポインタ温存テンポラリ越しのコピー）もLLVM系と同じく集約コピーする（旧スキップはclone()合成のcloneResult = selfをエイリアス化させ、cloneがselfを書き換えていた）。
                 // レシーバ・引数としてのself参照渡しはstatements側のstructArgNeedsClone（argIndex==0除外）が独立に維持するためここでは考慮不要
                 return structCopyExprFor(final_type, result);
@@ -981,7 +981,7 @@ std::string JSCodeGen::emitConstant(const mir::MirConstant& constant) {
                                                    constant.type->kind == ast::TypeKind::USize);
     const bool wide64_unsigned = constant.type && (constant.type->kind == ast::TypeKind::ULong ||
                                                    constant.type->kind == ast::TypeKind::USize);
-    // float型定数は32bit精度へ丸めてから出力する（#57。素のdouble桁のままだと後続のf32演算の基点が分裂する）
+    // float型定数は32bit精度へ丸めてから出力する（素のdouble桁のままだと後続のf32演算の基点が分裂する）
     const bool is_f32_const = constant.type && constant.type->kind == ast::TypeKind::Float;
     return std::visit(
         [is_wide64_const, wide64_unsigned, is_f32_const](auto&& val) -> std::string {

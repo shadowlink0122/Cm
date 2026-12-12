@@ -185,7 +185,7 @@ static inline char* cm_strcat_impl(char* dst, const char* src) {
 
 // 自前のstrcmp実装 (文字列比較)
 // 戻り値: 0 = 等しい, <0 = str1 < str2, >0 = str1 > str2
-// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する（#60）。
+// 長さ対応比較: ヘッダ付き文字列はNUL混入でも全バイトを比較する。
 // ヘッダ無し（リテラル等のC文字列）はcm_string_byte_lenがstrlenへフォールバックするため従来のNUL終端比較と同じ結果になる
 int cm_strcmp(const char* str1, const char* str2) {
     if (!str1 && !str2)
@@ -589,7 +589,7 @@ static inline double cm_pow10(int n) {
 // 桁数を1から増やしながらround-tripで元の値へ戻る最小の表現を選ぶ（精度喪失なし）。
 // float_sourceが真のときはfloat由来の値としてstrtof（float精度・最大9桁）で判定する。
 // 従来は「(double)(float)value == value ならfloat精度を採用」の値ベース判定だったが、
-// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた（#58）。
+// 2^53等floatでも偶然正確に表現できる純粋なdouble値へ誤発火し7桁へ桁落ちしていた。
 // float由来かは値からは判別できないため、呼び出し側が型情報で経路を分ける。
 static inline int cm_fp_toa_shortest(double value, char* buf, size_t bufsize, int float_source) {
     if (!buf || bufsize == 0)
@@ -1084,7 +1084,7 @@ uint32_t __builtin_string_codepoint_at(const char* str, int64_t index) {
     return 0;
 }
 
-// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える（#60）。
+// 長さ対応の部分文字列探索（memmem相当）: haystack・needleともNUL混入文字列を扱える。
 // ヘッダ無し文字列はstrlen長で従来のstrstrと同じ結果になる
 static const char* cm_str_find(const char* haystack, const char* needle) {
     size_t hlen = cm_string_byte_len(haystack);
@@ -1196,7 +1196,7 @@ bool __builtin_string_endsWith(const char* str, const char* suffix) {
 bool __builtin_string_includes(const char* str, const char* substr) {
     if (!str || !substr)
         return false;
-    // NUL混入文字列対応の長さベース探索を使う（#60）
+    // NUL混入文字列対応の長さベース探索を使う
     return cm_str_find(str, substr) != NULL;
 }
 
@@ -1338,7 +1338,7 @@ char* cm_format_double(double value) {
 }
 
 char* cm_format_float(float value) {
-    // float値はfloat精度の最短round-trip桁で整形する（#58: 型情報ベースの専用経路。
+    // float値はfloat精度の最短round-trip桁で整形する（型情報ベースの専用経路。
     // doubleへ昇格してcm_format_doubleに渡すと3.14fが3.140000104904175になる）。
     // 整数ファストパスは従来のcm_format_double経由と同一条件を保つ
     double v = (double)value;
@@ -1354,7 +1354,7 @@ char* cm_format_float(float value) {
 }
 
 char* cm_format_double_precision(double value, int precision) {
-    // libcのprintf（%.*f）で整形する（#73問題3。
+    // libcのprintf（%.*f）で整形する（
     // 従来のcm_dtoa_buf精度経路は+0.5e-N加算の二重丸めで2.675:.2→2.68系の誤差を生んでいた）
     if (precision < 0)
         precision = 6;
@@ -1467,7 +1467,7 @@ char* cm_format_double_EXP(double value) {
 
 // 精度指定つき指数表記（{pi:.2e} → 3.14e+00。指数はC/printf互換の2桁ゼロ埋めが正準仕様。R20）
 char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
-    // libcのprintf（%.*e）で整形する（#73問題3。
+    // libcのprintf（%.*e）で整形する（
     // 従来のcm_dtoa_exp_buf（反復スケーリング+0.5加算の近似丸め）は二重丸め誤差があり、infで無限ループしていた）
     if (precision < 0)
         precision = 6;
@@ -1819,7 +1819,7 @@ char* cm_double_to_string(double value) {
 }
 
 char* cm_float_to_string(float value) {
-    // float値の文字列化はfloat精度の整形経路を使う（#58）
+    // float値の文字列化はfloat精度の整形経路を使う
     return cm_format_float(value);
 }
 
@@ -1935,7 +1935,7 @@ char* cm_format_replace_int(const char* format, int value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)(unsigned int)value);
     } else if (type == 'c') {
-        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
         formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_int(value);
@@ -1973,7 +1973,7 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
     } else if (type == 'c') {
-        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
         formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_uint(value);
@@ -2095,7 +2095,7 @@ char* cm_format_replace_long(const char* format, long long value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal(value);
     } else if (type == 'c') {
-        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
         formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_long(value);
@@ -2134,7 +2134,7 @@ char* cm_format_replace_ulong(const char* format, unsigned long long value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
     } else if (type == 'c') {
-        // 文字変換（#73問題1: :cはjsのみ対応だった。ASCII域を想定）
+        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
         formatted_value = cm_format_char((char)value);
     } else {
         formatted_value = cm_format_ulong(value);
@@ -2233,7 +2233,7 @@ char* cm_format_replace_double(const char* format, double value) {
 }
 
 char* cm_format_replace_float(const char* format, float value) {
-    // 既定整形（型指定子・精度なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する（#58）
+    // 既定整形（型指定子・精度なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する
     if (!format)
         return NULL;
 

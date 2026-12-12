@@ -461,7 +461,7 @@ static std::unordered_map<std::string, ast::TypePtr> build_generic_subst(
 }
 
 // typedefエイリアス（typedef Ints = int[] 等）を実体型へ再帰解決する。
-// matchのペイロード束縛型が未解決のままだとMIRの添字loweringがスライスと認識できず、生Index投影でSIGBUS/SEGVになる（#106）
+// matchのペイロード束縛型が未解決のままだとMIRの添字loweringがスライスと認識できず、生Index投影でSIGBUS/SEGVになる
 TypePtr HirLowering::resolve_typedef_alias(const TypePtr& type) const {
     TypePtr t = type;
     // エイリアスのエイリアスも辿る（自己参照typedefの無限ループは深さ上限で防ぐ）

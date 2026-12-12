@@ -52,7 +52,7 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
                 if (auto* loop = ctx.current_loop()) {
                     const BlockId exit_block = loop->exit;
                     const size_t depth = loop->scope_depth;
-                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからbreak（#47）
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからbreak
                     auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);
@@ -68,7 +68,7 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
                 if (auto* loop = ctx.current_loop()) {
                     const BlockId update_block = loop->update;
                     const size_t depth = loop->scope_depth;
-                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからcontinue（#47）
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからcontinue
                     auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);

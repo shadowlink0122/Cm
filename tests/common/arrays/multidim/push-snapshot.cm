@@ -1,4 +1,4 @@
-// #42: ネストスライスへのpushは格納時スナップショット（ヘッダとdataバッファの深コピー）
+// : ネストスライスへのpushは格納時スナップショット（ヘッダとdataバッファの深コピー）
 // ヘッダ値コピーのみだと元変数のpush/growのreallocで格納済みヘッダのdataがdanglingしUAFになる
 import std::io::println;
 

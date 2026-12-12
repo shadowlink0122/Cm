@@ -149,7 +149,7 @@ std::optional<LocalId> ExprLowering::try_lower_println(const hir::HirCall& call,
                     lit_type = ctx.func->locals[arg_local].type;
                 }
                 if (lit_type && lit_type->kind == hir::TypeKind::Float) {
-                    // floatはfloat専用関数へ（#58: doubleへ昇格すると型情報が失われ精度選択を誤る）
+                    // floatはfloat専用関数へ（doubleへ昇格すると型情報が失われ精度選択を誤る）
                     runtime_func = "cm_println_float";
                 } else if (lit_type && lit_type->kind == hir::TypeKind::Double) {
                     // 浮動小数リテラル（println(1.0)等）はcm_println_doubleへ。
@@ -227,7 +227,7 @@ std::optional<LocalId> ExprLowering::try_lower_println(const hir::HirCall& call,
                         }
                         break;
                     case hir::TypeKind::Float:
-                        // floatはfloat専用関数へ（#58: doubleへ昇格すると型情報が失われ精度選択を誤る）
+                        // floatはfloat専用関数へ（doubleへ昇格すると型情報が失われ精度選択を誤る）
                         runtime_func = "cm_println_float";
                         break;
                     case hir::TypeKind::Double:

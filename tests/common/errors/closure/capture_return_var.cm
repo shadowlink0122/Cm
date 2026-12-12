@@ -1,4 +1,4 @@
-// クロージャ変数（closure_vars_追跡）のreturnも拒否される（#75）
+// クロージャ変数（closure_vars_追跡）のreturnも拒否される
 int*(int) make_adder(int n) {
     int local = n * 10;
     int*(int) g = (int x) => { return x + local; };

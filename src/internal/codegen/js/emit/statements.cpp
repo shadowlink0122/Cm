@@ -159,7 +159,7 @@ void JSCodeGen::emitStatement(const mir::MirStatement& stmt, const mir::MirFunct
             }
 
             std::string rvalue = emitRvalue(*data.rvalue, func);
-            // *Struct→Structの暗黙デリファレンスコピー（#64）: MIRはselfのような構造体ポインタからの読みを
+            // *Struct→Structの暗黙デリファレンスコピー: MIRはselfのような構造体ポインタからの読みを
             // Deref射影なしのcopy/moveで表すため、宛先が構造体値のときは型駆動コピーを適用する
             // （素通りするとJSではエイリアスになり、clone()合成のcloneResult = selfがselfを書き換えていた）
             if (data.place.projections.empty() && target_local < func.locals.size() &&
@@ -348,7 +348,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
 
             // 引数
             std::vector<std::string> args;
-            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める（#71）
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める
             bool isFormatFunc =
                 (funcName == "cm_println_format" || funcName == "cm_print_format" ||
                  funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
@@ -431,7 +431,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                             // char型は文字に変換（定数畳み込み済みの文字列リテラルはそのまま）
                             argStr = "String.fromCharCode(" + argStr + ")";
                         }
-                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（#57。spec付きはf32正確値のdoubleとして数値経路へ流れる）
+                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（spec付きはf32正確値のdoubleとして数値経路へ流れる）
                         bool isFloatArg = arg->type && arg->type->kind == ast::TypeKind::Float;
                         if (!isFloatArg && (arg->kind == mir::MirOperand::Copy ||
                                             arg->kind == mir::MirOperand::Move)) {
@@ -485,7 +485,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                         if (w64) {
                             // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
                             // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
-                            // 18446744073709551615が-1と表示される。#72のjs補間経路）
+                            // 18446744073709551615が-1と表示される。js補間経路）
                             const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
                                                       aft->kind == ast::TypeKind::USize;
                             argStr = std::string("BigInt.") +
@@ -532,7 +532,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
                         argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 
@@ -686,7 +686,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
 
             // 引数
             std::vector<std::string> args;
-            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める（#71）
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める
             bool isFormatFunc =
                 (funcName == "cm_println_format" || funcName == "cm_print_format" ||
                  funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
@@ -775,7 +775,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                             // 定数畳み込み済みの文字列リテラルはそのまま使う
                             argStr = "String.fromCharCode(" + argStr + ")";
                         }
-                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（#57。spec付きはf32正確値のdoubleとして数値経路へ流れる）
+                        // float（f32）引数はタグ付けし、__cm_formatのspec無し表示をf32最短表現にする（spec付きはf32正確値のdoubleとして数値経路へ流れる）
                         bool isFloatArg = arg->type && arg->type->kind == ast::TypeKind::Float;
                         if (!isFloatArg && (arg->kind == mir::MirOperand::Copy ||
                                             arg->kind == mir::MirOperand::Move)) {
@@ -840,7 +840,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                         if (w64) {
                             // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
                             // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
-                            // 18446744073709551615が-1と表示される。#72のjs補間経路）
+                            // 18446744073709551615が-1と表示される。js補間経路）
                             const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
                                                       aft->kind == ast::TypeKind::USize;
                             argStr = std::string("BigInt.") +
@@ -887,7 +887,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        // 型駆動コピー（#64）: スライスフィールドは共有・固定長配列は深複製
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
                         argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 

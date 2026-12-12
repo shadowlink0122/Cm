@@ -38,7 +38,7 @@ struct NativeTargetGuard {
 
 TEST(LayoutTest, FindTaggedEnumPrefersExactNameOverSpecBase) {
     // 完全一致するenum定義が基底名一致の別enumより後に並んでいても、完全一致を優先して返す。
-    // 1パスのOR照合だと先頭のEが基底名で誤ヒットし、E__Wideを別enumのレイアウトで測ってしまう（PR #83 Copilotレビュー指摘）
+    // 1パスのOR照合だと先頭のEが基底名で誤ヒットし、E__Wideを別enumのレイアウトで測ってしまう（ Copilotレビュー指摘）
     std::vector<MirEnumPtr> enums;
     enums.push_back(make_enum("E"));
     enums.push_back(make_enum("E__Wide"));

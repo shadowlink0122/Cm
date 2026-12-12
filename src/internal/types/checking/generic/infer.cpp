@@ -97,7 +97,7 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                 unify(param_type->element_type, arg_type->element_type);
                 return;
             }
-            // 関数ポインタ: 戻り値型と引数型を対で再帰（issue #45: U*(T) ↔ double*(int)。fnptr戻り値位置にのみ現れる型パラメータもここで束縛する）
+            // 関数ポインタ: 戻り値型と引数型を対で再帰（U*(T) ↔ double*(int)。fnptr戻り値位置にのみ現れる型パラメータもここで束縛する）
             if (param_type->kind == ast::TypeKind::Function &&
                 arg_type->kind == ast::TypeKind::Function) {
                 unify(param_type->return_type, arg_type->return_type);
@@ -124,7 +124,7 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         unify(sym->param_types[i], arg_types[i]);
     }
 
-    // 引数位置に現れる型パラメータが束縛できなかった場合は診断で停止する（issue #45: 従来は無診断のままmonoが既定intで偽特殊化し、double/longはゴミ値・stringはSIGSEGVになっていた）
+    // 引数位置に現れる型パラメータが束縛できなかった場合は診断で停止する（従来は無診断のままmonoが既定intで偽特殊化し、double/longはゴミ値・stringはSIGSEGVになっていた）
     // 戻り値型にのみ現れる型パラメータは代入先からの単相化時推論に委ねる従来挙動を維持する
     std::function<bool(const ast::TypePtr&, const std::string&)> mentions_param =
         [&](const ast::TypePtr& t, const std::string& name) -> bool {
@@ -235,7 +235,7 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         }
     }
 
-    // 複合戻り値型（U[]・U*等）の型パラメータを推論結果で置換する（issue #45: 従来は未置換のU[]のまま返り、呼び出し式の型が崩れて単相化の代入先推論も効かなかった）
+    // 複合戻り値型（U[]・U*等）の型パラメータを推論結果で置換する（従来は未置換のU[]のまま返り、呼び出し式の型が崩れて単相化の代入先推論も効かなかった）
     if (sym->return_type && !inferred_types.empty()) {
         std::vector<ast::TypePtr> ordered;
         bool all_inferred = true;
@@ -286,7 +286,7 @@ ast::TypePtr TypeChecker::substitute_generic_type(ast::TypePtr type,
         return new_type;
     }
 
-    // 関数ポインタの場合は戻り値型・引数型を再帰的に置換（issue #45: U*(T)等のfnptrシグネチャ内の型パラメータ）
+    // 関数ポインタの場合は戻り値型・引数型を再帰的に置換（U*(T)等のfnptrシグネチャ内の型パラメータ）
     if (type->kind == ast::TypeKind::Function) {
         auto new_type = std::make_shared<ast::Type>(ast::TypeKind::Function);
         new_type->name = type->name;
