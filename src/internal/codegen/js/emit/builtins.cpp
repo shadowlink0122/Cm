@@ -418,10 +418,13 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".includes(" + argStrs[1] + ")";
     }
     if (name == "__builtin_string_repeat" && argStrs.size() >= 2) {
-        return argStrs[0] + ".repeat(" + argStrs[1] + ")";
+        // 負数カウントはnativeランタイムのclamp（count <= 0 → 空文字列）と一致させる（JSのrepeatはRangeErrorでクラッシュする、#62）。
+        // Number()はBigIntカウント（long等）のToIntegerOrInfinity TypeErrorも防ぐ
+        return argStrs[0] + ".repeat(Math.max(0, Number(" + argStrs[1] + ")))";
     }
     if (name == "__builtin_string_replace" && argStrs.size() >= 3) {
-        return argStrs[0] + ".replace(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 置換文字列を関数置換で渡し、JSの特殊パターン（$&・$$・$'等）展開を無効化してnativeのリテラル置換と一致させる（#70）
+        return argStrs[0] + ".replace(" + argStrs[1] + ", () => (" + argStrs[2] + "))";
     }
     if (name == "__builtin_string_slice" && argStrs.size() >= 3) {
         return argStrs[0] + ".slice(" + argStrs[1] + ", " + argStrs[2] + ")";
