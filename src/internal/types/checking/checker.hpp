@@ -451,6 +451,14 @@ class TypeChecker {
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う
     void propagate_literal_expected_type(ast::Expr& expr, const ast::TypePtr& expected);
 
+    // ペイロード付きenumのユニットバリアント識別子（Opt::None等）を期待型のenumとして型付けする。
+    // シンボル表ではバリアント名がint定数のため、期待型が同じenum（ジェネリックenumの特殊化・typedef別名を含む）の場合だけ式の型を期待型へ置き換えてtrueを返す
+    bool type_unit_variant_as_expected(ast::Expr& expr, const ast::TypePtr& expected);
+
+    // 期待型の位置へそのまま流れるユニットバリアント（式そのもの・三項の枝・matchの式アーム・配列リテラル要素）を期待型のenumとして型付けする。
+    // 期待型API（infer_type_expecting）を通さない引数照合（メソッド・関数型フィールド・enumコンストラクタのペイロード）向けで、リテラル自体の型は従来どおり推論に任せる
+    void type_unit_variants_expecting(ast::Expr& expr, const ast::TypePtr& expected);
+
     // 宣言された非const変数の情報（名前 → Span）
     std::unordered_map<std::string, Span> non_const_variable_spans_;
 

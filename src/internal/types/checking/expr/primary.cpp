@@ -6,6 +6,7 @@
 #include "internal/base/i18n.hpp"
 #include "internal/types/type_checker.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -505,6 +506,11 @@ void TypeChecker::propagate_literal_expected_type(ast::Expr& expr, const ast::Ty
     if (!resolved) {
         return;
     }
+    // ユニットバリアント（Opt::None等）はペイロード無しのenum値リテラルとして期待型で型付けする（配列要素・構造体フィールド・三項の枝・matchアームへの再帰伝播もここで受ける）
+    if (expr.as<ast::IdentExpr>()) {
+        type_unit_variant_as_expected(expr, resolved);
+        return;
+    }
     if (auto* slit = expr.as<ast::StructLiteralExpr>()) {
         if (resolved->kind != ast::TypeKind::Struct) {
             return;
@@ -580,6 +586,79 @@ void TypeChecker::propagate_literal_expected_type(ast::Expr& expr, const ast::Ty
                 }
             }
             return;
+        }
+    }
+}
+
+// ペイロード付きenum（タグ付きユニオン）のユニットバリアント識別子を期待型のenumとして型付けする。
+// register_enumはバリアント名をint定数として登録するため、文脈の期待型を見ないとenum型の引数・要素・フィールドの位置で「expected Opt, got int」と誤って拒否される。
+// HIRはenum値表からタグ付きユニオン構築（タグ+空ペイロード）を生成するため、期待型を採用すればlet・returnで束縛してから渡した場合と同じ値になる
+bool TypeChecker::type_unit_variant_as_expected(ast::Expr& expr, const ast::TypePtr& expected) {
+    auto* ident = expr.as<ast::IdentExpr>();
+    if (!ident || !expected) {
+        return false;
+    }
+    // variantは常に最終セグメントのため、ネストenumも最後の::で分割する
+    const auto sep = ident->name.rfind("::");
+    if (sep == std::string::npos || enum_values_.count(ident->name) == 0) {
+        return false;
+    }
+    const std::string enum_name = ident->name.substr(0, sep);
+    const std::string variant_name = ident->name.substr(sep + 2);
+    auto def_it = enum_defs_.find(enum_name);
+    if (def_it == enum_defs_.end() || !def_it->second || !def_it->second->is_tagged_union()) {
+        // 値enum（ペイロード無しのみ）はint同士で既に互換なので対象外
+        return false;
+    }
+    // ペイロード付きバリアントの裸名（Opt::Some）はペイロードを持たない不完全な値なので対象外にする
+    const auto& members = def_it->second->members;
+    auto member_it = std::find_if(members.begin(), members.end(),
+                                  [&](const ast::EnumMember& m) { return m.name == variant_name; });
+    if (member_it == members.end() || member_it->has_data()) {
+        return false;
+    }
+    auto resolved = resolve_typedef(expected);
+    if (!resolved || resolved->kind != ast::TypeKind::Struct) {
+        return false;
+    }
+    // ジェネリックenumの特殊化型名は基底名で照合する
+    if (strip_spec_suffix(resolved->name) != enum_name) {
+        return false;
+    }
+    expr.type = resolved;
+    return true;
+}
+
+// 期待型の位置へそのまま流れるユニットバリアントを期待型のenumとして型付けする（propagate_literal_expected_typeの透過ノード伝播のうちユニットバリアント分だけを行う）。
+// 配列リテラル自体へ期待型を付けないので、要素数の不一致は従来どおり推論した固定長型との互換検査で拒否される
+void TypeChecker::type_unit_variants_expecting(ast::Expr& expr, const ast::TypePtr& expected) {
+    if (!expected || type_unit_variant_as_expected(expr, expected)) {
+        return;
+    }
+    auto resolved = resolve_typedef(expected);
+    if (!resolved) {
+        return;
+    }
+    if (auto* tern = expr.as<ast::TernaryExpr>()) {
+        if (tern->then_expr) {
+            type_unit_variants_expecting(*tern->then_expr, resolved);
+        }
+        if (tern->else_expr) {
+            type_unit_variants_expecting(*tern->else_expr, resolved);
+        }
+    } else if (auto* match = expr.as<ast::MatchExpr>()) {
+        for (auto& arm : match->arms) {
+            if (!arm.is_block_form && arm.expr_body) {
+                type_unit_variants_expecting(*arm.expr_body, resolved);
+            }
+        }
+    } else if (auto* alit = expr.as<ast::ArrayLiteralExpr>()) {
+        if (resolved->kind == ast::TypeKind::Array && resolved->element_type) {
+            for (auto& el : alit->elements) {
+                if (el) {
+                    type_unit_variants_expecting(*el, resolved->element_type);
+                }
+            }
         }
     }
 }
