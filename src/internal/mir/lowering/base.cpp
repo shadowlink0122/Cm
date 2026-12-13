@@ -2,6 +2,7 @@
 
 #include "base.hpp"
 
+#include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
 #include <memory>
@@ -299,7 +300,9 @@ std::optional<MirConstant> MirLoweringBase::try_global_const_eval(const hir::Hir
             if (inner && std::holds_alternative<int64_t>(inner->value)) {
                 MirConstant c;
                 c.type = inner->type;
-                c.value = -std::get<int64_t>(inner->value);
+                // 被演算子の型幅で2の補数ラップする（folding.cppのeval_unary_opと同じ規則で、-INT_MINはINT_MINへ戻る）
+                c.value = const_eval::normalize_int(
+                    const_eval::wrapping_neg(std::get<int64_t>(inner->value)), c.type);
                 return c;
             }
         }

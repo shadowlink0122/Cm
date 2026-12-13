@@ -71,6 +71,12 @@ inline int64_t normalize_int(int64_t value, const hir::TypePtr& type) {
     return static_cast<int64_t>(v);
 }
 
+// int64値の2の補数での符号反転を返す（INT64_MINの反転もC++の符号付きオーバーフローを経ずにINT64_MINへ戻す）。
+// 型幅への正規化はnormalize_intと組み合わせて行う
+inline int64_t wrapping_neg(int64_t value) {
+    return static_cast<int64_t>(0 - static_cast<uint64_t>(value));
+}
+
 // int64値を演算幅へゼロ拡張正規化した符号なし値を返す（符号なし演算のオペランド用）。
 // 符号付き値を64bit幅のままudiv/urem/lshr/符号なし比較すると符号拡張ビットが混入し、実行時コード生成のudiv i32等と結果が分裂する
 inline uint64_t normalize_uint(int64_t value, const hir::TypePtr& type) {

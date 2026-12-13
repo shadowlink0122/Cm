@@ -177,6 +177,9 @@ class JSCodeGen {
     // 演算子
     std::string emitBinaryOp(mir::MirBinaryOp op);
     std::string emitUnaryOp(mir::MirUnaryOp op);
+    // 単項演算の式を組み立てる（整数のNeg/BitNotは被演算子の型幅で2の補数ラップする）
+    std::string emitUnaryExpr(mir::MirUnaryOp op, const std::string& operand,
+                              const hir::TypePtr& operand_type);
 
     // ヘルパー: ローカル変数名を生成（IDサフィックス付き）
     std::string getLocalVarName(const mir::MirFunction& func, mir::LocalId localId);
