@@ -1,0 +1,9 @@
+// キャプチャ付きラムダ式を直接as void*でキャストすることも拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    void* p = ((int x) => x + base) as void*;
+    println("{p != null}");
+    return 0;
+}

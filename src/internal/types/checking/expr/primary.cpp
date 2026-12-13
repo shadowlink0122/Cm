@@ -207,6 +207,32 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
             }
             // ターゲット型を返す
             inferred_type = cast_expr->target_type;
+            // キャプチャ付きクロージャのキャストは、対象型によらずキャプチャ環境を持たない関数ポインタ値を生むため拒否する。
+            // spawn(f as void*) ではキャプチャ引数の位置にスレッド引数が入り、f as int*(int) を束縛した変数の呼び出しではキャプチャ引数が欠けて、どちらも無診断で誤った値を読んでいた。
+            // moveと関数型への&は値をそのまま渡すだけなので剥がして判定し（&f as void* の形）、キャプチャしないラムダと名前付き関数のキャストは従来どおり受理する。
+            // クロージャ変数の追跡は名前単位のため、被演算子が関数型の値である場合に限る（同名のvoid*パラメータ等を誤って拒否しない）
+            const auto cast_operand_type = resolve_typedef(operand_type);
+            if (cast_expr->operand && cast_expr->target_type && cast_operand_type &&
+                cast_operand_type->kind == ast::TypeKind::Function) {
+                const ast::Expr* cast_source = cast_expr->operand.get();
+                while (cast_source) {
+                    if (const auto* moved = cast_source->as<ast::MoveExpr>()) {
+                        cast_source = moved->operand.get();
+                        continue;
+                    }
+                    const auto* addr = cast_source->as<ast::UnaryExpr>();
+                    if (addr && addr->op == ast::UnaryOp::AddrOf) {
+                        cast_source = addr->operand.get();
+                        continue;
+                    }
+                    break;
+                }
+                if (cast_source && is_capturing_closure_expr(*cast_source)) {
+                    error(expr.span.is_empty() ? current_span_ : expr.span,
+                          i18n::msgf(i18n::MsgId::TcCannotCastCapturingClosure,
+                                     ast::type_to_string(*cast_expr->target_type)));
+                }
+            }
             // 配列型へのasキャストは未対応として診断する（局所処理調査A3の追補）。
             // as int[N]が型として正しくパースされるようになった一方、キャスト実体（スカラ→配列・固定長→スライスのas形）はloweringに存在せず無診断のゴミ値になるため、暗黙変換（代入・呼び出しの固定長→スライス）へ誘導する。ユニオンからの変種取り出し（IS v; v as int[]等）は下のZ4検査が扱う
             {

@@ -1721,6 +1721,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotCaptureCapturingClosure
     {"Cannot capture the capturing closure '{0}' in another lambda: closures lose their captured environment when captured as values (call it directly in the enclosing scope)",
      "キャプチャ付きクロージャ '{0}' を別のラムダでキャプチャできません: クロージャは値としてキャプチャされるとキャプチャ環境を失います（外側のスコープで直接呼び出してください）"},
+    // TcCannotCastCapturingClosure
+    {"Cannot cast a capturing closure to '{0}': closures lose their captured environment when cast to a value such as a pointer (pass the captured values as an argument instead, e.g. the arg of spawn_with_arg, or use a lambda without captures)",
+     "キャプチャ付きクロージャを '{0}' へキャストできません: クロージャはポインタ等の値へキャストするとキャプチャ環境を失います（キャプチャする値は spawn_with_arg の arg 等の引数で渡すか、キャプチャしないラムダを使用してください）"},
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},

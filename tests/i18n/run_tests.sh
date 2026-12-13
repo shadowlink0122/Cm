@@ -132,6 +132,10 @@ run_case r5-invalid-escape-ja "$CM" check --lang=ja "$DIR/r5_invalid_escape.cm"
 run_case r4-capture-assign-en "$CM" check "$DIR/r4_closure_capture_assign.cm"
 run_case r4-capture-assign-ja "$CM" check --lang=ja "$DIR/r4_closure_capture_assign.cm"
 
+# ---------- キャプチャ付きクロージャのキャスト拒否 ----------
+run_case capturing-closure-cast-en "$CM" check "$DIR/capturing-closure-cast.cm"
+run_case capturing-closure-cast-ja "$CM" check --lang=ja "$DIR/capturing-closure-cast.cm"
+
 # ---------- デフォルト引数の前パラメータ参照診断（R8） ----------
 run_case r8-default-arg-en "$CM" check "$DIR/r8_default_arg_param.cm"
 run_case r8-default-arg-ja "$CM" check --lang=ja "$DIR/r8_default_arg_param.cm"
