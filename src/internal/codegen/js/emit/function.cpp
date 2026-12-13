@@ -232,12 +232,31 @@ bool JSCodeGen::hasReturnLocalWrite(const mir::MirFunction& func) const {
     return false;
 }
 
+// 固定長配列の仮引数を関数入口で値コピーへ差し替える。
+// MIRは固定長配列の変数実引数を先頭アドレスへdecayして渡し、LLVM系は呼び出し先の仮引数型（[N x T]）で値をロードするため、呼び出し先が自前のコピーを持つ。
+// JSでは配列オブジェクトの参照がそのまま届き、実引数側の型（*T）からは値渡しを判定できないため、仮引数型が確定している呼び出し先の入口で型駆動コピーを取る。
+// 直接呼び出し・implメソッド・関数ポインタ・ラムダ・interface経由のどの呼び出し経路でも、この1箇所で値セマンティクスがそろう
+void JSCodeGen::emitFixedArrayParamCopies(const mir::MirFunction& func) {
+    for (mir::LocalId argId : func.arg_locals) {
+        if (argId >= func.locals.size() || !isLocalUsed(argId)) {
+            continue;
+        }
+        const auto& type = func.locals[argId].type;
+        if (!type || type->kind != TypeKind::Array || !type->array_size.has_value()) {
+            continue;
+        }
+        const std::string name = getLocalVarName(func, argId);
+        emitter_.emitLine(name + " = " + structCopyExprFor(type, name) + ";");
+    }
+}
+
 void JSCodeGen::emitFunctionBody(const mir::MirFunction& func, const mir::MirProgram& program) {
     // 制御フロー解析
     ControlFlowAnalyzer cfAnalyzer(func);
 
     collectDeclareOnAssign(func);
     collectImplSelfSources(func);
+    emitFixedArrayParamCopies(func);
 
     if (tryEmitObjectLiteralReturn(func)) {
         return;

@@ -107,6 +107,8 @@ class JSCodeGen {
     void emitFunction(const mir::MirFunction& func, const mir::MirProgram& program);
     void emitFunctionSignature(const mir::MirFunction& func);
     void emitFunctionBody(const mir::MirFunction& func, const mir::MirProgram& program);
+    // 固定長配列の仮引数を関数入口で値コピーへ差し替える（呼び出し元の配列と共有しない値渡しの保証）
+    void emitFixedArrayParamCopies(const mir::MirFunction& func);
     void expandRuntimeHelperDependencies(std::unordered_set<std::string>& used) const;
     void collectUsedLocals(const mir::MirFunction& func,
                            std::unordered_set<mir::LocalId>& used) const;
