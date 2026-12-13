@@ -530,6 +530,11 @@ bool TypeChecker::is_capturing_closure_expr(const ast::Expr& expr) const {
     if (const auto* mv = expr.as<ast::MoveExpr>()) {
         return mv->operand && is_capturing_closure_expr(*mv->operand);
     }
+    // 関数型の値への&は関数ポインタ値そのものになるため、&を付けてもキャプチャ付きクロージャとして扱う（apply(&f, x) や return &f の持ち出しを、&の無い形と同じ規則で拒否する）
+    if (const auto* unary = expr.as<ast::UnaryExpr>()) {
+        return unary->op == ast::UnaryOp::AddrOf && unary->operand &&
+               is_capturing_closure_expr(*unary->operand);
+    }
     return false;
 }
 

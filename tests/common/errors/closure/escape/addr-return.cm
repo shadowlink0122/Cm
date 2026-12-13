@@ -1,0 +1,13 @@
+// &を付けたキャプチャ付きクロージャのreturnでの持ち出しも拒否する
+import std::io::println;
+
+int*(int) make(int k) {
+    int*(int) f = (int x) => { return x + k; };
+    return &f;
+}
+
+int main() {
+    int*(int) h = make(5);
+    println("{h(1)}");
+    return 0;
+}

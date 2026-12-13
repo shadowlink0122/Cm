@@ -168,11 +168,6 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
         ast::TypePtr operand_type;
         if (cast_expr->operand) {
             operand_type = infer_type(*cast_expr->operand);
-            // キャストした値はキャプチャ環境を持たない関数ポインタ値になるため、キャプチャ付きクロージャのキャストを拒否する
-            if (!cast_expr->type_check && is_capturing_closure_expr(*cast_expr->operand)) {
-                error(expr.span.is_empty() ? current_span_ : expr.span,
-                      i18n::msg(i18n::MsgId::TcCannotUseCapturingClosureInExpr));
-            }
         }
         if (cast_expr->type_check) {
             // is はユニオン型の値にのみ使用できる。対象型は変種のいずれかであること

@@ -1,0 +1,13 @@
+// 関数型の値への&は値そのものになるため、&を付けたキャプチャ付きクロージャの関数引数渡しも、&の無い形と同じく環境を失うので拒否する
+import std::io::println;
+
+int apply(int*(int) h, int v) {
+    return h(v);
+}
+
+int main() {
+    int k = 5;
+    int*(int) f = (int x) => { return x + k; };
+    println("{apply(&f, 1)}");
+    return 0;
+}

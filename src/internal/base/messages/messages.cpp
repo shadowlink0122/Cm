@@ -1514,8 +1514,8 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     {"Cannot store a capturing closure in an array element or through a pointer: closures lose their captured environment when stored as values (bind to a local variable and call it directly)",
      "キャプチャ付きクロージャを配列要素やポインタの指す先へ格納できません: クロージャは値として格納するとキャプチャ環境を失います（ローカル変数へ束縛して直接呼び出してください）"},
     // TcCannotUseCapturingClosureInExpr
-    {"Cannot use a capturing closure as a branch of a conditional or match expression, or as a cast operand: closures lose their captured environment when passed through expressions as values (bind each closure to its own variable and call it directly)",
-     "キャプチャ付きクロージャは三項演算子やmatch式の分岐の値、キャストの被演算子にできません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（クロージャごとに変数へ束縛して直接呼び出してください）"},
+    {"Cannot use a capturing closure as a branch of a conditional or match expression: closures lose their captured environment when passed through expressions as values (bind each closure to its own variable and call it directly)",
+     "キャプチャ付きクロージャは三項演算子やmatch式の分岐の値にできません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（クロージャごとに変数へ束縛して直接呼び出してください）"},
     // TcCannotBindCapturingClosureStatic
     {"Cannot bind a capturing closure to static variable '{0}': a static variable outlives the local variables the closure captures (use a non-static local variable)",
      "キャプチャ付きクロージャをstatic変数 '{0}' へ束縛できません: static変数はクロージャがキャプチャするローカル変数より長く生存します（staticでないローカル変数を使用してください）"},
