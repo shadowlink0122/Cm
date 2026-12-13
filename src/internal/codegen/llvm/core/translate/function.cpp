@@ -608,7 +608,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                 // struct型の戻り値をゼロ初期化（Tagged Union対応）
                 // Result<ulong, long>等のペイロードi8[N]で部分書き込みによる
                 // ゴミデータを防止。LLVM struct型全般に適用（安全で汎用的）
-                if (llvmType->isStructTy()) {
+                // 固定長配列の戻り値も同様にゼロ初期化する（return漏れ経路がスタックゴミを返し、ゼロ値を返すjsと分裂するのを防ぐ）
+                if (llvmType->isStructTy() || llvmType->isArrayTy()) {
                     auto dataLayout = module->getDataLayout();
                     auto allocSize = dataLayout.getTypeAllocSize(llvmType);
                     builder->CreateMemSet(alloca, llvm::ConstantInt::get(ctx.getI8Type(), 0),

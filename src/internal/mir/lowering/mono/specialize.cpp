@@ -395,6 +395,24 @@ void Monomorphization::generate_generic_specializations(
             }
         }
 
+        // 暗黙return（return漏れ経路）のゼロ値を補う。総称の戻り型（T）はlowering時にゼロ値を決められず未代入のため、具体化した戻り型がスカラ・文字列なら非総称関数と同一の型付きゼロ定数を暗黙returnのブロック末尾へ格納する。
+        // 未代入のままだとLLVM系は未初期化の戻り値スロットを返し、native -O0ではstring戻りがクラッシュする
+        specialized->falloff_block = original_mir->falloff_block;
+        if (specialized->falloff_block && specialized->return_local < specialized->locals.size()) {
+            auto zero = LoweringContext::zero_constant_for(
+                specialized->locals[specialized->return_local].type);
+            if (zero) {
+                for (auto& block : specialized->basic_blocks) {
+                    if (block && block->id == *specialized->falloff_block) {
+                        block->statements.push_back(MirStatement::assign(
+                            MirPlace{specialized->return_local},
+                            MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+                        break;
+                    }
+                }
+            }
+        }
+
         // cm_slice_new の要素サイズ定数を置換後の宛先スライス型から再計算する。
         // ジェネリック関数のMIRは要素サイズを未解決のK（blob幅の既定値）で定数化しており、
         // 特殊化後もヘッダelem_sizeが誤ったままだと呼び出し側の静的ストライドと食い違い、

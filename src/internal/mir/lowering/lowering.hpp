@@ -114,6 +114,9 @@ class MirLowering : public MirLoweringBase {
 
     // デストラクタ呼び出しを挿入
     void emit_destructors(LoweringContext& ctx);
+
+    // 関数末尾へ到達する暗黙return（return漏れ経路）で戻り値ローカルへ戻り型のゼロ値を格納する（関数版と演算子版で共有）
+    void emit_falloff_return_value(LoweringContext& ctx, const hir::TypePtr& resolved_return_type);
 };
 
 }  // namespace cm::mir

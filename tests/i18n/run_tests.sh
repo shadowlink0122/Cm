@@ -94,6 +94,10 @@ run_case non-export-helper-ok     "$CM" check "$DIR/non_export_helper/main_ok.cm
 run_case h6-check-warn-en   "$CM" check "$DIR/h6_strict_promotion.cm"
 run_case h6-strict-error-en "$CM" check --strict "$DIR/h6_strict_promotion.cm"
 run_case h6-strict-error-ja "$CM" check --strict --lang=ja "$DIR/h6_strict_promotion.cm"
+# return網羅の警告はcheck/lintに限らずrun/compileでも表示する（エラーにはしない）
+run_case h6-run-warn-en     "$CM" run "$DIR/h6_strict_promotion.cm"
+run_case h6-run-warn-ja     "$CM" run --lang=ja "$DIR/h6_strict_promotion.cm"
+run_case h6-compile-warn-en "$CM" compile --target=js "$DIR/h6_strict_promotion.cm" -o /dev/null
 
 # ---------- 縮小/符号変化の暗黙変換診断と--strictエラー昇格（Z5） ----------
 run_case z5-check-warn-en   "$CM" check "$DIR/z5_narrowing.cm"

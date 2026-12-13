@@ -429,6 +429,46 @@ hir::TypePtr LoweringContext::resolve_typedef(const hir::TypePtr& type) {
     return type;
 }
 
+// 解決済みのスカラ・文字列型のゼロ値（型付き定数）。
+// 値のvariantを型と一致させることで、値駆動で出し分けるjsコード生成（boolはfalse・文字列は""）とLLVM系が同じゼロ値を返す
+std::optional<MirConstant> LoweringContext::zero_constant_for(const hir::TypePtr& resolved_type) {
+    if (!resolved_type) {
+        return std::nullopt;
+    }
+    switch (resolved_type->kind) {
+        case hir::TypeKind::Bool:
+            return MirConstant{false, resolved_type, std::nullopt};
+        case hir::TypeKind::Char:
+            return MirConstant{static_cast<char>(0), resolved_type, std::nullopt};
+        case hir::TypeKind::Tiny:
+        case hir::TypeKind::Short:
+        case hir::TypeKind::Int:
+        case hir::TypeKind::Long:
+        case hir::TypeKind::UTiny:
+        case hir::TypeKind::UShort:
+        case hir::TypeKind::UInt:
+        case hir::TypeKind::ULong:
+        case hir::TypeKind::ISize:
+        case hir::TypeKind::USize:
+            return MirConstant{int64_t(0), resolved_type, std::nullopt};
+        case hir::TypeKind::Float:
+        case hir::TypeKind::Double:
+        case hir::TypeKind::UFloat:
+        case hir::TypeKind::UDouble:
+            return MirConstant{0.0, resolved_type, std::nullopt};
+        case hir::TypeKind::String:
+        case hir::TypeKind::CString:
+            // 文字列はnullポインタでなく空文字列をゼロ値とする（js既定値""と一致し、nullとの比較や文字列演算の分裂を防ぐ）
+            return MirConstant{std::string(), resolved_type, std::nullopt};
+        case hir::TypeKind::Pointer:
+        case hir::TypeKind::Function:
+            // ポインタ・関数ポインタはnull（LLVM側でConstantPointerNullへ変換）
+            return MirConstant{int64_t(0), resolved_type, std::nullopt};
+        default:
+            return std::nullopt;
+    }
+}
+
 // 浮動小数が絡む数値文脈の暗黙変換としてCastを挿入する（B2/Z5）。
 // 整数値→浮動小数宛先はsitofp/uitofp相当（B2: 整数ビットのdouble再解釈で5e-324になる誤りの修正）、
 // float/double間の幅違いはfpext/fptrunc相当、浮動小数値→整数宛先はfptosi/fptoui相当のCastで揃える
