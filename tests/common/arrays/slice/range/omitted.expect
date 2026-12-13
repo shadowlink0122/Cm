@@ -1,0 +1,12 @@
+tail=[4,5]
+all=[1,2,3,4,5]
+head=[1,2]
+last2=[4,5]
+mid=[2,3,4]
+clamp=[2,3,4,5]
+under=[1,2]
+rev=[]
+past=[]
+before=[]
+empty=[] len=3
+words=2 bc

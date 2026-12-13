@@ -152,6 +152,39 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // 動的スライスの部分スライス（a[x:y]）はネイティブランタイムのcm_slice_subsliceと同じ意味論にする
+    // 素のArray.prototype.sliceは負の終端を末尾からの相対位置と解釈し、long由来のBigInt添字ではTypeErrorになるため直結しない
+    // 負の開始は末尾からの位置（0で下限クランプ）、負の終端は len + end + 1（終端省略時にHIRが渡す-1は末尾まで）とし、終端は長さで上限クランプして空範囲は空配列を返す
+    if (needs("__cm_slice_subslice")) {
+        emitter.emitLine("function __cm_slice_subslice(arr, start, end) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (!arr) return [];");
+        emitter.emitLine("const len = arr.length;");
+        emitter.emitLine("start = Number(start);");
+        emitter.emitLine("end = Number(end);");
+        emitter.emitLine("if (start < 0) start = len + start;");
+        emitter.emitLine("if (start < 0) start = 0;");
+        emitter.emitLine("if (end < 0) end = len + end + 1;");
+        emitter.emitLine("if (end > len) end = len;");
+        emitter.emitLine("if (start >= end || start >= len) return [];");
+        emitter.emitLine("return arr.slice(start, end);");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
+    // スライス要素の削除（delete）はネイティブランタイムのcm_slice_deleteと同じく範囲外・負添字を無害なno-opにする
+    // 素のspliceは負添字で末尾要素を消し、long由来のBigInt添字ではTypeErrorになるため直結しない
+    if (needs("__cm_slice_delete")) {
+        emitter.emitLine("function __cm_slice_delete(arr, idx) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const i = Number(idx);");
+        emitter.emitLine("if (arr && i >= 0 && i < arr.length) arr.splice(i, 1);");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // 文字列スライス
     if (needs("__cm_str_slice")) {
         emitter.emitLine("function __cm_str_slice(str, start, end) {");

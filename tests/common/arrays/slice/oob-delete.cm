@@ -1,0 +1,35 @@
+// スライスのdeleteは範囲外・負添字で無害なno-opになり、long型の添字でも全バックエンドで同じ結果になることを確かめる
+import std::io::println;
+
+string dump(int[] s) {
+    string r = "[";
+    for (int i = 0; i < s.len(); i++) {
+        r = r + "{s[i]}";
+        if (i + 1 < s.len()) {
+            r = r + ",";
+        }
+    }
+    return r + "]";
+}
+
+// 定数畳み込みで添字が消えないよう関数経由で値を渡す
+int pass(int v) {
+    return v;
+}
+
+long pass_long(long v) {
+    return v;
+}
+
+int main() {
+    int[] a = [1, 2, 3, 4, 5];
+    a.delete(pass(-1));
+    println("neg={dump(a)}");
+    a.delete(pass(5));
+    println("past={dump(a)}");
+    a.delete(pass_long(1));
+    println("long={dump(a)}");
+    a.delete(pass_long(-1));
+    println("longneg={dump(a)} len={a.len()}");
+    return 0;
+}
