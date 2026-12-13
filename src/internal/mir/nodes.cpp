@@ -6,6 +6,7 @@
 
 #include "nodes.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace cm::mir {
@@ -415,7 +416,8 @@ uint32_t MirEnum::max_payload_size() const {
             maxSize = memberSize;
         }
     }
-    return maxSize;
+    // 実使用から集計したペイロード下限（総称enumの実体化後の大型ペイロード）を反映する
+    return std::max(maxSize, payload_demand);
 }
 
 // ============================================================

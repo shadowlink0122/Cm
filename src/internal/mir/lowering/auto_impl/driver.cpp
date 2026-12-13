@@ -176,7 +176,7 @@ void MirLowering::lower_impl_methods(const hir::HirProgram& hir_program) {
 
 // モノモーフィゼーションを実行
 void MirLowering::perform_monomorphization() {
-    monomorphizer.monomorphize(mir_program, hir_functions, struct_defs);
+    monomorphizer.monomorphize(mir_program, hir_functions, struct_defs, interface_names);
 
     // 特殊化した総称演算子impl（impl<T> Foo<T> for Eq { operator ... }）をimpl_infoへ登録する。
     // これによりPass 6のrewrite_struct_comparison_operatorsが特殊化構造体の==/<等を特殊化演算子関数の

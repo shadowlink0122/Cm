@@ -42,11 +42,13 @@ class Monomorphization : public MirLoweringBase {
         return specialized_operators_;
     }
 
-    // プログラム全体のモノモーフィゼーション
+    // プログラム全体のモノモーフィゼーション。
+    // iface_namesはインターフェイス名の集合（特殊化型サイズ計算のfat pointer判定用。MirLoweringの収集結果を受け取る）
     void monomorphize(
         MirProgram& program,
         const std::unordered_map<std::string, const hir::HirFunction*>& hir_functions,
-        const std::unordered_map<std::string, const hir::HirStruct*>& hir_structs = {});
+        const std::unordered_map<std::string, const hir::HirStruct*>& hir_structs = {},
+        const std::unordered_set<std::string>& iface_names = {});
 
     // 型引数1個分のシンボルキーを生成する（正準キーAPI）
     std::string arg_symbol_key(const hir::TypePtr& arg) const;
@@ -183,6 +185,12 @@ class Monomorphization : public MirLoweringBase {
         MirProgram& program,
         const std::unordered_map<
             std::string, std::vector<std::tuple<std::string, size_t, std::string>>>& needed);
+
+    // タグ付きユニオンのペイロード実需要を集計する（モノモーフ化後の実型ベース）。
+    // 総称enum（Option<T>等）の共有コード生成型はペイロードを定義から計算するが、定義は未置換のTのままで
+    // fat pointer・大型構造体の実体化を下回る。ペイロードフィールド（.1）への格納・取り出しの実型から
+    // 下限を集計しMirEnum::payload_demandへ記録する
+    void record_payload_demands(MirProgram& program);
 
     // 特殊化された型のサイズを計算（自然アライメントのCレイアウト）
     int64_t calculate_specialized_type_size(const hir::TypePtr& type) const;

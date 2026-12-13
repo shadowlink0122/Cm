@@ -42,6 +42,9 @@ HirProgram HirLowering::lower(ast::Program& program) {
             }
         } else if (auto* td = decl->as<ast::TypedefDecl>()) {
             typedef_defs_[td->name] = td->type;
+        } else if (auto* iface = decl->as<ast::InterfaceDecl>()) {
+            // インターフェイス名を収集する（sizeof/alignofのfat pointer判定用）
+            interface_names_.insert(iface->name);
         } else if (auto* impl = decl->as<ast::ImplDecl>()) {
             if (impl->is_ctor_impl && impl->target_type) {
                 std::string type_name = type_to_string(*impl->target_type);
@@ -514,6 +517,10 @@ int64_t HirLowering::calculate_type_align(const TypePtr& type) {
             return 8;
 
         case ast::TypeKind::Struct: {
+            // インターフェイス値（fat pointer）のアライメントはポインタ幅
+            if (interface_names_.count(type->name) > 0) {
+                return cm::interface_fat_ptr_align();
+            }
             // まずtypedefとして解決を試みる
             auto td_it = typedef_defs_.find(type->name);
             if (td_it != typedef_defs_.end()) {
@@ -657,6 +664,11 @@ int64_t HirLowering::calculate_type_size(const TypePtr& type) {
             return cm::target_pointer_size();  // 動的配列はポインタサイズ
 
         case ast::TypeKind::Struct: {
+            // インターフェイス値はfat pointer（dataポインタ+vtableポインタ）でポインタ2個分。
+            // 従来は構造体定義が引けず「不明な構造体」のポインタサイズ8に落ち、__sizeof__(インターフェース)が過小だった
+            if (interface_names_.count(type->name) > 0) {
+                return cm::interface_fat_ptr_size();
+            }
             // まずtypedefとして解決を試みる
             auto td_it = typedef_defs_.find(type->name);
             if (td_it != typedef_defs_.end()) {

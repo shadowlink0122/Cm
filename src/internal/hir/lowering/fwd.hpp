@@ -34,6 +34,8 @@ class HirLowering {
     bool hir_retained_context_ = false;
     // キャッシュ
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
+    // インターフェイス名の集合（sizeof/alignofがfat pointerサイズを返すための判定用）
+    std::unordered_set<std::string> interface_names_;
     std::unordered_map<std::string, const ast::FunctionDecl*> func_defs_;
     std::unordered_map<std::string, int64_t> enum_values_;
     std::unordered_map<std::string, const ast::EnumDecl*> enum_defs_;  // v0.13.0: Tagged Union

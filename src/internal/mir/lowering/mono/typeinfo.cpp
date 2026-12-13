@@ -268,6 +268,10 @@ int64_t Monomorphization::calculate_specialized_type_align(const hir::TypePtr& t
             // ポインタ幅はターゲット依存（wasm32/baremetal-armは4）
             return cm::target_pointer_size();
         case hir::TypeKind::Struct: {
+            // インターフェイス値（fat pointer）のアライメントはポインタ幅（LoweringContext::layout_alignと同一基準）
+            if (is_interface_type(type->name)) {
+                return cm::interface_fat_ptr_align();
+            }
             // ペイロード付きenum（タグ付きユニオン {i32, [N x i8]}）のアライメントはUnionと同じ4
             if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name);
                 e && e->is_tagged_union()) {
@@ -331,6 +335,12 @@ int64_t Monomorphization::calculate_specialized_type_size(const hir::TypePtr& ty
             // ポインタ幅はターゲット依存（wasm32/baremetal-armは4）
             return cm::target_pointer_size();
         case hir::TypeKind::Struct: {
+            // インターフェイス値はfat pointer（dataポインタ+vtableポインタ）でポインタ2個分（LoweringContext::layout_sizeと同一基準）。
+            // interface名はresolve_struct_field_typesで解決できずフォールバックの8になり、Entry<K, インターフェース>等の
+            // 確保サイズが実レイアウトを下回ってヒープを越えた書き込み・読み出しになっていた
+            if (is_interface_type(type->name)) {
+                return cm::interface_fat_ptr_size();
+            }
             // ペイロード付きenum（タグ付きユニオン {i32 tag, [N x i8] payload}）はenum定義からallocサイズを計算する。
             // 従来は__TaggedUnion_名がresolve_struct_field_typesで解決できずフォールバックの8になり、
             // 特殊化内のcm_slice_new再計算が初期loweringの正しいストライドを8で上書きしてペイロードが切り捨てられていた

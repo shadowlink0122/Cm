@@ -541,6 +541,12 @@ struct MirEnum {
     // 総称enumの型パラメータ名（宣言順。==の深い比較でメンバフィールド型を型引数へ置換するために保持）
     std::vector<std::string> generic_params;
 
+    // 実使用から要求されるペイロード下限（バイト）。
+    // 総称enum（Option<T>等）の定義はフィールドが未置換のTのままで、定義からの計算では
+    // 実体化後の大きなペイロード（fat pointer・大型構造体）を下回る。モノモーフ化後に
+    // ペイロードフィールドへの格納・取り出しの実型から集計し、定義由来の計算とのmaxをとる
+    uint32_t payload_demand = 0;
+
     // Tagged Unionかどうか（dataを持つメンバーがあるか。実装は nodes.cpp）
     bool is_tagged_union() const;
 
