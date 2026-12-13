@@ -1,0 +1,34 @@
+// キャプチャしないラムダはas void*や&経由でspawnへ渡せる。スレッドへ渡す値はspawn_with_argの引数で渡す
+import native::thread::{spawn, spawn_with_arg, join};
+import std::io::println;
+
+void* named_worker(void* arg) {
+    println("named arg={arg as long}");
+    return 0 as void*;
+}
+
+int main() {
+    const auto f = (void* arg) => {
+        println("lambda var");
+        return 0 as void*;
+    };
+    const ulong t1 = spawn(f as void*);
+    join(t1);
+    const ulong t2 = spawn(&f as void*);
+    join(t2);
+    const ulong t3 = spawn((void* arg) => {
+            println("lambda literal");
+            return 0 as void*;
+        } as void*);
+    join(t3);
+    const auto g = (void* arg) => {
+        println("arg={arg as long}");
+        return ((arg as long) * 2) as void*;
+    };
+    const ulong t4 = spawn_with_arg(g as void*, 21 as void*);
+    const long r = join(t4);
+    println("result={r}");
+    const ulong t5 = spawn_with_arg(&named_worker as void*, 7 as void*);
+    join(t5);
+    return 0;
+}

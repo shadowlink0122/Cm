@@ -591,6 +591,7 @@ enum class MsgId : int {
     TcCannotReassignClosureVar,
     TcCannotAssignCapturingClosure,
     TcCannotCaptureCapturingClosure,
+    TcCannotCastCapturingClosure,
     TcCannotInferTypeParameter,
     TcGenericTypeParamConflict,
     TcGenericTypeParamConflictExplicit,

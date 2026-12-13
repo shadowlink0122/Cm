@@ -1,0 +1,23 @@
+// キャプチャしないラムダと名前付き関数はキャストや&を通しても従来どおり呼び出せる（キャプチャ付きクロージャのキャスト拒否の許可側）
+import std::io::println;
+
+int add_one(int x) {
+    return x + 1;
+}
+
+int main() {
+    const int*(int) twice = (int x) => x * 2;
+    const int*(int) a = twice as int*(int);
+    const int*(int) b = ((int x) => x + 7) as int*(int);
+    const int*(int) c = &twice;
+    const int*(int) d = &add_one;
+    println("{a(5)} {b(5)} {c(5)} {d(5)}");
+    // キャプチャ付きクロージャも宣言した変数からの直接呼び出しは使える
+    const int base = 10;
+    const int*(int) addb = (int x) => x + base;
+    println("{addb(5)}");
+    // キャプチャ付きクロージャと同名でも、関数型でないパラメータのキャストは受理する
+    const int*(long) narrow = (long addb) => (addb as int) + 1;
+    println("{narrow(41)}");
+    return 0;
+}

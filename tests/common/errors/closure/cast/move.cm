@@ -1,0 +1,10 @@
+// moveで移したキャプチャ付きクロージャのキャストも拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    int*(int) f = (int x) => x + base;
+    void* p = move f as void*;
+    println("{p != null}");
+    return 0;
+}
