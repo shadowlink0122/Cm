@@ -760,65 +760,7 @@ void Monomorphization::generate_generic_specializations(
         // 放置すると生MIR Eqがcodegenでタグのみ比較/strcmp扱いになり、無言の誤値・境界外アクセスになる
         canonicalize_specialized_function(*specialized);
         program.functions.push_back(std::move(specialized));
-
-        // 呼び出し箇所を書き換え
-        for (const auto& [caller_name, block_idx] : req.call_sites) {
-            for (auto& func : program.functions) {
-                if (func && func->name == caller_name) {
-                    if (block_idx < func->basic_blocks.size()) {
-                        auto& block = func->basic_blocks[block_idx];
-                        if (block && block->terminator &&
-                            block->terminator->kind == MirTerminator::Call) {
-                            auto& call_data =
-                                std::get<MirTerminator::CallData>(block->terminator->data);
-                            // 関数名を取得して比較
-                            if (call_data.func && call_data.func->kind == MirOperand::FunctionRef) {
-                                auto& current_func_name =
-                                    std::get<std::string>(call_data.func->data);
-                                if (current_func_name == func_name) {
-                                    // 関数名を特殊化された名前に変更
-                                    call_data.func = MirOperand::function_ref(specialized_name);
-                                    // 呼び出し結果ローカルの未置換ジェネリック型（T・T[]）を具体型へ差し替える（N2）。
-                                    // 残ったままだと後続利用の型解決がptrtointへフォールバックし、値でなくアドレスが流れる
-                                    if (call_data.destination && hir_func) {
-                                        LocalId dl = call_data.destination->local;
-                                        if (dl < func->locals.size() && func->locals[dl].type) {
-                                            auto& dtype = func->locals[dl].type;
-                                            const auto& gps = hir_func->generic_params;
-                                            bool patched = false;
-                                            for (size_t gi = 0;
-                                                 gi < gps.size() && gi < type_args.size(); ++gi) {
-                                                if (dtype->name == gps[gi].name) {
-                                                    func->locals[dl].type = type_args[gi];
-                                                    patched = true;
-                                                    break;
-                                                }
-                                                if (dtype->kind == hir::TypeKind::Array &&
-                                                    dtype->element_type &&
-                                                    dtype->element_type->name == gps[gi].name) {
-                                                    auto nt = std::make_shared<hir::Type>(*dtype);
-                                                    nt->element_type = type_args[gi];
-                                                    func->locals[dl].type = nt;
-                                                    patched = true;
-                                                    break;
-                                                }
-                                            }
-                                            // println/print系のディスパッチは単相化前のT型（int既定）で
-                                            // 焼き付いているため、パッチしたローカルを引数に取る出力呼び出しを
-                                            // 具体型に合わせて選び直す
-                                            if (patched) {
-                                                fixup_println_dispatch(func.get(), dl);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-        }
+        // 呼び出しサイトの書き換えは生成済みの特殊化への要求と合わせてrewrite_generic_callsが一括で行う
     }
 }
 
