@@ -1,0 +1,20 @@
+//! platform: !sv
+// NUL混入文字列のeprint/eprintln直接出力と補間出力が標準エラー出力へ全バイトを書き出す回帰（期待値ファイルはNULバイトを含む）。
+// ランナーは標準出力と標準エラー出力を合流して比較するため、標準エラー出力だけに書き出して出力順を固定する
+import std::io::eprint;
+import std::io::eprintln;
+import std::strings::from_bytes;
+
+int main() {
+    // "A\0B"
+    utiny[] raw = [];
+    raw.push(65 as utiny);
+    raw.push(0 as utiny);
+    raw.push(66 as utiny);
+    string s = from_bytes(raw);
+    eprintln(s);
+    eprint(s);
+    eprintln("|");
+    eprintln("[{s}]");
+    return 0;
+}

@@ -4,13 +4,13 @@
 //   CM_RT_ALLOC(size)        確保（native=cm_alloc / wasm=wasm_alloc）
 //   CM_RT_FREE(ptr)          解放（native=cm_dealloc / wasm=cm_free）
 //   CM_RT_MEMCPY(dst,src,n)  メモリコピー
-// ソートはcm_qsort（各ターゲットのプラットフォーム側定義）、文字列比較はstrcmp（wasmはformat.c内の自前定義）を使う。
+// ソートはcm_qsort（各ターゲットのプラットフォーム側定義）、文字列比較は長さ対応のcm_strcmp（native/wasmともformat.c定義）を使う。
 // __builtin_array_*の追加・変更は本ファイルで行い、プラットフォーム側への個別実装は禁止する（scripts/check_builtin_signatures.pyが重複定義を検査する）
 // ============================================================
 
-// プラットフォーム側定義のソート・文字列比較（wasmは同一TU内定義、nativeはランタイム自前実装/libc）
+// プラットフォーム側定義のソート・文字列比較（いずれも同一TU内の先行定義）
 void cm_qsort(void* base, size_t nmemb, size_t size, int (*compar)(const void*, const void*));
-int strcmp(const char* s1, const char* s2);
+int cm_strcmp(const char* s1, const char* s2);
 
 // ============================================================
 // 配列スライス: 新しい配列を作成して要素をコピー
@@ -1458,7 +1458,7 @@ _Bool __builtin_array_includes_f64(double* arr, int64_t size, double value) {
     return __builtin_array_indexOf_f64(arr, size, value) >= 0;
 }
 
-// 文字列要素はポインタ値でなく内容（strcmp）で比較する（Z1: ポインタ切り詰め比較でjit/native/wasmが分裂していた）。
+// 文字列要素はポインタ値でなく内容（長さ対応のcm_strcmp。埋め込みNULで打ち切らない）で比較する（Z1: ポインタ切り詰め比較でjit/native/wasmが分裂していた）。
 // スライスのポインタ要素ストライドはヘッダのelem_sizeに従う（wasm32ではMIR側の格納ストライドとCのchar**幅が一致しないため必須）
 int32_t __builtin_array_indexOf_str(char** arr, int64_t size, const char* value) {
     int64_t stride = (int64_t)sizeof(char*);
@@ -1478,7 +1478,7 @@ int32_t __builtin_array_indexOf_str(char** arr, int64_t size, const char* value)
         if (elem == value) {
             return (int32_t)i;
         }
-        if (elem && value && strcmp(elem, value) == 0) {
+        if (elem && value && cm_strcmp(elem, value) == 0) {
             return (int32_t)i;
         }
     }

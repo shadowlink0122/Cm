@@ -1,0 +1,11 @@
+ascii=[cm] 2
+vt=1
+ff=1
+inner=4 12 32
+nbsp=5
+nel=3
+ideographic=7
+line_sep=4
+bom=4
+blank=0
+empty=0
