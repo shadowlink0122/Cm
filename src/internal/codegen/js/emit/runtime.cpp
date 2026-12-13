@@ -209,6 +209,32 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // 文字列のUTF-8バイト長（StringBuilderのlen()が使う）
+    // JSのStringはUTF-16なので、コード単位を走査してUTF-8で符号化したときの長さを合計する
+    // サロゲートペアは4バイト、孤立サロゲートはTextEncoderと同じくU+FFFDの3バイトとして数え、byte_len()のTextEncoder計数と常に一致させる
+    // TextEncoderは呼び出しごとにバイト列を確保し、DOM型を含まないlib（--lib es2020等）でのTS型検査では未宣言にもなるため使わない
+    if (needs("__cm_utf8_len")) {
+        emitter.emitLine("function __cm_utf8_len(s) {");
+        emitter.increaseIndent();
+        emitter.emitLine("let n = 0;");
+        emitter.emitLine("for (let i = 0; i < s.length; i++) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const c = s.charCodeAt(i);");
+        emitter.emitLine("if (c < 0x80) n += 1;");
+        emitter.emitLine("else if (c < 0x800) n += 2;");
+        // 上位サロゲートの直後に下位サロゲートが続くときだけペアとして4バイトで数え、下位側を読み飛ばす
+        emitter.emitLine(
+            "else if ((c & 0xFC00) === 0xD800 && i + 1 < s.length && "
+            "(s.charCodeAt(i + 1) & 0xFC00) === 0xDC00) { n += 4; i++; }");
+        emitter.emitLine("else n += 3;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("return n;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // 深い比較
     if (needs("__cm_deep_equal")) {
         emitter.emitLine("function __cm_deep_equal(a, b) {");

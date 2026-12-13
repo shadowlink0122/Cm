@@ -1,0 +1,19 @@
+ascii: len=3 byte_len=3
+u007f: len=1 byte_len=1
+u0080: len=2 byte_len=2
+e-acute: len=2 byte_len=2
+u07ff: len=2 byte_len=2
+u0800: len=3 byte_len=3
+hiragana: len=3 byte_len=3
+ud7ff: len=3 byte_len=3
+ue000: len=3 byte_len=3
+uffff: len=3 byte_len=3
+u10000: len=4 byte_len=4
+emoji: len=4 byte_len=4
+u10ffff: len=4 byte_len=4
+mb=あ😀 len=7
+cont=あ😀! len=8
+empty-append len=8
+after-clear len=0
+reused=日本語 len=9
+big len=7000 byte_len=7000 codepoints=3000
