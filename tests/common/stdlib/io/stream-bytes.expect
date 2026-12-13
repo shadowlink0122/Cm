@@ -1,0 +1,5 @@
+stdout write_bytes: 3
+stderr write_bytes: 4
+read_bytes: n=7 head=72,105,33 tail=1,4 sum=220
+bufwriter direct: 5000
+bufwriter read back: 5000 sum=622690

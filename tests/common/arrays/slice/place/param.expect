@@ -1,0 +1,7 @@
+read: 10 30
+write: 10,25,30,40
+incdec: 11,24,31,45
+sum: 1000000000005
+checksum: 11286
+reassigned: 25 xs1=25
+reassigned empty: 9 len=0

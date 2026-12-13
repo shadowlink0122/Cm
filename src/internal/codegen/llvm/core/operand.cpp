@@ -529,6 +529,12 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
 llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
     auto addr = locals[place.local];
 
+    // addrが「場所のアドレス」ではなく「場所の値そのもの」を指しているか。
+    // allocaにもグローバルにも格納されないローカル（alloca化されない引数）はlocalsにSSA値（llvm::Argument等）として束縛されるため、基点の時点では値そのものになる。
+    // 投影を1段でも適用した後のaddrは常に場所のアドレスである。
+    // LLVM命令の種類（LoadInstかArgumentか）から推測すると、スライス引数のヘッダポインタ値とDeref後のスロットアドレスを取り違えるため、基点の格納方式と投影の進行だけで判定する
+    bool addrIsValue = allocatedLocals.count(place.local) == 0;
+
     // 現在の型を追跡（ネストしたフィールドアクセス用）
     hir::TypePtr currentType = nullptr;
     if (currentMIRFunction && place.local < currentMIRFunction->locals.size()) {
@@ -660,6 +666,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                                                          proj.field_id));  // フィールドインデックス
 
                 addr = builder->CreateGEP(structType, addr, indices, "field_ptr");
+                addrIsValue = false;
 
                 // 次のプロジェクションのために型を更新
                 // structNameは関数名から推論された可能性があるので、それを使用
@@ -723,10 +730,10 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                             return nullptr;
                         }
 
-                        // addrはCmSlice*を格納するスロット（alloca/フィールドGEP）を指すためまずヘッダポインタをロードする。
-                        // Deref直後等で既にヘッダポインタ値そのものの場合は再ロードしない
+                        // addrがスライスの場所のアドレス（alloca・グローバル・フィールドGEP・Deref先のスロット）ならCmSlice*をロードする。
+                        // alloca化されないスライス引数ではaddrがヘッダポインタ値そのものなのでロードしない
                         llvm::Value* hdrPtr = addr;
-                        if (!llvm::isa<llvm::LoadInst>(addr)) {
+                        if (!addrIsValue) {
                             hdrPtr = builder->CreateLoad(ctx.getPtrType(), addr, "slice_hdr");
                         }
 
@@ -738,6 +745,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                                                         : ctx.getI32Type();
                         addr = builder->CreateGEP(sliceElemType, dataPtr, sliceIndexVal,
                                                   "slice_elem_ptr");
+                        addrIsValue = false;
                         currentType = currentType->element_type;
                         break;
                     }
@@ -844,6 +852,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
 
                     // ポインタ + オフセット
                     addr = builder->CreateGEP(elemType, ptrVal, indexVal, "ptr_elem");
+                    addrIsValue = false;
 
                     // 型情報を更新
                     currentType = currentType->element_type;
@@ -1012,6 +1021,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         }
                         // 多次元GEPを生成
                         addr = builder->CreateInBoundsGEP(allocType, addr, gepIndices, "elem_ptr");
+                        addrIsValue = false;
                         currentType = arrayTypeInfo;
                         break;
                     }
@@ -1034,6 +1044,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                     }
                 }
                 addr = builder->CreateGEP(elemType, basePtr, linearIndex, "flat_elem_ptr");
+                addrIsValue = false;
 
                 // 型情報を更新
                 currentType = arrayTypeInfo;
@@ -1052,6 +1063,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         if (addr && llvm::isa<llvm::AllocaInst>(addr)) {
                             addr = builder->CreateLoad(ctx.getPtrType(), addr, "iface_elem_addr");
                         }
+                        addrIsValue = false;
                         break;
                     }
                     currentType = currentType->element_type;
@@ -1062,6 +1074,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         builder->CreateStore(addr, spill);
                         addr = spill;
                     }
+                    addrIsValue = false;
                     break;
                 }
 
@@ -1069,20 +1082,13 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                 // LLVM 14+では CreateLoad の第1引数はロードする値の型（pointee type）を指定
                 // ポインタからポインタをロードするため、ポインタ型そのものを指定
 
-                // 重要: 借用selfの場合、addrは既にポインタ値（関数引数として渡された）
-                // allocaに格納されていない場合は、追加のロードは不要
-                bool needsLoad = true;
-
-                // addrがllvm::Argumentの場合は直接ポインタ値として使用（引数はlocals[arg_local] = &argで直接格納されている）
-                if (llvm::isa<llvm::Argument>(addr)) {
-                    needsLoad = false;
-                    // addrはすでにポインタ値なのでそのまま使用
-                }
-
-                if (needsLoad) {
+                // 借用selfなどalloca化されない引数ではaddrが既にポインタ値そのものなので追加のロードは不要。
+                // 先行するDerefで得たアドレス（**ppの2段目など）はポインタを格納するスロットなのでロードする
+                if (!addrIsValue) {
                     llvm::Type* ptrType = ctx.getPtrType();  // ptr型（opaque pointer）
                     addr = builder->CreateLoad(ptrType, addr);
                 }
+                addrIsValue = false;
 
                 // 次のプロジェクションのために型を更新
                 if (currentType && currentType->kind == hir::TypeKind::Pointer &&
