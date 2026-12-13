@@ -97,12 +97,19 @@ class LoweringContext {
     // 文の評価完了後にエスケープしなかったものをcm_string_freeで解放する
     // ============================================================
     struct StmtTempScope {
-        bool active = false;      // 単純文（let/assign/式文）のlowering中のみtrue
+        // 単純文（let/assign/式文）と条件式・return値・switch判別式のlowering中のみtrue
+        bool active = false;
+        // 条件式・return値・switch判別式のトラッキング中はtrue。dtor持ち構造体の一時だけを扱い、文字列・スライス一時は従来どおり登録しない
+        bool dtor_only = false;
         BlockId start_block = 0;  // 文開始時のカレントブロック（スキャン起点）
         size_t start_stmt_index = 0;  // 文開始時のstart_block内statement数
         size_t start_block_count = 0;  // 文開始時のブロック総数（以降のブロックが対象）
         std::vector<LocalId> string_temps;  // 文中で新規確保された文字列一時
         std::vector<LocalId> slice_temps;  // 文中で新規確保されたスライス一時（map/filter結果）
+        // 文中で生成されたdtor持ち構造体の右辺値一時（ローカル, dtor登録名）。文末で生成の逆順に破棄する
+        std::vector<std::pair<LocalId, std::string>> dtor_temps;
+        // 関数退出クリーンアップ（defer展開）の生成中に開始したスコープか
+        bool begun_in_exit_cleanup = false;
     };
     StmtTempScope stmt_temp_scope;
 
@@ -119,12 +126,14 @@ class LoweringContext {
         size_t start_block_count = 0;
         std::vector<LocalId> string_temps;
         std::vector<LocalId> slice_temps;
+        std::vector<std::pair<LocalId, std::string>> dtor_temps;
+        bool begun_in_exit_cleanup = false;
     };
     std::vector<ArmTempScope> arm_temp_scopes;
 
     // 文字列一時を現在のスコープへ登録する（腕スコープ内なら最内の腕、そうでなければ文スコープ）
     void note_string_temp(LocalId id) {
-        if (!stmt_temp_scope.active) {
+        if (!stmt_temp_scope.active || stmt_temp_scope.dtor_only) {
             return;
         }
         if (!arm_temp_scopes.empty()) {
@@ -138,7 +147,7 @@ class LoweringContext {
 
     // スライス一時（データ所有権を持つ新規確保スライス）を現在のスコープへ登録する
     void note_slice_temp(LocalId id) {
-        if (!stmt_temp_scope.active) {
+        if (!stmt_temp_scope.active || stmt_temp_scope.dtor_only) {
             return;
         }
         if (!arm_temp_scopes.empty()) {
@@ -147,6 +156,25 @@ class LoweringContext {
         }
         if (conditional_expr_depth == 0) {
             stmt_temp_scope.slice_temps.push_back(id);
+        }
+    }
+
+    // dtor持ち構造体の右辺値一時（メソッドのレシーバ・捨てられる式文の値等）を現在のスコープへ登録する。
+    // ?演算子の早期return経路で展開するdefer内の一時は、その経路の外で開始したスコープへ登録すると通常経路の文末で未初期化のまま破棄されるため登録しない
+    void note_dtor_temp(LocalId id, const std::string& dtor_type_name) {
+        if (!stmt_temp_scope.active) {
+            return;
+        }
+        if (!arm_temp_scopes.empty()) {
+            auto& arm = arm_temp_scopes.back();
+            if (!in_exit_cleanup || arm.begun_in_exit_cleanup) {
+                arm.dtor_temps.emplace_back(id, dtor_type_name);
+            }
+            return;
+        }
+        if (conditional_expr_depth == 0 &&
+            (!in_exit_cleanup || stmt_temp_scope.begun_in_exit_cleanup)) {
+            stmt_temp_scope.dtor_temps.emplace_back(id, dtor_type_name);
         }
     }
 
@@ -293,5 +321,21 @@ void end_arm_temp_scope(LoweringContext& ctx, bool pushed);
 // result_localへのUseコピー1回だけの場合、所有権がresultへ移動したとみなし種別を返す
 ArmValueOwnership end_arm_temp_scope(LoweringContext& ctx, bool pushed, LocalId arm_value,
                                      LocalId result_local);
+
+// 型がdtor持ち構造体なら、そのdtor登録名（総称構造体は関数名ドメインの正準接頭辞）を返す（実装はstmt/temp_drop.cpp）
+std::optional<std::string> struct_dtor_name(LoweringContext& ctx, const hir::TypePtr& type);
+
+// 呼び出し先が非総称の名前付き関数・メソッドならそのHIR定義を返す（実装はstmt/temp_drop.cpp）。
+// 総称関数・総称implのメソッド・間接呼び出し・HIR定義を引けない呼び出し先はnullptr
+const hir::HirFunction* non_generic_named_callee(LoweringContext& ctx, const hir::HirCall& call);
+
+// 式が文末で破棄すべき右辺値一時（非総称の関数・メソッドがdtor持ち構造体を値で返す呼び出し）なら、そのdtor登録名を返す（実装はstmt/temp_drop.cpp）。
+// 総称関数・総称implのメソッドは格納中の値の浅いコピーを返し得る（型検査の暗黙コピー診断が及ばない）ため対象外とし、従来どおり破棄しない
+std::optional<std::string> owned_call_temp_dtor_name(LoweringContext& ctx,
+                                                     const hir::HirExpr& expr);
+
+// 型の値が、取り出し元の一時の資源を共有し得ない値か（スカラ・値enum・それらだけを含む構造体と固定長配列）。
+// ポインタ・文字列・スライス・dtor持ち構造体など一時の破棄後に無効になり得る値はfalse（実装はstmt/temp_drop.cpp）
+bool is_plain_value_type(LoweringContext& ctx, const hir::TypePtr& type);
 
 }  // namespace cm::mir

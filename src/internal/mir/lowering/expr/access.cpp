@@ -36,6 +36,8 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
     // 変数参照の場合は直接その変数のLocalIdを使用してコピーを避ける
     // lower_expressionだと一時変数にコピーされてしまい、プロジェクションが失われる
     LocalId object;
+    // ベースが関数戻り値のdtor持ち構造体（右辺値一時）の場合のdtor登録名
+    std::optional<std::string> base_temp_dtor;
     if (auto* var_ref = std::get_if<std::unique_ptr<hir::HirVarRef>>(&current->kind)) {
         auto var_id = ctx.resolve_variable((*var_ref)->name);
         if (var_id) {
@@ -46,6 +48,7 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
         }
     } else {
         object = lower_expression(*current, ctx);
+        base_temp_dtor = owned_call_temp_dtor_name(ctx, *current);
     }
     hir::TypePtr obj_type = current->type;
 
@@ -276,6 +279,12 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
 
     ctx.push_statement(
         MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(place))));
+
+    // 関数戻り値の一時からフィールドを読み出しただけなら一時は文末で破棄する。
+    // 読み出した値が一時の資源を共有し得る型（ポインタ・文字列・dtor持ち構造体等）の場合は従来どおり破棄しない
+    if (base_temp_dtor && is_plain_value_type(ctx, current_type)) {
+        ctx.note_dtor_temp(object, *base_temp_dtor);
+    }
 
     return result;
 }

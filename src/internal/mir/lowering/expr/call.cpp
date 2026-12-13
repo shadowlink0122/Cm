@@ -226,6 +226,16 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
 
                 // フォールバック: 通常のlower_expressionを使用（関数戻り値等の右辺値レシーバ）
                 LocalId arg_local = lower_expression(*arg, ctx);
+                // 関数戻り値のdtor持ち構造体をレシーバにした一時は、どの変数にも所有されないため文末で破棄する。
+                // メソッドの戻り値がレシーバの資源を共有し得る型（ポインタ・文字列等）の場合は、破棄後の参照を避けて従来どおり破棄しない。
+                // dtor持ち構造体を返すメソッドは、暗黙コピー診断が及ぶ非総称メソッドに限り新しく所有された値を返すとみなす（総称implのメソッドは格納中の値の浅いコピーを返し得る）
+                if (auto dtor_name = owned_call_temp_dtor_name(ctx, *arg)) {
+                    if (result_type && (is_plain_value_type(ctx, result_type) ||
+                                        (struct_dtor_name(ctx, result_type) &&
+                                         non_generic_named_callee(ctx, call)))) {
+                        ctx.note_dtor_temp(arg_local, *dtor_name);
+                    }
+                }
                 LocalId ref_temp = ctx.new_temp(hir::make_pointer(arg_type));
                 ctx.push_statement(MirStatement::assign(
                     MirPlace{ref_temp}, MirRvalue::ref(MirPlace{arg_local}, false)));
