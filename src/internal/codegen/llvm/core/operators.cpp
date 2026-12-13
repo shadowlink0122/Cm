@@ -5,7 +5,9 @@
 #include "mir_to_llvm.hpp"
 
 #include <functional>
+#include <memory>
 #include <string>
+#include <unordered_map>
 
 namespace cm::codegen::llvm_backend {
 
@@ -130,6 +132,393 @@ int64_t MIRToLLVM::getElementAllocSize(const hir::TypePtr& type) {
     return 1;
 }
 
+// 型ツリーが総称パラメータ名への参照を含むか（置換後に未解決の参照が残る場合の判定）
+static bool typeMentionsParam(const hir::TypePtr& t, const std::vector<std::string>& params) {
+    if (!t) {
+        return false;
+    }
+    if (!t->name.empty()) {
+        for (const auto& p : params) {
+            if (t->name == p) {
+                return true;
+            }
+        }
+    }
+    if (typeMentionsParam(t->element_type, params)) {
+        return true;
+    }
+    for (const auto& arg : t->type_args) {
+        if (typeMentionsParam(arg, params)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// タグ付きユニオン型名からenum定義を引く（__TaggedUnion_接頭辞・型引数表記・特殊化サフィックスを剥がして照合）
+const mir::MirEnum* MIRToLLVM::lookupEnumDefByTypeName(const std::string& rawName) const {
+    std::string name = rawName;
+    if (name.rfind("__TaggedUnion_", 0) == 0) {
+        name = name.substr(14);
+    }
+    auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    auto it = enumDefs.find(name);
+    if (it != enumDefs.end()) {
+        return it->second;
+    }
+    const std::string base = cm::ast::typekey::spec_base_name(name);
+    if (base != name) {
+        it = enumDefs.find(base);
+        if (it != enumDefs.end()) {
+            return it->second;
+        }
+    }
+    return nullptr;
+}
+
+// 総称enumのメンバフィールド型を比較サイトの型引数で具象化する。
+// 置換できず総称パラメータ参照が残る場合はnullptr（呼び出し側がペイロード領域のバイト比較へフォールバック）
+hir::TypePtr MIRToLLVM::concretizeEnumFieldType(const hir::TypePtr& fieldType,
+                                                const mir::MirEnum& def,
+                                                const hir::TypePtr& enumType) const {
+    if (!fieldType) {
+        return nullptr;
+    }
+    if (def.generic_params.empty()) {
+        return fieldType;
+    }
+    std::vector<hir::TypePtr> args = enumType ? enumType->type_args : std::vector<hir::TypePtr>{};
+    if (args.empty() && enumType) {
+        // '$'エンコード名で届いた場合は名前から型引数を復元する（context.cppのstruct_layout_fieldsと同じ流儀）
+        std::string n = enumType->name;
+        if (n.rfind("__TaggedUnion_", 0) == 0) {
+            n = n.substr(14);
+        }
+        if (cm::ast::typekey::is_encoded_key(n)) {
+            args = cm::ast::typekey::decode_type_args(n);
+        }
+    }
+    if (args.size() == def.generic_params.size()) {
+        std::unordered_map<std::string, hir::TypePtr> subst;
+        for (size_t i = 0; i < def.generic_params.size(); ++i) {
+            subst[def.generic_params[i]] = args[i];
+        }
+        auto result = ast::substitute_type_params(fieldType, subst);
+        if (!typeMentionsParam(result, def.generic_params)) {
+            return result;
+        }
+        return nullptr;
+    }
+    // 型引数が失われている場合、総称参照を含まないフィールドのみ具象として扱える
+    return typeMentionsParam(fieldType, def.generic_params) ? nullptr : fieldType;
+}
+
+// 型が内容比較を要する間接参照（string/動的スライス）を含むか。
+// 含まない集約は全バイト比較が構造的等値と一致するため、従来の高速経路を維持する
+bool MIRToLLVM::typeNeedsDeepEquals(const hir::TypePtr& type, int depth) {
+    if (!type || depth > 16) {
+        return false;
+    }
+    auto t = resolveTypeAlias(type);
+    if (!t) {
+        return false;
+    }
+    switch (t->kind) {
+        case hir::TypeKind::String:
+        case hir::TypeKind::CString:
+            return true;
+        case hir::TypeKind::Array:
+            // 動的スライスはポインタ格納のため内容比較（cm_slice_equal）が必要
+            if (!t->array_size.has_value()) {
+                return true;
+            }
+            return typeNeedsDeepEquals(t->element_type, depth + 1);
+        case hir::TypeKind::Struct:
+        case hir::TypeKind::Generic: {
+            // インターフェース値（fat pointer）は従来どおりバイト比較
+            if (isInterfaceType(t->name)) {
+                return false;
+            }
+            if (const auto* enumDef = lookupEnumDefByTypeName(t->name)) {
+                for (const auto& member : enumDef->members) {
+                    for (const auto& [fieldName, fieldType] : member.fields) {
+                        auto concrete = concretizeEnumFieldType(fieldType, *enumDef, t);
+                        if (concrete && typeNeedsDeepEquals(concrete, depth + 1)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            auto it = structDefs.find(t->name);
+            if (it != structDefs.end() && it->second) {
+                for (const auto& field : it->second->fields) {
+                    if (typeNeedsDeepEquals(field.type, depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        default:
+            return false;
+    }
+}
+
+// 領域のバイト等値比較（cm_array_equal、要素サイズ1）
+llvm::Value* MIRToLLVM::emitBytesEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr, uint64_t size) {
+    auto equalFunc = declareExternalFunction("cm_array_equal");
+    auto sizeVal = llvm::ConstantInt::get(ctx.getI64Type(), size);
+    auto oneVal = llvm::ConstantInt::get(ctx.getI64Type(), 1);
+    return builder->CreateCall(equalFunc, {lhsPtr, rhsPtr, sizeVal, sizeVal, oneVal}, "struct_eq");
+}
+
+// 指定アドレスにある値を型主導で等値比較する（string=内容、スライス=cm_slice_equal、集約=再帰、他=icmp/fcmp）。
+// 比較を構成できない場合はnullptr（呼び出し側が領域バイト比較へフォールバック）
+llvm::Value* MIRToLLVM::emitValueEqualsAt(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                          const hir::TypePtr& type, int depth) {
+    if (!type || depth > 16) {
+        return nullptr;
+    }
+    auto t = resolveTypeAlias(type);
+    if (!t) {
+        return nullptr;
+    }
+    switch (t->kind) {
+        case hir::TypeKind::String:
+        case hir::TypeKind::CString: {
+            auto lv = builder->CreateLoad(ctx.getPtrType(), lhsPtr, "deepeq_str_l");
+            auto rv = builder->CreateLoad(ctx.getPtrType(), rhsPtr, "deepeq_str_r");
+            auto strcmpFunc = module->getOrInsertFunction(
+                "cm_strcmp", llvm::FunctionType::get(ctx.getI32Type(),
+                                                     {ctx.getPtrType(), ctx.getPtrType()}, false));
+            auto cmpResult = builder->CreateCall(strcmpFunc, {lv, rv}, "deepeq_strcmp");
+            return builder->CreateICmpEQ(cmpResult, llvm::ConstantInt::get(ctx.getI32Type(), 0),
+                                         "deepeq_streq");
+        }
+        case hir::TypeKind::Array: {
+            if (!t->array_size.has_value()) {
+                // 動的スライス: CmSlice*を取り出して内容比較
+                auto lv = builder->CreateLoad(ctx.getPtrType(), lhsPtr, "deepeq_sl_l");
+                auto rv = builder->CreateLoad(ctx.getPtrType(), rhsPtr, "deepeq_sl_r");
+                auto sliceEqFunc = module->getOrInsertFunction(
+                    "cm_slice_equal",
+                    llvm::FunctionType::get(ctx.getI8Type(), {ctx.getPtrType(), ctx.getPtrType()},
+                                            false));
+                auto eqResult = builder->CreateCall(sliceEqFunc, {lv, rv}, "deepeq_slice");
+                return builder->CreateICmpNE(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
+                                             "deepeq_slice_b");
+            }
+            llvm::Type* arrTy = convertType(t);
+            if (!arrTy || !arrTy->isArrayTy()) {
+                return nullptr;
+            }
+            const auto& dataLayout = module->getDataLayout();
+            // 間接参照要素を含まない固定長配列は従来どおり全バイト比較
+            if (!typeNeedsDeepEquals(t, depth)) {
+                return emitBytesEquals(lhsPtr, rhsPtr, dataLayout.getTypeAllocSize(arrTy));
+            }
+            const uint64_t count = arrTy->getArrayNumElements();
+            if (count == 0) {
+                return builder->getTrue();
+            }
+            // 間接参照要素を含む固定長配列は要素毎に比較するループを発行する（不一致で早期脱出）
+            auto& llvmCtx = ctx.getContext();
+            auto* func = builder->GetInsertBlock()->getParent();
+            auto* i64Ty = ctx.getI64Type();
+            auto* preBB = builder->GetInsertBlock();
+            auto* loopBB = llvm::BasicBlock::Create(llvmCtx, "deepeq_arr_loop", func);
+            auto* latchBB = llvm::BasicBlock::Create(llvmCtx, "deepeq_arr_latch", func);
+            auto* doneBB = llvm::BasicBlock::Create(llvmCtx, "deepeq_arr_done", func);
+            builder->CreateBr(loopBB);
+            builder->SetInsertPoint(loopBB);
+            auto* idx = builder->CreatePHI(i64Ty, 2, "deepeq_arr_idx");
+            idx->addIncoming(llvm::ConstantInt::get(i64Ty, 0), preBB);
+            auto* zero = llvm::ConstantInt::get(i64Ty, 0);
+            auto* lep = builder->CreateInBoundsGEP(arrTy, lhsPtr, {zero, idx}, "deepeq_arr_lep");
+            auto* rep = builder->CreateInBoundsGEP(arrTy, rhsPtr, {zero, idx}, "deepeq_arr_rep");
+            llvm::Value* elemEq = emitValueEqualsAt(lep, rep, t->element_type, depth + 1);
+            if (!elemEq) {
+                elemEq = emitBytesEquals(lep, rep,
+                                         dataLayout.getTypeAllocSize(arrTy->getArrayElementType()));
+            }
+            // 要素比較が入れ子の制御フローを発行した場合に備え、現在のブロックからlatchへ分岐する
+            llvm::BasicBlock* elemEndBB = builder->GetInsertBlock();
+            builder->CreateCondBr(elemEq, latchBB, doneBB);
+            builder->SetInsertPoint(latchBB);
+            auto* nextIdx =
+                builder->CreateAdd(idx, llvm::ConstantInt::get(i64Ty, 1), "deepeq_arr_next");
+            idx->addIncoming(nextIdx, latchBB);
+            auto* loopDone = builder->CreateICmpEQ(nextIdx, llvm::ConstantInt::get(i64Ty, count),
+                                                   "deepeq_arr_done_c");
+            builder->CreateCondBr(loopDone, doneBB, loopBB);
+            builder->SetInsertPoint(doneBB);
+            auto* phi = builder->CreatePHI(builder->getInt1Ty(), 2, "deepeq_arr_eq");
+            phi->addIncoming(builder->getFalse(), elemEndBB);
+            phi->addIncoming(builder->getTrue(), latchBB);
+            return phi;
+        }
+        case hir::TypeKind::Struct:
+        case hir::TypeKind::Generic:
+            return emitAggregateEquals(lhsPtr, rhsPtr, t, depth + 1);
+        case hir::TypeKind::Pointer: {
+            auto lv = builder->CreateLoad(ctx.getPtrType(), lhsPtr, "deepeq_ptr_l");
+            auto rv = builder->CreateLoad(ctx.getPtrType(), rhsPtr, "deepeq_ptr_r");
+            return builder->CreateICmpEQ(lv, rv, "deepeq_ptr");
+        }
+        default: {
+            llvm::Type* valTy = convertType(t);
+            if (!valTy ||
+                !(valTy->isIntegerTy() || valTy->isFloatingPointTy() || valTy->isPointerTy())) {
+                return nullptr;
+            }
+            auto lv = builder->CreateLoad(valTy, lhsPtr, "deepeq_l");
+            auto rv = builder->CreateLoad(valTy, rhsPtr, "deepeq_r");
+            if (valTy->isFloatingPointTy()) {
+                return builder->CreateFCmpOEQ(lv, rv, "deepeq_feq");
+            }
+            return builder->CreateICmpEQ(lv, rv, "deepeq_eq");
+        }
+    }
+}
+
+// タグ付きユニオンの等値比較: タグ一致を確認した後、タグ値でswitchして変種毎にペイロードを型に応じて比較する。
+// タグ不一致はfalse、ペイロード無し変種はタグ一致のみでtrue（不一致タグのペイロード領域には触れない）
+llvm::Value* MIRToLLVM::emitTaggedUnionEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                              const hir::TypePtr& type, const mir::MirEnum& def,
+                                              llvm::Type* aggTy, int depth) {
+    auto* tagLP = builder->CreateStructGEP(aggTy, lhsPtr, 0, "enumeq_tagp_l");
+    auto* tagRP = builder->CreateStructGEP(aggTy, rhsPtr, 0, "enumeq_tagp_r");
+    auto* tagL = builder->CreateLoad(ctx.getI32Type(), tagLP, "enumeq_tag_l");
+    auto* tagR = builder->CreateLoad(ctx.getI32Type(), tagRP, "enumeq_tag_r");
+    llvm::Value* tagEq = builder->CreateICmpEQ(tagL, tagR, "enumeq_tag");
+
+    // ペイロード付き変種を収集（無ければタグ比較のみで完結）
+    std::vector<const mir::MirEnumMember*> payloadMembers;
+    for (const auto& member : def.members) {
+        if (member.has_data()) {
+            payloadMembers.push_back(&member);
+        }
+    }
+    if (payloadMembers.empty()) {
+        return tagEq;
+    }
+
+    auto& llvmCtx = ctx.getContext();
+    auto* func = builder->GetInsertBlock()->getParent();
+    auto* entryBB = builder->GetInsertBlock();
+    auto* payloadBB = llvm::BasicBlock::Create(llvmCtx, "enumeq_payload", func);
+    auto* defaultBB = llvm::BasicBlock::Create(llvmCtx, "enumeq_nopayload", func);
+    auto* mergeBB = llvm::BasicBlock::Create(llvmCtx, "enumeq_merge", func);
+    builder->CreateCondBr(tagEq, payloadBB, mergeBB);
+
+    // タグ一致時: 変種毎に分岐（ペイロード無し変種はdefault=一致確定）
+    builder->SetInsertPoint(payloadBB);
+    auto* sw = builder->CreateSwitch(tagL, defaultBB, static_cast<unsigned>(payloadMembers.size()));
+    const uint64_t payloadSize =
+        module->getDataLayout().getTypeAllocSize(aggTy->getStructElementType(1));
+    std::vector<std::pair<llvm::BasicBlock*, llvm::Value*>> variantResults;
+    for (const auto* member : payloadMembers) {
+        auto* caseBB = llvm::BasicBlock::Create(llvmCtx, "enumeq_v_" + member->name, func);
+        sw->addCase(llvm::ConstantInt::get(builder->getInt32Ty(),
+                                           static_cast<uint64_t>(member->tag_value), true),
+                    caseBB);
+        builder->SetInsertPoint(caseBB);
+        auto* plp = builder->CreateStructGEP(aggTy, lhsPtr, 1, "enumeq_pl");
+        auto* prp = builder->CreateStructGEP(aggTy, rhsPtr, 1, "enumeq_pr");
+        llvm::Value* eq = nullptr;
+        // Cmのenumペイロードは単一値（複数値はstructに包む仕様）。型を特定できる場合のみ型主導で比較する
+        if (member->fields.size() == 1) {
+            auto fieldType = concretizeEnumFieldType(member->fields[0].second, def, type);
+            if (fieldType) {
+                eq = emitValueEqualsAt(plp, prp, fieldType, depth + 1);
+            }
+        }
+        if (!eq) {
+            // 型を特定できないペイロードは従来どおり領域のバイト比較
+            eq = emitBytesEquals(plp, prp, payloadSize);
+        }
+        variantResults.emplace_back(builder->GetInsertBlock(), eq);
+        builder->CreateBr(mergeBB);
+    }
+    builder->SetInsertPoint(defaultBB);
+    builder->CreateBr(mergeBB);
+
+    builder->SetInsertPoint(mergeBB);
+    auto* phi = builder->CreatePHI(
+        builder->getInt1Ty(), static_cast<unsigned>(variantResults.size()) + 2, "enumeq_result");
+    phi->addIncoming(builder->getFalse(), entryBB);
+    phi->addIncoming(builder->getTrue(), defaultBB);
+    for (const auto& [bb, value] : variantResults) {
+        phi->addIncoming(value, bb);
+    }
+    return phi;
+}
+
+// 集約値（構造体・ペイロード付きenum）の構造的等値をIRとして発行する（Eq/Ne共用。戻り値はi1）。
+// 集約allocaはH4で全体ゼロ初期化され、enum構築時も未使用ペイロード領域は0のまま・コピーは全バイト伝播のため、
+// 間接参照（string/動的スライス）を含まない集約はcm_array_equal（要素サイズ1のバイト比較）で構造的等値を判定できる。
+// 間接参照を含む場合はバイト比較だとポインタ値比較になり内容一致でもfalseになるため、
+// enumはタグ+変種毎のペイロード比較、構造体はフィールド毎の比較を発行する。
+// LLVM構造体型へ解決できない場合はnullptrでcatch-allへ委ねる（従来挙動の維持）。
+// Eq実装のある構造体はMIRでop_eq呼び出しへ脱糖済みのため、ここへ届く生Eqはenum・derive合成本体のネスト構造体フィールド・総称特殊化後の本体のみ
+llvm::Value* MIRToLLVM::emitAggregateEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                            const hir::TypePtr& type, int depth) {
+    // LLVM型解決は従来どおり生の型で行う（typedef名の正規化はconvertType内部で処理される）
+    llvm::Type* aggTy = convertType(type);
+    if (!aggTy || !aggTy->isStructTy()) {
+        return nullptr;
+    }
+    const auto& dataLayout = module->getDataLayout();
+    const uint64_t allocSize = dataLayout.getTypeAllocSize(aggTy);
+    auto t = resolveTypeAlias(type);
+    if (!t) {
+        t = type;
+    }
+    // 間接参照を含まない集約は従来どおり全バイト比較（PODの高速経路。深さ上限超過時も安全側で同様）
+    if (depth > 16 || !typeNeedsDeepEquals(t)) {
+        return emitBytesEquals(lhsPtr, rhsPtr, allocSize);
+    }
+    // ペイロード付きenum（タグ付きユニオン）: タグ一致+変種毎のペイロード比較
+    if (const auto* enumDef = lookupEnumDefByTypeName(t->name)) {
+        // LLVM型は正準の__TaggedUnion_名で引き直す（元のenum名のまま届いた場合の形状ずれを避ける）
+        llvm::Type* tuTy = aggTy;
+        if (t->name.rfind("__TaggedUnion_", 0) != 0) {
+            auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+            tagged->name = "__TaggedUnion_" + enumDef->name;
+            tagged->type_args = t->type_args;
+            tuTy = convertType(tagged);
+        }
+        if (tuTy && tuTy->isStructTy() && tuTy->getStructNumElements() == 2) {
+            return emitTaggedUnionEquals(lhsPtr, rhsPtr, t, *enumDef, tuTy, depth);
+        }
+        return emitBytesEquals(lhsPtr, rhsPtr, allocSize);
+    }
+    // 構造体: フィールド毎の比較（定義が引けない・レイアウト不一致の場合は従来のバイト比較）
+    auto sit = structDefs.find(t->name);
+    if (sit == structDefs.end() || !sit->second ||
+        aggTy->getStructNumElements() != sit->second->fields.size()) {
+        return emitBytesEquals(lhsPtr, rhsPtr, allocSize);
+    }
+    const auto& fields = sit->second->fields;
+    llvm::Value* result = builder->getTrue();
+    for (size_t i = 0; i < fields.size(); ++i) {
+        auto* flp = builder->CreateStructGEP(aggTy, lhsPtr, static_cast<unsigned>(i), "deepeq_f_l");
+        auto* frp = builder->CreateStructGEP(aggTy, rhsPtr, static_cast<unsigned>(i), "deepeq_f_r");
+        llvm::Value* fieldEq = emitValueEqualsAt(flp, frp, fields[i].type, depth + 1);
+        if (!fieldEq) {
+            fieldEq = emitBytesEquals(
+                flp, frp,
+                dataLayout.getTypeAllocSize(aggTy->getStructElementType(static_cast<unsigned>(i))));
+        }
+        result = builder->CreateAnd(result, fieldEq, "deepeq_and");
+    }
+    return result;
+}
+
 // 二項演算変換
 llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, llvm::Value* rhs,
                                         const hir::TypePtr& result_type,
@@ -174,22 +563,7 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
     };
     const bool struct_value_compare =
         is_struct_value_type(lhs_type) && is_struct_value_type(rhs_type);
-    // 構造体値同士の等値を全バイト内容比較として発行する（Eq/Ne共用。LLVM構造体型へ解決できない場合はnullptrでcatch-allへ委ねる）。
-    // 従来はstrcmpのcatch-allへ落ち、enumはタグ1のリトルエンディアン表現01 00 00 00の2バイト目のNULで比較が打ち切られSome(5)==Some(6)がtrue、構造体は最初の0バイトで打ち切られP{256,1}==P{512,2}がtrueになっていた。
-    // 集約allocaはH4で全体ゼロ初期化され、enum構築時も未使用ペイロード領域は0のまま・コピーは全バイト伝播のため、cm_array_equal（要素サイズ1のバイト比較）で構造的等値を判定できる。
-    // Eq実装のある構造体はMIRでop_eq呼び出しへ脱糖済みのため、ここへ届く生Eqはenum・derive合成本体のネスト構造体フィールド・総称特殊化後の本体のみ
-    auto emitStructByteEquals = [this](llvm::Value* lp, llvm::Value* rp,
-                                       const hir::TypePtr& t) -> llvm::Value* {
-        llvm::Type* aggTy = convertType(t);
-        if (!aggTy || !aggTy->isStructTy()) {
-            return nullptr;
-        }
-        const uint64_t size = module->getDataLayout().getTypeAllocSize(aggTy);
-        auto equalFunc = declareExternalFunction("cm_array_equal");
-        auto sizeVal = llvm::ConstantInt::get(ctx.getI64Type(), size);
-        auto oneVal = llvm::ConstantInt::get(ctx.getI64Type(), 1);
-        return builder->CreateCall(equalFunc, {lp, rp, sizeVal, sizeVal, oneVal}, "struct_eq");
-    };
+    // 構造体値同士の等値はemitAggregateEqualsが発行する（PODは全バイト比較・string/スライス内包時は深い構造比較）
     switch (op) {
         // 算術演算
         case mir::MirBinaryOp::Add: {
@@ -528,10 +902,10 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 return builder->CreateICmpNE(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_eq_b");
             }
-            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較（strcmpのcatch-allより先に判定する）
+            // 構造体値（enumのタグ付きユニオン含む）同士は構造的等値比較（strcmpのcatch-allより先に判定する）
             if (struct_value_compare && lhs->getType()->isPointerTy() &&
                 rhs->getType()->isPointerTy()) {
-                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                if (auto* structEq = emitAggregateEquals(lhs, rhs, lhs_type)) {
                     return structEq;
                 }
             }
@@ -593,10 +967,10 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 return builder->CreateICmpEQ(eqResult, llvm::ConstantInt::get(ctx.getI8Type(), 0),
                                              "slice_ne_b");
             }
-            // 構造体値（enumのタグ付きユニオン含む）同士は全バイト内容比較の否定（Eqと同じ理由）
+            // 構造体値（enumのタグ付きユニオン含む）同士は構造的等値比較の否定（Eqと同じ理由）
             if (struct_value_compare && lhs->getType()->isPointerTy() &&
                 rhs->getType()->isPointerTy()) {
-                if (auto* structEq = emitStructByteEquals(lhs, rhs, lhs_type)) {
+                if (auto* structEq = emitAggregateEquals(lhs, rhs, lhs_type)) {
                     return builder->CreateNot(structEq, "struct_ne");
                 }
             }

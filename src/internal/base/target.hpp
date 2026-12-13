@@ -51,6 +51,16 @@ inline int target_pointer_size() {
     return target_pointer_size_ref();
 }
 
+// インターフェイス値（fat pointer: dataポインタ+vtableポインタ）のサイズとアライメント。
+// codegenの{ptr, ptr}表現と一致させる基準値で、HIR/MIR/モノモーフ化の全サイズ計算系統がこの1箇所を共有する
+inline int interface_fat_ptr_size() {
+    return 2 * target_pointer_size();
+}
+
+inline int interface_fat_ptr_align() {
+    return target_pointer_size();
+}
+
 // コンパイルターゲット決定時に一度だけ呼び出す
 inline void set_target_pointer_size(const std::string& target_name) {
     // wasm32とbaremetal-arm（Cortex-M）は32bitポインタ

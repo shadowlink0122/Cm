@@ -179,6 +179,10 @@ HirExprPtr HirLowering::lower_call(ast::CallExpr& call, TypePtr type) {
             // 結果型は__TaggedUnion_{enum_name}構造体
             auto tagged_union_type = std::make_shared<ast::Type>(ast::TypeKind::Struct);
             tagged_union_type->name = "__TaggedUnion_" + enum_construct->enum_name;
+            // checkerが解決した総称enumの型引数を結果型へ保持する（==の深い比較でのペイロード型具象化に使用）
+            if (type && !type->type_args.empty()) {
+                tagged_union_type->type_args = type->type_args;
+            }
 
             return std::make_unique<HirExpr>(std::move(enum_construct), tagged_union_type);
         }
@@ -208,6 +212,10 @@ HirExprPtr HirLowering::lower_call(ast::CallExpr& call, TypePtr type) {
 
                 auto tagged_union_type = std::make_shared<ast::Type>(ast::TypeKind::Struct);
                 tagged_union_type->name = "__TaggedUnion_" + enum_construct->enum_name;
+                // checkerが解決した総称enumの型引数を結果型へ保持する（==の深い比較でのペイロード型具象化に使用）
+                if (type && !type->type_args.empty()) {
+                    tagged_union_type->type_args = type->type_args;
+                }
 
                 return std::make_unique<HirExpr>(std::move(enum_construct), tagged_union_type);
             }

@@ -42,7 +42,7 @@ LocalId ExprLowering::lower_expression(const hir::HirExpr& expr, LoweringContext
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirCast>>) {
                 return lower_cast(*expr_ptr, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirEnumConstruct>>) {
-                return lower_enum_construct(*expr_ptr, ctx);
+                return lower_enum_construct(*expr_ptr, ctx, expr.type);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirEnumPayload>>) {
                 return lower_enum_payload(*expr_ptr, ctx);
             } else {

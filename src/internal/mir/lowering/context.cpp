@@ -706,6 +706,11 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
         case hir::TypeKind::UFloat:
             return 4;
         case hir::TypeKind::Struct: {
+            // インターフェイス値（fat pointer）のアライメントはポインタ幅（layout_sizeのfat pointer分岐と対。
+            // 従来はフォールバックの8で、wasm32等の32bitターゲットでcodegenの実アライメント4とずれていた）
+            if (interface_names && interface_names->count(t->name)) {
+                return cm::interface_fat_ptr_align();
+            }
             // 構造体のアライメント = フィールドの最大アライメント（ジェネリックは置換済みフィールドで測る）
             if (auto fields = struct_layout_fields(struct_defs, t)) {
                 int64_t max_align = 1;
@@ -833,7 +838,7 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
         case hir::TypeKind::Struct: {
             // インターフェイス値はfat pointer（dataポインタ+vtableポインタ）でポインタ2個分（H1）
             if (interface_names && interface_names->count(t->name)) {
-                return 2 * cm::target_pointer_size();
+                return cm::interface_fat_ptr_size();
             }
             // ペイロード付きenum（タグ付きユニオン）: codegenの {i32 tag, [N x i8] payload} と一致させる。
             // 従来はstruct_defs未登録の__TaggedUnion_名がフォールバックの8になり、スライス要素の
