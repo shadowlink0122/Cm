@@ -84,6 +84,15 @@ class TypeChecker {
     void check_for(ast::ForStmt& for_stmt);
     void check_for_in(ast::ForInStmt& for_in);
 
+    // ライフタイム検査の補助（utils/lifetime.cpp）。returnとポインタ代入の検査で共有する
+    // 場所式（変数・値型フィールド・固定長配列要素の連鎖）が変数自身の記憶域を指すなら、その根の変数を返す
+    // ポインタ経由（->・*p・p[i]）・スライスや文字列の要素・implメソッドのselfのフィールドは変数の外の記憶域なのでnullptrを返す
+    const ast::IdentExpr* storage_root_variable(const ast::Expr& place);
+    // return値が関数ローカルの記憶域（ローカル変数・値渡し引数とその内部）を指すアドレスなら、その根の変数名を返す
+    // &場所式に加え、ポインタへのキャスト・三項演算子の各腕・固定長配列の暗黙のポインタ変換（dest_typeがポインタの場合）を辿る
+    std::optional<std::string> local_address_escape_root(const ast::Expr& value,
+                                                         const ast::TypePtr& dest_type);
+
     // 配列リテラル初期化子の各要素を宣言要素型に対して検査する（ネストした配列リテラルは多次元要素型へ再帰）。var_nameは診断メッセージ用
     void check_array_literal_elements(ast::ArrayLiteralExpr& lit,
                                       const ast::TypePtr& expected_array,

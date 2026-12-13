@@ -336,11 +336,12 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
 
                 // ライフタイムチェック: ポインタ代入時のスコープ比較
                 // p = &x の場合、pのスコープレベル < xのスコープレベルなら危険
+                // &x.f・&arr[i] も値型フィールド・固定長配列要素の根の変数xで判定する（ポインタ経由・スライス要素は対象外）
                 if (binary.op == ast::BinaryOp::Assign && ltype &&
                     ltype->kind == ast::TypeKind::Pointer) {
                     if (auto* unary = binary.right->as<ast::UnaryExpr>()) {
-                        if (unary->op == ast::UnaryOp::AddrOf) {
-                            if (auto* rhs_ident = unary->operand->as<ast::IdentExpr>()) {
+                        if (unary->op == ast::UnaryOp::AddrOf && unary->operand) {
+                            if (const auto* rhs_ident = storage_root_variable(*unary->operand)) {
                                 int lhs_level = scopes_.current().get_scope_level(ident->name);
                                 int rhs_level = scopes_.current().get_scope_level(rhs_ident->name);
                                 // 左辺が外側スコープ（寿命長い）で右辺が内側スコープ（寿命短い）→危険

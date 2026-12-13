@@ -612,26 +612,14 @@ void TypeChecker::check_return(ast::ReturnStmt& ret) {
         // dtor持ち構造体をreturnで値返しする場合もコピー元ローカルのdtorが走るため診断する（return moveを促す）
         check_dtor_copy_policy(val_type, ret.value.get(), stmt_span);
 
-        // ライフタイムチェック: ローカル変数への参照を返すことを禁止
-        // return &x の場合、xがローカル変数ならダングリングポインタになる
-        // ただし、static変数はプログラム全体のライフタイムを持つので許可
-        if (val_type && val_type->kind == ast::TypeKind::Pointer) {
-            if (auto* unary = ret.value->as<ast::UnaryExpr>()) {
-                if (unary->op == ast::UnaryOp::AddrOf) {
-                    if (auto* ident = unary->operand->as<ast::IdentExpr>()) {
-                        // 変数のスコープレベルを確認
-                        int var_level = scopes_.current().get_scope_level(ident->name);
-                        // static変数かどうか確認
-                        auto sym = scopes_.current().lookup(ident->name);
-                        bool is_static = sym && sym->is_static;
-                        // レベル1以上はローカル変数（0=グローバル）、ただしstaticは除外
-                        if (var_level >= 1 && !is_static) {
-                            error(stmt_span,
-                                  i18n::msgf(i18n::MsgId::TcCannotReturnReferenceLocalVariable,
-                                             ident->name));
-                        }
-                    }
-                }
+        // ライフタイムチェック: 関数ローカルの記憶域を指すアドレスを返すことを禁止する（関数のreturn時に破棄されダングリングポインタになる）
+        // &x だけでなく &p.x・&arr[i]・固定長配列のポインタへの暗黙変換も根の変数で判定する
+        // static変数はプログラム全体のライフタイムを持つので許可
+        if (val_type) {
+            if (auto root =
+                    local_address_escape_root(*ret.value, resolve_typedef(current_return_type_))) {
+                error(stmt_span,
+                      i18n::msgf(i18n::MsgId::TcCannotReturnReferenceLocalVariable, *root));
             }
         }
     } else if (current_return_type_->kind != ast::TypeKind::Void) {
