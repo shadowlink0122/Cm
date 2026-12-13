@@ -454,9 +454,14 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
         }
 
         if (lhs_type && rhs_type) {
+            // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
+            // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
+            if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
+                result_type = bit_vector_type;
+            }
             // doubleがあればdouble
-            if (lhs_type->kind == hir::TypeKind::Double ||
-                rhs_type->kind == hir::TypeKind::Double) {
+            else if (lhs_type->kind == hir::TypeKind::Double ||
+                     rhs_type->kind == hir::TypeKind::Double) {
                 result_type = hir::make_double();
             }
             // floatがあればfloat

@@ -16,6 +16,7 @@ using TypePtr = ast::TypePtr;
 using TypeKind = ast::TypeKind;
 
 // 型ヘルパーの再エクスポート
+using ast::bit_vector_binary_result;
 using ast::make_array;
 using ast::make_bool;
 using ast::make_char;

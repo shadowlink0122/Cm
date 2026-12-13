@@ -238,12 +238,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
         return (is_bit_vector(a) && (is_bit_vector(b) || b->is_integer())) ||
                (a->is_integer() && is_bit_vector(b));
     };
-    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]
-    auto bit_vector_result = [&](const ast::TypePtr& a, const ast::TypePtr& b) -> ast::TypePtr {
-        if (is_bit_vector(a) && is_bit_vector(b)) {
-            return a->array_size.value_or(1) >= b->array_size.value_or(1) ? a : b;
-        }
-        return is_bit_vector(a) ? a : b;
+    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]。
+    // MIR loweringが一時変数の型（SVの評価幅）を同じ規則で決めるため、定義はast::bit_vector_binary_resultに一元化している
+    auto bit_vector_result = [](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return ast::bit_vector_binary_result(a, b);
     };
 
     switch (binary.op) {

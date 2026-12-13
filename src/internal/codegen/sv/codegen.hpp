@@ -214,6 +214,9 @@ class SVCodeGen : public BufferedCodeGenerator {
                               int target_width = 0);
     SVExprPtr buildOperandTree(const mir::MirOperand& op, const mir::MirFunction& func,
                                int target_width = 0);
+    // 単一定義テンポラリの記録済みツリーをスプライス用に返す（ツリー化済みテンポラリでなければnullptr）。
+    // 非Atomツリーは宣言型の幅でサイズキャストし、MIRの評価幅境界を保存する（全てのスプライス箇所が共有する）
+    SVExprPtr spliceTempTree(mir::LocalId local, const mir::MirFunction& func) const;
 
     // 関数内で1回だけ代入されるコンパイラ生成テンポラリ（_tNNN）を収集する
     void collectSingleDefTemps(const mir::MirFunction& func);
