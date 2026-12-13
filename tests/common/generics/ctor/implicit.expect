@@ -1,0 +1,12 @@
+plain a=42 generic b=42
+string b=42 nested b=42
+pair tag=7 wrap mark=5 alias b=42
+paren b=42
+same 3 0 spec 9 0
+only-arg n=0
+generic fn 42 42
+generic method 42
+ctor Res
+scope id=9
+dtor Res id=9
+loop total=126

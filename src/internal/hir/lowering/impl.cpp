@@ -46,14 +46,7 @@ HirProgram HirLowering::lower(ast::Program& program) {
             // インターフェイス名を収集する（sizeof/alignofのfat pointer判定用）
             interface_names_.insert(iface->name);
         } else if (auto* impl = decl->as<ast::ImplDecl>()) {
-            if (impl->is_ctor_impl && impl->target_type) {
-                std::string type_name = type_to_string(*impl->target_type);
-                for (auto& ctor : impl->constructors) {
-                    if (ctor->params.empty()) {
-                        types_with_default_ctor_.insert(type_name);
-                    }
-                }
-            }
+            register_default_ctor(*impl);
         } else if (auto* imp = decl->as<ast::ImportDecl>()) {
             // importエイリアスを先に登録
             std::string path_str = imp->path.to_string();
