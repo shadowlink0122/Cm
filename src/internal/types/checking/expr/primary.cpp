@@ -653,11 +653,24 @@ ast::TypePtr TypeChecker::infer_struct_literal(ast::StructLiteralExpr& lit) {
         {
             ast::TypePtr field_expected = nullptr;
             const ast::StructDecl* sd0 = struct_it->second;
+            bool field_declared = false;
             for (const auto& sf : sd0->fields) {
-                if (sf.name == field.name && field.value) {
-                    field_expected = sf.type;
+                if (sf.name == field.name) {
+                    field_declared = true;
+                    if (field.value) {
+                        field_expected = sf.type;
+                    }
                     break;
                 }
+            }
+            // 定義に無いフィールド名はメンバアクセスと同じ診断で拒否する（見逃すと後段で格納先を名前から引けず、別のフィールドを黙って上書きする）
+            if (!field_declared) {
+                Span field_span = field.name_span;
+                if (field_span.is_empty() && field.value) {
+                    field_span = field.value->span;
+                }
+                error(field_span,
+                      i18n::msgf(i18n::MsgId::TcUnknownFieldStruct, field.name, lit.type_name));
             }
             auto field_value_type = infer_type_expecting(*field.value, field_expected);
             // フィールド初期化の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）

@@ -1,0 +1,13 @@
+// 型引数を明示したジェネリック構造体のリテラルでも未知のフィールド名はコンパイルエラーになる
+import std::io::println;
+
+struct Box<T> {
+    T value;
+    int n;
+}
+
+int main() {
+    Box<int> b = Box<int>{value: 1, nope: 2};
+    println("value={b.value} n={b.n}");
+    return 0;
+}

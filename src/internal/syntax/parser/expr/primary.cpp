@@ -454,6 +454,7 @@ ast::ExprPtr Parser::parse_primary() {
                             error(i18n::msg(i18n::MsgId::PsExpectedFieldNameStructLiteral));
                         }
 
+                        Span name_span{current().start, current().end};
                         std::string field_name(current().get_string());
                         advance();
 
@@ -464,7 +465,7 @@ ast::ExprPtr Parser::parse_primary() {
                         advance();
 
                         auto value = parse_expr();
-                        fields.emplace_back(std::move(field_name), std::move(value));
+                        fields.emplace_back(std::move(field_name), std::move(value), name_span);
                     } while (consume_if(TokenKind::Comma));
                 }
 
@@ -506,6 +507,7 @@ ast::ExprPtr Parser::parse_primary() {
                             error(i18n::msg(i18n::MsgId::PsExpectedFieldNameStructLiteral));
                         }
 
+                        Span name_span{current().start, current().end};
                         std::string field_name(current().get_string());
                         advance();
 
@@ -516,7 +518,7 @@ ast::ExprPtr Parser::parse_primary() {
                         advance();
 
                         auto value = parse_expr();
-                        fields.emplace_back(std::move(field_name), std::move(value));
+                        fields.emplace_back(std::move(field_name), std::move(value), name_span);
                     } while (consume_if(TokenKind::Comma));
                 }
 
