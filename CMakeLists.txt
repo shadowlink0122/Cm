@@ -462,6 +462,7 @@ list(APPEND CM_SOURCES
     src/internal/codegen/sv/codegen/expr.cpp
     src/internal/codegen/sv/codegen/stmt.cpp
     src/internal/codegen/sv/codegen/control.cpp
+    src/internal/codegen/sv/codegen/enum.cpp
     src/internal/codegen/sv/analyze.cpp
     src/internal/codegen/sv/analyze/globals.cpp
     src/internal/codegen/sv/analyze/ports.cpp
@@ -943,6 +944,7 @@ if(BUILD_TESTING)
             src/internal/codegen/sv/codegen/expr.cpp
             src/internal/codegen/sv/codegen/stmt.cpp
             src/internal/codegen/sv/codegen/control.cpp
+            src/internal/codegen/sv/codegen/enum.cpp
             src/internal/codegen/sv/analyze.cpp
             src/internal/codegen/sv/analyze/globals.cpp
             src/internal/codegen/sv/analyze/ports.cpp

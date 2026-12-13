@@ -485,7 +485,7 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
             // asキャストは、幅キャストでなくSVの型名キャストとして出力する（ビット→enum/構造体の再解釈を明示する）
             if (cast.target_type && !cast.target_type->name.empty()) {
                 const std::string& tname = cast.target_type->name;
-                const bool is_enum_typedef = enum_typedef_names_.count(tname) > 0;
+                const bool is_enum_typedef = enum_typedefs_.count(tname) > 0;
                 const bool is_packed_struct = cast.target_type->kind == hir::TypeKind::Struct &&
                                               struct_defs_.count(tname) > 0;
                 if (is_enum_typedef || is_packed_struct) {

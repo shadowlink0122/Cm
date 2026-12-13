@@ -211,6 +211,11 @@ std::string SVCodeGen::emitStatement(const mir::MirStatement& stmt, const mir::M
                 return "";
             }
             std::string rhs = rhs_tree->to_string();
+            // 代入先がtypedef enum型で宣言された信号なら、右辺をenum型の値（メンバ名・型名キャスト）にする
+            if (const auto* dest_enum = enumTypedefOf(placeDeclType(assign.place, func))) {
+                rhs = coerceRvalueToEnum(*dest_enum, assign.rvalue.get(), rhs, func);
+                enum_assign_targets_[lhs] = dest_enum;
+            }
             // always_ff、async
             // func、またはposedge/negedge型パラメータを持つ関数はノンブロッキング代入
             bool use_nonblocking =
