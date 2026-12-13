@@ -1,0 +1,10 @@
+written=true
+L1=[alpha] len=5
+L2=[beta] len=4
+L3=[] len=0
+L4=[ab] len=2
+L5=[cd] len=2
+L6 len=5000 same=true
+L7=[日本語] len=3 bytes=9
+L8=[tail] len=4
+L9=[] len=0
