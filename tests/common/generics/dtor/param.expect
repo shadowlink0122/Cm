@@ -1,0 +1,17 @@
+C1
+sink
+D1
+after sink
+C2
+sink
+D2
+after temp
+sink
+after int
+C4
+passed 4
+C5
+peek
+after peek
+D5
+D4
