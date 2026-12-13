@@ -1,0 +1,35 @@
+import std::io::println;
+import std::collections::hashmap::*;
+
+// HashMapの値型（第2型引数）がタグ付きenumでも、挿入した値がペイロードごと取り出せることの回帰テスト
+enum E { Non, Val(int), Txt(string) }
+
+int main() {
+    HashMap<int, E> m();
+    m.insert(1, E::Val(10));
+    m.insert(2, E::Txt("two"));
+    E dflt = E::Non;
+
+    E a = m.get_or(1, dflt);
+    match (a) {
+        E::Val(v) => { println("v1={v}"); }
+        E::Txt(s) => { println("t1={s}"); }
+        E::Non => { println("n1"); }
+    }
+
+    E b = m.get_or(2, dflt);
+    match (b) {
+        E::Val(v) => { println("v2={v}"); }
+        E::Txt(s) => { println("t2={s}"); }
+        E::Non => { println("n2"); }
+    }
+
+    // 不在キーはデフォルト値が返る
+    E c = m.get_or(9, dflt);
+    match (c) {
+        E::Val(v) => { println("v9={v}"); }
+        E::Txt(s) => { println("t9={s}"); }
+        E::Non => { println("n9"); }
+    }
+    return 0;
+}
