@@ -1,0 +1,20 @@
+peek 1
+D1
+--
+took 2
+D2
+D0
+--
+box took 3
+D3
+D0
+--
+field took 4
+D4
+D0
+--
+consume 5
+D5
+after field move
+D0
+end

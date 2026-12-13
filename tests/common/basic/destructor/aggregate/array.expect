@@ -1,0 +1,21 @@
+arr 1 3
+D3
+D2
+D1
+--
+bag 5
+D5
+D4
+--
+iter 6
+iter 7
+after loop
+D7
+D6
+--
+field iter 8
+field iter 9
+after field loop
+D9
+D8
+end

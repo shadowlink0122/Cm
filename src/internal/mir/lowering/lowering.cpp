@@ -58,6 +58,8 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
         std::cerr << "[MIR] Pass 1: register_declarations" << std::endl;
     // Pass 1: 構造体、typedef、enum、インターフェースの登録
     register_declarations(hir_program);
+    // 内包値の破棄が必要な集約（構造体・タグ付きenum）を破棄対象型へ加える（let・引数の破棄登録が参照する）
+    register_drop_glue_types();
 
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] Pass 1.5: generate_auto_impls" << std::endl;
@@ -73,6 +75,8 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
         std::cerr << "[MIR] Pass 3: lower_impl_methods" << std::endl;
     // Pass 3: impl内のメソッドのlowering
     lower_impl_methods(hir_program);
+    // 集約の破棄グルー関数を合成する（総称dtorを呼ぶグルーもモノモーフィゼーションで特殊化されるよう先に行う）
+    synthesize_drop_glue();
 
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] Pass 4: perform_monomorphization" << std::endl;

@@ -1,0 +1,29 @@
+// dtor持ち値を内包する集約（構造体フィールド・enumペイロード・固定長配列）の暗黙コピーは警告される（集約の破棄で内包値が二重に破棄されるため）
+struct Res {
+    int* p;
+}
+
+impl Res {
+    ~self() {
+        self.p = 0 as int*;
+    }
+}
+
+struct Holder {
+    Res r;
+}
+
+enum Slot {
+    Empty,
+    Full(Res)
+}
+
+int main() {
+    Holder h;
+    Holder h2 = h;
+    Slot s = Slot::Empty;
+    Slot s2 = s;
+    Res[2] arr;
+    Res[2] arr2 = arr;
+    return 0;
+}

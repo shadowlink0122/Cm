@@ -98,3 +98,19 @@ TEST_F(DtorCopyDiagTest, ClosureCaptureBorrowDoesNotWarn) {
     EXPECT_EQ(dtor_copy_warning_count(load_case("capture_borrow_ok")), 0);
     EXPECT_EQ(dtor_copy_strict_error_count(load_case("capture_borrow_ok")), 0);
 }
+
+// dtor持ち値を内包する集約（構造体フィールド・enumペイロード・固定長配列）のコピーは警告される
+TEST_F(DtorCopyDiagTest, AggregateWithDtorMemberCopyWarns) {
+    EXPECT_EQ(dtor_copy_warning_count(load_case("aggregate_copy")), 3);
+}
+
+// dtor持ち値を内包しない集約・総称構造体のコピーは警告されない
+TEST_F(DtorCopyDiagTest, AggregateWithoutDtorMemberDoesNotWarn) {
+    EXPECT_EQ(dtor_copy_warning_count(load_case("aggregate_no_dtor_ok")), 0);
+}
+
+// dtor持ち値を内包する集約（構造体フィールド・enumペイロード・固定長配列）の値キャプチャも暗黙コピーとして警告され、--strictではエラーへ昇格する
+TEST_F(DtorCopyDiagTest, ClosureCaptureAggregateCopyWarns) {
+    EXPECT_EQ(dtor_copy_warning_count(load_case("capture_aggregate_copy")), 3);
+    EXPECT_EQ(dtor_copy_strict_error_count(load_case("capture_aggregate_copy")), 3);
+}

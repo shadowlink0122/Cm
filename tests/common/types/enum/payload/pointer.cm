@@ -1,0 +1,79 @@
+import std::io::println;
+// タグ付きenumのメソッドでselfを照合すると、ペイロードはselfのポインタ越しに読み出される
+// ペイロードの型が8バイト未満（P・float・bool）でも8バイトを超えても（T3）、型の大きさどおりに取り出し、最適化しても値を失わない
+
+struct P {
+    int x;
+}
+
+struct T3 {
+    int a;
+    int b;
+    int c;
+}
+
+enum Shape {
+    Pt(P),
+    Tri(T3),
+    Num(int),
+    Ratio(float),
+    Flag(bool),
+    Empty
+}
+
+impl Shape {
+    void show() {
+        match (self) {
+            Shape::Pt(p) => {
+                println("pt {p.x}");
+            }
+            Shape::Tri(t) => {
+                println("tri {t.a} {t.b} {t.c}");
+            }
+            Shape::Num(n) => {
+                println("num {n}");
+            }
+            Shape::Ratio(r) => {
+                println("ratio {r}");
+            }
+            Shape::Flag(f) => {
+                println("flag {f}");
+            }
+            Shape::Empty => {
+                println("empty");
+            }
+        }
+    }
+
+    int weight() {
+        match (self) {
+            Shape::Pt(p) => {
+                return p.x;
+            }
+            Shape::Tri(t) => {
+                return t.a + t.b * 10 + t.c * 100;
+            }
+            _ => {
+                return 0;
+            }
+        }
+    }
+}
+
+int main() {
+    float half = 1.5;
+    Shape a = Shape::Pt(P{x: 7});
+    Shape b = Shape::Tri(T3{a: 1, b: 2, c: 3});
+    Shape c = Shape::Num(5);
+    Shape d = Shape::Ratio(half);
+    Shape e = Shape::Flag(true);
+    Shape f = Shape::Empty;
+    a.show();
+    b.show();
+    c.show();
+    d.show();
+    e.show();
+    f.show();
+    println("weight {a.weight()} {b.weight()} {c.weight()}");
+    return 0;
+}

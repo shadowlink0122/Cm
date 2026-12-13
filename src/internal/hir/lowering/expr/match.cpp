@@ -184,9 +184,25 @@ HirExprPtr HirLowering::lower_match(ast::MatchExpr& match, TypePtr type) {
                 auto payload_expr =
                     std::make_unique<HirExpr>(std::move(payload_extract), payload_type);
 
+                // 束縛をそのまま値として返す腕（r・move r）はペイロードの所有を式の結果へ移す
+                ast::Expr* value_body = arm.expr_body.get();
+                if (auto* move_body = value_body->as<ast::MoveExpr>()) {
+                    if (auto* ident = move_body->operand->as<ast::IdentExpr>();
+                        ident && ident->name == arm.pattern->binding_name) {
+                        value_body = move_body->operand.get();
+                    }
+                }
                 // arm.expr_body内のバインディング変数をペイロード式で置換
-                arm_value = lower_guard_with_binding(*arm.expr_body, arm.pattern->binding_name,
+                arm_value = lower_guard_with_binding(*value_body, arm.pattern->binding_name,
                                                      payload_expr, payload_type);
+                if (auto* ident = value_body->as<ast::IdentExpr>();
+                    ident && ident->name == arm.pattern->binding_name && arm_value) {
+                    if (auto* moved =
+                            std::get_if<std::unique_ptr<HirEnumPayload>>(&arm_value->kind);
+                        moved && *moved) {
+                        (*moved)->is_moved_from = true;
+                    }
+                }
             } else {
                 arm_value = lower_expr(*arm.expr_body);
             }
