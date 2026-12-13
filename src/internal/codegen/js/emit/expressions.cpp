@@ -283,8 +283,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
         case mir::MirRvalue::UnaryOp: {
             const auto& data = std::get<mir::MirRvalue::UnaryOpData>(rvalue.data);
             std::string operand = emitOperand(*data.operand, func);
-            std::string op = emitUnaryOp(data.op);
-            return op + operand;
+            // Neg/BitNotの結果型は被演算子の型と同じため、ラップ幅は被演算子の型で決める
+            return emitUnaryExpr(data.op, operand, getOperandType(*data.operand, func));
         }
 
         case mir::MirRvalue::Aggregate: {
@@ -1079,6 +1079,40 @@ std::string JSCodeGen::emitUnaryOp(mir::MirUnaryOp op) {
             return "~";
     }
     return "?";
+}
+
+std::string JSCodeGen::emitUnaryExpr(mir::MirUnaryOp op, const std::string& operand,
+                                     const hir::TypePtr& operand_type) {
+    const std::string sym = emitUnaryOp(op);
+    // 論理否定はboolの!のままで正しい
+    if (op == mir::MirUnaryOp::Not) {
+        return sym + operand;
+    }
+    // 被演算子は括弧で包む（負の定数や負号で始まる式が直後に続くと--xの前置デクリメントとして解釈されるため）
+    const std::string plain = sym + "(" + operand + ")";
+    if (!operand_type) {
+        return plain;
+    }
+    // 整数のNeg/BitNotは被演算子の型幅で2の補数ラップする（MIR定数畳み込みのeval_unary_op→normalize_intと同じ意味論）。
+    // JSのNumber/BigIntの単項演算はラップしないため、正規化しないと-INT_MIN・-LONG_MINが正値へ漏れ、-uint・~uintが負値のまま残る
+    switch (operand_type->kind) {
+        case TypeKind::Long:
+        case TypeKind::ISize:
+            // 64bitはBigIntで演算してから64bit幅へ再解釈する（2^53以内の値はNumberのまま流れてくるため__cm_bigで吸収し、素の~によるToInt32の32bit切り詰めも避ける）
+            return "BigInt.asIntN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::ULong:
+        case TypeKind::USize:
+            return "BigInt.asUintN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::Int:
+            // ~はJSのToInt32で既に32bitへ収まるが、-は-INT_MINが2147483648になるため|0で32bitへ戻す
+            return op == mir::MirUnaryOp::Neg ? "(" + plain + " | 0)" : plain;
+        case TypeKind::UInt:
+            // uintは符号なし32bitへ再解釈する（-5は4294967291、~5は4294967290）
+            return "(" + plain + " >>> 0)";
+        default:
+            // 8/16bit整数は代入先スロットのwrapNarrowIntで型幅へ正規化され、浮動小数の符号反転はラップを伴わない
+            return plain;
+    }
 }
 
 cm::hir::TypePtr JSCodeGen::getPlaceType(const mir::MirPlace& place, const mir::MirFunction& func) {
