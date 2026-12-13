@@ -156,10 +156,20 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
                                         if (proj.field_id < fields.size()) {
                                             currentType = fields[proj.field_id].type;
 
-                                            // フィールド型がジェネリックパラメータ(T等)の場合、マングリング名から具体型に置換
-                                            // 例: Box__intのvalue: T -> int
-                                            if (currentType && currentType->name.length() <= 2 &&
-                                                !currentType->name.empty()) {
+                                            // フィールド型が未解決のジェネリックパラメータ名（T/K/V等）の場合のみ、ベースローカルの型引数から具体型へ置換する（レガシーフォールバック）
+                                            // 特殊化構造体のフィールド型はmono段階で具象化済みのため、既知の型定義（struct/enum/typedef/interface）に解決できる名前はそのまま使う
+                                            // 名前長だけで判定すると、Eのような短い名前の具象enum/structフィールドまで第1型引数へ誤置換され、loadがi32へ切り詰められてペイロードが失われる
+                                            const bool fieldTypeIsUnresolvedParam =
+                                                currentType && !currentType->name.empty() &&
+                                                currentType->name.length() <= 2 &&
+                                                structDefs.find(currentType->name) ==
+                                                    structDefs.end() &&
+                                                enumDefs.find(currentType->name) ==
+                                                    enumDefs.end() &&
+                                                typedefDefs.find(currentType->name) ==
+                                                    typedefDefs.end() &&
+                                                !isInterfaceType(currentType->name);
+                                            if (fieldTypeIsUnresolvedParam) {
                                                 // ベースローカルの型名からマングリング名を抽出
                                                 auto& baseLocal =
                                                     currentMIRFunction->locals[place.local].type;
