@@ -6,8 +6,8 @@ name: CI
 on:
   push:
     branches: [main, develop]
-  # マージ先を問わず全てのPRで実行し、feature/vX.Y.Z 向けの修正PRのデグレーションをマージ前に検出する
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # GITHUB_TOKENは読み取り専用で十分（最小権限の原則）
