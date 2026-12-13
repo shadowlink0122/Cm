@@ -202,14 +202,11 @@ HirStmtPtr HirLowering::lower_let(ast::LetStmt& let) {
     // コンストラクタ呼び出しの処理
     bool should_call_ctor = let.has_ctor_call;
 
-    if (!should_call_ctor && !let.init && let.type) {
-        std::string type_name = type_to_string(*let.type);
-        if (types_with_default_ctor_.count(type_name)) {
-            should_call_ctor = true;
-            debug::hir::log(debug::hir::Id::LetInit,
-                            "Implicit default constructor call for: " + type_name,
-                            debug::Level::Debug);
-        }
+    if (!should_call_ctor && !let.init && let.type && has_default_ctor(*let.type)) {
+        should_call_ctor = true;
+        debug::hir::log(debug::hir::Id::LetInit,
+                        "Implicit default constructor call for: " + type_to_string(*let.type),
+                        debug::Level::Debug);
     }
 
     if (should_call_ctor && let.type) {

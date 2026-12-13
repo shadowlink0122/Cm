@@ -310,6 +310,18 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
+    // インターフェース値（{data, vtable}のfatオブジェクト）の浅いコピー: dataは共有し、外側は別実体にする。
+    // 外側を共有しないのは、__cm_deref_setのObject.assignによるfatオブジェクトの書き換えを他のコピーへ漏らさないため
+    if (needs("__cm_iface_copy")) {
+        emitter.emitLine("function __cm_iface_copy(v) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (v === null || typeof v !== 'object') return v;");
+        emitter.emitLine("return { data: v.data, vtable: v.vtable };");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
     // float（f32）整形: 32bit精度へ丸めたうえで、fround往復が一致する最短桁のtoPrecision表現を選ぶ。
     // nativeランタイムのfloat最短round-trip表示（0.1f→0.1・1/3→0.33333334）と一致させる
     if (needs("__cm_fmt_float")) {

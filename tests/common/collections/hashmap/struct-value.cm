@@ -1,0 +1,37 @@
+import std::io::println;
+import std::collections::hashmap::*;
+
+// intの後ろにlongが続きフィールド間にパディングを持つ構造体をHashMapの値にしても、挿入した値がフィールドごと取り出せることの回帰テスト
+struct P { int x; long y; }
+
+int main() {
+    HashMap<int, P> mp();
+    mp.insert(1, P { x: 7, y: 9000000000 });
+    mp.insert(2, P { x: 8, y: -9000000001 });
+
+    P a = mp.get_or(1, P { x: 0, y: 0 });
+    println("get_or x={a.x} y={a.y}");
+
+    match (mp.get(2)) {
+        Option::Some(v) => println("get x={v.x} y={v.y}"),
+        Option::None => println("get none"),
+    }
+
+    // 既存キーへの上書き
+    mp.insert(1, P { x: 70, y: 9000000070 });
+    P b = mp.get_or(1, P { x: 0, y: 0 });
+    println("overwrite x={b.x} y={b.y}");
+
+    // 容量拡張による再配置の後も値が保たれる
+    for (int i = 10; i < 30; i++) {
+        mp.insert(i, P { x: i, y: (i as long) * 1000000000 });
+    }
+    P c = mp.get_or(25, P { x: 0, y: 0 });
+    P e = mp.get_or(2, P { x: 0, y: 0 });
+    println("grown x={c.x} y={c.y} x2={e.x} y2={e.y} len={mp.len()}");
+
+    // 不在キーは既定値が返る
+    P d = mp.get_or(99, P { x: -1, y: -9000000099 });
+    println("missing x={d.x} y={d.y}");
+    return 0;
+}

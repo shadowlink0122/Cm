@@ -1,0 +1,146 @@
+import std::io::println;
+
+// 固定長配列（T[N]）の仮引数は値渡しで、呼び出し先での要素変更が呼び出し元へ漏れないことを全バックエンドで検証する。
+// MIRは固定長配列の変数実引数を先頭アドレスへdecayして渡すため、js/tsでは呼び出し先が自前のコピーを持たないと配列オブジェクトを共有してしまう。
+// 直接呼び出しに加え、構造体フィールド・多次元・構造体要素・関数ポインタ・implメソッド・ラムダ・再帰・転送の各経路を確かめる。
+// ポインタ仮引数（int*）への受け渡しは参照セマンティクスのまま変更が伝搬することも対で確認する。
+
+typedef Arr3 = int[3];
+
+struct Point {
+    int x;
+    int y;
+}
+
+struct Holder {
+    int[3] arr;
+    int n;
+}
+
+impl Holder {
+    void take(int[3] xs) {
+        xs[0] = 700;
+        self.n = xs[0];
+    }
+}
+
+int[3] G = [1, 2, 3];
+
+int overwrite(int[3] xs) {
+    xs[0] = 777;
+    return xs[0];
+}
+
+int sum3(int[3] xs) {
+    return xs[0] + xs[1] + xs[2];
+}
+
+void grid_set(int[2][3] g) {
+    g[1][0] = 777;
+}
+
+void points_set(Point[2] ps) {
+    ps[0].x = 777;
+}
+
+void names_set(string[2] names) {
+    names[0] = "changed";
+}
+
+void longs_set(long[2] vs) {
+    vs[0] = 9000000000;
+}
+
+void alias_set(Arr3 xs) {
+    xs[1] = 777;
+}
+
+void forward(int[3] ys) {
+    overwrite(ys);
+    println("forward inner: {ys[0]}");
+    ys[1] = 555;
+}
+
+int depth(int[3] xs, int n) {
+    if (n == 0) {
+        return xs[0];
+    }
+    xs[0] = xs[0] + 1;
+    int r = depth(xs, n - 1);
+    return xs[0] * 100 + r;
+}
+
+void poke(int* p) {
+    p[0] = 42;
+}
+
+int main() {
+    // 直接呼び出し: 同じ変数を2回渡しても呼び出し先の変更は漏れない
+    int[3] a = [1, 2, 3];
+    int r = overwrite(a);
+    overwrite(a);
+    println("direct: {a[0]} {r} sum={sum3(a)}");
+
+    // 構造体フィールド・グローバル変数を実引数にする
+    Holder h = Holder{n: 0};
+    h.arr[0] = 1;
+    overwrite(h.arr);
+    overwrite(G);
+    println("field: {h.arr[0]} global: {G[0]}");
+
+    // 多次元配列の丸ごと渡しと行の部分取り出し
+    int[2][3] g;
+    g[1][0] = 1;
+    grid_set(g);
+    int[3][2] m;
+    m[1][0] = 1;
+    overwrite(m[1]);
+    println("multidim: {g[1][0]} row: {m[1][0]}");
+
+    // 構造体・文字列・64bit整数の要素型
+    Point[2] ps;
+    ps[0].x = 1;
+    points_set(ps);
+    string[2] names = ["alice", "bob"];
+    names_set(names);
+    long[2] vs = [1, 2];
+    longs_set(vs);
+    println("elems: {ps[0].x} {names[0]} {vs[0]}");
+
+    // typedef名の仮引数
+    Arr3 t = [1, 2, 3];
+    alias_set(t);
+    println("typedef: {t[1]}");
+
+    // 関数ポインタ経由の呼び出し
+    int*(Arr3) fp = &overwrite;
+    int fr = fp(a);
+    println("fnptr: {a[0]} {fr}");
+
+    // implメソッドの引数（selfの変更は従来どおり伝搬する）
+    h.take(a);
+    println("method: {a[0]} n={h.n}");
+
+    // ラムダ（キャプチャあり）の引数
+    int base = 10;
+    int*(Arr3) f = (Arr3 xs) => {
+        xs[0] = 777;
+        return xs[0] + base;
+    };
+    int lr = f(a);
+    println("lambda: {a[0]} {lr}");
+
+    // 受け取った配列をさらに値渡しで転送しても各フレームが独立したコピーを持つ
+    forward(a);
+    println("forward: {a[0]} {a[1]}");
+
+    // 再帰: 各呼び出しフレームが独立したコピーを持つ
+    int[3] z = [0, 0, 0];
+    int dr = depth(z, 3);
+    println("recursion: {dr} {z[0]}");
+
+    // ポインタ仮引数は参照セマンティクスのまま（呼び出し元の配列が書き換わる）
+    poke(a);
+    println("pointer: {a[0]}");
+    return 0;
+}

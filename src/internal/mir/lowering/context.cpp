@@ -557,6 +557,26 @@ LocalId LoweringContext::coerce_to_union(LocalId value, const hir::TypePtr& dest
     return casted;
 }
 
+// 変換種の分類環境（typedef解決・interface名判定）を構築する。変換の挿入（coerce_to_expected）と要否判定（needs_implicit_conversion）で共有する
+static ast::convkind::Env make_conversion_env(LoweringContext& ctx) {
+    ast::convkind::Env conv_env;
+    conv_env.resolve = [&ctx](const hir::TypePtr& t) { return ctx.resolve_typedef(t); };
+    conv_env.is_interface = [&ctx](const std::string& n) {
+        return ctx.interface_names && ctx.interface_names->count(n) > 0;
+    };
+    return conv_env;
+}
+
+// 値型を宛先型へ合わせるときにcoerce_to_expectedが変換を挿入するか（変換種がNone以外か）を判定する
+bool LoweringContext::needs_implicit_conversion(const hir::TypePtr& value_type,
+                                                const hir::TypePtr& expected) {
+    if (!value_type || !expected) {
+        return false;
+    }
+    return ast::convkind::classify(expected, value_type, make_conversion_env(*this)) !=
+           ast::convkind::Kind::None;
+}
+
 // 暗黙変換の統一ドライバ（変換統一ドライバ第1段）。従来は消費サイトごとにヘルパ3種を手組みで連鎖しており、
 // 「受理されるのに変換が挿入されないサイトがある」バグ族（B2・Y1〜Y3・Y5・Z5・Q3）の温床だった。
 // 宛先がユニオンの場合の変種解決は保守的で、値の型に一致する変種があれば事前coerceせずwrapする（既存挙動の維持）。
@@ -570,12 +590,8 @@ LocalId LoweringContext::coerce_to_expected(LocalId value, const hir::TypePtr& e
         return value;
     }
     // 変換種のディスパッチは受理側（checkerのtypes_compatible）と同じ分類表から導く（受理と挿入の同表化）
-    ast::convkind::Env conv_env;
-    conv_env.resolve = [this](const hir::TypePtr& t) { return resolve_typedef(t); };
-    conv_env.is_interface = [this](const std::string& n) {
-        return interface_names && interface_names->count(n) > 0;
-    };
-    const auto conv_kind = ast::convkind::classify(dest, func->locals[value].type, conv_env);
+    const auto conv_kind =
+        ast::convkind::classify(dest, func->locals[value].type, make_conversion_env(*this));
     if (dest->kind == hir::TypeKind::Union) {
         hir::TypePtr src = resolve_typedef(func->locals[value].type);
         if (conv_kind == ast::convkind::Kind::UnionWrap && src) {

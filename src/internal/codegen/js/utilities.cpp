@@ -179,15 +179,57 @@ std::string JSCodeGen::structCopyHelperName(const mir::MirStruct& st) const {
     return "__cm_copy_" + sanitizeIdentifier(st.name);
 }
 
+bool JSCodeGen::isInterfaceValueType(const hir::TypePtr& type) const {
+    if (!type) {
+        return false;
+    }
+    return type->kind == ast::TypeKind::Interface ||
+           (type->kind == ast::TypeKind::Struct && interface_names_.count(type->name) > 0);
+}
+
+bool JSCodeGen::typeHoldsInterfaceValue(const hir::TypePtr& type,
+                                        std::unordered_set<std::string>& visiting) const {
+    if (!type) {
+        return false;
+    }
+    if (isInterfaceValueType(type)) {
+        return true;
+    }
+    if (type->kind == ast::TypeKind::Array) {
+        // スライスはヘッダ共有で要素を複製しないため、固定長配列の要素だけを辿る
+        return type->array_size.has_value() &&
+               typeHoldsInterfaceValue(type->element_type, visiting);
+    }
+    if (type->kind == ast::TypeKind::Struct && !structIsForeignObject(type->name)) {
+        const auto* sd = findStructDef(*type);
+        // 訪問済みの構造体は既に判定中か判定済み（偽）なので再帰しない
+        if (!sd || !visiting.insert(sd->name).second) {
+            return false;
+        }
+        for (const auto& field : sd->fields) {
+            if (typeHoldsInterfaceValue(field.type, visiting)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // 型に応じた値コピー式を生成する。
 // スライス（サイズ未確定Array）はヘッダ共有（裸スライス代入のエイリアス仕様に一致）、固定長配列は要素ごとの深複製、
-// ネスト構造体は専用ヘルパーへ再帰、定義を引けない型（interface値・union等）は従来の__cm_clone深複製へフォールバックする。
+// ネスト構造体は専用ヘルパーへ再帰、インターフェース値はdataを共有する浅いコピー、定義を引けない型（union等）は従来の__cm_clone深複製へフォールバックする。
 // discover/seenを渡すとヘルパー生成時のネスト構造体発見に使う（呼び出し式生成だけなら不要）
 std::string JSCodeGen::structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
                                          std::vector<const mir::MirStruct*>* discover,
                                          std::unordered_set<std::string>* seen) const {
     if (!type) {
         return "__cm_clone(" + expr + ")";
+    }
+    // インターフェース値はLLVM系のfat pointerコピーと同じくdataを共有し、{data, vtable}の外側だけを別実体にする。
+    // 深複製するとメソッド呼び出しや変数コピーのたびにペイロードが複製され、selfへの変異が複製側に落ちて失われる。
+    // 値upcastのペイロード複製（box化）はupcast前のMIRの一時コピーが担うため、元の具象値とは共有しない
+    if (isInterfaceValueType(type)) {
+        return "__cm_iface_copy(" + expr + ")";
     }
     if (type->kind == ast::TypeKind::Array) {
         if (!type->array_size.has_value()) {

@@ -292,8 +292,10 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                 error(current_span_, arity_err);
             } else {
                 for (size_t i = 0; i < member.args.size(); ++i) {
-                    auto arg_type = infer_type(*member.args[i]);
                     auto expected_type = substitute(method_info.param_types[i]);
+                    // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                    type_unit_variants_expecting(*member.args[i], expected_type);
+                    auto arg_type = infer_type(*member.args[i]);
                     if (!types_compatible(expected_type, arg_type)) {
                         error(current_span_,
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
@@ -357,6 +359,8 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                         return ast::make_error();
                     }
                     for (size_t i = 0; i < member.args.size(); ++i) {
+                        // ユニットバリアント（Opt::None等）の引数は関数ポインタ変数の呼び出しと同じくパラメータのenum型で型付けする
+                        type_unit_variants_expecting(*member.args[i], field_type->param_types[i]);
                         auto arg_type = infer_type(*member.args[i]);
                         if (!types_compatible(field_type->param_types[i], arg_type)) {
                             error(current_span_,
@@ -906,6 +910,8 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                 error(current_span_, arity_err);
             } else {
                 for (size_t i = 0; i < member.args.size(); ++i) {
+                    // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                    type_unit_variants_expecting(*member.args[i], method_info.param_types[i]);
                     auto arg_type = infer_type(*member.args[i]);
                     if (!types_compatible(method_info.param_types[i], arg_type)) {
                         std::string expected = ast::type_to_string(*method_info.param_types[i]);
@@ -940,6 +946,8 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                     error(current_span_, arity_err);
                 } else {
                     for (size_t i = 0; i < member.args.size(); ++i) {
+                        // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                        type_unit_variants_expecting(*member.args[i], method_info.param_types[i]);
                         auto arg_type = infer_type(*member.args[i]);
                         if (!types_compatible(method_info.param_types[i], arg_type)) {
                             std::string expected = ast::type_to_string(*method_info.param_types[i]);

@@ -68,6 +68,8 @@ class TypeChecker {
     void check_namespace(ast::ModuleDecl& mod, const std::string& parent_namespace);
     void register_impl(ast::ImplDecl& impl);
     void check_impl(ast::ImplDecl& impl);
+    // impl T for I がインターフェースIの全メソッド・演算子を一致するシグネチャで実装しているか検査する（decl/conformance.cpp）
+    void check_impl_conformance(const ast::ImplDecl& impl, const std::string& type_name);
     void register_enum(ast::EnumDecl& en);
     void register_typedef(ast::TypedefDecl& td);
     void check_import(ast::ImportDecl& import);
@@ -85,6 +87,15 @@ class TypeChecker {
     void check_while(ast::WhileStmt& while_stmt);
     void check_for(ast::ForStmt& for_stmt);
     void check_for_in(ast::ForInStmt& for_in);
+
+    // ライフタイム検査の補助（utils/lifetime.cpp）。returnとポインタ代入の検査で共有する
+    // 場所式（変数・値型フィールド・固定長配列要素の連鎖）が変数自身の記憶域を指すなら、その根の変数を返す
+    // ポインタ経由（->・*p・p[i]）・スライスや文字列の要素・implメソッドのselfのフィールドは変数の外の記憶域なのでnullptrを返す
+    const ast::IdentExpr* storage_root_variable(const ast::Expr& place);
+    // return値が関数ローカルの記憶域（ローカル変数・値渡し引数とその内部）を指すアドレスなら、その根の変数名を返す
+    // &場所式に加え、ポインタへのキャスト・三項演算子の各腕・固定長配列の暗黙のポインタ変換（dest_typeがポインタの場合）を辿る
+    std::optional<std::string> local_address_escape_root(const ast::Expr& value,
+                                                         const ast::TypePtr& dest_type);
 
     // 配列リテラル初期化子の各要素を宣言要素型に対して検査する（ネストした配列リテラルは多次元要素型へ再帰）。var_nameは診断メッセージ用
     void check_array_literal_elements(ast::ArrayLiteralExpr& lit,
@@ -406,6 +417,9 @@ class TypeChecker {
     // インターフェースのメソッド情報 (インターフェース名 → メソッド名 → メソッド情報)
     std::unordered_map<std::string, std::unordered_map<std::string, MethodInfo>> interface_methods_;
 
+    // ソース上で宣言されたインターフェース（インターフェース名 → 宣言）。impl適合性検査が型パラメータ・演算子シグネチャを参照する
+    std::unordered_map<std::string, const ast::InterfaceDecl*> interface_decls_;
+
     // enum値のキャッシュ (EnumName::MemberName -> value)
     std::unordered_map<std::string, int64_t> enum_values_;
 
@@ -483,6 +497,9 @@ class TypeChecker {
     // 恒久対応（{fnptr, env}のファットポインタ化）までは該当箇所を診断付きで拒否する
     std::unordered_set<std::string> closure_vars_;
 
+    // ==/!=の直接のオペランドとして推論中の識別子（enum値とペイロード付きバリアントの裸名のタグ比較 s == Opt::Some を受理するため、この識別子だけは裸名の診断から外す）
+    const ast::IdentExpr* tag_comparison_operand_ = nullptr;
+
     // 式がキャプチャ付きクロージャ（ラムダ直書きまたはclosure_vars_の変数参照）か
     bool is_capturing_closure_expr(const ast::Expr& expr) const;
 
@@ -493,6 +510,14 @@ class TypeChecker {
     // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う
     void propagate_literal_expected_type(ast::Expr& expr, const ast::TypePtr& expected);
+
+    // ペイロード付きenumのユニットバリアント識別子（Opt::None等）を期待型のenumとして型付けする。
+    // シンボル表ではバリアント名がint定数のため、期待型が同じenum（ジェネリックenumの特殊化・typedef別名を含む）の場合だけ式の型を期待型へ置き換えてtrueを返す
+    bool type_unit_variant_as_expected(ast::Expr& expr, const ast::TypePtr& expected);
+
+    // 期待型の位置へそのまま流れるユニットバリアント（式そのもの・三項の枝・matchの式アーム・配列リテラル要素）を期待型のenumとして型付けする。
+    // 期待型API（infer_type_expecting）を通さない引数照合（メソッド・関数型フィールド・enumコンストラクタのペイロード）向けで、リテラル自体の型は従来どおり推論に任せる
+    void type_unit_variants_expecting(ast::Expr& expr, const ast::TypePtr& expected);
 
     // 宣言された非const変数の情報（名前 → Span）
     std::unordered_map<std::string, Span> non_const_variable_spans_;
