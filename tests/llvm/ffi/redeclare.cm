@@ -1,0 +1,17 @@
+// 同じ外部関数のextern宣言を複数回書く再宣言は重複定義ではないため受理する（top-level extern・extern "C" ブロック・useのFFI宣言の混在を含む）
+import std::io::println;
+
+extern "C" int abs(int x);
+
+extern "C" {
+    int abs(int x);
+}
+
+use libc {
+    int abs(int x);
+}
+
+int main() {
+    println("abs={abs(-7)}");
+    return 0;
+}

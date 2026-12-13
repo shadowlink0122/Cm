@@ -14,6 +14,7 @@
 
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
+#include "internal/base/source/origin.hpp"
 #include "internal/syntax/ast/derivable.hpp"
 
 namespace cm {
@@ -57,6 +58,12 @@ class TypeChecker {
 
     // 命名規則チェック（--strict）の有効/無効を設定
     void set_enable_naming_check(bool enable) { enable_naming_check_ = enable; }
+
+    // 宣言のSpanを元ソース上の位置へ写像するための展開後ソースとsource_mapを設定する（重複定義の検査で、モジュール展開による同一宣言の再出現と別々に書かれた同名宣言を区別する）。
+    // 未設定なら展開後のオフセットで判定する。source_mapはcheck()の完了まで生存している必要がある
+    void set_source_origin(const std::string& code, const SourceMap* source_map) {
+        source_origin_.emplace(code, source_map);
+    }
 
    private:
     // ============================================================
@@ -448,8 +455,24 @@ class TypeChecker {
 
     // ジェネリック関数の登録情報（関数名 → ジェネリックパラメータリスト）
     std::unordered_map<std::string, std::vector<std::string>> generic_functions_;
-    // 本体を持つ非ジェネリック関数の定義済みシグネチャ（重複定義検出用）
-    std::unordered_map<std::string, std::string> defined_function_sigs_;
+
+    // 関数名ごとの宣言位置（重複定義とextern宣言・Cm定義の併記の検出用。位置は元ソース位置のキー）
+    struct FunctionDeclSites {
+        std::string definition_sig;  // 最初に登録したCm定義のシグネチャ
+        std::set<std::string> definition_origins;  // Cm定義（本体を持つ関数）の位置
+        std::set<std::string> extern_origins;      // extern・FFI宣言の位置
+    };
+    std::unordered_map<std::string, FunctionDeclSites> function_decl_sites_;
+    // 元ソース位置の索引（set_source_originで設定）
+    std::optional<SourceOriginIndex> source_origin_;
+
+    // 宣言位置を元ソース位置のキーへ変換する（位置が空の合成宣言はidentityで一意化する）
+    std::string declaration_origin(Span pos, const void* identity) const;
+    // Cm定義を記録し、重複定義・extern宣言との併記を診断する（その名前の最初の定義で衝突が無い場合のみtrue）
+    bool record_function_definition(const std::string& name, const std::string& sig, Span pos,
+                                    const void* identity);
+    // extern・FFI宣言を記録し、同名のCm定義との併記を診断する（同名extern宣言どうしの再宣言は許容する）
+    void record_extern_function(const std::string& name, Span pos, const void* identity);
 
     // マングル名の単一シンボルテーブル（C16: メソッド・自由関数・ctor/dtor・モジュール修飾名の衝突検出）
     struct MangledSymbolInfo {

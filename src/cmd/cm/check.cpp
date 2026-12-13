@@ -124,6 +124,8 @@ int run_check(const cli::Options& opts) {
 
             // 型チェック
             TypeChecker checker;
+            // 重複定義の検査でモジュール展開による同一宣言の再出現を見分けるため、元ソース位置の写像を渡す
+            checker.set_source_origin(code, &preprocess_result.source_map);
             checker.set_sv_platform(front.is_sv);  // SV入力ポート代入検査（R16）
             // check/lintではLint警告（W001等）を有効化する
             checker.set_enable_lint_warnings(true);

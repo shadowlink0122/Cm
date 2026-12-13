@@ -1,0 +1,6 @@
+// main.cm と report.cm の両方からmodule形importされるヘルパーモジュール
+module counter;
+
+export int base() {
+    return 40;
+}
