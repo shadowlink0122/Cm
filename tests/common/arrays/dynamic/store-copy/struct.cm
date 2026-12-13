@@ -1,0 +1,56 @@
+// スライスへの構造体pushは格納時に値をコピーし、各要素は独立した値になる（ネイティブランタイムは要素サイズ分をmemcpyで複製する）。
+// ループ内の構造体リテラルはリテラル用の一時を使い回すため、参照のまま格納すると全要素が同じ値（最終イテレーションの値）になっていた
+import std::io::println;
+
+struct Cell {
+    int a;
+    int marker;
+}
+
+struct Bag {
+    int id;
+    int[3] fixed;
+}
+
+struct Node {
+    int v;
+    Node* next;
+}
+
+int main() {
+    // ループ内の構造体リテラルpush
+    Cell[] cells = [];
+    for (int i = 0; i < 4; i++) {
+        cells.push(Cell { a: i + 1, marker: 100 + i });
+    }
+    for (int i = 0; i < 4; i++) {
+        println("cell{i}: a={cells[i].a} marker={cells[i].marker}");
+    }
+
+    // 格納済み要素の変更は他の要素へ波及しない
+    cells[0].a = 50;
+    println("after: a0={cells[0].a} a1={cells[1].a} a3={cells[3].a}");
+
+    // 固定長配列フィールドも要素ごとに独立する
+    Bag[] bags = [];
+    for (int i = 0; i < 3; i++) {
+        bags.push(Bag { id: i, fixed: [i, i + 1, i + 2] });
+    }
+    bags[1].fixed[0] = 70;
+    for (int i = 0; i < 3; i++) {
+        println("bag{i}: id={bags[i].id} fixed={bags[i].fixed[0]},{bags[i].fixed[2]}");
+    }
+
+    // ポインタフィールドは値コピー後も同じ指し先を共有する
+    Node tail = Node { v: 1, next: null };
+    Node[] nodes = [];
+    for (int i = 0; i < 2; i++) {
+        nodes.push(Node { v: 10 + i, next: &tail });
+    }
+    tail.v = 7;
+    for (int i = 0; i < 2; i++) {
+        Node* p = nodes[i].next;
+        println("node{i}: v={nodes[i].v} next.v={(*p).v}");
+    }
+    return 0;
+}

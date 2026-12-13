@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace cm {
 
@@ -239,7 +240,14 @@ void TypeChecker::check_statement(ast::Stmt& stmt) {
         }
     } else if (auto* defer_stmt = stmt.as<ast::DeferStmt>()) {
         if (defer_stmt->body) {
+            // defer本体はこのブロックの退出時に実行されるため、本体が参照する変数を記録して登録後のmoveと突き合わせる（記録はdefer登録後に有効になる）
+            deferred_use_frames_.push_back({scopes_.current().level(), {}});
             check_statement(*defer_stmt->body);
+            auto uses = std::move(deferred_use_frames_.back().uses);
+            deferred_use_frames_.pop_back();
+            for (const auto& [name, decl_level] : uses) {
+                scopes_.current().add_deferred_use(name, decl_level);
+            }
         }
     } else if (auto* must_block = stmt.as<ast::MustBlockStmt>()) {
         scopes_.push();
@@ -391,6 +399,10 @@ void TypeChecker::check_let(ast::LetStmt& let) {
         } else {
             closure_vars_.erase(let.name);
         }
+        // static変数は呼び出しをまたいで生存し、クロージャがキャプチャするローカル変数より長生きするため束縛を拒否する
+        if (let.is_static && closure_vars_.count(let.name) > 0) {
+            error(stmt_span, i18n::msgf(i18n::MsgId::TcCannotBindCapturingClosureStatic, let.name));
+        }
     }
 
     if (let.has_ctor_call && let.type) {
@@ -402,8 +414,9 @@ void TypeChecker::check_let(ast::LetStmt& let) {
         std::string ctor_name =
             mangle::ctor_name(type_name, !let.ctor_args.empty(), let.ctor_args.size());
 
-        for (auto& arg : let.ctor_args) {
-            infer_type(*arg);
+        for (size_t i = 0; i < let.ctor_args.size(); ++i) {
+            infer_type(*let.ctor_args[i]);
+            reject_capturing_closure_arg(*let.ctor_args[i], i, ast::type_to_string(*let.type));
         }
 
         debug::tc::log(debug::tc::Id::Resolved, "Constructor call: " + ctor_name,
@@ -894,6 +907,7 @@ void TypeChecker::check_array_literal_elements(ast::ArrayLiteralExpr& lit,
     const bool elem_is_void_ptr = elem_expected && elem_expected->kind == ast::TypeKind::Pointer &&
                                   elem_expected->element_type &&
                                   elem_expected->element_type->kind == ast::TypeKind::Void;
+    bool closure_reported = false;
     for (auto& elem : lit.elements) {
         auto elem_type = infer_type_expecting(*elem, elem_expected);
         // 多次元配列: 要素が配列リテラルで宣言要素型も配列なら内側要素へ再帰検査する（従来は期待型伝播で内側の不一致が無診断になっていた）
@@ -914,6 +928,12 @@ void TypeChecker::check_array_literal_elements(ast::ArrayLiteralExpr& lit,
         // 配列要素リテラルの縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）
         if (!elem_is_void_ptr && elem_expected && elem && elem_type) {
             check_numeric_conversion_policy(elem_expected, elem_type, elem.get(), elem->span);
+        }
+        // キャプチャ付きクロージャの配列要素格納は環境喪失でゴミ値になるため拒否する（infer_array_literalと同じ規則。診断はリテラルごとに1件）
+        if (!closure_reported && elem && is_capturing_closure_expr(*elem)) {
+            error(elem->span.is_empty() ? current_span_ : elem->span,
+                  i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            closure_reported = true;
         }
     }
 }

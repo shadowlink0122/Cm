@@ -1,0 +1,6 @@
+x=11 y=22 tail=99
+hs: 0 110 220 tails=1 2 3
+Holder: sizeof=24 stride=24
+Big: sizeof=20 stride=20 v=11
+Cell: sizeof=16 stride=16 v=7 8 ids=70 80
+Small: sizeof=12 stride=12 v=1 -1

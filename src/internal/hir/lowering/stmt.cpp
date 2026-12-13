@@ -505,6 +505,8 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         index_expr->object = std::move(arr_expr);
         index_expr->index = std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int());
         elem_let->init = std::make_unique<HirExpr>(std::move(index_expr), for_in.var_type);
+        // 固定長配列は要素を所有して破棄するため、ループ変数は要素の複製を参照するだけで破棄しない
+        elem_let->is_view = is_fixed_array;
     }
 
     hir_for->body.push_back(std::make_unique<HirStmt>(std::move(elem_let)));
@@ -524,6 +526,8 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
     coll_let->name = coll_name;
     coll_let->type = iterable_type;
     coll_let->init = lower_expr(*for_in.iterable);
+    // 場所式（h.items等）の複製は所有者が破棄するため破棄しない（関数の戻り値等の一時は従来どおり所有する。判定はMIR lowering）
+    coll_let->is_view = true;
 
     auto hoist_block = std::make_unique<HirBlock>();
     hoist_block->stmts.push_back(std::make_unique<HirStmt>(std::move(coll_let)));
@@ -885,6 +889,8 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
             var_decl->type = binding.type;
             var_decl->init = clone_hir_expr(binding.value);
             var_decl->is_const = false;
+            // 変数パターンの束縛は照合対象が所有し続ける値の複製のため、束縛は破棄しない（両方が破棄すると二重破棄になる）
+            var_decl->is_view = arm.pattern && arm.pattern->kind == ast::MatchPatternKind::Variable;
             body_stmts.push_back(std::make_unique<HirStmt>(std::move(var_decl)));
         }
         if (arm.is_block_form) {

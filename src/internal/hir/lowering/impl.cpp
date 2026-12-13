@@ -1,8 +1,10 @@
 // lowering.cpp - メインエントリポイントとヘルパー関数
 #include "fwd.hpp"
+#include "internal/base/taggedunion.hpp"
 #include "internal/base/target.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -463,6 +465,58 @@ static std::unordered_map<std::string, ast::TypePtr> build_generic_subst(
     return subst;
 }
 
+// 総称enumの具体化（Option<int>等）の仮引数名→型引数の束縛表を作る（仮引数名は旧形式・制約付き形式のどちらでも宣言され得る）
+static std::unordered_map<std::string, ast::TypePtr> build_enum_generic_subst(
+    const ast::EnumDecl& en, const ast::TypePtr& type) {
+    std::unordered_map<std::string, ast::TypePtr> subst;
+    if (!type) {
+        return subst;
+    }
+    std::vector<std::string> params = en.generic_params;
+    if (params.empty()) {
+        for (const auto& gp : en.generic_params_v2) {
+            params.push_back(gp.name);
+        }
+    }
+    for (size_t i = 0; i < params.size() && i < type->type_args.size(); ++i) {
+        subst[params[i]] = type->type_args[i];
+    }
+    return subst;
+}
+
+const ast::EnumDecl* HirLowering::find_enum_decl(const TypePtr& type) const {
+    if (!type || type->name.empty()) {
+        return nullptr;
+    }
+    std::string name = type->name;
+    if (name.rfind("__TaggedUnion_", 0) == 0) {
+        name = name.substr(14);
+    }
+    const auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    auto it = enum_defs_.find(name);
+    return (it != enum_defs_.end()) ? it->second : nullptr;
+}
+
+int64_t HirLowering::calculate_enum_size(const ast::EnumDecl& en, const TypePtr& type) {
+    // ペイロード無しenumはint（i32）として表現される
+    if (!en.is_tagged_union()) {
+        return 4;
+    }
+    // ペイロード付きenumは {i32 tag, [N x i8] payload} で表現される。
+    // 総称enumは型引数を仮引数へ束縛した置換後のペイロード型で測る
+    const auto subst = build_enum_generic_subst(en, type);
+    auto resolve = [&](const TypePtr& t) {
+        return subst.empty() ? t : substitute_generic_args(t, subst);
+    };
+    const int64_t max_variant = cm::tagged_union::max_variant_payload(
+        en.members, [&](const TypePtr& t) { return calculate_type_size(resolve(t)); },
+        [&](const TypePtr& t) { return calculate_type_align(resolve(t)); });
+    return cm::tagged_union::alloc_size(cm::tagged_union::payload_size(max_variant, 0));
+}
+
 // typedefエイリアス（typedef Ints = int[] 等）を実体型へ再帰解決する。
 // matchのペイロード束縛型が未解決のままだとMIRの添字loweringがスライスと認識できず、生Index投影でSIGBUS/SEGVになる
 TypePtr HirLowering::resolve_typedef_alias(const TypePtr& type) const {
@@ -543,23 +597,16 @@ int64_t HirLowering::calculate_type_align(const TypePtr& type) {
                 }
                 return max_align;
             }
+            // enumはタグ付きユニオン {i32, [N x i8]}・ペイロード無しのint（i32）のどちらもアライメント4（従来は不明な構造体の8へ落ちていた）
+            if (find_enum_decl(type)) {
+                return cm::tagged_union::kAlign;
+            }
             return 8;
         }
 
-        case ast::TypeKind::Union: {
-            // union型のアラインメント = 最大バリアントのアラインメント
-            // static_castで UnionType にキャスト（TypeKindがUnionなので安全）
-            auto* union_type = static_cast<const ast::UnionType*>(type.get());
-            int64_t max_align = 4;  // タグのアラインメント
-            for (const auto& variant : union_type->variants) {
-                for (const auto& field_type : variant.fields) {
-                    int64_t field_align = calculate_type_align(field_type);
-                    if (field_align > max_align)
-                        max_align = field_align;
-                }
-            }
-            return max_align;
-        }
+        case ast::TypeKind::Union:
+            // typedefユニオン（int | long等）もcodegenではタグ付きユニオン {i32, [N x i8]} で、アライメントはタグと同じ4（従来はバリアントの最大アラインメントを返し、MIR・codegenの実レイアウトとずれていた）
+            return cm::tagged_union::kAlign;
 
         case ast::TypeKind::Generic: {
             // 型サイズ一本化: 具体化インスタンスは置換後フィールドの最大アラインメント（従来はdefaultの8で、charのみの特殊化を含む外側構造体のレイアウトが過大整列していた）
@@ -575,6 +622,10 @@ int64_t HirLowering::calculate_type_align(const TypePtr& type) {
                     }
                 }
                 return max_align;
+            }
+            // 総称enumの具体化（Option<int>等）もenumと同じアライメント4
+            if (find_enum_decl(type)) {
+                return cm::tagged_union::kAlign;
             }
             return 8;
         }
@@ -694,46 +745,22 @@ int64_t HirLowering::calculate_type_size(const TypePtr& type) {
                 auto [size, align] = calculate_struct_layout(it->second->fields);
                 return size;
             }
+            // enum（ペイロード無しはint、ペイロード付きはタグ付きユニオン）。
+            // 従来はenum定義を引かず下の不明な構造体のポインタサイズへ落ち、__sizeof__(enum)・enumフィールド入り構造体のサイズが実レイアウトを下回っていた
+            if (const auto* en = find_enum_decl(type)) {
+                return calculate_enum_size(*en, type);
+            }
             return cm::target_pointer_size();  // 不明な構造体はポインタサイズと仮定
         }
 
         case ast::TypeKind::Union: {
-            // union型のサイズ = 最大バリアントのサイズ + タグ（int）
-            // static_castで UnionType にキャスト（TypeKindがUnionなので安全）
-            auto* union_type = static_cast<const ast::UnionType*>(type.get());
-            int64_t max_size = 0;
-            int64_t max_align = 4;  // タグのアラインメント
-            for (const auto& variant : union_type->variants) {
-                // 各バリアントのサイズとアラインメントを計算
-                int64_t variant_size = 0;
-                int64_t variant_align = 1;
-                for (const auto& field_type : variant.fields) {
-                    int64_t field_size = calculate_type_size(field_type);
-                    int64_t field_align = calculate_type_align(field_type);
-                    if (field_align > variant_align)
-                        variant_align = field_align;
-                    // アラインメントに合わせてオフセットを調整
-                    if (field_align > 0 && variant_size % field_align != 0) {
-                        variant_size = ((variant_size / field_align) + 1) * field_align;
-                    }
-                    variant_size += field_size;
-                }
-                if (variant_size > max_size)
-                    max_size = variant_size;
-                if (variant_align > max_align)
-                    max_align = variant_align;
+            // typedefユニオン（int | long等）もcodegenではタグ付きユニオン {i32 tag, [N x i8] payload}（MIRのlayout_sizeと同一基準）。
+            // 従来はペイロードを自然アラインメントで置きペイロード下限も無い独自計算で、int | longを16・int | charを8と実レイアウト（12）からずらしていた
+            int64_t max_variant = 0;
+            for (const auto& variant : ast::union_variant_types(type)) {
+                max_variant = std::max(max_variant, calculate_type_size(variant));
             }
-            // タグ (4 bytes) + padding + データ
-            int64_t data_offset = 4;
-            if (max_align > 4 && data_offset % max_align != 0) {
-                data_offset = ((data_offset / max_align) + 1) * max_align;
-            }
-            int64_t total = data_offset + max_size;
-            // 全体のアラインメント
-            if (max_align > 0 && total % max_align != 0) {
-                total = ((total / max_align) + 1) * max_align;
-            }
-            return total > 0 ? total : 4;  // 空のunionでもタグは必要
+            return cm::tagged_union::alloc_size(cm::tagged_union::payload_size(max_variant, 0));
         }
 
         case ast::TypeKind::TypeAlias: {
@@ -776,6 +803,10 @@ int64_t HirLowering::calculate_type_size(const TypePtr& type) {
                     }
                     return calculate_struct_layout(subst_fields).first;
                 }
+            }
+            // 総称enumの具体化（Option<int>等）は型引数で置換したペイロードからタグ付きユニオンのサイズを畳む
+            if (const auto* en = find_enum_decl(type)) {
+                return calculate_enum_size(*en, type);
             }
             // 未解決の型パラメータ・未知名はポインタサイズを仮定する（ジェネリック関数内のsizeof(T)はsizeof_forマーカー経路がモノモーフ化時に実レイアウトで解決する）
             return 8;

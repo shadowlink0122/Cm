@@ -5,6 +5,7 @@
 #include "codegen.hpp"
 
 #include "internal/base/i18n.hpp"
+#include "internal/codegen/sv/internal.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 
 #include <fstream>
@@ -43,11 +44,29 @@ void SVCodeGen::compile(const mir::MirProgram& program) {
             struct_defs_[st->name] = st.get();
         }
     }
-    // typedef enum として出力される値enum名（type'(expr) キャストの判定用。Tagged Unionは対象外）
-    enum_typedef_names_.clear();
+    // typedef enum として出力される値enum（type'(expr) キャストの判定とメンバ名出力用。Tagged Unionは対象外）
+    enum_typedefs_.clear();
     for (const auto& e : program.enums) {
         if (e && !e->is_tagged_union()) {
-            enum_typedef_names_.insert(e->name);
+            enum_typedefs_.emplace(e->name, e.get());
+        }
+    }
+    // モジュールレベル信号のCm宣言型（enum型信号への代入判定用）。
+    // #[sv::parameter] は型なしの parameter として宣言されるため対象外にする（enum型の値として扱わず、代入時は型名キャストを付ける）
+    signal_decl_types_.clear();
+    for (const auto& gv : program.global_vars) {
+        if (!gv) {
+            continue;
+        }
+        bool is_header_param = false;
+        for (const auto& attr : gv->attributes) {
+            if (attr == "sv::parameter" || attr == "verilog::parameter") {
+                is_header_param = true;
+            }
+        }
+        if (!is_header_param) {
+            // import/export時の同名重複は先勝ち（ポート・信号の宣言生成と同じ規則）
+            signal_decl_types_.emplace(strip_namespace(gv->name), gv->type);
         }
     }
 

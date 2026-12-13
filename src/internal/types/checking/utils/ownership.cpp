@@ -8,6 +8,10 @@
 #include "internal/base/i18n.hpp"
 #include "internal/types/type_checker.hpp"
 
+#include <functional>
+#include <string>
+#include <unordered_set>
+
 namespace cm {
 
 namespace {
@@ -30,26 +34,60 @@ bool is_place_expr(const ast::Expr& expr) {
 }  // namespace
 
 bool TypeChecker::type_has_destructor(const ast::TypePtr& type) {
-    if (!type) {
+    // 明示dtor持ちの構造体に加え、内包値の破棄が必要な集約（固定長配列・非総称構造体のフィールド・非総称enumのペイロード）も対象にする。
+    // MIR loweringの破棄グルー（mir/lowering/drop）と同じ規則で、集約の暗黙コピーも二重破棄になるため診断する
+    std::unordered_set<std::string> visiting;
+    std::function<bool(const ast::TypePtr&)> needs_drop = [&](const ast::TypePtr& ty) -> bool {
+        if (!ty) {
+            return false;
+        }
+        auto t = resolve_typedef(ty);
+        if (!t) {
+            return false;
+        }
+        if (t->kind == ast::TypeKind::Array) {
+            // スライスは要素を所有しないため対象外
+            return t->array_size.has_value() && *t->array_size > 0 && needs_drop(t->element_type);
+        }
+        if (t->kind != ast::TypeKind::Struct) {
+            return false;
+        }
+        if (types_with_destructor_.count(t->name)) {
+            return true;
+        }
+        // 特殊化サフィックス（Name<...>・Name__k）と名前空間修飾を剥がして再照合する
+        const std::string base = strip_spec_suffix(t->name);
+        if (types_with_destructor_.count(base)) {
+            return true;
+        }
+        const size_t pos = base.rfind("::");
+        if (pos != std::string::npos && types_with_destructor_.count(base.substr(pos + 2))) {
+            return true;
+        }
+        // 総称の構造体・enumは内包値へ連鎖しない（MIRの破棄グルーも非総称のみ）
+        if (!t->type_args.empty() || !visiting.insert(t->name).second) {
+            return false;
+        }
+        if (auto it = struct_defs_.find(t->name);
+            it != struct_defs_.end() && it->second && it->second->generic_params.empty() &&
+            it->second->generic_params_v2.empty() && !it->second->is_extern) {
+            for (const auto& field : it->second->fields) {
+                if (needs_drop(field.type)) {
+                    return true;
+                }
+            }
+        }
+        if (auto it = enum_defs_.find(t->name);
+            it != enum_defs_.end() && it->second && !it->second->is_generic()) {
+            for (const auto& member : it->second->members) {
+                if (!member.fields.empty() && needs_drop(member.fields[0].second)) {
+                    return true;
+                }
+            }
+        }
         return false;
-    }
-    auto t = resolve_typedef(type);
-    if (!t || t->kind != ast::TypeKind::Struct) {
-        return false;
-    }
-    if (types_with_destructor_.count(t->name)) {
-        return true;
-    }
-    // 特殊化サフィックス（Name<...>・Name__k）と名前空間修飾を剥がして再照合する
-    const std::string base = strip_spec_suffix(t->name);
-    if (types_with_destructor_.count(base)) {
-        return true;
-    }
-    const size_t pos = base.rfind("::");
-    if (pos != std::string::npos && types_with_destructor_.count(base.substr(pos + 2))) {
-        return true;
-    }
-    return false;
+    };
+    return needs_drop(type);
 }
 
 void TypeChecker::check_dtor_copy_policy(const ast::TypePtr& source_type,

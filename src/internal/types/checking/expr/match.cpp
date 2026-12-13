@@ -47,6 +47,7 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
 
     ast::TypePtr result_type = nullptr;
     size_t arm_index = 0;
+    bool closure_arm_reported = false;
 
     for (auto& arm : match.arms) {
         // パターン束縛（Option::Some(v) の v 等）はアームのスコープに閉じる。
@@ -144,6 +145,12 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
                                                         ast::type_to_string(*result_type),
                                                         ast::type_to_string(*arm_type)));
                     }
+                }
+                // 三項演算子と同じく、アームで選ぶ値はキャプチャ環境を持たない関数ポインタ値になるためキャプチャ付きクロージャを拒否する（診断はmatch式ごとに1件）
+                if (!closure_arm_reported && is_capturing_closure_expr(*arm.expr_body)) {
+                    error(arm.expr_body->span.is_empty() ? current_span_ : arm.expr_body->span,
+                          i18n::msg(i18n::MsgId::TcCannotUseCapturingClosureInExpr));
+                    closure_arm_reported = true;
                 }
             }
         }

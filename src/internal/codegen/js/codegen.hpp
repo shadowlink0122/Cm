@@ -164,6 +164,11 @@ class JSCodeGen {
     std::string emitLambdaRef(const std::string& funcName, const mir::MirFunction& func,
                               const std::vector<mir::LocalId>& capturedLocals);
     std::string emitPlace(const mir::MirPlace& place, const mir::MirFunction& func);
+    // 参照（&place）の基底式: 最後の射影の手前までを辿った式を返し、base_typeにその位置の型を設定する（最後の射影は呼び出し側がキー・添字にする）
+    std::string emitRefBase(const mir::MirPlace& place, const mir::MirFunction& func,
+                            hir::TypePtr& base_type);
+    // 添字ローカルの式（インライン化された値があればそれを使う）
+    std::string emitIndexLocal(mir::LocalId index_local, const mir::MirFunction& func);
     std::string emitConstant(const mir::MirConstant& constant);
 
     // 型解決ヘルパー
@@ -229,6 +234,13 @@ class JSCodeGen {
                                   std::vector<const mir::MirStruct*>* discover = nullptr,
                                   std::unordered_set<std::string>* seen = nullptr) const;
     std::string buildStructCopyHelpers() const;
+    // 集約値を格納先（スライス要素・ユニオンのペイロード・interfaceのbox）へ値コピーする式（ネイティブのmemcpy格納に相当）。
+    // interface値（fat pointer）と外部JSオブジェクトは参照のまま、それ以外はstructCopyExprForの型駆動コピーに委ねる
+    std::string storedValueCopyExpr(const hir::TypePtr& type, const std::string& expr) const;
+    // スライスへの集約格納ビルトイン（cm_slice_push_blob / cm_slice_push_slice）の値引数を格納する値の式へ変換する。
+    // 対象外の呼び出しはargStrをそのまま返す
+    std::string sliceStoreValueExpr(const std::string& funcName, const mir::MirOperand& arg,
+                                    const std::string& argStr, const mir::MirFunction& func);
 
     // ユニオンtypedef名（IU等）を実体のユニオン型へ解決する（変種を引けない名前のままではタグ計算が-1になる）。
     // 既に変種を持つ型・typedefでない型はそのまま返す

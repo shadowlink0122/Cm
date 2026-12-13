@@ -132,6 +132,9 @@ class MIRToLLVM {
     /// Assign文変換（statement/assign.cpp）
     void convertAssignStatement(const mir::MirStatement::AssignData& assign);
 
+    /// placeがタグ付きユニオンのペイロード（field[1]）ならそのユニオン型（__TaggedUnion_名）を返し、それ以外はnullptr（statement/assign.cpp）
+    hir::TypePtr taggedUnionOfPayloadPlace(const mir::MirPlace& place);
+
     /// インラインアセンブリ文変換（statement/asm.cpp）
     void convertAsmStatement(const mir::MirStatement::AsmData& asmData);
 

@@ -1,0 +1,11 @@
+// 名前付き定数で要素数を書いた配列フィールドのEq導出は型検査・展開とも受理する
+const int N = 3;
+
+struct Grid with Eq {
+    int[N] cells;
+    double[N + 1] weights;
+}
+
+int main() {
+    return 0;
+}

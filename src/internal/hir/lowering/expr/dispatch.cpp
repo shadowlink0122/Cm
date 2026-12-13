@@ -328,6 +328,17 @@ HirExprPtr HirLowering::lower_expr(ast::Expr& expr) {
             if (auto* var_ref = std::get_if<std::unique_ptr<HirVarRef>>(&moved->kind)) {
                 if (*var_ref)
                     (*var_ref)->is_moved_from = true;
+            } else if (auto* member = std::get_if<std::unique_ptr<HirMember>>(&moved->kind)) {
+                // フィールド・要素からのmoveは取り出し元をゼロ値へ戻させる（所有者の破棄と二重にならないようにする）
+                if (*member)
+                    (*member)->is_moved_from = true;
+            } else if (auto* index = std::get_if<std::unique_ptr<HirIndex>>(&moved->kind)) {
+                if (*index)
+                    (*index)->is_moved_from = true;
+            } else if (auto* payload = std::get_if<std::unique_ptr<HirEnumPayload>>(&moved->kind)) {
+                // match式の腕で束縛（ペイロード式へ置換済み）をmoveした場合も照合対象のペイロードをゼロ値へ戻させる
+                if (*payload)
+                    (*payload)->is_moved_from = true;
             }
         }
         return moved;

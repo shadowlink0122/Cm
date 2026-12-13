@@ -455,6 +455,10 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                             argStr = "__cm_big(" + argStr + ")";
                         }
                     }
+                    // 集約要素のスライス格納（blob・内側スライスのpush）は参照でなく値コピーを格納する
+                    if (i == 1) {
+                        argStr = sliceStoreValueExpr(funcName, *arg, argStr, func);
+                    }
 
                     // N7: 書式化関数へ渡すwide64型の値はBigIntへ正規化する。
                     // 定数畳み込みでlong定数がNumberリテラルになると基数書式（{x:x}）の
@@ -798,6 +802,10 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                         } else if (funcName.find("cm_slice_push_i64") == 0) {
                             argStr = "__cm_big(" + argStr + ")";
                         }
+                    }
+                    // 集約要素のスライス格納（blob・内側スライスのpush）は参照でなく値コピーを格納する
+                    if (i == 1) {
+                        argStr = sliceStoreValueExpr(funcName, *arg, argStr, func);
                     }
 
                     // N7: 書式化関数へ渡すwide64型の値はBigIntへ正規化する。

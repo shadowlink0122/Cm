@@ -1,0 +1,84 @@
+//! platform: !js|sv
+// 構造体フィールドに置いたペイロード付きenumの実レイアウト回帰
+// 構造体のフィールド型がenum定義の登録前に生成され、ペイロード8バイト超のenumが既定の8バイト領域に切り詰められて後続フィールドと重なっていた
+// __sizeof__ が配列要素の実ストライド（隣接要素のアドレス差）と一致することも確かめる
+import std::io::println;
+
+struct Pt {
+    long x;
+    long y;
+}
+
+enum Big { Nothing, Pos(Pt) }
+
+enum Small { Non, Val(int) }
+
+struct Holder {
+    Big b;
+    int tail;
+}
+
+struct Cell {
+    Small s;
+    int id;
+}
+
+long pos_sum(Big b) {
+    match (b) {
+        Big::Pos(p) => { return p.x + p.y; }
+        Big::Nothing => { return -1; }
+    }
+    return -2;
+}
+
+int small_val(Small s) {
+    match (s) {
+        Small::Val(v) => { return v; }
+        Small::Non => { return -1; }
+    }
+    return -2;
+}
+
+int main() {
+    // ペイロード書き込み後の後続フィールド書き込みがペイロードを壊さないこと
+    Holder h;
+    h.b = Big::Pos(Pt { x: 11 as long, y: 22 as long });
+    h.tail = 99;
+    match (h.b) {
+        Big::Pos(p) => { println("x={p.x} y={p.y} tail={h.tail}"); }
+        Big::Nothing => { println("nothing tail={h.tail}"); }
+    }
+
+    // 固定長配列の各要素が独立していること
+    Holder[3] hs;
+    for (int i = 0; i < 3; i++) {
+        hs[i].b = Big::Pos(Pt { x: (i * 10) as long, y: (i * 100) as long });
+        hs[i].tail = i + 1;
+    }
+    println("hs: {pos_sum(hs[0].b)} {pos_sum(hs[1].b)} {pos_sum(hs[2].b)} tails={hs[0].tail} {hs[1].tail} {hs[2].tail}");
+
+    // __sizeof__ と実ストライドの一致（enumを含む構造体・単独enum）
+    const ulong holder_stride = (&hs[1]) as ulong - (&hs[0]) as ulong;
+    println("Holder: sizeof={__sizeof__(Holder)} stride={holder_stride}");
+
+    Big[2] bs;
+    bs[0] = Big::Nothing;
+    bs[1] = Big::Pos(Pt { x: 5 as long, y: 6 as long });
+    const ulong big_stride = (&bs[1]) as ulong - (&bs[0]) as ulong;
+    println("Big: sizeof={__sizeof__(Big)} stride={big_stride} v={pos_sum(bs[1])}");
+
+    Cell[2] cs;
+    cs[0].s = Small::Val(7);
+    cs[0].id = 70;
+    cs[1].s = Small::Val(8);
+    cs[1].id = 80;
+    const ulong cell_stride = (&cs[1]) as ulong - (&cs[0]) as ulong;
+    println("Cell: sizeof={__sizeof__(Cell)} stride={cell_stride} v={small_val(cs[0].s)} {small_val(cs[1].s)} ids={cs[0].id} {cs[1].id}");
+
+    Small[2] ss;
+    ss[0] = Small::Val(1);
+    ss[1] = Small::Non;
+    const ulong small_stride = (&ss[1]) as ulong - (&ss[0]) as ulong;
+    println("Small: sizeof={__sizeof__(Small)} stride={small_stride} v={small_val(ss[0])} {small_val(ss[1])}");
+    return 0;
+}

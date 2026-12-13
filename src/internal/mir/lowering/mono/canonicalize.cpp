@@ -9,6 +9,7 @@
 #include "internal/mir/lowering/context.hpp"
 #include "internal/mir/lowering/expr.hpp"
 #include "internal/mir/lowering/mono/monomorphization.hpp"
+#include "internal/mir/lowering/zero.hpp"
 
 #include <memory>
 #include <optional>
@@ -122,6 +123,36 @@ void emit_equality(const MirStatement& stmt, LoweringContext& ctx) {
                                             MirRvalue::use(MirOperand::copy(MirPlace{result}))));
 }
 
+// 判定: 初期化子なしで宣言した総称型パラメータのローカルへのゼロ値マーカー代入（let loweringが型未確定のTへ発行したもの）
+bool match_type_param_zero(const MirStatement& stmt, const MirFunction& func) {
+    if (stmt.kind != MirStatement::Assign) {
+        return false;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    if (!ad.rvalue || ad.rvalue->kind != MirRvalue::Use || !ad.place.projections.empty() ||
+        ad.place.local >= func.locals.size()) {
+        return false;
+    }
+    const auto& op = std::get<MirRvalue::UseData>(ad.rvalue->data).operand;
+    if (!op || op->kind != MirOperand::Constant) {
+        return false;
+    }
+    // 特殊化のクローンはオペランド側の型を引き継がないため、定数自身が持つ型でマーカーを判定する
+    const auto* constant = std::get_if<MirConstant>(&op->data);
+    return constant && is_type_param_zero_marker(constant->type);
+}
+
+// 発行: 置換後の型がスカラなら型別ゼロ値を代入する（型の解決とゼロ値の選択は暗黙returnのT戻りの補完と同じ規則を使う）。
+// 構造体・ユニオン・固定長配列はallocaのゼロ初期化とjsの既定値が担うため何も発行しない（元のマーカー代入は分割で切り落とされる）
+void emit_type_param_zero(const MirStatement& stmt, LoweringContext& ctx) {
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    const LocalId dst = ad.place.local;
+    if (auto zero = ctx.zero_constant_for_specialized(ctx.func->locals[dst].type)) {
+        ctx.push_statement(MirStatement::assign(
+            MirPlace{dst}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+    }
+}
+
 // 書き換え規則（判定と発行の組）。特殊化後に正準化が必要な生命令の族はここへ追加する
 struct CanonicalizeRule {
     const char* name;
@@ -131,6 +162,7 @@ struct CanonicalizeRule {
 
 constexpr CanonicalizeRule kRules[] = {
     {"equality", match_equality, emit_equality},
+    {"type_param_zero", match_type_param_zero, emit_type_param_zero},
 };
 
 }  // namespace
@@ -163,6 +195,9 @@ void Monomorphization::canonicalize_specialized_function(MirFunction& func) {
             // 対象文を退避してからブロックを分割する（分割で文の所有権が動くため）
             MirStatementPtr target_stmt = std::move(block->statements[si]);
             LoweringContext ctx(&func);
+            // 規則の発行がlet loweringと同じ型解決（typedef・値enum）を使えるよう、単相化が持つ定義表を渡す
+            ctx.typedef_defs = typedef_defs_;
+            ctx.mir_enums = mir_enums_;
             BlockId cont = ctx.new_block();
             auto* cont_block = func.get_block(cont);
             auto* cur = func.basic_blocks[bi].get();  // new_blockで再取得（vector再確保対策）

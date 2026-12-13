@@ -19,6 +19,9 @@ namespace cm::mir {
 
 // return文のlowering
 void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx) {
+    // return値の式中の右辺値一時（dtor持ち構造体のレシーバ等）は戻り値の確定後・退出クリーンアップ前に破棄する
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     if (ret.value) {
         // 戻り値をlowering
         LocalId return_value = expr_lowering->lower_expression(*ret.value, ctx);
@@ -72,6 +75,7 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
                                                     MirRvalue::use(MirOperand::copy(return_src))));
         }
     }
+    end_stmt_temp_scope(ctx, was_temp_active);
 
     // 関数退出クリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し。?演算子の早期return経路と共有）
     emit_function_exit_cleanup(ctx);
@@ -85,8 +89,11 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
 
 // if文のlowering
 void StmtLowering::lower_if(const hir::HirIf& if_stmt, LoweringContext& ctx) {
-    // 条件をlowering
+    // 条件をlowering（条件式中のdtor持ち構造体の右辺値一時は分岐前に破棄する）
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId cond = expr_lowering->lower_expression(*if_stmt.cond, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
 
     // ブロックを作成
     BlockId then_block = ctx.new_block();
@@ -125,9 +132,12 @@ void StmtLowering::lower_while(const hir::HirWhile& while_stmt, LoweringContext&
     // ループヘッダへジャンプ
     ctx.set_terminator(MirTerminator::goto_block(loop_header));
 
-    // ループヘッダ（条件評価）
+    // ループヘッダ（条件評価。条件式中のdtor持ち構造体の右辺値一時は反復ごとに分岐前で破棄する）
     ctx.switch_to_block(loop_header);
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId cond = expr_lowering->lower_expression(*while_stmt.cond, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
     ctx.set_terminator(
         MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}), {{1, loop_body}}, loop_exit));
 
@@ -166,7 +176,10 @@ void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) 
     // ループヘッダ（条件評価）
     ctx.switch_to_block(loop_header);
     if (for_stmt.cond) {
+        bool was_temp_active = ctx.stmt_temp_scope.active;
+        begin_stmt_temp_scope(ctx, true);
         LocalId cond = expr_lowering->lower_expression(*for_stmt.cond, ctx);
+        end_stmt_temp_scope(ctx, was_temp_active);
         ctx.set_terminator(MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}),
                                                      {{1, loop_body}}, loop_exit));
     } else {
@@ -240,8 +253,11 @@ void StmtLowering::lower_loop(const hir::HirLoop& loop_stmt, LoweringContext& ct
 
 // switch文のlowering
 void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringContext& ctx) {
-    // 判別式をlowering
+    // 判別式をlowering（判別式中のdtor持ち構造体の右辺値一時は分岐前に破棄する。文字列一時はdtor_onlyのため従来どおり対象外）
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId discriminant = expr_lowering->lower_expression(*switch_stmt.expr, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
 
     // 文字列スクルーチニはswitch命令（整数専用）へ落とせないため、
     // 文字列Eq比較の逐次チェーンへ脱糖する（N3。従来はcase定数が整数として発行され

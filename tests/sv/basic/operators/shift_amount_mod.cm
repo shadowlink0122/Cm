@@ -1,0 +1,71 @@
+//! platform: sv
+//! test: one=1, n32=32, n33=33, neg=-16, n34=34, ua=1, c8=8, cm1=-1, n9=9, lv=1, n64=64, uv=1024, t=-128, c9=9, u2=2 -> s1=1, s2=2, s3=1, s4=512, s5=-4, s6=1, s7=512, s8=-64, s9=1073741820, s10=2, s11=128, s12=1, a1=-4, a2=2, k1=1, k2=-4
+
+// シフト量が型幅以上・負のときの意味論の回帰テスト（期待値はjit/native/wasmの実測と同じ）:
+// Cmのシフトはシフト量を演算幅（両オペランドの広い側の幅）で剰余に取るが、SVの<< >>は幅以上のシフト量で全ビットを押し出す。
+// 符号なし型を含む右シフトは実行系と同じく論理シフトになる（SVの>>>は左辺の符号だけで算術シフトを選ぶ）
+
+const int K32 = 1 << 32;
+const int KNEG = -16 >> 34;
+
+#[input] int one = 0;
+#[input] int n32 = 0;
+#[input] int n33 = 0;
+#[input] int neg = 0;
+#[input] int n34 = 0;
+#[input] utiny ua = 0;
+#[input] utiny c8 = 0;
+#[input] tiny cm1 = 0;
+#[input] int n9 = 0;
+#[input] long lv = 0;
+#[input] long n64 = 0;
+#[input] uint uv = 0;
+#[input] tiny t = 0;
+#[input] tiny c9 = 0;
+#[input] uint u2 = 0;
+#[output] int s1 = 0;
+#[output] int s2 = 0;
+#[output] int s3 = 0;
+#[output] int s4 = 0;
+#[output] int s5 = 0;
+#[output] long s6 = 0;
+#[output] uint s7 = 0;
+#[output] int s8 = 0;
+#[output] int s9 = 0;
+#[output] int s10 = 0;
+#[output] int s11 = 0;
+#[output] int s12 = 0;
+#[output] int k1 = 0;
+#[output] int k2 = 0;
+
+// 連続代入（assign宣言）の式も同じ意味論になる
+#[output] assign int a1 = neg >> n34;
+#[output] assign int a2 = one << n33;
+
+void calc() {
+    // int同士: 32で剰余（1 << 32 は 1 << 0）
+    s1 = one << n32;
+    s2 = one << n33;
+    // utiny同士は8で剰余、utinyとintの混在は広い側の32で剰余
+    s3 = (ua << c8) as int;
+    s4 = ua << n9;
+    // 負のシフト量も演算幅でマスクされる（-1 & 7 = 7）
+    s11 = (ua << cm1) as int;
+    // 符号付きの算術右シフト（-16 >> 34 は -16 >> 2）
+    s5 = neg >> n34;
+    s8 = (t >> c9) as int;
+    // longは64で剰余
+    s6 = lv << n64;
+    // 符号なしの論理右シフトと、符号付き左辺と符号なしシフト量の混在（論理シフト）
+    s7 = uv >> n33;
+    s9 = neg >> u2;
+    // 複合代入も同じ
+    int acc = one;
+    acc <<= n33;
+    s10 = acc;
+    // 定数のシフト量でも幅以上なら剰余を取る
+    s12 = one << 32;
+    // グローバルconstのコンパイル時評価も実行時と一致する
+    k1 = K32;
+    k2 = KNEG;
+}

@@ -52,6 +52,10 @@ class ExprLowering : public MirLoweringBase {
                                                    LoweringContext& ctx);
     LocalId lower_index(const hir::HirIndex& idx, LoweringContext& ctx);
     LocalId lower_member(const hir::HirMember& mem, LoweringContext& ctx);
+    // move式で取り出したフィールド・要素の読み出し（取り出し元をゼロ値へ戻す。破棄不要な値・場所化できない式はnullopt。実装はexpr/access.cpp）
+    std::optional<LocalId> lower_moved_place(const hir::HirExpr& expr, LoweringContext& ctx);
+    // match式の腕が束縛をそのまま返す・moveするときのペイロードの取り出し（所有を式の結果へ移す。実装はexpr/construct.cpp）
+    std::optional<LocalId> lower_moved_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx);
     LocalId lower_ternary(const hir::HirTernary& ternary, const hir::TypePtr& expr_type,
                           LoweringContext& ctx);
     LocalId lower_struct_literal(const hir::HirStructLiteral& lit, const hir::TypePtr& expr_type,

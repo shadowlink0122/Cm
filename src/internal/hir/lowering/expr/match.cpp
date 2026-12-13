@@ -59,9 +59,32 @@ HirExprPtr HirLowering::lower_match(ast::MatchExpr& match, TypePtr type) {
         auto bindings = collect_match_bindings(match, arm, scrutinee, scrutinee_type, enum_name);
 
         // このアームの値（パターン束縛は束縛値で置換して参照する）
-        HirExprPtr arm_value = arm.expr_body
-                                   ? lower_expr_with_match_bindings(*arm.expr_body, bindings)
-                                   : make_default_value(type);
+        HirExprPtr arm_value;
+        if (arm.expr_body) {
+            // ペイロードの束縛をそのまま値として返すアーム（r・move r）はペイロードの所有を式の結果へ移す
+            const bool binds_payload =
+                arm.pattern && arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding &&
+                !arm.pattern->binding_name.empty() && arm.pattern->binding_name != "_";
+            ast::Expr* value_body = arm.expr_body.get();
+            if (binds_payload) {
+                if (auto* move_body = value_body->as<ast::MoveExpr>()) {
+                    if (auto* ident = move_body->operand->as<ast::IdentExpr>();
+                        ident && ident->name == arm.pattern->binding_name) {
+                        value_body = move_body->operand.get();
+                    }
+                }
+            }
+            arm_value = lower_expr_with_match_bindings(*value_body, bindings);
+            if (auto* ident = value_body->as<ast::IdentExpr>();
+                binds_payload && ident && ident->name == arm.pattern->binding_name && arm_value) {
+                if (auto* moved = std::get_if<std::unique_ptr<HirEnumPayload>>(&arm_value->kind);
+                    moved && *moved) {
+                    (*moved)->is_moved_from = true;
+                }
+            }
+        } else {
+            arm_value = make_default_value(type);
+        }
 
         auto cond = build_match_arm_condition(scrutinee, scrutinee_type, arm, bindings);
         if (!cond) {

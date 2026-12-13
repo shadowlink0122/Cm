@@ -1,0 +1,8 @@
+// 組み込みOptionフィールドのDebug導出は型検査・展開とも拒否する
+struct Item with Debug {
+    Option<int> label;
+}
+
+int main() {
+    return 0;
+}
