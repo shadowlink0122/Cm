@@ -244,11 +244,37 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
             if (res->via == MethodResolution::Via::GenericDef) {
                 // 引数へ型を注釈する（typed-hir-single-source）。期待型は型引数を代入したパラメータ型
                 // （無名リテラルの型決定にも必要）
+                std::vector<ast::TypePtr> arg_types;
                 for (size_t i = 0; i < member.args.size(); ++i) {
                     ast::TypePtr expected = (i < method_info.param_types.size())
                                                 ? substitute(method_info.param_types[i])
                                                 : nullptr;
-                    infer_type_expecting(*member.args[i], expected);
+                    arg_types.push_back(infer_type_expecting(*member.args[i], expected));
+                }
+                // 個数検査と、レシーバ型の型引数で置換したパラメータ型との整合検査（従来は無検査で、Box<int>のset("two")が文字列ポインタをintとして格納しゴミ値になっていた）。
+                // 型パラメータへ直接渡る実引数の暗黙変換は自由関数の総称呼び出しと同じ規則で変換Castを挿入する
+                std::string arity_err =
+                    method_arity_error(member.member, member.args.size(), method_info);
+                if (!arity_err.empty()) {
+                    error(current_span_, arity_err);
+                } else {
+                    // 構造体の型パラメータはレシーバ型の型引数で確定し、メソッド自身の型パラメータは実引数から推論する
+                    std::vector<std::string> type_params = res->generic_params;
+                    type_params.insert(type_params.end(), method_info.generic_params.begin(),
+                                       method_info.generic_params.end());
+                    GenericBinding binding;
+                    for (size_t j = 0; j < res->generic_params.size() && j < res->type_args.size();
+                         ++j) {
+                        binding.types[res->generic_params[j]] = res->type_args[j];
+                        binding.sources[res->generic_params[j]] = -1;
+                    }
+                    std::vector<bool> diagnosed;
+                    infer_generic_bindings(member.member, /*is_method=*/true, type_params,
+                                           method_info.param_types, member.args, arg_types, binding,
+                                           diagnosed);
+                    check_generic_call_args(member.member, /*is_method=*/true, type_params,
+                                            method_info.param_types, member.args, arg_types,
+                                            binding, diagnosed);
                 }
                 ast::TypePtr return_type = substitute(method_info.return_type);
                 debug::tc::log(debug::tc::Id::Resolved,

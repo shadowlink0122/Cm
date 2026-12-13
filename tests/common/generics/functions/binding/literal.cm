@@ -1,0 +1,36 @@
+// 回帰: 同じ型パラメータへ渡る数値リテラルは、他の実引数や明示型引数で決まる型へ変換して渡す（旧: 先頭の実引数で型が決まり、後続の実引数が未変換のまま渡ってLLVM検証失敗・値の切り詰め・型エラーになっていた）
+import std::io::println;
+
+<T> T second(T a, T b) {
+    return b;
+}
+
+<T: Ord> T maxv(T a, T b) {
+    return a > b ? a : b;
+}
+
+int main() {
+    // リテラルだけが渡る型パラメータは浮動小数を優先して決まる
+    double d = second(0.5, 7);
+    double h = second(0.5, 7) / 2;
+    double e = second(7, 0.5);
+    println("d={d} h={h} e={e}");
+
+    // 整数リテラルは変数で決まる型（long）へ合わせる
+    long big = 3000000000;
+    long m1 = maxv(1, big);
+    long m2 = maxv(big, 1);
+    long m3 = second(big, 1);
+    println("m1={m1} m2={m2} m3={m3}");
+
+    // 浮動小数リテラルはfloat変数で決まる型へ合わせる
+    float f = 1.5;
+    float g = maxv(f, 2.25);
+    println("g={g}");
+
+    // 明示型引数の型へ実引数を変換する
+    double x = second<double>(1, 3) / 2;
+    long y = second<long>(5, 3000000000);
+    println("x={x} y={y}");
+    return 0;
+}

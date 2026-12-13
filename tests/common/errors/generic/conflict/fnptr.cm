@@ -1,0 +1,13 @@
+// 回帰: 関数ポインタ引数のシグネチャでTの束縛が食い違う呼び出しはコンパイルエラーになる（long要素の配列へintを受け取るラムダは渡せない）
+import std::io::println;
+
+<T> T apply_first(T[] xs, T*(T) f) {
+    return f(xs[0]);
+}
+
+int main() {
+    long[] xs = [3000000000, 2];
+    long r = apply_first(xs, (int x) => x + 1);
+    println("r={r}");
+    return 0;
+}

@@ -1700,6 +1700,12 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
+    // TcGenericTypeParamConflict
+    {"Conflicting types for type parameter '{0}' in call to generic function '{1}': '{3}' from argument {2}, but '{5}' from argument {4}",
+     "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' の型が矛盾しています: 引数{2}からは '{3}'、引数{4}からは '{5}' と推論されます"},
+    // TcGenericTypeParamConflictExplicit
+    {"Conflicting types for type parameter '{0}' in call to generic function '{1}': explicitly specified as '{2}', but '{4}' from argument {3}",
+     "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' の型が矛盾しています: '{2}' と明示指定されていますが、引数{3}からは '{4}' と推論されます"},
     // TcCannotReturnCapturingClosure
     {"Cannot return a capturing closure: closures lose their captured environment when returned as values (call it within the defining scope, or use builtin higher-order methods like map/filter)",
      "キャプチャ付きクロージャをreturnで返せません: クロージャは値として返すとキャプチャ環境を失います（定義スコープ内で直接呼び出すか、map/filter等の組み込み高階メソッドを使用してください）"},

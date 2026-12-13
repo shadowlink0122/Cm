@@ -38,12 +38,43 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         }
     }
 
+    // 型が型パラメータを含むか（要素型・戻り値型・型引数・引数型を再帰的に辿る）
+    std::function<bool(const ast::TypePtr&, const std::string&)> mentions_param =
+        [&](const ast::TypePtr& t, const std::string& name) -> bool {
+        if (!t)
+            return false;
+        if (t->name == name || ast::type_to_string(*t) == name)
+            return true;
+        if (mentions_param(t->element_type, name) || mentions_param(t->return_type, name))
+            return true;
+        for (const auto& a : t->type_args)
+            if (mentions_param(a, name))
+                return true;
+        for (const auto& p : t->param_types)
+            if (mentions_param(p, name))
+                return true;
+        return false;
+    };
+    auto mentions_any_param = [&](const ast::TypePtr& t) {
+        for (const auto& name : type_params) {
+            if (mentions_param(t, name)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     // 引数の型を推論
     std::vector<ast::TypePtr> arg_types;
     for (size_t i = 0; i < call.args.size(); ++i) {
         ast::TypePtr expected;
-        if (!explicit_args.empty() && i < sym->param_types.size()) {
-            expected = substitute_generic_type(sym->param_types[i], type_params, explicit_args);
+        if (i < sym->param_types.size()) {
+            if (!explicit_args.empty()) {
+                expected = substitute_generic_type(sym->param_types[i], type_params, explicit_args);
+            } else if (!mentions_any_param(sym->param_types[i])) {
+                // 型パラメータを含まない仮引数は非総称の呼び出しと同じく仮引数型を期待型にする（無名構造体リテラル・nullの型決定）
+                expected = sym->param_types[i];
+            }
         }
         arg_types.push_back(expected ? infer_type_expecting(*call.args[i], expected)
                                      : infer_type(*call.args[i]));
@@ -68,80 +99,22 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         return ast::make_error();
     }
 
-    // 型パラメータをセットに変換
-    std::set<std::string> type_param_set(type_params.begin(), type_params.end());
-
-    // 型パラメータの推論（宣言型と実引数型を構造再帰でマッチし、宣言側の型変数へ実引数の対応部分型を束縛する）
+    // 型パラメータの推論（宣言型と実引数型を構造再帰でマッチし、宣言側の型変数へ実引数の対応部分型を束縛する。generic/binding.cpp）
     // R3: 従来は「T」「Box<T>」「Node<T>*」の3ケースを個別に扱い、裸の型変数へのポインタ「T*」・配列「T[]」・多段「T**」が漏れて型未解決のままcodegenに落ちSIGSEGVしていた
-    std::unordered_map<std::string, ast::TypePtr> inferred_types;
-    std::function<void(const ast::TypePtr&, const ast::TypePtr&)> unify =
-        [&](const ast::TypePtr& param_type, const ast::TypePtr& arg_type) {
-            if (!param_type || !arg_type)
-                return;
-            std::string param_str = ast::type_to_string(*param_type);
-            // 宣言側が型変数そのもの: 実引数型を束縛（先勝ち）
-            if (type_param_set.count(param_str)) {
-                if (inferred_types.find(param_str) == inferred_types.end()) {
-                    inferred_types[param_str] = arg_type;
-                    debug::tc::log(debug::tc::Id::Resolved,
-                                   "Inferred " + param_str + " = " + ast::type_to_string(*arg_type),
-                                   debug::Level::Debug);
-                }
-                return;
-            }
-            // ポインタ・参照・配列: 要素型を剥がして再帰（T* ↔ int*、T[] ↔ int[]、T** ↔ int**）
-            if ((param_type->kind == ast::TypeKind::Pointer ||
-                 param_type->kind == ast::TypeKind::Reference ||
-                 param_type->kind == ast::TypeKind::Array) &&
-                param_type->kind == arg_type->kind) {
-                unify(param_type->element_type, arg_type->element_type);
-                return;
-            }
-            // 関数ポインタ: 戻り値型と引数型を対で再帰（U*(T) ↔ double*(int)。fnptr戻り値位置にのみ現れる型パラメータもここで束縛する）
-            if (param_type->kind == ast::TypeKind::Function &&
-                arg_type->kind == ast::TypeKind::Function) {
-                unify(param_type->return_type, arg_type->return_type);
-                for (size_t j = 0;
-                     j < param_type->param_types.size() && j < arg_type->param_types.size(); ++j) {
-                    unify(param_type->param_types[j], arg_type->param_types[j]);
-                }
-                return;
-            }
-            // ジェネリック構造体: 同名なら型引数を1対1で再帰（Box<T> ↔ Box<int>）
-            if (param_type->kind == ast::TypeKind::Struct && !param_type->type_args.empty() &&
-                arg_type->kind == ast::TypeKind::Struct && param_type->name == arg_type->name) {
-                for (size_t j = 0;
-                     j < param_type->type_args.size() && j < arg_type->type_args.size(); ++j) {
-                    unify(param_type->type_args[j], arg_type->type_args[j]);
-                }
-            }
-        };
-    // 明示型引数（mapv<int, double>等）を先に束縛する（unifyは先勝ちなので明示指定が推論結果より優先され、従来の推論結果上書きによる明示指定の喪失も防ぐ）
+    // 明示型引数（mapv<int, double>等）を先に束縛する（束縛は先勝ちなので明示指定が推論結果より優先され、従来の推論結果上書きによる明示指定の喪失も防ぐ）
+    GenericBinding binding;
     for (size_t i = 0; i < explicit_args.size() && i < type_params.size(); ++i) {
-        inferred_types[type_params[i]] = explicit_args[i];
+        binding.types[type_params[i]] = explicit_args[i];
+        binding.sources[type_params[i]] = -1;
     }
-    for (size_t i = 0; i < arg_types.size(); ++i) {
-        unify(sym->param_types[i], arg_types[i]);
-    }
+    std::vector<bool> diagnosed;
+    const bool binding_conflict =
+        infer_generic_bindings(func_name, /*is_method=*/false, type_params, sym->param_types,
+                               call.args, arg_types, binding, diagnosed);
+    auto& inferred_types = binding.types;
 
     // 引数位置に現れる型パラメータが束縛できなかった場合は診断で停止する（従来は無診断のままmonoが既定intで偽特殊化し、double/longはゴミ値・stringはSIGSEGVになっていた）
     // 戻り値型にのみ現れる型パラメータは代入先からの単相化時推論に委ねる従来挙動を維持する
-    std::function<bool(const ast::TypePtr&, const std::string&)> mentions_param =
-        [&](const ast::TypePtr& t, const std::string& name) -> bool {
-        if (!t)
-            return false;
-        if (t->name == name || ast::type_to_string(*t) == name)
-            return true;
-        if (mentions_param(t->element_type, name) || mentions_param(t->return_type, name))
-            return true;
-        for (const auto& a : t->type_args)
-            if (mentions_param(a, name))
-                return true;
-        for (const auto& p : t->param_types)
-            if (mentions_param(p, name))
-                return true;
-        return false;
-    };
     for (const auto& param_name : type_params) {
         if (inferred_types.count(param_name) > 0)
             continue;
@@ -152,6 +125,16 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                 return ast::make_error();
             }
         }
+    }
+
+    // 推論済みの束縛で置換した仮引数型と実引数型の整合を検査する（従来は先勝ちの束縛と食い違う後続の実引数を黙って無視し、second(1, "two")のintへ文字列ポインタが渡りゴミ値になっていた）。
+    // 型パラメータへ直接渡る実引数の暗黙変換は変換Castとして挿入され、実引数型から推論し直す単相化も同じ束縛を得る
+    const bool arg_mismatch =
+        check_generic_call_args(func_name, /*is_method=*/false, type_params, sym->param_types,
+                                call.args, arg_types, binding, diagnosed);
+    if (binding_conflict || arg_mismatch) {
+        // 矛盾した束縛から戻り値型を決めると代入先等で二次的な型エラーが連鎖するため、呼び出し式はエラー型にする
+        return ast::make_error();
     }
 
     // 推論された型情報を保存（後でモノモーフィゼーションで使用）
