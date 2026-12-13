@@ -15,6 +15,7 @@ extern void cm_string_free(char* str);
 #include "../../../common/runtime/common.h"
 
 // Forward declarations
+size_t cm_string_byte_len(const char* s);
 char* cm_format_int(int value);
 char* cm_format_uint(unsigned int value);
 char* cm_format_long(long long value);
@@ -29,10 +30,8 @@ static inline void cm_print_str(const char* str) {
     // no_std: 出力は無効化（将来的にカスタムコールバックを実装可能）
     (void)str;
 #else
-    size_t len = 0;
-    const char* p = str;
-    while (*p++) len++;
-    cm_write_stdout(str, len);
+    // ヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
+    cm_write_stdout(str, cm_string_byte_len(str));
 #endif
 }
 

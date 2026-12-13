@@ -40,18 +40,20 @@ static void wasm_write_stderr(const char* str, size_t len) {
 // ============================================================
 // String Output
 // ============================================================
+// 文字列はヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
 void cm_print_string(const char* str) {
     if (str) {
-        size_t len = wasm_strlen(str);
+        size_t len = cm_string_byte_len(str);
         wasm_write_stdout(str, len);
     }
 }
 
 // {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
 // （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
+// cm_print_stringと同じくヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
 void cm_println_string(const char* str) {
     if (str) {
-        size_t len = wasm_strlen(str);
+        size_t len = cm_string_byte_len(str);
         wasm_write_stdout(str, len);
     }
     wasm_write_stdout("\n", 1);

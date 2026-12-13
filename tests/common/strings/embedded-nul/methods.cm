@@ -1,0 +1,94 @@
+//! platform: !sv
+// NUL混入文字列に対する文字列メソッド・補間・連結・文字列配列操作が全バイトを保持する回帰。
+// 従来はnative/jit/wasmのランタイムがNUL終端走査でNUL以降を落とし、全バイトを保持するjsと結果が分裂していた
+import std::io::println;
+import std::strings::from_bytes;
+import std::strings::StringBuilder;
+
+string make2(int a, int b) {
+    utiny[] raw = [];
+    raw.push(a as utiny);
+    raw.push(b as utiny);
+    return from_bytes(raw);
+}
+
+string make3(int a, int b, int c) {
+    utiny[] raw = [];
+    raw.push(a as utiny);
+    raw.push(b as utiny);
+    raw.push(c as utiny);
+    return from_bytes(raw);
+}
+
+int main() {
+    // "A\0B"
+    string s = make3(65, 0, 66);
+
+    // 大文字・小文字化はNULの後ろも変換して保持する
+    string up = make3(97, 0, 98).toUpperCase();
+    println("upper={up.byte_len()} {up.byte_at(2)}");
+    string low = s.toLowerCase();
+    println("lower={low.byte_len()} {low.byte_at(2)}");
+
+    // trimは両端の空白だけを除き、内側のNULと後続を残す
+    string padded = " " + s + " ";
+    string trimmed = padded.trim();
+    println("trim={trimmed.byte_len()} {trimmed.byte_at(2)}");
+
+    // repeat・replaceはNULを越えて全バイトを扱う（不一致時の複製も全バイト）
+    string twice = s.repeat(2);
+    println("repeat={twice.byte_len()} {twice.byte_at(5)}");
+    string replaced = s.replace("B", "C");
+    println("replace={replaced.byte_len()} {replaced.byte_at(2)}");
+    string unchanged = s.replace("Z", "Y");
+    println("replace_nomatch={unchanged.byte_len()} {unchanged.byte_at(2)}");
+
+    // startsWith・endsWithはNULを含む接頭辞・接尾辞も全バイトで照合する
+    const bool ends_b = s.endsWith("B");
+    println("endsWith={ends_b}");
+    const bool starts_same = s.startsWith(make2(65, 0));
+    println("startsWith_nul={starts_same}");
+    const bool starts_diff = s.startsWith(make3(65, 0, 67));
+    println("startsWith_diff={starts_diff}");
+
+    // last()はバイト長から末尾を求める
+    const char tail = s.last();
+    println("last={tail as int}");
+
+    // chars()はNULも1コードポイントとして列挙する
+    uint[] cps = s.chars();
+    println("chars={cps.len()} {cps[2]}");
+
+    // 補間はNULを含む値を挿入しても後続のプレースホルダと末尾を保持する
+    const int n = 7;
+    string interp = "v={s}!{n}";
+    println("interp={interp.byte_len()} {interp.byte_at(4)} {interp.byte_at(6)}");
+    string aligned = "[{s:>5}]";
+    println("interp_align={aligned.byte_len()} {aligned.byte_at(5)}");
+
+    // char '\0'は補間・連結で1バイトの文字として残る
+    const char zero = '\0';
+    string zero_interp = "x{zero}y";
+    println("interp_char={zero_interp.byte_len()} {zero_interp.byte_at(2)}");
+    string zero_concat = "x" + zero;
+    println("concat_char={zero_concat.byte_len()}");
+
+    // StringBuilderはNULを含む文字列も全バイト追記する
+    StringBuilder sb();
+    sb.append(s);
+    sb.append("!");
+    string built = sb.to_string();
+    println("builder={built.byte_len()} {built.byte_at(3)}");
+
+    // 文字列配列の検索・ソートは要素をNULの後ろまで比較する
+    string[] items = [];
+    items.push(make3(65, 0, 67));
+    items.push(s);
+    const int found = items.indexOf(s);
+    println("indexOf={found}");
+    const bool has_other = items.includes(make3(65, 0, 68));
+    println("includes={has_other}");
+    string[] sorted = items.sort();
+    println("sort={sorted[0].byte_at(2)} {sorted[1].byte_at(2)}");
+    return 0;
+}
