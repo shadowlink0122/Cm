@@ -2,6 +2,7 @@
 
 #include "context.hpp"
 
+#include "internal/base/taggedunion.hpp"
 #include "internal/base/target.hpp"
 #include "internal/syntax/ast/convkind.hpp"
 #include "internal/syntax/ast/typekey.hpp"
@@ -906,7 +907,7 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
                         *e, [this](const hir::TypePtr& ft) { return layout_size(ft); },
                         [this](const hir::TypePtr& ft) { return layout_align(ft); });
                 }
-                return align_to(4 + 8, 4);
+                return cm::tagged_union::alloc_size(cm::tagged_union::kMinPayload);
             }
             // フィールドを自然アライメントで並べたCレイアウトのサイズ（ジェネリックは置換済みフィールドで測る）
             if (auto fields = struct_layout_fields(struct_defs, t)) {
