@@ -477,6 +477,11 @@ char* __builtin_string_toLowerCase(const char* str) {
     return result;
 }
 
+// trimが除去する空白集合（スペースと\t・\n・\v・\f・\rの9〜13）。std::strings::chars::is_spaceと同じ集合で全バックエンド共通
+static inline bool cm_is_trim_space(unsigned char c) {
+    return c == ' ' || (c >= 9 && c <= 13);
+}
+
 char* __builtin_string_trim(const char* str) {
     if (!str) {
         char* empty = cm_str_alloc(0);
@@ -485,10 +490,8 @@ char* __builtin_string_trim(const char* str) {
     }
     size_t len = cm_string_byte_len(str);
     size_t start = 0, end = len;
-    while (start < len && (str[start] == ' ' || str[start] == '\t' || 
-           str[start] == '\n' || str[start] == '\r')) start++;
-    while (end > start && (str[end-1] == ' ' || str[end-1] == '\t' || 
-           str[end-1] == '\n' || str[end-1] == '\r')) end--;
+    while (start < len && cm_is_trim_space((unsigned char)str[start])) start++;
+    while (end > start && cm_is_trim_space((unsigned char)str[end - 1])) end--;
     size_t result_len = end - start;
     char* result = cm_str_alloc(result_len);
     for (size_t i = 0; i < result_len; i++) {

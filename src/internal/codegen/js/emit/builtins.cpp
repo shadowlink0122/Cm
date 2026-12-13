@@ -429,7 +429,12 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".replace(/[A-Z]/g, (c) => c.toLowerCase())";
     }
     if (name == "__builtin_string_trim" && argStrs.size() >= 1) {
-        return argStrs[0] + ".trim()";
+        // 除去する空白はスペースと\t・\n・\v・\f・\r（std::strings::chars::is_spaceと同じ集合）に限定し、NBSPやU+3000等のUnicode空白も除去するString.prototype.trimは使わずにnative/wasmと揃える
+        // 末尾側も線形走査にして、正規表現による末尾空白除去の二乗時間を避ける
+        const std::string ws = "\" \\t\\n\\v\\f\\r\"";
+        return "((s) => { let a = 0; let b = s.length; while (a < b && " + ws +
+               ".includes(s.charAt(a))) a++; while (b > a && " + ws +
+               ".includes(s.charAt(b - 1))) b--; return s.slice(a, b); })(" + argStrs[0] + ")";
     }
     if (name == "__builtin_string_startsWith" && argStrs.size() >= 2) {
         return argStrs[0] + ".startsWith(" + argStrs[1] + ")";
