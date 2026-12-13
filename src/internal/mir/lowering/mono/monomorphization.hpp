@@ -162,6 +162,12 @@ class Monomorphization : public MirLoweringBase {
     std::string make_specialized_name(const std::string& base_name,
                                       const std::vector<hir::TypePtr>& type_args) const;
 
+    // 特殊化クローン内の呼び出し名に埋め込まれた型パラメータを型ツリーとして置換し、特殊化シンボル名へ書き換える
+    // 対象は表示形Box<Box<T>>__makeやフラット形Box__Box$1$1$T__get等で、置換対象を含まない名前はそのまま返す
+    std::string substitute_callee_type_params(
+        const std::string& callee,
+        const std::unordered_map<std::string, hir::TypePtr>& type_subst) const;
+
     // インターフェース型かチェック
     bool is_interface_type(const std::string& type_name) const;
 

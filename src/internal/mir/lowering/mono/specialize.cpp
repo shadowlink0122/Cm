@@ -55,9 +55,6 @@ void Monomorphization::generate_generic_specializations(
 
         // 型置換マップを作成（パラメータ名→型引数ツリー。名前からの型復元は行わない）
         std::unordered_map<std::string, hir::TypePtr> type_subst;
-        // 型名置換マップ（クローン本体内のマングル済み呼び出し名の書き換え用。
-        // arg_symbol_keyのフラット規約でエンコードし、次パスのスキャンが同じ規約で復元する）
-        std::unordered_map<std::string, std::string> type_name_subst;
 
         // 型パラメータ名の取得: 総称関数はgeneric_params、implメソッドは総称シンボル名の<...>部
         std::vector<std::string> param_names;
@@ -77,7 +74,6 @@ void Monomorphization::generate_generic_specializations(
         }
         for (size_t i = 0; i < param_names.size() && i < type_args.size(); ++i) {
             type_subst[param_names[i]] = type_args[i];
-            type_name_subst[param_names[i]] = arg_symbol_key(type_args[i]);
             debug_msg("MONO", "Type substitution: " + param_names[i] + " -> " +
                                   get_type_name(type_args[i]));
         }
@@ -189,10 +185,13 @@ void Monomorphization::generate_generic_specializations(
                 }
             }
 
-            // 終端命令をコピー（型置換を適用してメソッド呼び出しを書き換え）
+            // 終端命令をコピーし、呼び出し名に埋め込まれた型パラメータを型ツリーで置換して特殊化シンボル名へ書き換える
+            // 次パスのスキャンは書き換え後の名前から同じ規約で型引数を復元する
             if (block->terminator) {
                 new_block->terminator =
-                    clone_terminator_with_subst(block->terminator, type_name_subst);
+                    clone_terminator_with_subst(block->terminator, [&](const std::string& callee) {
+                        return substitute_callee_type_params(callee, type_subst);
+                    });
             }
 
             specialized->basic_blocks.push_back(std::move(new_block));

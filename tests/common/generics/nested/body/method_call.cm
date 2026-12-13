@@ -1,0 +1,74 @@
+//! platform: !sv
+// 総称関数の本体から、型パラメータを含むネスト総称レシーバ（MBox<MBox<T>>等）のメソッドを呼ぶ
+// 呼び出し名の$エンコード部分（MBox$1$1$T）に埋め込まれたTも特殊化時に実型へ置換されることを確かめる
+import std::io::println;
+
+struct MBox<T> {
+    T v;
+}
+
+impl<T> MBox<T> {
+    T get() {
+        return self.v;
+    }
+
+    void set(T x) {
+        self.v = x;
+    }
+}
+
+struct Pair<A, B> {
+    A a;
+    B b;
+}
+
+impl<A, B> Pair<A, B> {
+    B second() {
+        return self.b;
+    }
+}
+
+<T> T unwrap2(MBox<MBox<T>> bb) {
+    MBox<T> inner = bb.get();
+    return inner.get();
+}
+
+<T> MBox<MBox<T>> replace_inner(MBox<MBox<T>> bb, T x) {
+    MBox<T> inner;
+    inner.set(x);
+    bb.set(inner);
+    return bb;
+}
+
+<K, V> V inner_second(MBox<Pair<K, MBox<V>>> holder) {
+    Pair<K, MBox<V>> p = holder.get();
+    MBox<V> m = p.second();
+    return m.get();
+}
+
+int main() {
+    MBox<int> bi;
+    bi.v = 5;
+    MBox<MBox<int>> bb;
+    bb.v = bi;
+    println("u={unwrap2(bb)}");
+
+    MBox<string> si;
+    si.v = "s";
+    MBox<MBox<string>> bs;
+    bs.v = si;
+    println("us={unwrap2(bs)}");
+
+    MBox<MBox<int>> rb = replace_inner(bb, 9);
+    println("r={rb.v.v}");
+
+    MBox<double> md;
+    md.v = 1.5;
+    Pair<int, MBox<double>> p;
+    p.a = 1;
+    p.b = md;
+    MBox<Pair<int, MBox<double>>> holder;
+    holder.v = p;
+    println("is={inner_second(holder)}");
+    return 0;
+}

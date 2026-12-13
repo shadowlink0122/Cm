@@ -1,0 +1,14 @@
+//! platform: !sv
+// importした総称関数の本体から、ネスト総称レシーバの静的メソッドを呼ぶ（モジュール境界をまたぐ特殊化）
+import std::io::println;
+import ./lib/mbox::{MBox, double_wrap};
+
+int main() {
+    MBox<int> bi = MBox<int>::make(42);
+    println("bi={bi.get()}");
+    MBox<MBox<int>> bb = double_wrap(7);
+    println("bb={bb.get().get()}");
+    MBox<MBox<string>> bs = double_wrap("s");
+    println("bs={bs.get().get()}");
+    return 0;
+}
