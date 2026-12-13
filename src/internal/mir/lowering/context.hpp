@@ -269,6 +269,10 @@ class LoweringContext {
     // 非ユニオンはnumeric→固定長配列→スライスの順で既存ヘルパを連鎖する。変換不要ならvalueをそのまま返す
     LocalId coerce_to_expected(LocalId value, const hir::TypePtr& expected);
 
+    // 値型value_typeを宛先型expectedへ合わせるときにcoerce_to_expectedが変換を挿入するかを、同じ分類表で判定する。
+    // moveエイリアスのように「変換が不要な場合に限り新しいローカルへの格納を省く」経路の可否判定に使う
+    bool needs_implicit_conversion(const hir::TypePtr& value_type, const hir::TypePtr& expected);
+
     // LLVMのDataLayout（自然アライメント）と一致する型サイズ/アライメントを計算する
     // スライスのblob要素サイズ算出用（calculate_type_sizeは見積もりでありレイアウト非互換）
     int64_t layout_size(const hir::TypePtr& type) const;
