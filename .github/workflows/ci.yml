@@ -412,11 +412,11 @@ jobs:
 
   # ========================================
   # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E
-  # （cm test コマンド / i18nメッセージ / linter機能テスト / サニタイザ）
+  # （cm test コマンド / libsの単体テスト / i18nメッセージ / linter機能テスト / サニタイザ）
   # サニタイザはOS依存が強い（ASan/TSanランタイム・MSanのLinux限定）ため両OSで検証する
   # ========================================
   tooling-test:
-    name: Tooling (cm test / i18n / lint / sanitize / ts) (${{ matrix.os }})
+    name: Tooling (cm test / libs / i18n / lint / sanitize / ts) (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
@@ -450,6 +450,10 @@ jobs:
 
       - name: Run cm test command E2E
         run: make test-cm-test
+
+      # libsのimport検査と単体テスト（libs/**/*_test.cm）。libmなどOS側のライブラリの実装差で結果が変わりうるため両OSで実行する
+      - name: Run libs tests
+        run: make test-libs
 
       - name: Run i18n message E2E
         run: make test-i18n
