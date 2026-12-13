@@ -1,0 +1,4 @@
+Type 'Sq' does not implement method 'area' required by interface 'Shape'
+Method 'scale' of type 'Sq' does not match the signature declared in interface 'Shape': expected 'double scale(int)', found 'int scale(int)'
+Operator '==' of type 'Sq' does not match the signature declared in interface 'Same': expected 'operator bool ==(Sq)', found 'operator bool ==(int)'
+Type 'Ci' does not implement operator '==' required by interface 'Same'

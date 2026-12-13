@@ -116,6 +116,10 @@ run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"
 run_case q4-undeclared-iface-en "$CM" check "$DIR/q4_undeclared_interface.cm"
 run_case q4-undeclared-iface-ja "$CM" check --lang=ja "$DIR/q4_undeclared_interface.cm"
 
+# ---------- implのインターフェース適合性検査（実装漏れ・シグネチャ不一致） ----------
+run_case impl-conformance-en "$CM" check "$DIR/conformance.cm"
+run_case impl-conformance-ja "$CM" check --lang=ja "$DIR/conformance.cm"
+
 # ---------- プリプロセッサの閉じ忘れ診断（R6） ----------
 run_case r6-unclosed-en "$CM" check "$DIR/r6_unclosed_ifdef.cm"
 run_case r6-unclosed-ja "$CM" check --lang=ja "$DIR/r6_unclosed_ifdef.cm"

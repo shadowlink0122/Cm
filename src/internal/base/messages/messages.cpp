@@ -1342,6 +1342,18 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcDuplicateMethodOnType
     {"Duplicate method: '{0}' already has method '{1}'",
      "メソッドが重複しています: '{0}' には既にメソッド '{1}' が定義されています"},
+    // TcImplMissingInterfaceMethod
+    {"Type '{0}' does not implement method '{1}' required by interface '{2}'",
+     "型 '{0}' はインターフェース '{2}' が要求するメソッド '{1}' を実装していません"},
+    // TcImplMissingInterfaceOperator
+    {"Type '{0}' does not implement operator '{1}' required by interface '{2}'",
+     "型 '{0}' はインターフェース '{2}' が要求する演算子 '{1}' を実装していません"},
+    // TcImplMethodSignatureMismatch
+    {"Method '{1}' of type '{0}' does not match the signature declared in interface '{2}': expected '{3}', found '{4}'",
+     "型 '{0}' のメソッド '{1}' のシグネチャがインターフェース '{2}' の宣言と一致しません（期待: '{3}'、実際: '{4}'）"},
+    // TcImplOperatorSignatureMismatch
+    {"Operator '{1}' of type '{0}' does not match the signature declared in interface '{2}': expected '{3}', found '{4}'",
+     "型 '{0}' の演算子 '{1}' のシグネチャがインターフェース '{2}' の宣言と一致しません（期待: '{3}'、実際: '{4}'）"},
     // TcUndefinedTypeGlobalVariable
     {"Undefined type: '{0}' for global variable '{1}'",
      "未定義の型: グローバル変数 '{1}' の '{0}'"},

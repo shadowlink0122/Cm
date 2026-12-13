@@ -66,6 +66,8 @@ class TypeChecker {
     void check_namespace(ast::ModuleDecl& mod, const std::string& parent_namespace);
     void register_impl(ast::ImplDecl& impl);
     void check_impl(ast::ImplDecl& impl);
+    // impl T for I がインターフェースIの全メソッド・演算子を一致するシグネチャで実装しているか検査する（decl/conformance.cpp）
+    void check_impl_conformance(const ast::ImplDecl& impl, const std::string& type_name);
     void register_enum(ast::EnumDecl& en);
     void register_typedef(ast::TypedefDecl& td);
     void check_import(ast::ImportDecl& import);
@@ -372,6 +374,9 @@ class TypeChecker {
 
     // インターフェースのメソッド情報 (インターフェース名 → メソッド名 → メソッド情報)
     std::unordered_map<std::string, std::unordered_map<std::string, MethodInfo>> interface_methods_;
+
+    // ソース上で宣言されたインターフェース（インターフェース名 → 宣言）。impl適合性検査が型パラメータ・演算子シグネチャを参照する
+    std::unordered_map<std::string, const ast::InterfaceDecl*> interface_decls_;
 
     // enum値のキャッシュ (EnumName::MemberName -> value)
     std::unordered_map<std::string, int64_t> enum_values_;
