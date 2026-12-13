@@ -1,6 +1,7 @@
 // MIR lowering - 基本式（リテラル・変数参照・三項演算子）
 
 #include "internal/base/debug.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/expr.hpp"
 
 #include <functional>
@@ -342,6 +343,11 @@ LocalId ExprLowering::lower_var_ref(const hir::HirVarRef& var, const hir::TypePt
     LocalId temp = ctx.new_temp(var_type);
     ctx.push_statement(
         MirStatement::assign(MirPlace{temp}, MirRvalue::use(MirOperand::copy(MirPlace{local}))));
+
+    // 所有しないビュー（場所式のmatch対象・ポインタ先のペイロード束縛）から取り出した場合は実体側をゼロ値へ戻す
+    if (var.is_moved_from) {
+        drop::release_moved_local(ctx, local);
+    }
 
     return temp;
 }

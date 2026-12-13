@@ -27,8 +27,18 @@ LocalId ExprLowering::lower_expression(const hir::HirExpr& expr, LoweringContext
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirCall>>) {
                 return lower_call(*expr_ptr, expr.type, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirIndex>>) {
+                if (expr_ptr->is_moved_from) {
+                    if (auto moved = lower_moved_place(expr, ctx)) {
+                        return *moved;
+                    }
+                }
                 return lower_index(*expr_ptr, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirMember>>) {
+                if (expr_ptr->is_moved_from) {
+                    if (auto moved = lower_moved_place(expr, ctx)) {
+                        return *moved;
+                    }
+                }
                 return lower_member(*expr_ptr, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirTernary>>) {
                 return lower_ternary(*expr_ptr, expr.type, ctx);

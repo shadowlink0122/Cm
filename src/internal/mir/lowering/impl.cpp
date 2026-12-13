@@ -3,6 +3,7 @@
 #include "internal/base/mangle.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 #include "lowering.hpp"
@@ -377,47 +378,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     return mir_func;
 }
 
-// デストラクタ呼び出しを生成
+// デストラクタ呼び出しを生成（暗黙の関数終端。明示returnと同じくselfを参照渡しする共通実装を使う）
 void MirLowering::emit_destructors(LoweringContext& ctx) {
-    auto destructor_vars = ctx.get_all_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
-        // ネストジェネリック型名の正規化（Vector<int> → Vector__int）
-        std::string normalized_name = type_name;
-        if (normalized_name.find('<') != std::string::npos) {
-            std::string result;
-            for (char c : normalized_name) {
-                if (c == '<' || c == '>') {
-                    if (c == '<')
-                        result += "__";
-                } else if (c == ',' || c == ' ') {
-                    // カンマと空白は省略
-                } else {
-                    result += c;
-                }
-            }
-            normalized_name = result;
-        }
-        std::string dtor_name = normalized_name + "__dtor";
-
-        // デストラクタ呼び出しを生成
-        std::vector<MirOperandPtr> args;
-        args.push_back(MirOperand::copy(MirPlace{local_id}));
-
-        BlockId success_block = ctx.new_block();
-
-        auto func_operand = MirOperand::function_ref(dtor_name);
-        auto call_term = std::make_unique<MirTerminator>();
-        call_term->kind = MirTerminator::Call;
-        call_term->data = MirTerminator::CallData{std::move(func_operand),
-                                                  std::move(args),
-                                                  std::nullopt,  // void戻り値
-                                                  success_block,
-                                                  std::nullopt,
-                                                  "",
-                                                  "",
-                                                  false};  // 通常の関数呼び出し
-        ctx.set_terminator(std::move(call_term));
-        ctx.switch_to_block(success_block);
+    for (const auto& [local_id, type_name] : ctx.get_all_destructor_vars()) {
+        drop::emit_drop_registered(ctx, local_id, type_name);
     }
 }
 

@@ -25,7 +25,7 @@ int main() {
     Resource a(1);
     Resource b = move a;
 
-    // move代入: cのdtorは走らない（h.rはlet宣言でないためdtor登録されず、フィールドへ移した資源はここでは追跡されない）
+    // move代入: cのdtorは走らず、h.rへ移した資源はhの破棄で1回だけ破棄される
     Resource c(2);
     Holder h;
     h.r = move c;

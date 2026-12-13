@@ -57,6 +57,10 @@ class LoweringContext {
     // デストラクタを持つ変数の追跡（スコープごと）
     std::vector<std::vector<std::pair<LocalId, std::string>>> destructor_vars;
 
+    // 所有しないビュー（場所式のmatch対象の複製・ポインタ先のペイロード束縛）→ 実体の場所。
+    // ビューからmoveで取り出したときは実体側をゼロ値へ戻し、実体の所有者による二重破棄を防ぐ（drop/glue.cpp）
+    std::unordered_map<LocalId, MirPlace> borrowed_sources;
+
     // デストラクタを持つ型のセット
     std::unordered_set<std::string> types_with_destructor;
 
