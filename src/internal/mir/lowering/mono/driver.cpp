@@ -215,29 +215,33 @@ void Monomorphization::monomorphize(
         // 固定点内で呼ぶことで、後続パスで新たに現れる構造体特殊化にも追随する
         seed_operator_specializations(program, needed);
 
-        // 既に生成済みの特殊化を除外（キー=特殊化シンボル名）
+        // 生成は未生成の特殊化だけに絞る（キー=特殊化シンボル名）
         SpecRequests new_needed;
-        for (auto& [spec_name, req] : needed) {
+        for (const auto& [spec_name, req] : needed) {
             if (all_generated.count(spec_name) == 0) {
-                new_needed.emplace(spec_name, std::move(req));
+                new_needed.emplace(spec_name, req);
             }
         }
+
+        if (!new_needed.empty()) {
+            debug_msg("MONO", "Pass " + std::to_string(pass) + ": " +
+                                  std::to_string(new_needed.size()) + " specializations");
+
+            generate_generic_specializations(program, hir_functions, new_needed);
+
+            for (const auto& [spec_name, _] : new_needed) {
+                all_generated.insert(spec_name);
+            }
+        }
+
+        // 呼び出しサイトの書き換えは、特殊化が今回生成されたか先行パスで生成済みかに依らず全要求へ行う。
+        // 生成済みの要求を除外すると、後のパスで生成した特殊化の本体から既存の特殊化への呼び出しが総称名のまま残る
+        rewrite_generic_calls(program, needed);
 
         if (new_needed.empty()) {
             debug_msg("MONO", "Pass " + std::to_string(pass) + ": No new specializations needed");
             break;
         }
-
-        debug_msg("MONO", "Pass " + std::to_string(pass) + ": " +
-                              std::to_string(new_needed.size()) + " specializations");
-
-        generate_generic_specializations(program, hir_functions, new_needed);
-
-        for (const auto& [spec_name, _] : new_needed) {
-            all_generated.insert(spec_name);
-        }
-
-        rewrite_generic_calls(program, new_needed);
     }
 
     // 特殊化関数の実型が出揃った後にタグ付きユニオンのペイロード需要を集計する
