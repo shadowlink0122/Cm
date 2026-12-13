@@ -1718,6 +1718,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TypeMoveOfOuterVariableInLoop
     {"Cannot move variable '{0}' declared outside the loop inside the loop: the next iteration would use it after move (move it outside the loop, or declare it inside the loop body)",
      "ループ外で宣言された変数 '{0}' をループ内でmoveできません: 次の反復でmove済み変数の使用になります（ループ外でmoveするか、ループ本体内で宣言してください）"},
+    // TcCannotCallCapturingClosureExpr
+    {"Cannot call a capturing closure produced by an expression such as a conditional operator: closures lose their captured environment when passed through expressions as values (call each closure directly instead, e.g. 'cond ? f(x) : g(x)')",
+     "三項演算子等の式が生むキャプチャ付きクロージャは呼び出せません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（各クロージャを直接呼び出してください。例: 'cond ? f(x) : g(x)'）"},
 };
 // clang-format on
 

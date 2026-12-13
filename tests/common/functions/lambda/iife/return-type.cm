@@ -1,0 +1,21 @@
+// ラムダ式の即時呼び出しの戻り値型がラムダ本体から推論されること
+// 従来は即時呼び出しのラムダが型検査されず、戻り値型がintへ決め打ちされて値が壊れていた
+import std::io::println;
+
+int main() {
+    int k = 3;
+    double d = ((double x) => x * 1.5)(3.0);
+    println("d={d}");
+    string s = ((int x) => "s{x}")(3);
+    println("s={s}");
+    long l = ((long x) => x * 1000000000)(5 as long);
+    println("l={l}");
+    bool b = ((int x) => x > 2)(3);
+    println("b={b}");
+    // キャプチャ付きでも戻り値型が保たれる
+    long big = ((long x) => x * k)(3000000000 as long);
+    println("big={big}");
+    string tag = ((int x) => "k{k}x{x}")(4);
+    println("tag={tag}");
+    return 0;
+}

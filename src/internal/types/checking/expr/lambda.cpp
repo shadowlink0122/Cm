@@ -409,6 +409,10 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         auto& expr = std::get<ast::ExprPtr>(lambda.body);
         collect_identifiers(*expr);
         return_type = infer_type(*expr);
+        // 式形式ボディの値は暗黙のreturnであり、キャプチャ付きクロージャを返すと環境を失うためreturn文と同じく拒否する
+        if (is_capturing_closure_expr(*expr)) {
+            error(expr->span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+        }
     } else {
         // 文ボディ: (int x) => { return x * 2; }
         auto& stmts = std::get<std::vector<ast::StmtPtr>>(lambda.body);
