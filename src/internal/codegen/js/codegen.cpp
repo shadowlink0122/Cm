@@ -343,15 +343,17 @@ void JSCodeGen::emitVTables(const mir::MirProgram& program) {
         emitter_.emitLine("const " + vtableName + " = {");
         emitter_.increaseIndent();
 
-        for (size_t i = 0; i < vtable->entries.size(); ++i) {
-            const auto& entry = vtable->entries[i];
-            std::string line = sanitizeIdentifier(entry.method_name) + ": " +
-                               sanitizeIdentifier(entry.impl_function_name);
-            if (i < vtable->entries.size() - 1) {
-                line += ",";
-            }
-            emitter_.emitLine(line);
+        for (const auto& entry : vtable->entries) {
+            emitter_.emitLine(sanitizeIdentifier(entry.method_name) + ": " +
+                              sanitizeIdentifier(entry.impl_function_name) + ",");
         }
+        // 末尾は破棄スロット: インターフェース値が所有するboxを破棄するときに呼ぶ具象型のdtor（無ければ何もしない）
+        const std::string dtorName = vtable->type_name + "__dtor";
+        std::string dropImpl = options_.emitTypeScript ? "(_self: unknown) => {}" : "(_self) => {}";
+        if (function_map_.count(dtorName) > 0) {
+            dropImpl = sanitizeIdentifier(dtorName);
+        }
+        emitter_.emitLine(sanitizeIdentifier(mir::kInterfaceBoxDropMethod) + ": " + dropImpl);
 
         emitter_.decreaseIndent();
         emitter_.emitLine("};");

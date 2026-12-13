@@ -4,6 +4,7 @@
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/mir/lowering/drop/glue.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/stmt.hpp"
 #include "internal/mir/lowering/zero.hpp"
@@ -269,6 +270,9 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
         return;
     }
 
+    // インターフェース型の変数は値upcastで作るboxの所有者候補にする（所有フラグを偽で初期化し、スコープ退出時の破棄を登録する）
+    iface::declare_owner(ctx, local);
+
     // スライス型の変数で初期値がない場合、空のスライスを作成（容量0の確保。正準ヘルパへ委譲）
     if (!let.init && let.type && let.type->kind == hir::TypeKind::Array &&
         !let.type->array_size.has_value()) {
@@ -433,8 +437,12 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
                     // 変換統一ドライバ第1段: numeric/ユニオン構築（タグ+ペイロード。直接storeするとタグ未設定でasパニック・is誤判定）/固定長配列→スライスをcoerce_to_expected 1系統で挿入する
                     hir::TypePtr resolved_let_type = ctx.resolve_typedef(let.type);
                     init_value = ctx.coerce_to_expected(init_value, resolved_let_type);
-                    ctx.push_statement(MirStatement::assign(
-                        MirPlace{local}, MirRvalue::use(MirOperand::copy(MirPlace{init_value}))));
+                    // インターフェース値の所有者候補は値upcastで作ったboxの所有を記録しながら書き込む
+                    if (!iface::assign_owner(ctx, local, init_value, let.init.get(), false)) {
+                        ctx.push_statement(MirStatement::assign(
+                            MirPlace{local},
+                            MirRvalue::use(MirOperand::copy(MirPlace{init_value}))));
+                    }
                     if (let.name == "result") {
                         auto* block = ctx.get_current_block();
                         if (block) {

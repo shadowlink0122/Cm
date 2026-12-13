@@ -49,6 +49,15 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
                                     builder->CreateExtractValue(receiverValue, 1, "vtable_ptr");
                             }
 
+                            // インターフェース値が所有するboxの破棄（vtable末尾の破棄スロットを使う予約メソッド）
+                            if (callData.method_name == mir::kInterfaceBoxDropMethod) {
+                                generateInterfaceBoxDrop(actualTypeName, dataPtr, vtablePtr);
+                                if (callData.success != mir::INVALID_BLOCK) {
+                                    builder->CreateBr(blocks[callData.success]);
+                                }
+                                return true;
+                            }
+
                             // インターフェース宣言からメソッド位置とシグネチャを取得
                             int methodIndex = -1;
                             const mir::MirInterfaceMethod* ifaceMethod = nullptr;

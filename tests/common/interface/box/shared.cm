@@ -1,0 +1,51 @@
+import std::io::println;
+
+// 他の格納先や評価済みの受け手と共有しうるboxは破棄しない（解放済みのboxを読まない）
+
+interface Noisy {
+    int id();
+    int add(int x);
+}
+
+struct Res {
+    int n;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.n}");
+    }
+}
+
+impl Res for Noisy {
+    int id() {
+        return self.n;
+    }
+
+    int add(int x) {
+        return self.n + x;
+    }
+}
+
+struct Holder {
+    Noisy g;
+}
+
+int main() {
+    Holder h = Holder{g: Res{n: 0}};
+    {
+        // 連鎖代入でフィールドと同じboxを受け取った変数は、旧boxだけを破棄し、共有するboxは破棄しない
+        Noisy a = Res{n: 1};
+        a = h.g = Res{n: 2};
+        println("a={a.id()} h={h.g.id()}");
+    }
+    println("h={h.g.id()}");
+    {
+        // 受け手を評価した後の引数で受け手の変数を再代入しても、評価済みの受け手のboxを呼び出し前に破棄しない
+        Noisy b = Res{n: 10};
+        println("sum={b.add((b = Res{n: 20}).id())}");
+        println("b={b.id()}");
+    }
+    println("end");
+    return 0;
+}
