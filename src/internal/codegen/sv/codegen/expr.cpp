@@ -494,6 +494,15 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
                                         ")");
                 }
             }
+            // as boolは真偽への正規化（x != 0）として出力する（ソフトウェア系バックエンド・MIR定数畳み込みと同じ意味論）。
+            // 1bitのboolへそのまま代入すると最下位bitだけが残り、2 as boolがfalseになる
+            if (cast.target_type && cast.target_type->kind == hir::TypeKind::Bool) {
+                hir::TypePtr source_type = resolve_operand_type(*cast.operand, func);
+                if (source_type && source_type->kind == hir::TypeKind::Bool) {
+                    return operand_tree;
+                }
+                return SVExpr::binary("!=", std::move(operand_tree), SVExpr::atom("0"));
+            }
             // 整数型への幅変更キャストはSVのサイズキャストとして明示的に出力する。
             // 出力しないと式の途中の縮小キャスト（例: (a + 300) as utiny）の切り捨てが失われ、計算結果そのものが変わってしまう
             int cast_w = is_integer_type(cast.target_type) ? getBitWidth(cast.target_type) : 0;
