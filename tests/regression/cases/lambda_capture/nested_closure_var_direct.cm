@@ -1,0 +1,10 @@
+// 内側と外側のラムダがそれぞれキャプチャ付きクロージャ変数を直接使う（診断はラムダごとに1件ずつ）
+int main() {
+    int base = 7;
+    const int*(int) g = (int x) => { return x + base; };
+    int*() outer = () => {
+        int*() inner = () => { return g(1); };
+        return inner() + g(2);
+    };
+    return outer();
+}

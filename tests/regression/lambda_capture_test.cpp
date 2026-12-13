@@ -134,6 +134,26 @@ TEST_F(LambdaCaptureTest, NestedLambdaFreeVarPropagatesToOuter) {
     EXPECT_EQ(capture_names(load_case("nested_free")), (std::vector<std::string>{"a"}));
 }
 
+// 最内のラムダだけが使うキャプチャ付きクロージャ変数の拒否は、推移的にキャプチャする外側ラムダで重ねて報告しない
+TEST_F(LambdaCaptureTest, NestedOnlyClosureVarCaptureIsReportedOnce) {
+    capture_names(load_case("nested_closure_var"));
+    const auto reported =
+        std::count_if(error_messages_.begin(), error_messages_.end(), [](const std::string& msg) {
+            return msg.find("Cannot capture the capturing closure 'g'") != std::string::npos;
+        });
+    EXPECT_EQ(reported, 1);
+}
+
+// 外側ラムダ自身も直接使う場合は、外側と内側のそれぞれで拒否を報告する
+TEST_F(LambdaCaptureTest, DirectClosureVarCaptureIsReportedPerLambda) {
+    capture_names(load_case("nested_closure_var_direct"));
+    const auto reported =
+        std::count_if(error_messages_.begin(), error_messages_.end(), [](const std::string& msg) {
+            return msg.find("Cannot capture the capturing closure 'g'") != std::string::npos;
+        });
+    EXPECT_EQ(reported, 2);
+}
+
 // ラムダ内ローカルだけを使う場合はキャプチャされない（許可側回帰）
 TEST_F(LambdaCaptureTest, LocalOnlyLambdaHasNoCaptures) {
     EXPECT_EQ(capture_names(load_case("local_only")), (std::vector<std::string>{}));
