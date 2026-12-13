@@ -15,7 +15,6 @@ extern void cm_string_free(char* str);
 #include "../../../common/runtime/common.h"
 
 // Forward declarations
-char* cm_unescape_braces(const char* str);
 char* cm_format_int(int value);
 char* cm_format_uint(unsigned int value);
 char* cm_format_long(long long value);
@@ -50,23 +49,16 @@ void cm_print_string(const char* str) {
 #endif
 }
 
+// {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
+// （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
 void cm_println_string(const char* str) {
 #ifdef CM_NO_STD
     (void)str;
 #else
     if (str) {
-        char* unescaped = cm_unescape_braces(str);
-        if (unescaped) {
-            cm_print_str(unescaped);
-            cm_write_stdout("\n", 1);
-            cm_string_free(unescaped);
-        } else {
-            cm_print_str(str);
-            cm_write_stdout("\n", 1);
-        }
-    } else {
-        cm_write_stdout("\n", 1);
+        cm_print_str(str);
     }
+    cm_write_stdout("\n", 1);
 #endif
 }
 

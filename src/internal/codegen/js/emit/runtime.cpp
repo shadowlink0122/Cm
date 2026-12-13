@@ -354,29 +354,22 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
     if (needs("__cm_format_string")) {
         emitter.emitLine("function __cm_format_string(format, values) {");
         emitter.increaseIndent();
-        emitter.emitLine("let result = format;");
         emitter.emitLine("let idx = 0;");
-        emitter.emitLine("// エスケープされた波括弧を一時的に置換");
-        emitter.emitLine("result = result.replace(/\\{\\{/g, '\\x00LBRACE\\x00');");
-        emitter.emitLine("// フォーマット指定子付きプレースホルダを置換 {name:spec} or {:spec}");
-        emitter.emitLine("result = result.replace(/\\{[^}]*\\}/g, (match) => {");
+        // {{/}}のエスケープ解除とプレースホルダ置換を1回の走査で行い、挿入した値に含まれる波括弧は縮約しない
+        emitter.emitLine("return format.replace(/\\{\\{|\\}\\}|\\{[^}]*\\}/g, (match) => {");
         emitter.increaseIndent();
-        emitter.emitLine("let inner = match.slice(1, -1);");
-        emitter.emitLine("let spec = '';");
-        emitter.emitLine("let colonIdx = inner.indexOf(':');");
-        emitter.emitLine("if (colonIdx >= 0) spec = inner.slice(colonIdx + 1);");
+        emitter.emitLine("if (match === '{{') return '{';");
+        emitter.emitLine("if (match === '}}') return '}';");
         emitter.emitLine(
             "// 値が尽きたプレースホルダはリテラル保持する（R20: パース不能な内容の位置ずれで"
             "後続まで巻き込みundefined置換するデータ破壊をやめ、native/jitの安全側と揃える）");
         emitter.emitLine("if (idx >= values.length) return match;");
-        emitter.emitLine("return __cm_format(values[idx++], spec);");
+        emitter.emitLine("const inner = match.slice(1, -1);");
+        emitter.emitLine("const colonIdx = inner.indexOf(':');");
+        emitter.emitLine(
+            "return __cm_format(values[idx++], colonIdx >= 0 ? inner.slice(colonIdx + 1) : '');");
         emitter.decreaseIndent();
         emitter.emitLine("});");
-        emitter.emitLine("result = result.replace(/\\}\\}/g, '\\x00RBRACE\\x00');");
-        emitter.emitLine("// エスケープを復元");
-        emitter.emitLine("result = result.replace(/\\x00LBRACE\\x00/g, '{');");
-        emitter.emitLine("result = result.replace(/\\x00RBRACE\\x00/g, '}');");
-        emitter.emitLine("return result;");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
