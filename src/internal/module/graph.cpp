@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <regex>
 #include <sstream>
 #include <unordered_map>
@@ -1419,7 +1420,8 @@ struct Builder {
         }
     }
 
-    // MIR組み込みが実体のI/O関数名（Cm定義の取り込みで影置換してはならないもの）
+    // 組み込みが実体のI/O関数名（Cm定義の取り込みで影置換してはならないもの）
+    // print/printlnはMIRの組み込み、eprint/eprintlnは型検査が標準エラー出力のランタイム関数へ解決する
     static bool is_builtin_io_name(const std::string& name) {
         return name == "print" || name == "println" || name == "eprint" || name == "eprintln";
     }
@@ -1588,6 +1590,48 @@ struct Builder {
         }
     }
 
+    // fileの再export面（export import x::{items}・export {items} from・export * from）に含まれる組み込みI/O名を公開名→組み込み名で収集する
+    // ワイルドカード・モジュール全体の再exportは依存先の公開面を再帰で辿る
+    void collect_reexported_builtin_io(const std::string& file,
+                                       std::map<std::string, std::string>& out,
+                                       std::unordered_set<std::string>& visited) {
+        if (!visited.insert(file).second) {
+            return;
+        }
+        auto fit = files.find(file);
+        if (fit == files.end()) {
+            return;
+        }
+        for (const auto& edge : fit->second.edges) {
+            if (!edge.is_reexport) {
+                continue;
+            }
+            if (edge.wildcard || (edge.items.empty() && edge.aliased_items.empty())) {
+                auto dit = files.find(edge.dep);
+                if (dit != files.end()) {
+                    for (const auto& [name, fi] : dit->second.functions) {
+                        if ((fi.is_export || dit->second.export_list.count(name)) &&
+                            is_builtin_io_name(name)) {
+                            out.emplace(name, name);
+                        }
+                    }
+                }
+                collect_reexported_builtin_io(edge.dep, out, visited);
+                continue;
+            }
+            for (const auto& item : edge.items) {
+                if (is_builtin_io_name(item)) {
+                    out.emplace(item, item);
+                }
+            }
+            for (const auto& [name, alias] : edge.aliased_items) {
+                if (is_builtin_io_name(name)) {
+                    out.emplace(alias, name);
+                }
+            }
+        }
+    }
+
     // namespace包み出力（module形import由来）。階層再export（export { io::{file, stream} }）は
     // 対象モジュールの実体を入れ子のnamespaceとして再構築する
     void emit_namespace_block(
@@ -1599,6 +1643,24 @@ struct Builder {
         }
         const FileInfo& info = fit->second;
         append(file, "namespace " + ns + " {");
+        // 再export面の組み込みI/O関数（print/println/eprint/eprintln）は、Cm定義を取り込まず組み込みへの転送関数としてnamespace内へ再構築する
+        // 再export専用のパッケージ（std::io等）は自身のソースに定義を持たないため、転送関数が無いとnamespace内が空になりns::printlnを解決できない
+        std::map<std::string, std::string> io_forwarders;
+        std::unordered_set<std::string> io_visited;
+        collect_reexported_builtin_io(file, io_forwarders, io_visited);
+        for (const auto& [exposed, builtin] : io_forwarders) {
+            if (info.functions.count(exposed)) {
+                continue;  // 同名の自前定義がnamespace内ソースにある場合はそちらを使う
+            }
+            // eprint/eprintlnは型検査が組み込みとして扱うランタイム関数名で呼ぶ（名前空間内の同名転送関数自身へ解決されないようにする）
+            std::string target = builtin;
+            if (builtin == "eprint") {
+                target = "cm_eprint_string";
+            } else if (builtin == "eprintln") {
+                target = "cm_eprintln_string";
+            }
+            append(file, "export void " + exposed + "(string s) { " + target + "(s); }");
+        }
         for (const auto& [ns_path, names] : info.hier_exports) {
             for (const auto& seg : ns_path) {
                 append(file, "namespace " + seg + " {");

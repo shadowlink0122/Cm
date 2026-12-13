@@ -1,0 +1,7 @@
+'nosuch' is not a function
+call_not_function.cm:12:5
+'q::g' is not a function
+call_not_function.cm:13:19
+'io::nosuch' is not a function
+call_not_function.cm:14:5
+!output.cm

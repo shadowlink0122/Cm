@@ -158,6 +158,10 @@ run_case r14-sv-construct-ja "$CM" check --lang=ja "$DIR/r14_sv_construct.cm"
 run_case eprintln-type-mismatch-en "$CM" check "$DIR/eprintln_type_mismatch.cm"
 run_case eprintln-type-mismatch-ja "$CM" check --lang=ja "$DIR/eprintln_type_mismatch.cm"
 
+# ---------- 呼び出し式の診断位置（import先ファイルの先頭でなく呼び出し箇所を指す） ----------
+run_case call-not-function-en "$CM" check "$DIR/call_not_function.cm"
+run_case call-not-function-ja "$CM" check --lang=ja "$DIR/call_not_function.cm"
+
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd
 run_case lang-cli-over-env env CM_LANG=ja "$CM" nosuchcmd --lang=en
