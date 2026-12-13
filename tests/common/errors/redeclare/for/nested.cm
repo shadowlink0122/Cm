@@ -1,0 +1,14 @@
+// 入れ子のforで外側のforの初期化宣言と同名の初期化宣言をすると、外側のスコープの変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int total = 0;
+    for (int i = 0; i < 2; i++) {
+        for (int i = 10; i < 12; i++) {
+            total = total + i;
+        }
+        total = total + i;
+    }
+    println("total={total}");
+    return 0;
+}

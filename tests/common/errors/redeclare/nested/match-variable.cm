@@ -1,0 +1,13 @@
+// matchの変数パターンは常に新しい束縛で、外側のスコープの変数と同名だと再宣言としてコンパイルエラーになる
+// 従来は外側の変数の値との比較ではなく、全ての値に一致する同名の束縛として受理されていた
+import std::io::println;
+
+int main() {
+    int x = 7;
+    int k = 3;
+    match (x) {
+        k => println(k),
+    }
+    println(k);
+    return 0;
+}

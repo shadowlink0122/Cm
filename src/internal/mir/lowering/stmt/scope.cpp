@@ -67,10 +67,8 @@ void StmtLowering::lower_must_block(const hir::HirMustBlock& must_block, Lowerin
     // mustブロック開始：最適化禁止フラグをON
     ctx.in_must_block = true;
 
-    // mustブロック内の各文をlowering
-    for (const auto& stmt : must_block.body) {
-        lower_statement(*stmt, ctx);
-    }
+    // mustブロック内の各文を独立スコープで下げる（型検査器と同じブロック境界。内側の宣言が外側の同名変数の名前解決を乗っ取らないようにする）
+    lower_scoped_stmts(must_block.body, ctx);
 
     // mustブロック終了：最適化禁止フラグをOFF
     ctx.in_must_block = false;

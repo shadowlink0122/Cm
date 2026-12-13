@@ -523,6 +523,8 @@ std::vector<ast::Param> Parser::parse_extern_params() {
         // パラメータ名（オプション）
         if (check(TokenKind::Ident)) {
             param.name = current_text();
+            // 名前の位置を記録する（引数の重複の診断用）
+            param.name_span = Span{current().start, current().end};
             advance();
         }
 

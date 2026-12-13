@@ -1,0 +1,22 @@
+// メソッドの中でも、入れ子のブロックで引数と同名の変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+struct Counter {
+    int value;
+}
+
+impl Counter {
+    int add(int n) {
+        if (n > 0) {
+            int n = 100;
+            self.value += n;
+        }
+        return self.value;
+    }
+}
+
+int main() {
+    Counter c = Counter{value: 1};
+    println(c.add(2));
+    return 0;
+}

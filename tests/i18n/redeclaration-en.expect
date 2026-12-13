@@ -1,0 +1,13 @@
+Parameter 'a' is declared more than once
+redeclaration.cm:3:21
+Previous declaration of 'a' is here
+redeclaration.cm:3:14
+Variable 'v' is already declared in this scope
+redeclaration.cm:9:5
+Previous declaration of 'v' is here
+redeclaration.cm:8:5
+Variable 'w' is already declared in an enclosing scope (a variable cannot be redeclared in a nested scope of the same function; use a different name)
+redeclaration.cm:11:10
+Previous declaration of 'w' is here
+redeclaration.cm:10:5
+errors: 3, warnings: 0

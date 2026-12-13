@@ -37,13 +37,13 @@ void inner_block_exited() {
     sink(move a);
 }
 
-// 内側ブロックで宣言した同名の別変数のmoveは、外側の変数を参照するdeferと無関係
-void shadowed() {
+// 内側ブロックで宣言した別の変数のmoveは、外側の変数を参照するdeferと無関係（同じ関数の中では外側の変数と同名の変数を宣言できないため、別の名前で宣言する）
+void inner_block_other_variable() {
     R a(4);
     defer println("defer sees outer {a.id}");
     {
-        R a(5);
-        sink(move a);
+        R b(5);
+        sink(move b);
     }
 }
 
@@ -112,7 +112,7 @@ void match_arm_then_move(int v) {
 int main() {
     unrelated();
     inner_block_exited();
-    shadowed();
+    inner_block_other_variable();
     moved_before_defer();
     loop_then_move();
     branch_then_move(1);

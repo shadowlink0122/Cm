@@ -1,0 +1,5 @@
+変数 'total' はグローバル変数と同じ名前で、このスコープではグローバル変数を隠します
+module-shadow/counter.cm:7:5
+グローバル変数 'total' はここで宣言されています
+module-shadow/counter.cm:4:8
+エラー: 0, 警告: 1

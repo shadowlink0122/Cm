@@ -1,0 +1,13 @@
+// 引数と同名の初期化宣言は、外側のスコープ（引数と関数本体の直下）の変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+void count_up(int n) {
+    for (int n = 0; n < 2; n++) {
+    }
+    println(n);
+}
+
+int main() {
+    count_up(9);
+    return 0;
+}

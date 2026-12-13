@@ -1,0 +1,17 @@
+// ラムダの本体で外側の変数を使った後に、入れ子のブロックで同名の変数を宣言してもコンパイルエラーになる
+// 従来は宣言より前の使用だけが外側の変数のキャプチャになる形として受理されていた
+import std::io::println;
+
+int main() {
+    int x = 42;
+    int*() f = () => {
+        int before = x;
+        if (true) {
+            int x = 7;
+            println(x);
+        }
+        return before;
+    };
+    println(f());
+    return 0;
+}

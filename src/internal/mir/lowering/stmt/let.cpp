@@ -201,12 +201,23 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
 
     LocalId local = ctx.new_local(let.name, actual_type, !let.is_const, true, let.is_static);
 
-    // 変数をスコープに登録
-    ctx.register_variable(let.name, local);
+    // const変数の場合、初期値をコンパイル時評価する
+    // リテラル、const参照、二項演算（ビット演算含む）に対応
+    std::optional<MirConstant> const_val;
+    if (let.is_const && let.init) {
+        const_val = try_const_eval(*let.init, ctx);
+        if (const_val) {
+            const_val->type = let.type ? let.type : const_val->type;
+        }
+    }
+
+    // 初期化は宣言した名前を登録する前に下げる（型検査と同じく、初期化子の中の同名の参照は宣言より前に見えていた外側の変数を指す）
+    // 先に登録すると、グローバル変数と同名の宣言の初期化子（int g = g + 1; や for (int items in items) の要素取得）が未初期化の自分自身を読んでしまう
 
     // 場所式のmatch対象（h.opt等）を束縛した一時・matchの変数パターンは照合対象の値の複製で所有しない。
     // 実体の場所を記録して破棄登録せず、実体の所有者だけが破棄する（複製も破棄すると二重破棄になる）
     bool owns_value = true;
+    bool bound_as_view = false;
     if (drop::is_view_binding(ctx, let)) {
         owns_value = false;
         MirPlace source{0};
@@ -215,8 +226,21 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
             ctx.push_statement(
                 MirStatement::assign(MirPlace{local}, MirRvalue::use(MirOperand::copy(source))));
             drop::record_borrowed(ctx, local, source);
-            return;
+            bound_as_view = true;
         }
+    }
+    if (!bound_as_view) {
+        lower_let_init(let, local, actual_type, owns_value, ctx);
+    }
+
+    // 変数をスコープに登録
+    ctx.register_variable(let.name, local);
+    // 実体の場所から複製した束縛は、初期化も破棄登録も済んでいる
+    if (bound_as_view) {
+        return;
+    }
+    if (const_val) {
+        ctx.register_const_value(let.name, *const_val);
     }
 
     // デバッグ: 登録した変数を確認
@@ -224,17 +248,14 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
         debug_msg("mir_let_func_ptr",
                   "[MIR] Registered variable '" + let.name + "' as local " + std::to_string(local));
     }
+}
 
-    // const変数の場合、初期値をコンパイル時評価して保存
-    // リテラル、const参照、二項演算（ビット演算含む）に対応
-    if (let.is_const && let.init) {
-        auto const_val = try_const_eval(*let.init, ctx);
-        if (const_val) {
-            const_val->type = let.type ? let.type : const_val->type;
-            ctx.register_const_value(let.name, *const_val);
-        }
-    }
-
+// let文の初期化（static変数のガード付き初期化・ゼロ値の代入・初期化子・コンストラクタ呼び出し）を下げ、デストラクタを持つ型の変数を登録する
+// 宣言した名前はまだスコープに登録されていないため、変数自身はlocalで直接参照する
+// owns_valueがfalseの束縛（照合対象の値の複製）は破棄登録しない
+void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
+                                  const hir::TypePtr& actual_type, bool owns_value,
+                                  LoweringContext& ctx) {
     // static変数: 格納はゼロ初期化のグローバル（バックエンド側でfunc名_変数名の永続領域）とし、
     // 初期化子は初回到達時に1回だけ実行するガード付き代入として発行する（X1。
     // 従来は初期化コード自体を生成せず、非ゼロ初期値が全スコープで無視されていた）

@@ -1,0 +1,10 @@
+// 別のファイル（importしたモジュール）にある同名のグローバル変数は、同じスコープでの再宣言として扱わない
+// 再宣言のエラーになるのは、同じファイルのトップレベルで同じ名前のグローバル変数を2回宣言した場合だけである
+import std::io::println;
+import ./left;
+import ./right;
+
+int main() {
+    println("{left::LIMIT} {right::LIMIT}");
+    return 0;
+}

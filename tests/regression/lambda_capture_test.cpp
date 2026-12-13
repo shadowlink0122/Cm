@@ -105,21 +105,24 @@ TEST_F(LambdaCaptureTest, MutationInMatchArmIsRejected) {
 }
 
 // matchパターンの束縛名はアーム内に閉じ、同名の外側変数をキャプチャしない
+// 外側の変数と同名の束縛そのものは再宣言として拒否される
 TEST_F(LambdaCaptureTest, PatternBindingDoesNotLeakCapture) {
     EXPECT_EQ(capture_names(load_case("pattern_binding")), (std::vector<std::string>{"n"}));
-    EXPECT_TRUE(error_messages_.empty());
+    EXPECT_TRUE(has_error_containing("Variable 'm' is already declared in an enclosing scope"));
 }
 
 // ネストブロックの後置シャドーイングは先行する外側変数使用のキャプチャを落とさない
+// 外側の変数と同名の宣言そのものは再宣言として拒否される
 TEST_F(LambdaCaptureTest, LateShadowKeepsEarlierCapture) {
     EXPECT_EQ(capture_names(load_case("shadow_late")), (std::vector<std::string>{"x"}));
-    EXPECT_TRUE(error_messages_.empty());
+    EXPECT_TRUE(has_error_containing("Variable 'x' is already declared in an enclosing scope"));
 }
 
 // 先行ブロック内のシャドーイングはブロック外の自由使用のキャプチャに影響しない
+// 外側の変数と同名の宣言そのものは再宣言として拒否される
 TEST_F(LambdaCaptureTest, SiblingBlockShadowDoesNotHideLaterUse) {
     EXPECT_EQ(capture_names(load_case("shadow_sibling")), (std::vector<std::string>{"y"}));
-    EXPECT_TRUE(error_messages_.empty());
+    EXPECT_TRUE(has_error_containing("Variable 'y' is already declared in an enclosing scope"));
 }
 
 // メソッド呼び出しの実引数・スライス境界内でだけ参照される外側変数はキャプチャされる

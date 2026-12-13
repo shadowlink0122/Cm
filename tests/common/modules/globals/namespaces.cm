@@ -1,0 +1,24 @@
+// 別々の名前空間にある同名のグローバル変数と、トップレベルの同名のグローバル変数は別の変数であり、同じスコープでの再宣言として扱わない
+import std::io::println;
+
+namespace inner {
+    int level = 1;
+    int get() {
+        return level;
+    }
+}
+
+namespace outer {
+    int level = 2;
+    int get() {
+        return level;
+    }
+}
+
+int level = 3;
+
+int main() {
+    level = level + 10;
+    println("{inner::get()} {outer::get()} {level}");
+    return 0;
+}

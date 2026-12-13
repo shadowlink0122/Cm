@@ -192,8 +192,21 @@ void TypeChecker::register_declaration(ast::Decl& decl) {
         }
         ast::TypePtr var_type = gv->type ? resolve_typedef(gv->type) : init_type;
         if (var_type) {
-            scopes_.global().define(gv->name, var_type, gv->is_const, false, decl.span,
-                                    const_int_value);
+            // 同じファイルのトップレベルで同名のグローバル変数を2回宣言した場合は、同じスコープでの再宣言としてエラーにする
+            // ローカル変数・引数・for文の見出しの宣言は関数の中の別のスコープなので、グローバル変数と同名でもエラーにせず、宣言の側で警告する
+            // importしたモジュールのトップレベルの宣言は非修飾名でも登録されるため、別のファイルの同名のグローバル変数は再宣言として扱わない（名前空間の中の宣言は修飾名で登録され、同じモジュールを複数の経路でimportすると同じ宣言が繰り返し現れるので対象にしない）
+            if (gv->name.find("::") == std::string::npos) {
+                const Symbol* previous = scopes_.global().find_local_variable(gv->name);
+                if (previous && declared_in_same_file(previous->decl_span, decl.span)) {
+                    diagnose_redeclaration(gv->name, decl.span,
+                                           i18n::MsgId::TcVariableRedeclaredInSameScope);
+                }
+            }
+            scopes_.global().define_variable(gv->name, var_type, decl.span, gv->is_const, false,
+                                             decl.span, const_int_value);
+            if (gv->visibility == ast::Visibility::Export) {
+                exported_global_variables_.insert(gv->name);
+            }
             // グローバル変数/定数は宣言時点で初期化済みとみなす（未初期化使用の警告はローカル変数のフローのみを対象にする）
             mark_variable_initialized(gv->name);
             debug::tc::log(debug::tc::Id::Resolved,

@@ -243,6 +243,9 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
     if (!impl.target_type)
         return;
 
+    // 名前の位置を持たない引数（合成された引数）の診断の位置としてimpl宣言の位置を保存しておく（コンストラクタと演算子の宣言自体は名前の位置を持たず、本体の検査中はcurrent_span_が本体内の文へ移るため）
+    const Span impl_span = current_span_;
+
     // derive合成impl（#[__derived]）の本体では、ネスト構造体フィールドのEq未実装==を許容する
     in_derived_impl_body_ = false;
     for (const auto& attr : impl.attributes) {
@@ -377,7 +380,7 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
             scopes_.current().define("self", impl.target_type, false);
             mark_variable_initialized("self");  // selfは常に初期化済み
             for (const auto& param : ctor->params) {
-                scopes_.current().define(param.name, param.type, param.qualifiers.is_const);
+                define_parameter(param, param.type, impl_span);
                 mark_variable_initialized(param.name);  // パラメータは常に初期化済み
             }
             for (auto& stmt : ctor->body) {
@@ -414,7 +417,7 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
         scopes_.current().define("self", impl.target_type, false);
         mark_variable_initialized("self");  // selfは常に初期化済み
         for (const auto& param : method->params) {
-            scopes_.current().define(param.name, param.type, param.qualifiers.is_const);
+            define_parameter(param, param.type, method->name_span);
             mark_variable_initialized(param.name);  // パラメータは常に初期化済み
         }
         for (auto& stmt : method->body) {
@@ -433,7 +436,7 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
         scopes_.current().define("self", impl.target_type, false);
         mark_variable_initialized("self");
         for (const auto& param : op->params) {
-            scopes_.current().define(param.name, param.type, param.qualifiers.is_const);
+            define_parameter(param, param.type, impl_span);
             mark_variable_initialized(param.name);
         }
         for (auto& stmt : op->body) {

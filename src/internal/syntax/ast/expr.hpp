@@ -409,6 +409,7 @@ struct Param {
     TypePtr type;
     TypeQualifiers qualifiers;
     ExprPtr default_value;  // デフォルト引数（nullなら必須引数）
+    Span name_span = Span::empty();  // 名前の位置（引数の重複の診断用。合成された引数は空）
 };
 
 struct LambdaExpr {

@@ -1,0 +1,18 @@
+// メソッドでも同名の引数を重複して宣言するとコンパイルエラーになる
+import std::io::println;
+
+struct Counter {
+    int value;
+}
+
+impl Counter {
+    int add(int n, int n) {
+        return self.value + n;
+    }
+}
+
+int main() {
+    Counter c = Counter{value: 1};
+    println(c.add(2, 3));
+    return 0;
+}

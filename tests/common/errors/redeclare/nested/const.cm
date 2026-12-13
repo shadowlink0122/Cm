@@ -1,0 +1,11 @@
+// constの宣言でも、外側のスコープの変数と同名の宣言は再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    const int K = 3;
+    {
+        const int K = 30;
+        println(K);
+    }
+    return 0;
+}

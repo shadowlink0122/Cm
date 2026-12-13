@@ -42,7 +42,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     // 本体の型検査中にキャプチャ（本体の外で宣言された変数）を見分けられるよう、本体のスコープレベルを積む
     lambda_body_scope_levels_.push_back(scopes_.current().level());
     for (const auto& param : lambda.params) {
-        scopes_.current().define(param.name, param.type);
+        define_parameter(param, param.type, lambda_span);
         // ラムダパラメータは呼び出し時に必ず値が渡されるため初期化済み
         mark_variable_initialized(param.name);
     }

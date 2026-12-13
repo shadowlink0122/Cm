@@ -14,6 +14,7 @@
 
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
+#include "internal/base/source/module_range.hpp"
 #include "internal/base/source/origin.hpp"
 #include "internal/syntax/ast/derivable.hpp"
 
@@ -81,6 +82,23 @@ class TypeChecker {
     void register_typedef(ast::TypedefDecl& td);
     void check_import(ast::ImportDecl& import);
     void check_function(ast::FunctionDecl& func);
+
+    // 引数を現在のスコープ（本体の直下と同じスコープ）へ登録する（関数・implのメンバ・ラムダで共用し、同名の引数の重複を診断する）
+    // 名前の位置を持たない引数の診断はfallback_spanを指す
+    void define_parameter(const ast::Param& param, ast::TypePtr type, Span fallback_span);
+
+    // 変数を宣言する時点で、同名の変数が既に見えていないかを診断する（エラーを出したときにtrueを返す）
+    // 現在のスコープに同名の変数があればmsg_idの再宣言エラー、同じ関数の外側のスコープ（ラムダの中からは外側の関数のスコープを含む）にあれば入れ子のスコープでの再宣言エラーにし、以前の宣言の位置を注記で示す
+    // 同名のグローバル変数しか無いときはエラーにせず、グローバル変数を隠すことを警告する（warn_global_shadowがfalseなら警告しない）
+    bool diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id,
+                                bool warn_global_shadow = true);
+
+    // ローカルの宣言が隠すグローバル変数を返す（無ければnullptr）
+    // 非修飾名で見えるグローバル変数だけを対象にする（同じファイルの宣言と、exportされた宣言。名前空間の中では囲む名前空間の宣言も含む）
+    const Symbol* find_shadowed_global_variable(const std::string& name, Span span) const;
+
+    // 2つの宣言の位置が同じソースファイルにあるかを返す（importで結合した別ファイルの宣言を区別する）
+    bool declared_in_same_file(Span a, Span b) const;
     void register_println();
     void register_print();
 
@@ -206,12 +224,17 @@ class TypeChecker {
     // SVプラットフォーム（//! platform: sv）のとき有効化。入力ポートへの代入検査に使う
     void set_sv_platform(bool enabled) { sv_platform_ = enabled; }
 
+    // 結合後のソースで各ファイルが占めるバイト範囲を渡す（同名のグローバル変数の宣言が同じファイルにあるかの判定に使う。未設定のときは全体を1つのファイルとして扱う）
+    void set_module_ranges(const std::vector<cm::ModuleRange>* ranges) { module_ranges_ = ranges; }
+
     // js/ts系ターゲット（構造的配列lowering）のとき有効化（局所処理調査E系）。
     // 配列高階関数はネイティブ系では要素幅別ランタイムを使うため非スカラ要素を診断で止めるが、js/tsは要素型に依存しないJS配列メソッドへlowerされるため集約・文字列要素も許可する
     void set_structural_array_lowering(bool enabled) { structural_array_lowering_ = enabled; }
 
    private:
     bool sv_platform_ = false;
+    // 結合後のソースで各ファイルが占めるバイト範囲（ドライバが設定する。所有しない）
+    const std::vector<cm::ModuleRange>* module_ranges_ = nullptr;
     bool structural_array_lowering_ = false;
     bool in_test_function_ = false;  // #[test]関数本体の検査中か（入力ポート駆動を許可）
     std::unordered_set<std::string> sv_input_ports_;  // #[input]属性つきグローバル（SVポート）
@@ -278,6 +301,8 @@ class TypeChecker {
     std::optional<Symbol> lookup_var_ident(ast::IdentExpr& ident);
     void error(Span span, const std::string& msg);
     void warning(Span span, const std::string& msg);
+    // 直前のエラーを補足する注記（エラー・警告の件数には数えない）
+    void note(Span span, const std::string& msg);
     bool type_implements_interface(const std::string& type_name, const std::string& interface_name);
     bool check_type_constraints(const std::string& type_name,
                                 const std::vector<std::string>& constraints);
@@ -422,6 +447,9 @@ class TypeChecker {
 
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;
+
+    // exportされたグローバル変数の登録名（別のファイルのローカル宣言が隠すグローバル変数の判定用）
+    std::unordered_set<std::string> exported_global_variables_;
 
     // インターフェース実装情報 (型名 → 実装しているインターフェース名のセット)
     std::unordered_map<std::string, std::unordered_set<std::string>> impl_interfaces_;
