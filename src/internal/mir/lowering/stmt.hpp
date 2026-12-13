@@ -67,6 +67,9 @@ class StmtLowering : public MirLoweringBase {
     // 文列を独立したdeferスコープ境界で下げる（if/matchアーム・switch case・ループ本体共通。退出時にdefer逆順→デストラクタの順で発火し、lower_blockと同一規約にする）
     void lower_scoped_stmts(const std::vector<hir::HirStmtPtr>& stmts, LoweringContext& ctx);
 
+    // 現在のスコープを閉じる（defer逆順→デストラクタの順で後始末を発行してからpopする。lower_scoped_stmtsとfor文全体のスコープで共有する）
+    void close_scope(LoweringContext& ctx);
+
     // 文単位一時オブジェクトのトラッキング開始/終了（C12 dropパス、実装はstmt/temp_drop.cpp）
     void begin_stmt_temp_scope(LoweringContext& ctx);
     void end_stmt_temp_scope(LoweringContext& ctx, bool was_active);

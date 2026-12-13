@@ -1,0 +1,58 @@
+// for初期化宣言で束縛したRAII変数は、for文のスコープを抜けるループ出口でデストラクタが丁度1回実行されることの回帰テスト
+// 旧: 初期化宣言が囲いスコープへ登録され、デストラクタが関数終了まで遅れていた
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+// 本体内のreturnで抜けるときも、初期化宣言の変数は関数退出時に1回だけ破棄される
+void early_return(int stop) {
+    for (Res r(20); r.id < 30; r.id++) {
+        if (r.id == stop) {
+            println("return at {r.id}");
+            return;
+        }
+    }
+    println("not reached");
+}
+
+int main() {
+    // 条件が偽になって抜けるとき
+    for (Res r(1); r.id < 3; r.id++) {
+        println("body {r.id}");
+    }
+    println("after loop 1");
+
+    // breakで抜けるとき（本体のスコープだけを畳み、初期化宣言の変数はループ出口で1回だけ破棄する）
+    for (Res r(10); r.id < 20; r.id++) {
+        if (r.id == 11) {
+            break;
+        }
+        println("body {r.id}");
+    }
+    println("after loop 2");
+
+    // continueでは初期化宣言の変数を破棄せず、次の周期へ進む
+    for (Res r(30); r.id < 33; r.id++) {
+        if (r.id == 31) {
+            continue;
+        }
+        println("body {r.id}");
+    }
+    println("after loop 3");
+
+    early_return(21);
+    println("end");
+    return 0;
+}

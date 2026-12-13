@@ -147,8 +147,12 @@ void StmtLowering::lower_while(const hir::HirWhile& while_stmt, LoweringContext&
 
 // for文のlowering - whileループに展開
 // for (init; cond; update) { body } を以下に変換:
-// init; while (cond) { body; update; }
+// { init; while (cond) { body; update; } }
 void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) {
+    // for文全体（初期化宣言・条件・更新・本体）を独立スコープで包む（型検査器のcheck_forと同じ境界）
+    // 初期化宣言を囲いスコープへ直接登録すると、外側の同名変数の名前解決をループ後まで乗っ取ってしまう
+    ctx.push_scope();
+
     // 初期化部
     if (for_stmt.init) {
         lower_statement(*for_stmt.init, ctx);
@@ -213,6 +217,10 @@ void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) 
 
     // ループ出口
     ctx.switch_to_block(loop_exit);
+
+    // for文全体のスコープを閉じる（breakもloop_exitへ合流するため、初期化宣言の後始末はここ1箇所で全脱出経路を担う）
+    // 本体内のreturnは関数退出クリーンアップが全スコープを畳み、break/continueはループ本体より内側のスコープだけを畳むため二重にならない
+    close_scope(ctx);
 }
 
 // loop文のlowering
@@ -491,6 +499,12 @@ void StmtLowering::lower_scoped_stmts(const std::vector<hir::HirStmtPtr>& stmts,
         lower_statement(*stmt, ctx);
     }
 
+    // スコープを終了（defer逆順→デストラクタの後始末を含む）
+    close_scope(ctx);
+}
+
+// 現在のスコープを閉じる（lower_scoped_stmtsとfor文全体のスコープで共有する後始末規約）
+void StmtLowering::close_scope(LoweringContext& ctx) {
     // スコープ終了時にdefer文を実行（逆順）
     auto defers = ctx.get_defer_stmts();
     for (const auto* defer_stmt : defers) {
