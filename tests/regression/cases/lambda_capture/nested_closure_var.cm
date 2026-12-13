@@ -1,0 +1,13 @@
+// ネストしたラムダの内側だけがキャプチャ付きクロージャ変数を使う（拒否の診断は使用側のラムダの1件だけ）
+int main() {
+    int base = 7;
+    const int*(int) g = (int x) => { return x + base; };
+    int*() outer = () => {
+        int*() mid = () => {
+            int*() inner = () => { return g(1); };
+            return inner();
+        };
+        return mid();
+    };
+    return outer();
+}

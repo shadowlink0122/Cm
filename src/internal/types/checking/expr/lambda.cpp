@@ -51,6 +51,8 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
 
     // キャプチャ検出用：使用時点で束縛されていない自由識別子を収集
     std::unordered_set<std::string> used_identifiers;
+    // うちネストしたラムダの外（このラムダ自身の本体）で直接使われた名前（ネスト経由だけの推移的なキャプチャと区別する）
+    std::unordered_set<std::string> direct_identifiers;
 
     // 束縛名のスコープスタック（最外殻はパラメータ）。
     // LetStmt等の束縛は走査が宣言に到達した時点から有効になり、ブロックを抜けると消える
@@ -111,6 +113,9 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             // "::" を含む修飾パス（enum値や静的パス）はコンパイル時に解決される実体でありキャプチャ対象外
             if (!is_bound(ident->name) && ident->name.find("::") == std::string::npos) {
                 used_identifiers.insert(ident->name);
+                if (!in_nested_lambda) {
+                    direct_identifiers.insert(ident->name);
+                }
             }
         } else if (auto* lit = expr.as<ast::LiteralExpr>()) {
             // 文字列補間プレースホルダの部分式（従来は未走査で、補間内でだけ参照される外側変数がキャプチャ漏れでゼロ値になっていた）。
@@ -451,8 +456,9 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     }
 
     // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する
+    // ネストしたラムダ経由でだけ使う推移的なキャプチャは、それを直接使うネスト側のラムダが同じ診断を出すため二重に報告しない
     for (const auto& cap : lambda.captures) {
-        if (closure_vars_.count(cap.name) > 0) {
+        if (closure_vars_.count(cap.name) > 0 && direct_identifiers.count(cap.name) > 0) {
             error(current_span_,
                   i18n::msgf(i18n::MsgId::TcCannotCaptureCapturingClosure, cap.name));
         }

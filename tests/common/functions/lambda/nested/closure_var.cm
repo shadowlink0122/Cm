@@ -1,0 +1,13 @@
+// ネストしたラムダの内側だけがキャプチャ付きクロージャ変数を使う場合も、別ラムダによるキャプチャとして型検査で拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    const int*(int) g = (int x) => { return x + base; };
+    int*() outer = () => {
+        int*() inner = () => { return g(1); };
+        return inner();
+    };
+    println("{outer()}");
+    return 0;
+}
