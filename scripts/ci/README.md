@@ -21,6 +21,6 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | check_vscode_version.sh | VSCode拡張package.jsonのバージョン整合 | version-check |
 | check_release_version.sh <ver> | リリース入力とVERSION/拡張の整合 | release |
 | release-gate.sh | リリースPRの関連issue解決判定（ラベルP0/P1のissueとPR本文「## 関連Issue」節のissueが全てクローズ済みか。ローカルは `PR_NUMBER=<番号>` を指定して実行） | release-gate |
-| release-gate-refresh.sh | issue変更時にオープン中のリリースPRのゲートを再実行 | release-gate-refresh |
+| release-gate-refresh.sh | issue変更時とissue自動クローズの完了時に、オープン中のリリースPRのゲートを再実行 | release-gate-refresh |
 | package_vscode_extension.sh | VSCode拡張の.vsixパッケージング | release |
 | build_dist.sh <ver> <arch> | 配布物tar.gz構築 | release |
