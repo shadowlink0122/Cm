@@ -1,0 +1,14 @@
+// 式形式ボディのラムダがキャプチャ付きクロージャを返すことをreturn文と同じく拒否する
+// 式形式ボディの値は暗黙のreturnであり、外へ出たクロージャはキャプチャ環境を失って誤値になっていた
+import std::io::println;
+
+typedef IntFn = int*(int);
+typedef MakeFn = IntFn*();
+
+int main() {
+    int a = 5;
+    MakeFn make = () => (int x) => x + a;
+    IntFn f = make();
+    println("f={f(1)}");
+    return 0;
+}

@@ -332,7 +332,19 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
         }
         if (!lowered_as_place) {
             LocalId callee_local = lower_expression(*call.indirect_callee, ctx);
-            func_operand = MirOperand::copy(MirPlace{callee_local}, call.indirect_callee->type);
+            // ラムダ式の即時呼び出しでcalleeの値がキャプチャ付きクロージャのときは、変数経由のクロージャ呼び出しと同じく実関数を直接呼び出しキャプチャ値を先頭引数へ供給する（関数ポインタ値経由ではキャプチャ引数が欠落し、本体のキャプチャ参照がゼロ値やゴミ値になる）
+            const bool callee_is_closure = callee_local < ctx.func->locals.size() &&
+                                           ctx.func->locals[callee_local].is_closure &&
+                                           !ctx.func->locals[callee_local].captured_locals.empty();
+            if (callee_is_closure) {
+                const auto& callee_decl = ctx.func->locals[callee_local];
+                func_operand = MirOperand::function_ref(callee_decl.closure_func_name);
+                for (LocalId cap_local : callee_decl.captured_locals) {
+                    capture_args.push_back(MirOperand::copy(MirPlace{cap_local}));
+                }
+            } else {
+                func_operand = MirOperand::copy(MirPlace{callee_local}, call.indirect_callee->type);
+            }
         }
     } else if (call.is_indirect) {
         // 関数ポインタ経由の呼び出し: 変数から関数ポインタを取得
