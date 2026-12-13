@@ -1,0 +1,15 @@
+// match式のアームでキャプチャ付きクロージャ変数を選ぶ場合も、三項演算子と同じく診断付きで拒否する
+import std::io::println;
+
+int main() {
+    int k = 5;
+    int n = 2;
+    int*(int) add = (int x) => { return x + k; };
+    int*(int) mul = (int x) => { return x * k; };
+    int*(int) h = match (n) {
+        1 => add,
+        _ => mul,
+    };
+    println("{h(3)}");
+    return 0;
+}

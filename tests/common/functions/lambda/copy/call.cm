@@ -1,0 +1,23 @@
+// キャプチャ付きクロージャ変数を別の変数へ宣言初期化でコピーした場合も、コピー先からの直接呼び出しはコピー元と同じクロージャをキャプチャ値付きで呼び出す
+import std::io::println;
+
+int main() {
+    int k = 5;
+    int*(int) f = (int x) => { return x + k; };
+    int*(int) g = f;
+    println("{g(1)}");
+
+    // コピーのコピーと括弧付きの初期化も同じクロージャを指す
+    int*(int) h = (g);
+    println("{h(2)}");
+
+    // moveで移した先からも呼び出せる
+    int*(int) m = move h;
+    println("{m(3)}");
+
+    // コピーは組み込み高階メソッドへもそのまま渡せる
+    int[3] arr = [1, 2, 3];
+    int[] r = arr.map(g);
+    println("{r[0]} {r[1]} {r[2]}");
+    return 0;
+}

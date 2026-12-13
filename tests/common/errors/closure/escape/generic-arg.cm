@@ -1,0 +1,14 @@
+// 総称関数の型パラメータで受ける仮引数へのキャプチャ付きクロージャ渡しも、関数引数渡しと同じく環境を失うため診断付きで拒否する
+import std::io::println;
+
+<T> T ident(T v) {
+    return v;
+}
+
+int main() {
+    int k = 5;
+    int*(int) f = (int x) => { return x + k; };
+    int*(int) g = ident(f);
+    println("{g(1)}");
+    return 0;
+}

@@ -1,0 +1,14 @@
+// moveで移したクロージャ変数もキャプチャ付きクロージャとして追跡し、returnでの持ち出しを拒否する
+import std::io::println;
+
+int*(int) make(int k) {
+    int*(int) f = (int x) => { return x + k; };
+    int*(int) g = move f;
+    return g;
+}
+
+int main() {
+    int*(int) h = make(5);
+    println("{h(1)}");
+    return 0;
+}

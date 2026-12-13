@@ -526,7 +526,20 @@ bool TypeChecker::is_capturing_closure_expr(const ast::Expr& expr) const {
     if (const auto* ident = expr.as<ast::IdentExpr>()) {
         return closure_vars_.count(ident->name) > 0;
     }
+    // move式はクロージャ変数をそのまま移すだけなので、移した先の値もキャプチャ付きクロージャとして扱う
+    if (const auto* mv = expr.as<ast::MoveExpr>()) {
+        return mv->operand && is_capturing_closure_expr(*mv->operand);
+    }
     return false;
+}
+
+void TypeChecker::reject_capturing_closure_arg(const ast::Expr& arg, size_t index,
+                                               const std::string& callee) {
+    if (is_capturing_closure_expr(arg)) {
+        error(arg.span.is_empty() ? current_span_ : arg.span,
+              i18n::msgf(i18n::MsgId::TcCannotPassCapturingClosureFunction,
+                         std::to_string(index + 1), callee));
+    }
 }
 
 }  // namespace cm

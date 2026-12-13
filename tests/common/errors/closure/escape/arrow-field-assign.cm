@@ -1,0 +1,19 @@
+// ポインタ経由のフィールド代入（p->f）も、構造体フィールドへの代入と同じくキャプチャ付きクロージャなら診断付きで拒否する
+import std::io::println;
+
+struct Holder {
+    int*(int) f;
+}
+
+int id(int x) {
+    return x;
+}
+
+int main() {
+    int k = 10;
+    Holder h = Holder{f: id};
+    Holder* hp = &h;
+    hp->f = (int x) => { return x + k; };
+    println("{h.f(1)}");
+    return 0;
+}

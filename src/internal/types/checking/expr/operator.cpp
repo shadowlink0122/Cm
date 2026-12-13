@@ -128,6 +128,24 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                 error(current_span_,
                       i18n::msgf(i18n::MsgId::TcCannotAssignCapturingClosure, lhs_ident->name));
             }
+        } else if (is_capturing_closure_expr(*binary.right)) {
+            // 構造体フィールド・配列要素・ポインタの指す先への代入も、構造体リテラルへの格納やpushと同じく値として格納されキャプチャ環境を失うため拒否する
+            const Span rhs_span =
+                binary.right->span.is_empty() ? current_span_ : binary.right->span;
+            if (const auto* lhs_member = binary.left->as<ast::MemberExpr>()) {
+                // implメソッド内の self.f のようにフィールドの持ち主が構造体へのポインタの場合は、指す先の構造体型名で報告する
+                auto owner =
+                    lhs_member->object ? resolve_typedef(lhs_member->object->type) : nullptr;
+                if (owner && owner->kind == ast::TypeKind::Pointer && owner->element_type) {
+                    owner = resolve_typedef(owner->element_type);
+                }
+                error(rhs_span, i18n::msgf(i18n::MsgId::TcCannotStoreCapturingClosureStruct,
+                                           lhs_member->member,
+                                           owner ? ast::type_to_string(*owner)
+                                                 : i18n::msg(i18n::MsgId::TypeLabelUnknown)));
+            } else {
+                error(rhs_span, i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            }
         }
     }
 
@@ -682,6 +700,15 @@ ast::TypePtr TypeChecker::infer_ternary(ast::TernaryExpr& ternary) {
 
     if (!types_compatible(then_type, else_type)) {
         error(current_span_, i18n::msg(i18n::MsgId::TcTernaryBranchesHaveIncompatibleTypes));
+    }
+
+    // キャプチャ付きクロージャの束縛は宣言時に静的に固定されるため、条件で選ぶ値にはできない（選んだ結果は環境を持たない関数ポインタ値になり、キャプチャ引数が供給されない）
+    for (const auto* arm : {ternary.then_expr.get(), ternary.else_expr.get()}) {
+        if (arm && is_capturing_closure_expr(*arm)) {
+            error(arm->span.is_empty() ? current_span_ : arm->span,
+                  i18n::msg(i18n::MsgId::TcCannotUseCapturingClosureInExpr));
+            break;
+        }
     }
 
     // 数値同士の腕は昇格型（幅の広い方、同幅は符号なし優先）を返す。

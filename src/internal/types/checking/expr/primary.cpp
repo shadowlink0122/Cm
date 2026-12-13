@@ -168,6 +168,11 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
         ast::TypePtr operand_type;
         if (cast_expr->operand) {
             operand_type = infer_type(*cast_expr->operand);
+            // キャストした値はキャプチャ環境を持たない関数ポインタ値になるため、キャプチャ付きクロージャのキャストを拒否する
+            if (!cast_expr->type_check && is_capturing_closure_expr(*cast_expr->operand)) {
+                error(expr.span.is_empty() ? current_span_ : expr.span,
+                      i18n::msg(i18n::MsgId::TcCannotUseCapturingClosureInExpr));
+            }
         }
         if (cast_expr->type_check) {
             // is はユニオン型の値にのみ使用できる。対象型は変種のいずれかであること
@@ -480,6 +485,15 @@ ast::TypePtr TypeChecker::infer_array_literal(ast::ArrayLiteralExpr& lit) {
 
     for (size_t i = 1; i < lit.elements.size(); ++i) {
         auto elem_type = infer_type(*lit.elements[i]);
+    }
+
+    // キャプチャ付きクロージャの配列要素格納は環境喪失でゴミ値になるため拒否する（構造体リテラルへの格納・pushの拒否と同じ規則。診断はリテラルごとに1件）
+    for (const auto& elem : lit.elements) {
+        if (elem && is_capturing_closure_expr(*elem)) {
+            error(elem->span.is_empty() ? current_span_ : elem->span,
+                  i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            break;
+        }
     }
 
     return ast::make_array(first_type, lit.elements.size());
