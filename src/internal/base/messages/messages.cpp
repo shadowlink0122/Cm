@@ -1405,6 +1405,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcNonExhaustiveMatchIntegerPatterns
     {"Non-exhaustive match: integer patterns require a '_' wildcard pattern",
      "網羅的でないmatch: 整数パターンには '_' ワイルドカードパターンが必要です"},
+    // TcNonExhaustiveMatchGuardedArms
+    {"Non-exhaustive match: arms with a guard do not count toward exhaustiveness because the guard may be false (add an arm without a guard, such as '_')",
+     "網羅的でないmatch: ガード付きのアームはガードが偽になり得るため網羅性に数えません（'_' などガードの無いアームを追加してください）"},
     // TcPatternTypeDoesNotMatch
     {"Pattern type does not match scrutinee type",
      "パターンの型が対象式の型と一致しません"},

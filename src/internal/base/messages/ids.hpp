@@ -491,6 +491,7 @@ enum class MsgId : int {
     TcNonExhaustiveMatchMissingTrue,
     TcNonExhaustiveMatchMissingPattern,
     TcNonExhaustiveMatchIntegerPatterns,
+    TcNonExhaustiveMatchGuardedArms,
     TcPatternTypeDoesNotMatch,
     TcEnumPatternTypeDoesNot,
     TcRangeStartTypeDoesNot,
