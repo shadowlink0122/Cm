@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace cm::mir::opt {
 
@@ -28,11 +29,35 @@ bool ProgramDeadCodeElimination::run(MirProgram& program) {
 
 void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& program,
                                                         std::set<std::string>& used) {
+    // 関数名→MirFunction*の逆引きマップを構築
+    // モジュール修飾名（module::func）→単純名（func）の解決にも使用
+    std::unordered_map<std::string, const MirFunction*> func_map;
+    // 型名→その型のメソッド関数名（TypeName__method の TypeName で分類する）
+    std::unordered_map<std::string, std::vector<std::string>> methods_by_type;
+    for (const auto& func : program.functions) {
+        if (!func)
+            continue;
+        func_map[func->name] = func.get();
+        size_t sep = func->name.find("__");
+        if (sep != std::string::npos) {
+            methods_by_type[func->name.substr(0, sep)].push_back(func->name);
+        }
+    }
+
+    // 保持すると決めた関数は必ずworklistを通して本体を走査し、保持集合が呼び出し先について閉じる（不動点に達する）まで広げる
+    // 走査せずにusedへ足すだけだと、その本体からしか呼ばれない関数が削除され、残した関数が未定義シンボルを参照してしまう
+    std::queue<std::string> worklist;
+    auto mark_used = [&](const std::string& name) {
+        if (used.insert(name).second) {
+            worklist.push(name);
+        }
+    };
+
     // エントリポイントは常に使用される
-    used.insert("main");
-    used.insert("_start");
-    used.insert("start_kernel");
-    used.insert("efi_main");
+    mark_used("main");
+    mark_used("_start");
+    mark_used("start_kernel");
+    mark_used("efi_main");
 
     // 組み込み関数は常に使用される
     static const std::set<std::string> builtins = {"println",
@@ -77,35 +102,48 @@ void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& progra
                                                    "free"};
 
     for (const auto& b : builtins) {
-        used.insert(b);
+        mark_used(b);
     }
 
     // export関数は常にusedとして扱う
     // exportされた関数はクロスモジュールリンクで使用されるため削除してはならない
     for (const auto& func : program.functions) {
         if (func && func->is_export) {
-            used.insert(func->name);
+            mark_used(func->name);
         }
     }
 
-    // 関数名→MirFunction*の逆引きマップを構築
-    // モジュール修飾名（module::func）→単純名（func）の解決にも使用
-    std::unordered_map<std::string, const MirFunction*> func_map;
-    for (const auto& func : program.functions) {
-        if (func) {
-            func_map[func->name] = func.get();
+    // vtableエントリのimpl関数を根として保持する
+    // インターフェース値経由の呼び出しはディスパッチ名（InterfaceName__method）で現れ、呼び出しグラフから具象のimpl関数へ辿れない
+    // vtableはimpl関数を参照する形でバックエンドから出力されるため、impl関数に加えてその本体から呼ばれる関数（privateヘルパー等）も残す必要がある
+    for (const auto& vt : program.vtables) {
+        if (!vt)
+            continue;
+        for (const auto& entry : vt->entries) {
+            mark_used(entry.impl_function_name);
         }
     }
 
     // 呼び出しグラフをたどって使用される関数を収集
-    std::queue<std::string> worklist;
-    for (const auto& name : used) {
-        worklist.push(name);
-    }
-
+    std::set<std::string> used_types;
     while (!worklist.empty()) {
         std::string current = worklist.front();
         worklist.pop();
+
+        // implメソッドの保持: TypeName__method が使われていれば、同じ型の他メソッドも保持する
+        // 保持したメソッドもworklistへ積むため、その本体から呼ばれる関数も残る
+        size_t sep = current.find("__");
+        if (sep != std::string::npos) {
+            std::string type_name = current.substr(0, sep);
+            if (used_types.insert(type_name).second) {
+                auto methods = methods_by_type.find(type_name);
+                if (methods != methods_by_type.end()) {
+                    for (const auto& method : methods->second) {
+                        mark_used(method);
+                    }
+                }
+            }
+        }
 
         // この関数から呼び出される関数を収集
         const MirFunction* func = nullptr;
@@ -150,11 +188,7 @@ void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& progra
                     const auto& use_data = std::get<MirRvalue::UseData>(assign.rvalue->data);
                     if (use_data.operand && use_data.operand->kind == MirOperand::FunctionRef) {
                         if (const auto* name = std::get_if<std::string>(&use_data.operand->data)) {
-                            std::string resolved = resolve_callee(*name);
-                            if (used.find(resolved) == used.end()) {
-                                used.insert(resolved);
-                                worklist.push(resolved);
-                            }
+                            mark_used(resolve_callee(*name));
                         }
                     }
                 }
@@ -181,10 +215,7 @@ void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& progra
                 }
 
                 if (!callee.empty()) {
-                    if (used.find(callee) == used.end()) {
-                        used.insert(callee);
-                        worklist.push(callee);
-                    }
+                    mark_used(callee);
                 }
 
                 // 呼び出しの引数から関数参照を収集（クロージャサポート）
@@ -193,50 +224,11 @@ void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& progra
                         continue;
                     if (arg->kind == MirOperand::FunctionRef) {
                         if (const auto* name = std::get_if<std::string>(&arg->data)) {
-                            std::string resolved = resolve_callee(*name);
-                            if (used.find(resolved) == used.end()) {
-                                used.insert(resolved);
-                                worklist.push(resolved);
-                            }
+                            mark_used(resolve_callee(*name));
                         }
                     }
                 }
             }
-        }
-    }
-
-    // implメソッドの保持: callerがusedなら、そこから呼ばれるimplメソッドも保持
-    // TypeName__method パターンの関数を、TypeNameの他メソッドがusedなら保持
-    std::set<std::string> used_types;
-    for (const auto& name : used) {
-        size_t sep = name.find("__");
-        if (sep != std::string::npos) {
-            used_types.insert(name.substr(0, sep));
-        }
-    }
-
-    // 使用されている型のメソッドも保持
-    for (const auto& func : program.functions) {
-        if (!func)
-            continue;
-        const std::string& name = func->name;
-        size_t sep = name.find("__");
-        if (sep != std::string::npos) {
-            std::string type_name = name.substr(0, sep);
-            if (used_types.count(type_name) > 0) {
-                used.insert(name);
-            }
-        }
-    }
-
-    // vtableエントリのimpl関数を保護
-    // interface dispatch関数（InterfaceName__method）がusedの場合、対応するvtableのimpl関数も保持する
-    for (const auto& vt : program.vtables) {
-        if (!vt)
-            continue;
-        for (const auto& entry : vt->entries) {
-            // vtableエントリのimpl関数名をusedに追加
-            used.insert(entry.impl_function_name);
         }
     }
 }
