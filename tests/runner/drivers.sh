@@ -185,7 +185,9 @@ run_parallel_test() {
 
     # .skipファイルのチェック
     local skip_file="${test_file%.cm}.skip"
-    local category_skip_file="$(dirname "$test_file")/.skip"
+    # カテゴリ.skipは順次実行と同じく祖先方向へ探す（テストと同じディレクトリだけを見ると、サブフォルダへ置いたテストにカテゴリのスキップが効かない）
+    local category_skip_file
+    category_skip_file="$(find_category_skip_file "$test_file")"
     local current_os=$(uname -s | tr '[:upper:]' '[:lower:]')
     local current_arch=$(uname -m)
     local current_opt="o${OPT_LEVEL:-3}"

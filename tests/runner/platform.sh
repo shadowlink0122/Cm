@@ -103,3 +103,19 @@ check_platform_directive() {
     echo "Platform directive requires $directive (current: $platform)"
     return 1
 }
+
+# カテゴリ全体の.skipファイルを探す。
+# テストファイルのディレクトリから祖先方向へたどり、最初に見つかった.skipのパスを標準出力へ返す（サブフォルダの階層は問わない。見つからなければ何も出力しない）
+# 順次実行と並列実行で同じ探索を使うため、ここに1箇所だけ定義する
+find_category_skip_file() {
+    local dir
+    dir="$(dirname "$1")"
+    while [ -n "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do
+        if [ -f "$dir/.skip" ]; then
+            echo "$dir/.skip"
+            return
+        fi
+        case "$dir" in */tests) break;; esac
+        dir="$(dirname "$dir")"
+    done
+}
