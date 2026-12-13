@@ -109,6 +109,13 @@ TEST_F(DtorCopyDiagTest, AggregateWithoutDtorMemberDoesNotWarn) {
     EXPECT_EQ(dtor_copy_warning_count(load_case("aggregate_no_dtor_ok")), 0);
 }
 
+// dtor持ち値をペイロードに持つenumのユニットバリアントでの初期化・代入・引数渡し・returnは、値を新しく作る式であってコピーではないため警告されず、--strictでもエラーにならない
+// ユニットバリアントの識別子はenum型の値として型付けされるため、変数のコピーと取り違えると誤って警告される
+TEST_F(DtorCopyDiagTest, UnitVariantIsNotCopy) {
+    EXPECT_EQ(dtor_copy_warning_count(load_case("unit_variant_ok")), 0);
+    EXPECT_EQ(dtor_copy_strict_error_count(load_case("unit_variant_ok")), 0);
+}
+
 // dtor持ち値を内包する集約（構造体フィールド・enumペイロード・固定長配列）の値キャプチャも暗黙コピーとして警告され、--strictではエラーへ昇格する
 TEST_F(DtorCopyDiagTest, ClosureCaptureAggregateCopyWarns) {
     EXPECT_EQ(dtor_copy_warning_count(load_case("capture_aggregate_copy")), 3);
