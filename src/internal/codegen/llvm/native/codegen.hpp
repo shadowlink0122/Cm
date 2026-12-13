@@ -151,6 +151,9 @@ class LLVMCodeGen {
     /// 実行可能ファイル生成（リンク）
     void emitExecutable();
 
+    /// Cmで定義した関数とグローバル変数を、実行可能ファイルの中だけで見えるローカルシンボルにする
+    void internalizeProgramSymbols();
+
     /// ランタイムライブラリのパスを検索
     std::string findRuntimeLibrary();
 
