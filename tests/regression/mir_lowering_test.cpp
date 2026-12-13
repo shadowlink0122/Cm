@@ -465,6 +465,50 @@ TEST_F(MirLoweringTest, GenericDtorVectorLayoutKeepsElementLoop) {
 }
 
 // ============================================================
+// 派生型（ポインタ・スライス・固定長配列）を型引数にしたジェネリック構造体の特殊化
+// ============================================================
+TEST_F(MirLoweringTest, DerivedTypeArgsKeepStructureInSpecialization) {
+    // 特殊化の型引数に名前のみの型（ptr_int・$A$int・$A2$string）が残ると、codegenがフォールバック形状の名前付き型を当てて実体とサイズが食い違う
+    auto mir = check_and_lower_case("derived_type_args");
+
+    // ジェネリック関数の本体のMBox<T*>から生成した構造体のフィールドはポインタ型になる
+    const mir::MirStruct* ptr_box = nullptr;
+    for (const auto& st : mir->structs) {
+        if (st && st->name == "MBox$1$7$ptr_int") {
+            ptr_box = st.get();
+        }
+    }
+    ASSERT_NE(ptr_box, nullptr) << "MBox<int*>の特殊化構造体が見つかりません";
+    ASSERT_EQ(ptr_box->fields.size(), 1u);
+    ASSERT_NE(ptr_box->fields[0].type, nullptr);
+    EXPECT_EQ(ptr_box->fields[0].type->kind, hir::TypeKind::Pointer);
+
+    // 特殊化したメソッドの戻り値の型（戻り値ローカルの型）を引く
+    auto return_type_of = [&](const std::string& name) -> hir::TypePtr {
+        const auto* fn = find_function(*mir, name);
+        if (!fn || fn->return_local >= fn->locals.size()) {
+            return nullptr;
+        }
+        return fn->locals[fn->return_local].type;
+    };
+
+    // スライスを型引数にしたメソッドの戻り値はスライス型になる
+    auto slice_ret = return_type_of("MBox__$A$int__get");
+    ASSERT_NE(slice_ret, nullptr) << "MBox<int[]>のgetの特殊化が見つかりません";
+    EXPECT_EQ(slice_ret->kind, hir::TypeKind::Array);
+    EXPECT_FALSE(slice_ret->array_size.has_value());
+
+    // 固定長配列を型引数にしたメソッドの戻り値は要素型とサイズを持つ配列型になる
+    auto array_ret = return_type_of("MBox__$A2$string__get");
+    ASSERT_NE(array_ret, nullptr) << "MBox<string[2]>のgetの特殊化が見つかりません";
+    EXPECT_EQ(array_ret->kind, hir::TypeKind::Array);
+    ASSERT_TRUE(array_ret->array_size.has_value());
+    EXPECT_EQ(*array_ret->array_size, 2u);
+    ASSERT_NE(array_ret->element_type, nullptr);
+    EXPECT_EQ(array_ret->element_type->kind, hir::TypeKind::String);
+}
+
+// ============================================================
 // 総称enumの型パラメータ名伝搬
 // ============================================================
 // 総称enumの型パラメータ名がMIRのenum定義へ伝搬される（==の深い比較でのペイロード型具象化に必要）

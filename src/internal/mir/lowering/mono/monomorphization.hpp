@@ -171,6 +171,10 @@ class Monomorphization : public MirLoweringBase {
     // インターフェース型かチェック
     bool is_interface_type(const std::string& type_name) const;
 
+    // ユーザーが宣言した型名か（構造体・enum・typedef・インターフェース）
+    // ptr_xxxのように特殊化キーの規約と重なる名前を、型引数の正準化でポインタへ読み替えないための判定に使う
+    bool is_declared_type_name(const std::string& name) const;
+
     // 旧実装の互換性のため
     void scan_function_calls(
         MirFunction* func, const std::string& caller_name,

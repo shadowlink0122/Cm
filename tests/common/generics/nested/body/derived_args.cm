@@ -1,6 +1,7 @@
 //! platform: !sv
-// 総称関数の本体から、型パラメータのポインタ・スライス・固定長配列を型引数に持つ総称レシーバのメソッドを呼ぶ
+// ジェネリック関数の本体から、型パラメータのポインタ・スライス・固定長配列を型引数に持つジェネリック型のレシーバのメソッドを呼ぶ
 // 呼び出し名のptr_Tや$A$T・$A2$T、$エンコード名の内側のptr_T（MBox$1$5$ptr_T）に埋め込まれたTも特殊化時に実型へ置換されることを確かめる
+// 特殊化した構造体のフィールドとメソッドの戻り値が派生型どおりの大きさになり、値を壊さずに受け渡せることも確かめる
 import std::io::println;
 
 struct MBox<T> {
@@ -22,7 +23,7 @@ impl<T> MBox<T> {
     return *q;
 }
 
-// ネスト総称レシーバの型引数の内側にあるポインタ
+// ネストしたジェネリック型のレシーバの型引数の内側にあるポインタ
 <T> T nested_ptr(T x) {
     T y = x;
     MBox<T*> inner;
@@ -32,6 +33,17 @@ impl<T> MBox<T> {
     MBox<T*> got = outer.get();
     T* q = got.get();
     return *q;
+}
+
+// ジェネリック構造体へのポインタを型引数にする（呼び出し名はMBox$1$1$Tへのポインタptr_MBox$1$1$Tを含む）
+<T> T box_ptr(T x) {
+    MBox<T> inner;
+    inner.v = x;
+    MBox<MBox<T>*> outer;
+    outer.v = &inner;
+    MBox<T>* q = outer.get();
+    MBox<T> got = *q;
+    return got.v;
 }
 
 <T> int slice_len(T x) {
@@ -54,6 +66,7 @@ int main() {
     string s = "s";
     println("p={via_ptr(7)} ps={via_ptr(s)}");
     println("n={nested_ptr(5)} ns={nested_ptr(s)}");
+    println("b={box_ptr(9)} bs={box_ptr(s)}");
     println("l={slice_len(1)} ls={slice_len(s)}");
     println("f={fixed_last(3, 4)}");
     return 0;

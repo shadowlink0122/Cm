@@ -62,38 +62,6 @@ bool tree_mentions_subst_param(const hir::TypePtr& t,
     return false;
 }
 
-hir::TypePtr decode_arg_key(const std::string& key);
-
-// typekeyの復号結果に名前のみの型として残るptr_リーフ（arg_symbol_key規約のポインタ）をポインタ型へ戻す（復号直後の新規ツリーなのでその場で書き換える）
-void revive_ptr_leaves(hir::TypePtr& t) {
-    if (!t) {
-        return;
-    }
-    if (t->type_args.empty() && !t->element_type && t->name.size() > 4 &&
-        t->name.compare(0, 4, "ptr_") == 0) {
-        if (auto p = decode_arg_key(t->name)) {
-            t = p;
-        }
-        return;
-    }
-    revive_ptr_leaves(t->element_type);
-    for (auto& a : t->type_args) {
-        revive_ptr_leaves(a);
-    }
-}
-
-// arg_symbol_key規約の型引数キー（ptr_接頭辞・$派生型マーカー・$エンコード名）を型ツリーへ復号する
-// typekeyの可逆復号はポインタを$Pでしか構造へ戻さないため、ptr_接頭辞は先に剥がしてポインタ型で包む
-hir::TypePtr decode_arg_key(const std::string& key) {
-    if (key.size() > 4 && key.compare(0, 4, "ptr_") == 0) {
-        auto elem = decode_arg_key(key.substr(4));
-        return elem ? hir::make_pointer(elem) : nullptr;
-    }
-    auto t = ast::typekey::decode_type_key(key);
-    revive_ptr_leaves(t);
-    return t;
-}
-
 }  // namespace
 
 // パラメータ型と実引数型の構造的単一化。
@@ -318,8 +286,9 @@ std::string Monomorphization::substitute_callee_type_params(
         if (!display_form && seg.find('$') == std::string::npos && seg.rfind("ptr_", 0) != 0) {
             continue;
         }
-        // arg_symbol_key規約のキーはptr_と$派生型マーカー（$A配列・$R参照・$Uユニオン）を構造へ戻せる専用の復号で読む
-        auto t = display_form ? decode_type_name(seg) : decode_arg_key(seg);
+        // arg_symbol_key規約のキーはtypekeyで復号し（$A配列・$R参照・$Uユニオン・$エンコード名）、名前のみで残るptr_のリーフは正準化でポインタへ戻す
+        auto t = display_form ? decode_type_name(seg)
+                              : normalize_spec_arg_tree(ast::typekey::decode_type_key(seg));
         if (!t || !tree_mentions_subst_param(t, type_subst)) {
             continue;
         }
