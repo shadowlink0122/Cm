@@ -286,9 +286,18 @@ HirExprPtr HirLowering::lower_call(ast::CallExpr& call, TypePtr type) {
         hir->func_name = func_name;
         debug::hir::log(debug::hir::Id::CallTarget, "function: " + func_name, debug::Level::Trace);
 
-        static const std::set<std::string> builtin_funcs = {
-            "printf", "__println__",      "__print__",          "sprintf", "exit", "panic",
-            "assert", "__builtin_concat", "__builtin_replicate"};
+        // cm_eprint_string/cm_eprintln_stringは型検査がeprint/eprintlnの組み込み呼び出しを書き換えた名前（標準エラー出力のランタイム関数）
+        static const std::set<std::string> builtin_funcs = {"printf",
+                                                            "__println__",
+                                                            "__print__",
+                                                            "sprintf",
+                                                            "exit",
+                                                            "panic",
+                                                            "assert",
+                                                            "__builtin_concat",
+                                                            "__builtin_replicate",
+                                                            "cm_eprint_string",
+                                                            "cm_eprintln_string"};
 
         bool is_builtin = builtin_funcs.find(func_name) != builtin_funcs.end();
         bool is_defined = func_defs_.find(func_name) != func_defs_.end();
@@ -316,6 +325,13 @@ HirExprPtr HirLowering::lower_call(ast::CallExpr& call, TypePtr type) {
         debug::hir::log(debug::hir::Id::CallArgEval, "arg[" + std::to_string(i) + "]",
                         debug::Level::Trace);
         hir->args.push_back(lower_expr(*call.args[i]));
+    }
+
+    // 引数なしのeprintln()は空文字列の出力（改行のみ）として渡す（ランタイム関数は文字列1引数）
+    if (hir->func_name == "cm_eprintln_string" && hir->args.empty()) {
+        auto empty_lit = std::make_unique<HirLiteral>();
+        empty_lit->value = std::string();
+        hir->args.push_back(std::make_unique<HirExpr>(std::move(empty_lit), hir::make_string()));
     }
 
     // デフォルト引数を適用

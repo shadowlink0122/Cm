@@ -1,0 +1,7 @@
+out1
+err1
+partial code=42
+
+{braced}
+a{{b
+out2

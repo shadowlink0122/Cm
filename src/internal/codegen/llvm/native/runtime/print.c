@@ -71,6 +71,32 @@ void cm_println_string(const char* str) {
 }
 
 // ============================================================
+// 標準エラー出力（eprint/eprintln）
+// ============================================================
+// 引数の文字列値をそのまま書き出す（補間・波括弧のエスケープは呼び出し側の文字列値の生成時に処理済み）
+void cm_eprint_string(const char* str) {
+#ifdef CM_NO_STD
+    (void)str;
+#else
+    if (str) {
+        size_t len = 0;
+        const char* p = str;
+        while (*p++) len++;
+        cm_write_stderr(str, len);
+    }
+#endif
+}
+
+void cm_eprintln_string(const char* str) {
+#ifdef CM_NO_STD
+    (void)str;
+#else
+    cm_eprint_string(str);
+    cm_write_stderr("\n", 1);
+#endif
+}
+
+// ============================================================
 // Integer Output
 // ============================================================
 void cm_print_int(int value) {

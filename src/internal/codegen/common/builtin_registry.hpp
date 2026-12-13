@@ -890,6 +890,8 @@ inline constexpr BuiltinSig kBuiltinSigs[] = {
     {"cm_bounds_error", nullptr, TypeTag::Void, {TypeTag::I64, TypeTag::I64}, 2, false},
     {"cm_char_to_string", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},
     {"cm_double_to_string", nullptr, TypeTag::Ptr, {TypeTag::F64}, 1, false},
+    {"cm_eprint_string", nullptr, TypeTag::Void, {TypeTag::Ptr}, 1, false},
+    {"cm_eprintln_string", nullptr, TypeTag::Void, {TypeTag::Ptr}, 1, false},
     {"cm_float_to_string", nullptr, TypeTag::Ptr, {TypeTag::F32}, 1, false},
     {"cm_format_bool", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},
     {"cm_format_char", nullptr, TypeTag::Ptr, {TypeTag::I8}, 1, false},

@@ -218,6 +218,17 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "console.log(String.fromCharCode(" + argStrs[0] + "))";
     }
 
+    // 標準エラー出力（eprint/eprintln）: 改行付きはconsole.error、改行なしはprintと同じくprocess.stderrへ書き込む
+    if (name == "cm_eprintln_string") {
+        if (argStrs.empty()) {
+            return "console.error()";
+        }
+        return "console.error(" + argStrs[0] + ")";
+    }
+    if (name == "cm_eprint_string" && argStrs.size() >= 1) {
+        return "process.stderr.write(String(" + argStrs[0] + "))";
+    }
+
     if (name == "cm_println_format" || name == "cm_print_format") {
         if (argStrs.size() >= 2) {
             std::string format = argStrs[0];

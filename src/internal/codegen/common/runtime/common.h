@@ -23,6 +23,9 @@ void cm_print_bool(char value);
 void cm_println_bool(char value);
 void cm_print_char(char value);
 void cm_println_char(char value);
+// 標準エラー出力（eprint/eprintln）
+void cm_eprint_string(const char* str);
+void cm_eprintln_string(const char* str);
 
 // ============================================================
 // Format Functions - Type to String
