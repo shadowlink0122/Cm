@@ -1,0 +1,123 @@
+// deferとmoveが同じ関数に現れても正当なパターンは拒否されず、deferがmoveされていない値で実行されることを検証する
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+void sink(R r) {
+    println("sink {r.id}");
+}
+
+// deferが参照しない変数のmoveは対象外
+void unrelated() {
+    R a(1);
+    R b(2);
+    defer println("defer sees {b.id}");
+    sink(move a);
+}
+
+// 内側ブロックのdeferはブロック退出時に実行済みのため、その後のmoveは対象外
+void inner_block_exited() {
+    R a(3);
+    {
+        defer println("inner defer sees {a.id}");
+        println("inner");
+    }
+    sink(move a);
+}
+
+// 内側ブロックで宣言した同名の別変数のmoveは、外側の変数を参照するdeferと無関係
+void shadowed() {
+    R a(4);
+    defer println("defer sees outer {a.id}");
+    {
+        R a(5);
+        sink(move a);
+    }
+}
+
+// deferより前にmoveした移動先の変数をdeferが参照するのは正当
+void moved_before_defer() {
+    R a(6);
+    R b = move a;
+    defer println("defer sees {b.id}");
+}
+
+// ループ本体のdeferは反復ごとに実行済みのため、ループ後のmoveは対象外
+void loop_then_move() {
+    R a(7);
+    int i = 0;
+    while (i < 2) {
+        defer println("loop defer sees {a.id}");
+        i++;
+    }
+    sink(move a);
+}
+
+// 分岐内のdeferは分岐の退出時に実行済みのため、分岐後のmoveは対象外
+void branch_then_move(int n) {
+    R a(8);
+    if (n > 0) {
+        defer println("branch defer sees {a.id}");
+        println("branch");
+    }
+    sink(move a);
+}
+
+// defer本体の中で参照してからmoveするのは本体内の実行順どおりで正当
+void defer_reads_then_moves() {
+    R a(9);
+    defer {
+        println("defer sees {a.id}");
+        sink(move a);
+    }
+    println("body");
+}
+
+// defer本体の中で宣言した変数のmoveは本体の実行で完結する
+void defer_local_move() {
+    defer {
+        R t(10);
+        sink(move t);
+    }
+    println("body");
+}
+
+// matchアームのdeferはアームの退出時に実行済みのため、match後のmoveは対象外
+void match_arm_then_move(int v) {
+    R a(11);
+    match (v) {
+        1 => {
+            defer println("arm defer sees {a.id}");
+            println("arm");
+        }
+        _ => {
+            println("other");
+        }
+    }
+    sink(move a);
+}
+
+int main() {
+    unrelated();
+    inner_block_exited();
+    shadowed();
+    moved_before_defer();
+    loop_then_move();
+    branch_then_move(1);
+    defer_reads_then_moves();
+    defer_local_move();
+    match_arm_then_move(1);
+    return 0;
+}

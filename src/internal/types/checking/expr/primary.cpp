@@ -747,6 +747,9 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
     // 移動後使用のチェック（Move Semantics）
     check_use_after_move(ident.name, current_span_);
 
+    // defer本体の検査中なら、スコープ退出時に実行される使用として記録する
+    record_deferred_use(ident.name, *sym);
+
     debug::tc::log(debug::tc::Id::Resolved, ident.name + " : " + ast::type_to_string(*sym->type),
                    debug::Level::Trace);
     return sym->type;
@@ -757,13 +760,18 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
 // ============================================================
 
 void TypeChecker::mark_variable_moved(const std::string& name) {
+    const int var_level = scopes_.current().get_scope_level(name);
     // ループ区間（本体・for条件/更新）より外で宣言された変数のmoveは、次の反復でmove済み変数の使用になるため拒否する。
     // moveより後の再代入でmove状態を解除する経路は言語仕様上存在しない（moved変数への再代入はエラー）ため、この保守的規則に偽陽性の再代入パターンは無い
     if (!loop_body_scope_levels_.empty()) {
-        const int var_level = scopes_.current().get_scope_level(name);
         if (var_level < loop_body_scope_levels_.back()) {
             error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfOuterVariableInLoop, name));
         }
+    }
+    // 登録済みで実行待ちのdeferが参照する変数のmoveは、スコープ退出時に走るdeferがmove済み変数を使用するため拒否する。
+    // 同名でも宣言スコープの異なる変数（内側ブロックでのシャドーイング）や、既に退出したブロックのdeferは対象外
+    if (scopes_.current().has_deferred_use(name, var_level)) {
+        error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfVariableUsedByDefer, name));
     }
     // Scopeベースの移動状態管理
     scopes_.current().mark_moved(name);
@@ -774,6 +782,18 @@ void TypeChecker::check_use_after_move(const std::string& name, Span span) {
     auto sym = scopes_.current().lookup(name);
     if (sym && sym->is_moved) {
         error(span, i18n::msgf(i18n::MsgId::TypeUseAfterMove, name));
+    }
+}
+
+void TypeChecker::record_deferred_use(const std::string& name, const Symbol& sym) {
+    if (deferred_use_frames_.empty() || sym.is_function) {
+        return;
+    }
+    // deferの登録先スコープかその外側で宣言された変数だけを記録する（defer本体の中で宣言された変数は本体の実行で完結する）
+    for (auto& frame : deferred_use_frames_) {
+        if (sym.scope_level <= frame.scope_level) {
+            frame.uses.emplace(name, sym.scope_level);
+        }
     }
 }
 

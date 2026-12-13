@@ -1727,6 +1727,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotCallCapturingClosureExpr
     {"Cannot call a capturing closure produced by an expression such as a conditional operator: closures lose their captured environment when passed through expressions as values (call each closure directly instead, e.g. 'cond ? f(x) : g(x)')",
      "三項演算子等の式が生むキャプチャ付きクロージャは呼び出せません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（各クロージャを直接呼び出してください。例: 'cond ? f(x) : g(x)'）"},
+    // TypeMoveOfVariableUsedByDefer
+    {"Cannot move variable '{0}' while a registered defer uses it: the defer runs at scope exit, after the move, and would use the moved value (move it after the defer's block has exited, or do not reference it in the defer)",
+     "登録済みのdeferが参照している変数 '{0}' はmoveできません: deferはスコープ退出時（moveの後）に実行され、move済みの値を使用します（deferのブロックを抜けてからmoveするか、deferで参照しないでください）"},
 };
 // clang-format on
 

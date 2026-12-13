@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace cm {
 
@@ -239,7 +240,14 @@ void TypeChecker::check_statement(ast::Stmt& stmt) {
         }
     } else if (auto* defer_stmt = stmt.as<ast::DeferStmt>()) {
         if (defer_stmt->body) {
+            // defer本体はこのブロックの退出時に実行されるため、本体が参照する変数を記録して登録後のmoveと突き合わせる（記録はdefer登録後に有効になる）
+            deferred_use_frames_.push_back({scopes_.current().level(), {}});
             check_statement(*defer_stmt->body);
+            auto uses = std::move(deferred_use_frames_.back().uses);
+            deferred_use_frames_.pop_back();
+            for (const auto& [name, decl_level] : uses) {
+                scopes_.current().add_deferred_use(name, decl_level);
+            }
         }
     } else if (auto* must_block = stmt.as<ast::MustBlockStmt>()) {
         scopes_.push();
