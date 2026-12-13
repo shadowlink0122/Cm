@@ -130,6 +130,53 @@ int main() {
 
 明示型引数（`mapv<int, double>(xs, f)`）は推論より優先されます。引数位置に現れる型パラメータが推論できない呼び出し（例: 関数ポインタ引数に`null`を渡す）はコンパイルエラーになります（`Cannot infer type parameter 'U' in call to generic function 'mapv'`）。
 
+## 型パラメータの束縛と実引数の変換
+
+1つの型パラメータは、1回の呼び出しの中で1つの型に束縛されます。
+同じ型パラメータへ互いに変換できない型の実引数を渡すと、コンパイルエラーになります（v0.18.0）。
+
+```cm
+<T> T second(T a, T b) {
+    return b;
+}
+
+<T> void copy_to(T* dst, T* src) {
+    *dst = *src;
+}
+
+struct Point { int x; int y; }
+
+int main() {
+    double half = 0.5;
+    int n = 7;
+    double d = second(half, n);         // T=double（nはdoubleへ変換される）
+    println("{d}");                     // 7
+
+    long big = 3000000000;
+    long m = second(1, big);            // T=long（リテラルの1ではなく変数bigの型で決まる）
+    println("{m}");                     // 3000000000
+
+    Point p = Point{x: 9, y: 9};
+    Point q = second(p, {x: 1, y: 2});  // 無名の構造体リテラルはT=Pointを期待型として推論される
+    println("{q.x} {q.y}");             // 1 2
+
+    // int x = second(1, "two");
+    // エラー: Conflicting types for type parameter 'T' in call to generic function 'second': 'int' from argument 1, but 'string' from argument 2
+
+    // int a = 1;
+    // long b = 2;
+    // copy_to(&a, &b);
+    // エラー: Conflicting types for type parameter 'T' in call to generic function 'copy_to': 'int' from argument 1, but 'long' from argument 2
+    return 0;
+}
+```
+
+- 暗黙の型変換が行われるのは、仮引数の型が型パラメータそのもの（`T a`）である位置だけです。変換の規則は通常の関数の引数と同じで、`double`から`int`のような縮小変換は警告になります（`--strict`ではエラー）。
+- `T*`・`T[]`・`Box<T>`・関数ポインタのシグネチャのように、型パラメータが型の内側に現れる位置では値を変換できないため、型が一致している必要があります。
+- 数値リテラルと`null`は、他の実引数で束縛が決まらない場合だけ束縛の元になります。
+- 無名の構造体リテラル（`{x: 1, y: 2}`）と、`T[]`の位置に渡したリテラルだけの配列リテラル（`[1, 2]`）は、他の実引数で決まった束縛を期待型として推論されます。
+- 明示型引数と実引数が食い違う場合も同じくエラーになります（`second<int>(1, "two")`は`Conflicting types for type parameter 'T' in call to generic function 'second': explicitly specified as 'int', but 'string' from argument 2`）。
+
 ## ジェネリックコレクションのRAII
 
 ジェネリックコレクション（`Vector<T>`など）は、`self()`コンストラクタと`~self()`デストラクタを持ちます。
@@ -164,6 +211,26 @@ int main() {
 ```
 ~TrackedObject(100)
 ~TrackedObject(200)
+```
+
+初期化子なしの宣言（`Vector<int> v;`）でも、引数なしコンストラクタ`self()`が暗黙に呼ばれます（v0.18.0）。
+括弧形（`Vector<int> v();`）と同じ結果になります。
+
+```cm
+import std::collections::vector::*;
+
+int main() {
+    Vector<int> v;    // 引数なしコンストラクタが暗黙に呼ばれる
+    v.push(10);
+    v.push(20);
+
+    Vector<int> w();  // 括弧形でも同じ結果
+    w.push(10);
+    w.push(20);
+
+    println("{v.len()} {w.len()}");  // 2 2
+    return 0;
+}
 ```
 
 ---
@@ -217,4 +284,26 @@ println("{outer.v.first} {outer.v.second}");    // 5 inner
 ```cm
 Box<Box<int>> bb = Box<Box<int>>{v: Box<int>{v: 7}};  // OK: 空白なしの>>
 Box<Box<int>> made = Box<Box<int>>::new(Box<int>{v: 7});  // OK: 静的メソッドのネスト型引数置換も正しく解決される
+```
+
+ジェネリック関数の本体でも、`Box<Box<T>>::new(...)`のように型パラメータを含むネストした静的メソッド呼び出しを書けます（v0.18.0）。
+
+```cm
+struct Box<T> { T v; }
+
+impl<T> Box<T> {
+    static Box<T> new(T v) { return Box<T>{v: v}; }
+}
+
+<T> Box<Box<T>> wrap_twice(T x) {
+    Box<T> inner = Box<T>::new(x);
+    return Box<Box<T>>::new(inner);  // 型パラメータを含むネストした静的メソッド呼び出し
+}
+
+int main() {
+    Box<Box<int>> bi = wrap_twice(42);
+    Box<Box<string>> bs = wrap_twice("deep");
+    println("{bi.v.v} {bs.v.v}");  // 42 deep
+    return 0;
+}
 ```

@@ -49,6 +49,17 @@ Creates a new thread.
 - **Parameter**: `fn` - Function to execute (`void* fn(void*)` type)
 - **Returns**: Thread handle
 
+### spawn_with_arg
+
+```cm
+ulong spawn_with_arg(void* fn, void* arg);
+```
+
+Creates a new thread and passes one argument to it.
+
+- **Parameters**: `fn` - Function to execute (`void* fn(void*)` type), `arg` - Value passed to `fn`
+- **Returns**: Thread handle
+
 ### join
 
 ```cm
@@ -108,6 +119,39 @@ int main() {
 }
 ```
 
+## Passing Values to a Thread
+
+Besides named functions, a lambda without captures can be passed as `fn` to `spawn` and `spawn_with_arg`.
+A lambda that captures outer variables cannot be passed (v0.18.0; a capturing closure cannot be cast to `void*`, so it is a compile error).
+
+```cm
+int value = 123;
+ulong t = spawn(((void* arg) => {
+    println("value={value}");  // captures value
+    return 0 as void*;
+}) as void*);  // error: Cannot cast a capturing closure to '*void'
+```
+
+Pass the values the thread needs through the argument of `spawn_with_arg`.
+
+```cm
+import native::thread::spawn_with_arg;
+import native::thread::join;
+
+int main() {
+    int value = 123;
+    ulong t = spawn_with_arg(((void* arg) => {
+        int n = arg as int;  // receive the value through the argument
+        println("value={n}");  // value=123
+        return 0 as void*;
+    }) as void*, value as void*);
+    join(t);
+    return 0;
+}
+```
+
+A lambda that uses a global variable is also treated as capturing, so write code that uses global variables as a named function (see [Lambda Expressions](lambda.html) for the capture rules).
+
 ## join vs detach
 
 | Operation | Behavior |
@@ -155,4 +199,4 @@ int main() {
 ---
 
 <!-- nav -->
-← Prev: [FFI（Foreign Function Interface）](ffi.html) | [Contents](index.html) | Next: [Constants and Constant Expressions (const)](const.html) →
+← Prev: [FFI (Foreign Function Interface)](ffi.html) | [Contents](index.html) | Next: [Constants and Constant Expressions (const)](const.html) →

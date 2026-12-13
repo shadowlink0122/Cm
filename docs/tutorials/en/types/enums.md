@@ -144,6 +144,59 @@ int main() {
 }
 ```
 
+### Writing Unit Variants as Values
+
+A variant without data in an enum with associated data (such as `Opt::None`; a "unit variant" below) is a value of that enum type.
+You can write it directly wherever a value is expected, without binding it to a variable first: function arguments, array literal elements, ternary branches, `auto` initialization, and so on (v0.18.0).
+
+```cm
+enum Opt {
+    None,
+    Some(int)
+}
+
+int unwrap_or(Opt o, int fallback) {
+    return match (o) {
+        Opt::Some(v) => v,
+        Opt::None => fallback,
+    };
+}
+
+int main() {
+    // Function argument
+    println("{unwrap_or(Opt::None, 7)}");    // 7
+
+    // Array literal element
+    Opt[] xs = [Opt::Some(1), Opt::None];
+    println("{unwrap_or(xs[1], -1)}");       // -1
+
+    // Ternary branch
+    bool has = false;
+    Opt t = has ? Opt::Some(9) : Opt::None;
+    println("{unwrap_or(t, 0)}");            // 0
+
+    // auto initialization (inferred as Opt)
+    auto n = Opt::None;
+    println("{n == Opt::None}");             // true
+    return 0;
+}
+```
+
+The following are compile errors (v0.18.0).
+
+- Passing a unit variant where an `int` is expected
+  - `int k = Opt::None;` fails with `Type mismatch in variable declaration 'k': expected 'int', got 'Opt'`.
+  - Members of an enum that has no data-carrying variant at all (such as `enum Status { Ok, Error }`) can still be used as `int`.
+- Writing the bare name of a data-carrying variant as a value
+  - `Opt o = Opt::Some;` fails with `Enum variant 'Opt::Some' has a payload and cannot be used without arguments (construct it as 'Opt::Some(...)')`.
+  - Construct the value with an argument, as in `Opt::Some(1)`.
+  - The bare name is allowed only in `==` / `!=` against a value of the same enum (it compares the tag only; see "Equality" below).
+
+For a generic enum (the built-in `Option<T>`, or a user-defined `enum Maybe<T>`), the variant name alone does not determine the type arguments of a unit variant.
+
+- Where the type is known — a variable declaration with a written type (`Option<int> o = Option::None;`), a function argument, or `return` — you can write it directly in the same way.
+- Where the type is not known, as in `auto x = Option::None;`, it is inferred as `int` without a compile error and cannot be used as an enum value (declare the variable with its type instead).
+
 ### Equality (==)
 
 Comparing two payload-carrying enums with `==` / `!=` performs a structural comparison of both the tag and the payload (no `Eq` implementation required; semantics unified across all backends in v0.18.0).
@@ -159,6 +212,27 @@ int main() {
     Opt b = Opt::Some(6);
     println("{a == b}");          // false (same tag, different payload)
     println("{a == Opt::Some}");  // true (comparing against a variant name checks the tag only)
+    return 0;
+}
+```
+
+The payload is compared by content, according to the type of each variant.
+
+- A `string` payload is compared by its text (separately built strings are equal when their contents match).
+- A struct payload is compared field by field, and a dynamic slice payload with numeric elements (such as `int[]`) is compared by length and elements.
+
+```cm
+enum Msg {
+    Quit,
+    Text(string)
+}
+
+int main() {
+    string part = "ab";
+    Msg a = Msg::Text("abc");
+    Msg b = Msg::Text(part + "c");
+    println("{a == b}");  // true (separately built strings with the same content)
+    println("{a != b}");  // false
     return 0;
 }
 ```
@@ -520,10 +594,10 @@ enum Day {
 }
 
 bool is_weekend(Day d) {
-    match (d) {
+    return match (d) {
         Day::Saturday | Day::Sunday => true,
         _ => false,
-    }
+    };
 }
 
 int main() {

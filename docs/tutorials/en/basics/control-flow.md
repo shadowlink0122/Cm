@@ -158,11 +158,24 @@ int j = 0;
 for (; j < 5; j++) {
     println("{j}");
 }
+```
 
-// Multiple variables
-for (int i = 0, j = 10; i < 5; i++, j--) {
-    println("i={i}, j={j}");
+A variable declared in the init clause is valid only inside the `for` statement.
+It cannot share its name with a variable that is already visible in the same function (a compile error since v0.18.0; see [Variables and Types](variables.html) for the full rule).
+
+```cm
+int n = 100;
+for (int n = 0; n < 3; n++) {  // ❌ error: Variable 'n' is already declared in an enclosing scope
+    println("{n}");
 }
+
+for (int i = 0; i < 3; i++) {
+    println("{i}");
+}
+for (int i = 0; i < 3; i++) {  // ✅ OK: consecutive for statements are separate scopes
+    println("{i}");
+}
+int i = 100;                   // ✅ OK: declared after the for statement has ended
 ```
 
 ### Range-based for (for-in)
@@ -181,12 +194,46 @@ for (n in arr) {
 }
 ```
 
-Strings can also be iterated with for-in (v0.17.0). Each `char` is taken one at a time by byte, the same unit as indexing `s[i]` (for ASCII strings, one character per iteration).
+The loop variable of a for-in cannot share its name with an already visible variable either (a compile error since v0.18.0).
+
+The iterated expression (the right-hand side of `in`) is evaluated exactly once, when the loop starts (v0.18.0).
+Even if it is an expression with side effects such as a function call, it is not evaluated again on each iteration.
+
+```cm
+int calls = 0;
+
+int[] make_slice() {
+    calls++;
+    int[] xs = [10, 20, 30];
+    return xs;
+}
+
+int main() {
+    for (x in make_slice()) {
+        println("{x}");   // → 10 / 20 / 30
+    }
+    println("{calls}");   // → 1
+    return 0;
+}
+```
+
+Strings can also be iterated with for-in (v0.17.0).
+Each `char` is taken one at a time by byte, the same unit as `byte_len()`/`byte_at()` (for ASCII strings, one character per iteration).
+A non-ASCII character is iterated once per UTF-8 byte, and each element is the value of that byte (`0` to `255`).
+To iterate by code point, use `s.chars()` (see [String Length](../stdlib/strings/length.html)).
 
 ```cm
 string s = "abc";
 for (char ch in s) {
     println(ch);   // → a / b / c
+}
+
+string t = "aé";         // 2 characters, 3 bytes
+for (char ch in t) {
+    println(ch as int);  // → 97 / 195 / 169 (by byte)
+}
+for (cp in t.chars()) {
+    println(cp);         // → 97 / 233 (by code point)
 }
 ```
 
@@ -501,6 +548,34 @@ int divide(int a, int b) {
 }
 ```
 
+### Moving a Variable Referenced by a defer (v0.18.0)
+
+A variable referenced by a pending `defer` cannot be moved with `move` until the block in which the `defer` was registered exits (a compile error).
+The `defer` runs when the block exits, that is, after the `move`, so it would use the moved value.
+The code is accepted if you put the `defer` in an inner block and move the variable after that block has exited (see [Ownership and Borrowing](../types/ownership.html) for `move`).
+
+```cm
+struct Buf {
+    int id;
+}
+
+void consume(Buf b) {
+    println("consume {b.id}");
+}
+
+int main() {
+    Buf a = Buf { id: 1 };
+    {
+        defer println("defer sees {a.id}");
+        // consume(move a);  // ❌ error: Cannot move variable 'a' while a registered defer uses it
+        println("working");
+    }
+    consume(move a);  // ✅ OK: the defer's block has exited, so the move is allowed
+    return 0;
+}
+// Output: working, defer sees 1, consume 1
+```
+
 ---
 
 ## Nested Loops
@@ -511,13 +586,11 @@ int divide(int a, int b) {
 // Multiplication table
 for (int i = 1; i <= 9; i++) {
     for (int j = 1; j <= 9; j++) {
-        // Implementation needed for no-newline print
-        println("{i * j}");
+        print("{i * j} ");  // print() writes without a newline
     }
+    println("");
 }
 ```
-
-**Note:** Standard library currently lacks a `print()` function without newline.
 
 ### Breaking Nested Loops
 

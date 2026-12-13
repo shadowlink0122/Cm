@@ -64,6 +64,19 @@ int main() {
 }
 ```
 
+The result of integer unary minus `-` and bitwise NOT `~` wraps as two's complement at the width of the operand type (consistent across all backends and optimization levels; v0.18.0).
+
+```cm
+int main() {
+    int int_min = -2147483648;
+    int a = -int_min;  // -2147483648 (wraps at the width of int)
+    uint five = 5;
+    uint b = -five;    // 4294967291
+    uint c = ~five;    // 4294967290
+    return 0;
+}
+```
+
 ---
 
 ## Comparison Operators

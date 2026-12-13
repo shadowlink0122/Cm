@@ -47,6 +47,34 @@ int main() {
 }
 ```
 
+### 可変長引数の関数
+
+Cのプロトタイプに `...` がある関数（`open`、`printf` など）は、Cmの宣言でも固定引数の後ろに `...` を書きます。
+
+```cm
+use libc {
+    int open(string path, int flags, ...);
+    long write(int fd, string buf, long count);
+    int close(int fd);
+}
+
+int main() {
+    // O_WRONLY | O_CREAT | O_TRUNC（macOSでは 0x601、Linuxでは 0x241）
+    const int fd = open("out.txt", 0x601, 0x1A4);   // 0x1A4 = 0644（rw-r--r--）
+    if (fd < 0) {
+        return 1;
+    }
+    write(fd, "hello\n", 6);
+    close(fd);
+    return 0;
+}
+```
+
+- `...` を付けずに固定引数で宣言すると、arm64のmacOSでは可変長部分の実引数が関数へ正しく渡らず、不定な値として読まれます。
+- 例えば `int dprintf(int fd, string format, int value);` と宣言して `dprintf(1, "value=%d\n", 42)` を呼ぶと、`42` ではなく不定な値が表示されます。
+- `...` は `use` ブロックの宣言だけで書けます（`extern "C"` の宣言に書くと構文エラーになります）。
+- `open` はコンパイラがCのプロトタイプどおり可変長引数の関数として扱うため、宣言の書き方によらず `mode` が正しく渡ります（v0.18.0以降）。
+
 ---
 
 ## std::memモジュール
@@ -54,9 +82,11 @@ int main() {
 安全なメモリ操作用のラッパー：
 
 ```cm
+import std::mem::{alloc, dealloc};
+
 int main() {
-    // アロケータ経由でメモリ確保
-    int* arr = alloc(10);
+    // アロケータ経由でメモリ確保（int 10個分）
+    int* arr = alloc(10 * sizeof(int));
 
     // 使用
     for (int i = 0; i < 10; i++) {
@@ -90,6 +120,29 @@ int main() {
 }
 ```
 
+### 外部関数と同名の関数は定義できない
+
+外部関数（`extern "C"` の宣言と `use` ブロックの宣言）と同じ名前で、本体を持つCm関数を定義するとコンパイルエラーになります（v0.18.0以降。従来は診断が出ず、どちらが呼ばれるかがバックエンドや最適化レベルで変わっていました）。
+
+```cm
+extern "C" {
+    double sin(double x);
+}
+
+// コンパイルエラー: 外部関数と同名の関数は定義できない
+double sin(double x) {
+    return 1.25;
+}
+```
+
+```
+error: function 'sin' is defined with a body but is also declared as an external function (extern or FFI use block, possibly in an imported module); an external function cannot be redefined, so rename the Cm function
+```
+
+- 宣言と定義のどちらを先に書いても、同じエラーになります。
+- Cm側の関数を `my_sin` のような別の名前に変えると解決します。
+- 同じ外部関数を複数回宣言するだけなら、エラーになりません。
+
 ---
 
 ## ターゲット別対応
@@ -121,7 +174,7 @@ SafeBuffer create_buffer(int size) {
 void destroy_buffer(SafeBuffer* buf) {
     if (buf->ptr != null) {
         free(buf->ptr);
-        buf->ptr = null;
+        buf->ptr = null as void*;
     }
 }
 ```

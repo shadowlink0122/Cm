@@ -40,6 +40,7 @@ match (value) {
 - `match (expression) { Pattern => Body, ... }`
 - `_` is a wildcard (matches anything)
 - Patterns are separated by `,`
+- Arms are evaluated from top to bottom, and only the first matching arm runs
 
 ### Block Body
 
@@ -152,9 +153,9 @@ void classify_color(int c) {
 ```cm
 int classify(int n) {
     match (n) {
-        n if n < 0 => println("Negative"),
-        n if n == 0 => println("Zero"),
-        n if n > 0 => println("Positive"),
+        v if v < 0 => println("Negative"),
+        v if v == 0 => println("Zero"),
+        _ => println("Positive"),
     }
     return 0;
 }
@@ -162,11 +163,37 @@ int classify(int n) {
 
 **Syntax:** `Pattern if Condition => Body`
 
+### Evaluation Order and Bindings
+
+The arms of a match are evaluated by the following rules (the same in statement form and expression form; v0.18.0).
+
+- Arms are evaluated from top to bottom, and only the first matching arm is selected.
+- When the pattern matches but the guard is false, the arm is not selected and evaluation moves on to the next arm.
+- Names bound by the pattern (variable bindings and enum payload bindings) can be used in both the guard and the arm body.
+- Guarded arms do not count toward exhaustiveness, so an arm without a guard (such as `_`) is required (see "Exhaustiveness Checking" below).
+
+```cm
+int clamp(Option<int> o) {
+    return match (o) {
+        Option::Some(v) if v > 100 => 100,  // a false guard falls through to the next arm
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+}
+
+int main() {
+    println("{clamp(Option::Some(250))}");  // 100
+    println("{clamp(Option::Some(42))}");   // 42
+    println("{clamp(Option::None)}");       // 0
+    return 0;
+}
+```
+
 ### Complex Conditions
 
 ```cm
-int analyze(int x) {
-    match (x) {
+int analyze(int n) {
+    match (n) {
         x if x % 2 == 0 && x > 0 => println("Positive even"),
         x if x % 2 == 0 && x < 0 => println("Negative even"),
         x if x % 2 != 0 && x > 0 => println("Positive odd"),
@@ -219,11 +246,17 @@ An exhaustive match whose arms all `return` (with `_` or full enum variant cover
 int describe(int n) {
     match (n) {
         x if x % 2 == 0 => println("{x} is even"),
-        x if x % 2 == 1 => println("{x} is odd"),
+        x => println("{x} is odd"),
     }
     return 0;
 }
 ```
+
+Binding names follow these rules (v0.18.0).
+
+- A binding cannot reuse the name of a variable or parameter that is already visible in the same function.
+  - Naming the binding `n` in the example above is a compile error: `Variable 'n' is already declared in an enclosing scope (a variable cannot be redeclared in a nested scope of the same function; use a different name)`.
+- Different arms can use the same binding name.
 
 ### Calculations
 
@@ -244,6 +277,12 @@ int main() {
     return 0;
 }
 ```
+
+### Bindings and Ownership
+
+Pattern bindings (variable bindings and enum payload bindings) only refer to the matched value; they do not take ownership of it (v0.18.0).
+When a binding refers to a value with a destructor, the value is not destroyed at the end of the arm; it is destroyed exactly once, when the owner of the matched value goes out of scope.
+See [Ownership](../types/ownership.html) for details.
 
 ---
 
@@ -292,6 +331,33 @@ void with_default(int light) {
         TrafficLight::Yellow => println("Caution"),
         _ => println("Go or other"),
         // Wildcard covers the rest
+    }
+}
+```
+
+### Guarded Arms and Exhaustiveness
+
+A guarded arm misses the values for which its guard is false, so it does not count toward exhaustiveness (v0.18.0).
+A match that covers its values only with guarded arms is a compile error: `Non-exhaustive match: arms with a guard do not count toward exhaustiveness because the guard may be false (add an arm without a guard, such as '_')`.
+
+```cm
+// Compile Error: guarded arms alone are not exhaustive
+/*
+void check(int v) {
+    match (v) {
+        1 => println("one"),
+        _ if v > 100 => println("big"),
+        // No arm without a guard!
+    }
+}
+*/
+
+// Add an arm without a guard
+void check(int v) {
+    match (v) {
+        1 => println("one"),
+        _ if v > 100 => println("big"),
+        _ => println("other"),
     }
 }
 ```

@@ -145,6 +145,59 @@ int main() {
 }
 ```
 
+### ユニットバリアントを値として書く
+
+関連データ付きEnumの、データを持たないバリアント（`Opt::None` など。以下「ユニットバリアント」）は、そのEnum型の値です。
+変数へ入れなくても、関数の引数、配列リテラルの要素、三項演算子の枝、`auto` での初期化など、値を書ける位置へ直接書けます（v0.18.0）。
+
+```cm
+enum Opt {
+    None,
+    Some(int)
+}
+
+int unwrap_or(Opt o, int fallback) {
+    return match (o) {
+        Opt::Some(v) => v,
+        Opt::None => fallback,
+    };
+}
+
+int main() {
+    // 関数の引数
+    println("{unwrap_or(Opt::None, 7)}");    // 7
+
+    // 配列リテラルの要素
+    Opt[] xs = [Opt::Some(1), Opt::None];
+    println("{unwrap_or(xs[1], -1)}");       // -1
+
+    // 三項演算子の枝
+    bool has = false;
+    Opt t = has ? Opt::Some(9) : Opt::None;
+    println("{unwrap_or(t, 0)}");            // 0
+
+    // autoでの初期化（Opt型に推論される）
+    auto n = Opt::None;
+    println("{n == Opt::None}");             // true
+    return 0;
+}
+```
+
+次の書き方はコンパイルエラーになります（v0.18.0）。
+
+- ユニットバリアントを `int` の位置へ渡す
+  - `int k = Opt::None;` は `Type mismatch in variable declaration 'k': expected 'int', got 'Opt'` になります。
+  - データを持つバリアントが1つも無いEnum（`enum Status { Ok, Error }` など）のメンバは、従来どおり `int` としても扱えます。
+- データを持つバリアントの名前だけを値として書く
+  - `Opt o = Opt::Some;` は `Enum variant 'Opt::Some' has a payload and cannot be used without arguments (construct it as 'Opt::Some(...)')` になります。
+  - 値は `Opt::Some(1)` のように引数を付けて構築します。
+  - 同じEnumの値との `==` / `!=` に限り、名前だけを書けます（タグだけを比べます。次の「等値比較」を参照）。
+
+ジェネリックEnum（組み込みの `Option<T>` や、自分で定義した `enum Maybe<T>` など）のユニットバリアントは、バリアント名だけでは型引数が決まりません。
+
+- 型を書いた変数宣言（`Option<int> o = Option::None;`）、関数の引数、`return` のように、型が決まる位置では同じように直接書けます。
+- `auto x = Option::None;` のように型が決まらない位置では、コンパイルエラーにならないまま `int` と推論され、Enumの値として使えません（型を書いて宣言してください）。
+
 ### 等値比較（==）
 
 ペイロード付きenum同士の `==` / `!=` は、タグとペイロードの両方を比較する構造比較です（`Eq` 実装は不要。v0.18.0で全バックエンドの意味論を統一）。
@@ -160,6 +213,27 @@ int main() {
     Opt b = Opt::Some(6);
     println("{a == b}");          // false（タグは同じでもペイロードが異なる）
     println("{a == Opt::Some}");  // true（バリアント名との比較はタグのみ）
+    return 0;
+}
+```
+
+ペイロードは、バリアントごとの型に従って内容で比較されます。
+
+- `string` のペイロードは文字列の内容で比べます（別々に作った文字列でも、内容が同じなら等しくなります）。
+- 構造体のペイロードはフィールドごとに、数値を要素とする動的スライス（`int[]` など）のペイロードは長さと要素で比べます。
+
+```cm
+enum Msg {
+    Quit,
+    Text(string)
+}
+
+int main() {
+    string part = "ab";
+    Msg a = Msg::Text("abc");
+    Msg b = Msg::Text(part + "c");
+    println("{a == b}");  // true（別々に作った文字列でも内容が同じ）
+    println("{a != b}");  // false
     return 0;
 }
 ```
@@ -523,10 +597,10 @@ enum Day {
 }
 
 bool is_weekend(Day d) {
-    match (d) {
+    return match (d) {
         Day::Saturday | Day::Sunday => true,
         _ => false,
-    }
+    };
 }
 
 int main() {

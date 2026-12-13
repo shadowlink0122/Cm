@@ -106,6 +106,52 @@ int x__y = 1;    // ❌ エラー: '__' を含む識別子はコンパイラ予�
 int _count = 5;  // ✅ OK
 ```
 
+### 同名の変数の再宣言（v0.18.0）
+
+同じ関数の中では、既に見えている変数や引数と同じ名前の変数を宣言できません。
+同じスコープでの再宣言も、入れ子のスコープでの宣言も、コンパイルエラーになります。
+
+- エラーになる入れ子の宣言
+  - `{}` ブロックや、`if`・`while`・`switch` の本体の中の宣言
+  - `for` 文の初期化宣言と、for-inのループ変数
+  - `match` のアームの束縛
+  - ラムダの仮引数と、ラムダ本体の中の宣言
+- 宣言できる場合
+  - 互いに見えない兄弟のスコープでの同名の宣言
+  - 入れ子のスコープを抜けた後の同名の宣言
+
+```cm
+int main() {
+    int count = 1;
+    {
+        int count = 2;  // ❌ エラー: 変数 'count' は外側のスコープで既に宣言されています
+    }
+
+    {
+        int tmp = 10;   // ✅ OK
+    }
+    {
+        int tmp = 20;   // ✅ OK: 兄弟のスコープは別の変数
+    }
+    int tmp = 30;       // ✅ OK: 入れ子のスコープを抜けた後
+    return 0;
+}
+```
+
+グローバル変数と同じ名前のローカル変数は宣言できますが、グローバル変数を隠すため警告になります（`cm check` に加えて `cm run`・`cm compile` でも表示されます）。
+宣言の初期化子の中と、宣言の有効範囲の外では、その名前はグローバル変数を指します。
+同じファイルのトップレベルで同名のグローバル変数を2回宣言した場合は、コンパイルエラーになります。
+
+```cm
+int total = 42;
+
+int main() {
+    int total = total + 1;  // ⚠️ 警告: 変数 'total' はグローバル変数と同じ名前で、このスコープではグローバル変数を隠します
+    println("{total}");     // 43（初期化子の total はグローバル変数の 42）
+    return 0;
+}
+```
+
 ---
 
 ## const修飾子（v0.11.0以降で必須）
@@ -196,6 +242,19 @@ double pi = 3.14159;
 int truncated = pi as int;  // 3
 ```
 
+`bool` との変換は次の規則で、全バックエンド・全最適化レベルで同じ結果になります（v0.18.0）。
+
+- `as bool` は `0` との比較（`x != 0`）で、`0` 以外の値は全て `true` になります
+- `bool` から数値への変換は、`false` が `0`、`true` が `1` になります
+
+```cm
+int n = 256;
+bool nonzero = n as bool;           // true（n != 0 と同じ）
+bool from_half = 0.5 as bool;       // true（0.5 != 0.0 と同じ）
+int one = nonzero as int;           // 1
+int also_one = (5 as bool) as int;  // 1
+```
+
 ---
 
 ## 型のサイズ
@@ -216,6 +275,31 @@ int truncated = pi as int;  // 3
 | `udouble` | 64bit | 非負倍精度 |
 | `bool` | 8bit | true/false |
 | `char` | 8bit | ASCII文字（符号なし・値域0..255。整数への変換はゼロ拡張、比較は符号なし） |
+
+型のバイト数は `__sizeof__(型)`、アライメントは `__alignof__(型)` で取得できます。
+型引数を持たない[enum](../types/enums.html)と[typedefユニオン](../types/typedef.html)のサイズとアライメントは次の規則で決まり、全バックエンドで同じ値になります（v0.18.0）。
+
+- ペイロード無しのenumは `int` と同じ4バイトです
+- ペイロード付きのenumとtypedefユニオンは、4バイトのタグの後ろに、最大のペイロードを最低8バイトへ切り上げた領域が続きます
+- アライメントはどちらも4です
+
+```cm
+struct Pair { long a; long b; }
+
+enum Color { Red, Green, Blue }
+enum Shape { Circle(int), Rect(long) }
+enum Slot { Empty, Full(Pair) }
+typedef IntOrChar = int | char;
+
+int main() {
+    println("{__sizeof__(Color)}");      // 4
+    println("{__sizeof__(Shape)}");      // 12（タグ4 + ペイロード8）
+    println("{__sizeof__(Slot)}");       // 20（タグ4 + ペイロード16）
+    println("{__sizeof__(IntOrChar)}");  // 12（タグ4 + 8へ切り上げたペイロード）
+    println("{__alignof__(Shape)}");     // 4
+    return 0;
+}
+```
 
 ---
 

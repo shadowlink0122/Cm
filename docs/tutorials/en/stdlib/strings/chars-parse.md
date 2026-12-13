@@ -33,7 +33,7 @@ int main() {
 | Function | Returns | Description |
 |----------|---------|-------------|
 | `is_digit(c)` / `is_alpha(c)` / `is_alnum(c)` | `bool` | Digit / letter / alphanumeric |
-| `is_space(c)` | `bool` | Whitespace (space, tab, LF, CR) |
+| `is_space(c)` | `bool` | Whitespace (space, `\t`, `\n`, `\v`, `\f`, `\r`; the same set that the string `trim()` removes) |
 | `is_upper(c)` / `is_lower(c)` | `bool` | Upper / lower case |
 | `is_hex_digit(c)` | `bool` | Hex digit (0-9 / a-f / A-F) |
 | `is_ident_start(c)` / `is_ident_continue(c)` | `bool` | Identifier head / continuation character |
@@ -55,17 +55,25 @@ int main() {
     int a = parse_int("-123").unwrap_or(0);
     int hex = parse_int_radix("ff", 16).unwrap_or(-1);   // 255
     bool bad = parse_int("abc").is_none();               // true
-    println("{a} {hex} {bad}");
+    bool over = parse_int("2147483648").is_none();       // true (out of range for int)
+    println("{a} {hex} {bad} {over}");
     return 0;
 }
 ```
 
 | Function | Returns | Description |
 |----------|---------|-------------|
-| `parse_int(s)` / `parse_long(s)` | `Option<int>` / `Option<long>` | Decimal integer parsing (leading `-` supported, stops at non-digits) |
-| `parse_int_radix(s, base)` / `parse_long_radix(s, base)` | `Option<int>` / `Option<long>` | Integer parsing in base 2-36 (v0.17.2) |
+| `parse_int(s)` / `parse_long(s)` | `Option<int>` / `Option<long>` | Decimal integer parsing (leading `-` supported, stops at non-digits, `None` when out of range) |
+| `parse_int_radix(s, base)` / `parse_long_radix(s, base)` | `Option<int>` / `Option<long>` | Integer parsing in base 2-36 (`None` when out of range; v0.17.2) |
 | `parse_double(s)` | `Option<double>` | Floating-point parsing |
 | `parse_bool(s)` | `Option<bool>` | `true/1/yes` → `Some(true)`, `false/0/no` → `Some(false)`, otherwise `None` |
+
+The four integer functions (`parse_int` / `parse_long` / `parse_int_radix` / `parse_long_radix`) return `None` for input that the return type cannot represent, instead of a wrapped or saturated value (v0.18.0 and later).
+
+- The minimum and maximum of each type are returned as `Some` (`parse_int("-2147483648")` is `Some(-2147483648)`, and `parse_long("9223372036854775807")` is `Some(9223372036854775807)`)
+- The rule of reading only the leading numeric part is unchanged, and the result is `None` when that numeric part itself is out of range (`parse_int("2147483647x")` is `Some(2147483647)`, and `parse_int("2147483648x")` is `None`)
+- The radix variants behave the same way: `parse_int_radix("ffffffff", 16)` and `parse_long_radix("ffffffffffffffff", 16)` are `None`
+- The radix variants also return `None` for input that starts with a character that is not a digit in that base (`parse_int_radix("g", 16)` is `None`)
 
 **Note:** when using `chars` / `parse` from inside library modules, use wildcard imports (`import std::strings::parse::*;`) — selective imports type-check the target bodies eagerly and leak type collisions into programs that redefine `Option`.
 
