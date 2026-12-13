@@ -630,9 +630,16 @@ static std::string emitBuiltinCallExact(const std::string& name,
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
         return "({__arr: __cm_unwrap(" + argStrs[0] + "), __idx: " + argStrs[1] + "})";
     }
+    if (name == "cm_slice_elem_ptr_for_load" && argStrs.size() >= 3) {
+        // 読み用要素ポインタ: 範囲外・負添字は第3引数のサンクで作ったゼロ値の要素を指し、構造体等のblob要素もゼロ値を読む
+        return "__cm_slice_load_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
+    }
     if (name == "cm_slice_elem_ptr_for_store" && argStrs.size() >= 2) {
-        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない
-        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
+        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない。
+        // 第3引数のゼロ値サンクで代替要素を用意し、構造体要素のメンバ格納も無害なno-opにする
+        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] +
+               (argStrs.size() >= 3 ? ", " + argStrs[2] : std::string()) + ")";
     }
     if (name == "cm_slice_subslice_ref_for_store" && argStrs.size() >= 2) {
         // 格納経路の内側スライス参照: 範囲外は使い捨ての空配列へ吸収する

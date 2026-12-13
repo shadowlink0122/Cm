@@ -1,0 +1,61 @@
+//! platform: !sv
+// 構造体要素スライスの範囲外書き込みは全バックエンドで無害なno-op（メンバ格納・要素全体の格納・レシーバ経由の変更とも後続の読みへ漏れない）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+struct Big {
+    long a;
+    long b;
+    long c;
+    long d;
+    long e;
+    long f;
+}
+
+struct Holder {
+    Big[] bigs;
+    int k;
+}
+
+impl P {
+    void set(int v) {
+        self.x = v;
+        self.y = v;
+    }
+}
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    P[] ps = [];
+    ps.push(P { x: 1, y: 2 });
+    int i5 = pass(5);
+    int im = pass(-2);
+    ps[i5].x = 9;
+    ps[im].y = 8;
+    ps[i5] = P { x: 7, y: 6 };
+    println("len={ps.len()} p0={ps[0].x},{ps[0].y}");
+
+    // 範囲外要素をレシーバにした変更は捨てられ、後続の範囲外読みはゼロ値のまま
+    ps[i5].set(42);
+    P after = ps[i5];
+    println("after set x={after.x} y={after.y}");
+
+    // ゼロ値の構造体が持つスライスフィールドへの範囲外格納・読み
+    Holder[] hs = [];
+    Holder h0;
+    h0.k = 1;
+    hs.push(h0);
+    Holder hz = hs[i5];
+    int i3 = pass(3);
+    hz.bigs[i3].f = 77;
+    long bf = hz.bigs[i3].f;
+    println("zero holder k={hz.k} bigs.len={hz.bigs.len()} f={bf}");
+    return 0;
+}

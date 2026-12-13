@@ -348,4 +348,82 @@ std::string JSCodeGen::getStructDefaultValue(const hir::Type& type) const {
     return result;
 }
 
+std::string JSCodeGen::sliceElemZeroValue(const hir::TypePtr& raw_type) const {
+    if (!raw_type) {
+        return "null";
+    }
+    const hir::TypePtr type = resolveUnionAlias(raw_type);
+    if (type->kind == ast::TypeKind::Union) {
+        const auto variants = ast::union_variant_types(type);
+        if (!variants.empty() && variants[0]) {
+            return "{ field0: 0, field1: " + sliceElemZeroValue(variants[0]) + " }";
+        }
+        return "null";
+    }
+    if (type->kind == ast::TypeKind::Interface ||
+        (type->kind == ast::TypeKind::Struct && interface_names_.count(type->name) > 0)) {
+        return "{data: null, vtable: null}";
+    }
+    if (type->kind == ast::TypeKind::Struct && type->name.rfind("__TaggedUnion_", 0) == 0) {
+        // ペイロード付きenumもLLVM系のゼロ埋めメモリと同じく、タグ0の変種とそのペイロードのゼロ値を{field0: タグ, field1: ペイロード}で表す
+        std::string enum_name = type->name.substr(14);
+        const auto lt = enum_name.find('<');
+        if (lt != std::string::npos) {
+            enum_name = enum_name.substr(0, lt);
+        }
+        const mir::MirEnum* enum_def = nullptr;
+        if (enum_defs_) {
+            for (const auto& e : *enum_defs_) {
+                if (e && e->name == enum_name) {
+                    enum_def = e.get();
+                    break;
+                }
+            }
+        }
+        if (enum_def) {
+            for (const auto& member : enum_def->members) {
+                if (member.tag_value == 0 && member.fields.size() == 1) {
+                    return "{ field0: 0, field1: " + sliceElemZeroValue(member.fields[0].second) +
+                           " }";
+                }
+            }
+        }
+        return "{ field0: 0 }";
+    }
+    if (type->kind == ast::TypeKind::Struct) {
+        return getStructDefaultValue(*type);
+    }
+    if (type->kind == ast::TypeKind::Array && type->array_size && *type->array_size > 0 &&
+        type->element_type) {
+        // 固定長配列は要素ごとに新しいゼロ値を作る（fillは構造体要素を同一参照で共有するため）
+        return "Array.from({length: " + std::to_string(*type->array_size) + "}, () => (" +
+               sliceElemZeroValue(type->element_type) + "))";
+    }
+    return jsDefaultValue(*type);
+}
+
+void JSCodeGen::attachSliceElemZeroThunk(const std::string& funcName,
+                                         const mir::MirTerminator::CallData& data,
+                                         const mir::MirFunction& func,
+                                         std::vector<std::string>& args) const {
+    if (funcName != "cm_slice_elem_ptr_for_load" && funcName != "cm_slice_elem_ptr_for_store") {
+        return;
+    }
+    hir::TypePtr elem_type = nullptr;
+    if (data.destination && data.destination->projections.empty() &&
+        data.destination->local < func.locals.size()) {
+        const auto& dest_type = func.locals[data.destination->local].type;
+        if (dest_type && dest_type->kind == ast::TypeKind::Pointer) {
+            elem_type = dest_type->element_type;
+        }
+    }
+    // 呼び出しごとに新しいゼロ値を作るサンクにし、範囲外要素への書き込みを後続の読みへ漏らさない
+    const std::string thunk = "() => (" + sliceElemZeroValue(elem_type) + ")";
+    if (args.size() >= 3) {
+        args[2] = thunk;
+    } else {
+        args.push_back(thunk);
+    }
+}
+
 }  // namespace cm::codegen::js

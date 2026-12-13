@@ -531,6 +531,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
             // 組み込み関数のチェック
             std::string callExpr;
             if (isBuiltinFunction(funcName)) {
+                attachSliceElemZeroThunk(funcName, data, func, args);
                 callExpr = emitBuiltinCall(funcName, args);
             } else if (data.is_virtual && !args.empty()) {
                 // 仮想ディスパッチ: receiver.vtable.method(receiver.data, ...)
@@ -874,6 +875,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
             // 組み込み関数のチェック
             std::string callExpr;
             if (isBuiltinFunction(funcName)) {
+                attachSliceElemZeroThunk(funcName, data, func, args);
                 callExpr = emitBuiltinCall(funcName, args);
             } else if (data.is_virtual && !args.empty()) {
                 // 仮想ディスパッチ: receiver.vtable.method(receiver.data, ...)

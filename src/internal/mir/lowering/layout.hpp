@@ -163,6 +163,15 @@ inline int64_t slice_elem_stride(LoweringContext& ctx, const hir::TypePtr& elem_
                                 [&](const hir::TypePtr& t) { return ctx.layout_size(t); });
 }
 
+// 要素ポインタ取得（cm_slice_elem_ptr_for_load / cm_slice_elem_ptr_for_store）の第3引数となる静的な要素サイズ定数。
+// ランタイムは範囲外・NULLスライス時の代替領域をこのサイズ以上で用意する
+inline MirOperandPtr slice_elem_size_operand(LoweringContext& ctx, const hir::TypePtr& elem_type) {
+    MirConstant size_const;
+    size_const.value = slice_elem_stride(ctx, elem_type);
+    size_const.type = hir::make_long();
+    return MirOperand::constant(size_const);
+}
+
 inline int64_t array_elem_stride(LoweringContext& ctx, const hir::TypePtr& elem_type_raw) {
     auto elem = ctx.resolve_typedef(elem_type_raw ? elem_type_raw : hir::make_int());
     return array_elem_stride_of(elem ? elem : elem_type_raw,
