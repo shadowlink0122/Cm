@@ -183,6 +183,18 @@ HirStmtPtr HirLowering::lower_let(ast::LetStmt& let) {
                 const auto& init_type_name = hir_let->init->type->name;
                 if (init_type_name.find("__TaggedUnion_") == 0) {
                     hir_let->type = hir_let->init->type;
+                    // 総称enumの型引数は宣言型（MyOpt<string> 等）から補完する
+                    // （checkerは構築式の結果へ型引数を充填しないため、==の深い比較でのペイロード型具象化に必要）
+                    if (hir_let->type->type_args.empty() && let.type &&
+                        !let.type->type_args.empty() &&
+                        init_type_name == "__TaggedUnion_" + let.type->name) {
+                        auto merged = std::make_shared<ast::Type>(*hir_let->type);
+                        merged->type_args = let.type->type_args;
+                        hir_let->type = merged;
+                        // 初期化式（enum構築temp）の型にも反映する
+                        // （MIRのcopy-propagationが変数参照を構築tempへ書き換えるため、temp型にも型引数が必要）
+                        hir_let->init->type = merged;
+                    }
                 }
             }
         }

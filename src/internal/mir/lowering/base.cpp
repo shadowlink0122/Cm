@@ -153,6 +153,8 @@ void MirLoweringBase::register_enum(const hir::HirEnum& e) {
     auto mir_enum = std::make_unique<MirEnum>();
     mir_enum->name = e.name;
     mir_enum->is_export = e.is_export;
+    // 総称パラメータ名を伝搬（codegenがペイロード型を型引数で具象化する際に使う）
+    mir_enum->generic_params = e.generic_params;
 
     for (const auto& member : e.members) {
         MirEnumMember mir_member;

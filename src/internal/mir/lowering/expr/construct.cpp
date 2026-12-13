@@ -193,7 +193,8 @@ LocalId ExprLowering::lower_array_literal(const hir::HirArrayLiteral& lit,
 // enumバリアントコンストラクタのlowering
 // Tagged Union: {tag, payload}構造体を生成
 // field[0] = タグ値（i32）、field[1] = ペイロード（型に応じて）
-LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx) {
+LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx,
+                                           const hir::TypePtr& expr_type) {
     debug_msg("MIR", "Lowering enum construct: " + ec.enum_name + "::" + ec.variant_name);
 
     // Tagged Union型（2フィールド構造体）を作成
@@ -201,6 +202,11 @@ LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, Lowe
     std::string tagged_union_name = "__TaggedUnion_" + ec.enum_name;
     hir::TypePtr union_type = std::make_shared<hir::Type>(hir::TypeKind::Struct);
     union_type->name = tagged_union_name;
+    // HIR式型が持つ総称enumの型引数を結果tempの型へ保持する
+    // （MIRのletはこのtempを変数ローカルとして再利用するため、==の深い比較でのペイロード型具象化に必要）
+    if (expr_type && !expr_type->type_args.empty()) {
+        union_type->type_args = expr_type->type_args;
+    }
 
     // 結果用の変数を作成
     LocalId result = ctx.new_temp(union_type);

@@ -538,6 +538,8 @@ struct HirEnum {
     std::string name;
     std::vector<HirEnumMember> members;
     bool is_export = false;
+    // 総称enumの型パラメータ名（宣言順。MIRまで伝搬し、==の深い比較でペイロード型を型引数へ置換するために保持）
+    std::vector<std::string> generic_params;
 };
 
 // Typedef定義

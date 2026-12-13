@@ -179,6 +179,34 @@ class MIRToLLVM {
     /// 単項演算変換
     llvm::Value* convertUnaryOp(mir::MirUnaryOp op, llvm::Value* operand);
 
+    /// 集約値（構造体・ペイロード付きenum）の構造的等値比較を発行する（operators.cpp）。
+    /// 間接参照（string/動的スライス）を含まない集約は従来どおり全バイト比較、含む場合はタグ+変種毎・フィールド毎の内容比較。
+    /// LLVM構造体型へ解決できない場合はnullptr（呼び出し側がcatch-allへ委ねる）
+    llvm::Value* emitAggregateEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                     const hir::TypePtr& type, int depth = 0);
+
+    /// 指定アドレスの値を型主導で等値比較する（string=cm_strcmp、動的スライス=cm_slice_equal、集約=再帰、スカラー=icmp/fcmp。構成不能ならnullptr）
+    llvm::Value* emitValueEqualsAt(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                   const hir::TypePtr& type, int depth);
+
+    /// タグ付きユニオンの等値比較（タグ一致確認+変種毎のペイロード比較）
+    llvm::Value* emitTaggedUnionEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr,
+                                       const hir::TypePtr& type, const mir::MirEnum& def,
+                                       llvm::Type* aggTy, int depth);
+
+    /// 領域のバイト等値比較（cm_array_equal、要素サイズ1）
+    llvm::Value* emitBytesEquals(llvm::Value* lhsPtr, llvm::Value* rhsPtr, uint64_t size);
+
+    /// 型が内容比較を要する間接参照（string/動的スライス）を含むか
+    bool typeNeedsDeepEquals(const hir::TypePtr& type, int depth = 0);
+
+    /// タグ付きユニオン型名からenum定義を引く（__TaggedUnion_接頭辞・型引数表記・特殊化サフィックスを剥がして照合）
+    const mir::MirEnum* lookupEnumDefByTypeName(const std::string& rawName) const;
+
+    /// 総称enumのメンバフィールド型を比較サイトの型引数で具象化する（置換不能な総称参照が残る場合はnullptr）
+    hir::TypePtr concretizeEnumFieldType(const hir::TypePtr& fieldType, const mir::MirEnum& def,
+                                         const hir::TypePtr& enumType) const;
+
     /// 論理AND演算（短絡評価付き）
     llvm::Value* convertLogicalAnd(llvm::Value* lhs, llvm::Value* rhs);
 

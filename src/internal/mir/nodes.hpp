@@ -538,6 +538,8 @@ struct MirEnum {
     std::string source_file;  // 元ソースファイルパス（モジュール分割用）
     bool is_export = false;
     std::vector<MirEnumMember> members;
+    // 総称enumの型パラメータ名（宣言順。==の深い比較でメンバフィールド型を型引数へ置換するために保持）
+    std::vector<std::string> generic_params;
 
     // Tagged Unionかどうか（dataを持つメンバーがあるか。実装は nodes.cpp）
     bool is_tagged_union() const;

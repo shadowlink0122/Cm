@@ -411,3 +411,21 @@ TEST_F(MirLoweringTest, ForInIterableEvaluatedOnce) {
     }
     EXPECT_EQ(make_call_count, 1);
 }
+
+// ============================================================
+// 総称enumの型パラメータ名伝搬
+// ============================================================
+// 総称enumの型パラメータ名がMIRのenum定義へ伝搬される（==の深い比較でのペイロード型具象化に必要）
+TEST_F(MirLoweringTest, EnumGenericParamsPropagate) {
+    auto mir = lower_case("enum_generic_params");
+    const mir::MirEnum* target = nullptr;
+    for (const auto& e : mir->enums) {
+        if (e && e->name == "MyRes") {
+            target = e.get();
+        }
+    }
+    ASSERT_NE(target, nullptr);
+    ASSERT_EQ(target->generic_params.size(), 2u);
+    EXPECT_EQ(target->generic_params[0], "T");
+    EXPECT_EQ(target->generic_params[1], "E");
+}

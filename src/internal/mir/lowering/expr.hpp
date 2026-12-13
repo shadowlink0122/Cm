@@ -59,7 +59,8 @@ class ExprLowering : public MirLoweringBase {
     LocalId lower_array_literal(const hir::HirArrayLiteral& lit, const hir::TypePtr& expected_type,
                                 LoweringContext& ctx);
     LocalId lower_cast(const hir::HirCast& cast, LoweringContext& ctx);
-    LocalId lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx);
+    LocalId lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx,
+                                 const hir::TypePtr& expr_type = nullptr);
     LocalId lower_enum_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx);
 
     // スライスリテラルの実体化（cm_slice_new確保+slice_elem_dispatch表引きの要素pushループ。実装はexpr/materialize.cpp）。
