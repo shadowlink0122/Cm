@@ -1,0 +1,60 @@
+//! platform: !sv
+// 総称関数の本体から、型パラメータのポインタ・スライス・固定長配列を型引数に持つ総称レシーバのメソッドを呼ぶ
+// 呼び出し名のptr_Tや$A$T・$A2$T、$エンコード名の内側のptr_T（MBox$1$5$ptr_T）に埋め込まれたTも特殊化時に実型へ置換されることを確かめる
+import std::io::println;
+
+struct MBox<T> {
+    T v;
+}
+
+impl<T> MBox<T> {
+    T get() {
+        return self.v;
+    }
+}
+
+<T> T via_ptr(T x) {
+    T y = x;
+    T* p = &y;
+    MBox<T*> b;
+    b.v = p;
+    T* q = b.get();
+    return *q;
+}
+
+// ネスト総称レシーバの型引数の内側にあるポインタ
+<T> T nested_ptr(T x) {
+    T y = x;
+    MBox<T*> inner;
+    inner.v = &y;
+    MBox<MBox<T*>> outer;
+    outer.v = inner;
+    MBox<T*> got = outer.get();
+    T* q = got.get();
+    return *q;
+}
+
+<T> int slice_len(T x) {
+    T[] arr = [x, x, x];
+    MBox<T[]> b;
+    b.v = arr;
+    T[] got = b.get();
+    return got.len() as int;
+}
+
+<T> T fixed_last(T x, T y) {
+    T[2] arr = [x, y];
+    MBox<T[2]> b;
+    b.v = arr;
+    T[2] got = b.get();
+    return got[1];
+}
+
+int main() {
+    string s = "s";
+    println("p={via_ptr(7)} ps={via_ptr(s)}");
+    println("n={nested_ptr(5)} ns={nested_ptr(s)}");
+    println("l={slice_len(1)} ls={slice_len(s)}");
+    println("f={fixed_last(3, 4)}");
+    return 0;
+}
