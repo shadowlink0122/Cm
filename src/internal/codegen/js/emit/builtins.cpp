@@ -260,14 +260,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "void 0";
     }
 
-    // StringBuilder（H9第1段）: ハンドルを{parts: [], n: 長さ}オブジェクトへ写像する。
+    // StringBuilder: ハンドルを{parts: [], n: UTF-8バイト長}オブジェクトへ写像する。
     // partsへのpush + 最後のjoinで償却O(1)追記になる。destroyはGC管理のためno-op
     if (name == "cm_sb_create") {
         return "({ parts: [], n: 0 })";
     }
     if (name == "cm_sb_append" && argStrs.size() >= 2) {
-        return "((h, s) => { h.parts.push(s); h.n += String(s).length; })(" + argStrs[0] + ", " +
-               argStrs[1] + ")";
+        // len()の契約はnative/wasmランタイムやbyte_len()と同じUTF-8バイト長なので、UTF-16コード単位数を返すString.lengthではなく__cm_utf8_lenで加算する
+        return "((h, s) => { h.parts.push(s); h.n += __cm_utf8_len(String(s)); })(" + argStrs[0] +
+               ", " + argStrs[1] + ")";
     }
     if (name == "cm_sb_to_string" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + ").parts.join(\"\")";

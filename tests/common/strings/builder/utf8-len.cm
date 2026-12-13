@@ -1,0 +1,56 @@
+//! platform: !sv
+import std::strings::StringBuilder;
+import std::io::println;
+
+// StringBuilder.len()はUTF-8バイト長を返す（UTF-16コード単位数やコードポイント数ではない）
+// 1〜4バイト文字の各境界値と、複数回の追記や大量追記の累積で、len()がto_string().byte_len()と一致することを検証する
+// SVは動的文字列バッファを合成できないため対象外
+
+// 文字列を1回appendしたときのlen()とto_string().byte_len()を表示する
+void show(string label, string s) {
+    StringBuilder sb();
+    sb.append(s);
+    println("{label}: len={sb.len()} byte_len={sb.to_string().byte_len()}");
+}
+
+int main() {
+    // 1バイト（ASCII上限まで）
+    show("ascii", "abc");
+    show("u007f", "\u007F");
+    // 2バイト（U+0080〜U+07FF）
+    show("u0080", "\u0080");
+    show("e-acute", "é");
+    show("u07ff", "\u07FF");
+    // 3バイト（U+0800〜U+FFFF、サロゲート範囲の前後を含む）
+    show("u0800", "\u0800");
+    show("hiragana", "あ");
+    show("ud7ff", "\uD7FF");
+    show("ue000", "\uE000");
+    show("uffff", "\uFFFF");
+    // 4バイト（U+10000以上。UTF-16ではサロゲートペアの2単位になる）
+    show("u10000", "\U00010000");
+    show("emoji", "😀");
+    show("u10ffff", "\U0010FFFF");
+
+    // 複数回のappendで長さが累積し、clear後は0から数え直す
+    StringBuilder sb();
+    sb.append("あ😀");
+    println("mb={sb.to_string()} len={sb.len()}");
+    sb.append("!");
+    println("cont={sb.to_string()} len={sb.len()}");
+    sb.append("");
+    println("empty-append len={sb.len()}");
+    sb.clear();
+    println("after-clear len={sb.len()}");
+    sb.append("日本語");
+    println("reused={sb.to_string()} len={sb.len()}");
+
+    // 大量追記（1回あたり é=2バイト + 😀=4バイト + 補間した数字）でも長さがバイト単位で一致する
+    StringBuilder big();
+    for (int i = 0; i < 1000; i++) {
+        big.append("é😀{i % 10}");
+    }
+    string r = big.to_string();
+    println("big len={big.len()} byte_len={r.byte_len()} codepoints={r.len()}");
+    return 0;
+}
