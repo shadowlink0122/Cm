@@ -796,6 +796,7 @@ void Monomorphization::generate_generic_specializations(
         // 特殊化後の正準化: 総称本体の生Eq/Neはローワ時に型がT（未確定）でHIRの脱糖対象外のため、
         // 型確定後のここでユニオン=タグ+ペイロード比較・動的スライス=内容比較（cm_slice_equal）へ書き換える。
         // 放置すると生MIR Eqがcodegenでタグのみ比較/strcmp扱いになり、無言の誤値・境界外アクセスになる
+        // 初期化子なしで宣言したTのローカルへのゼロ値マーカーも、ここで置換後の型の型別ゼロ値へ確定させる
         canonicalize_specialized_function(*specialized);
         program.functions.push_back(std::move(specialized));
         // 呼び出しサイトの書き換えは生成済みの特殊化への要求と合わせてrewrite_generic_callsが一括で行う

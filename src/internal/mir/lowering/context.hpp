@@ -159,6 +159,16 @@ class LoweringContext {
     // ジェネリック型パラメータのマッピング（T → 具体型）
     std::unordered_map<std::string, hir::TypePtr> type_param_map;
 
+    // lowering中の総称関数・総称implメソッド・総称演算子implの型パラメータ名（非総称関数では空）
+    std::unordered_set<std::string> generic_param_names;
+
+    // 型が未置換の総称型パラメータそのもの（T。T*やVector<T>は含まない）か
+    bool is_generic_param_type(const hir::TypePtr& type) const {
+        return type && type->type_args.empty() && !type->element_type &&
+               (type->kind == hir::TypeKind::Generic || type->kind == hir::TypeKind::Struct) &&
+               generic_param_names.count(type->name) > 0;
+    }
+
     // コンストラクタ
     explicit LoweringContext(MirFunction* f) : func(f) { push_scope(); }
 

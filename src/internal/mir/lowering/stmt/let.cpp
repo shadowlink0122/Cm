@@ -5,6 +5,7 @@
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/stmt.hpp"
+#include "internal/mir/lowering/zero.hpp"
 #include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
@@ -258,12 +259,19 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
     // 構造体・ユニオン・固定長配列はLLVM側のzeroInitAggregate memset（H4）とjs側のjsDefaultValueが既にゼロ初期化を担うため対象外
     if (!let.init && !let.ctor_call) {
         // ゼロ値の正準表は関数末尾の暗黙returnと共有する
-        std::optional<MirConstant> zero =
-            LoweringContext::zero_constant_for(ctx.resolve_typedef(actual_type));
-        if (zero) {
+        hir::TypePtr zero_type = ctx.resolve_typedef(actual_type);
+        if (auto zero = LoweringContext::zero_constant_for(zero_type)) {
             ctx.push_statement(MirStatement::assign(
                 MirPlace{local}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
             return;
+        }
+        // 総称型パラメータ（T）のローカルは単相化まで具体型が決まらず、上の型別ゼロ値もallocaのゼロ初期化も効かないため、ゼロ値マーカー定数を代入して単相化で確定させる
+        if (ctx.is_generic_param_type(zero_type)) {
+            MirConstant marker;
+            marker.type = make_type_param_zero_marker();
+            marker.value = int64_t(0);
+            ctx.push_statement(MirStatement::assign(
+                MirPlace{local}, MirRvalue::use(MirOperand::constant(std::move(marker)))));
         }
     }
 
