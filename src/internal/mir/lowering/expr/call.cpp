@@ -307,9 +307,14 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
             }
 
             LocalId arg_local = lower_expression(*arg, ctx);
+            const LocalId lowered_arg = arg_local;
             if (param_type) {
                 // 変換統一ドライバ第1段: パラメータ型への暗黙変換（B2/Y1〜Y3/Y5）をcoerce_to_expected 1系統で適用する
                 arg_local = ctx.coerce_to_expected(arg_local, param_type);
+            }
+            // 非総称関数が値で返したdtor持ち構造体の一時は、渡すと所有権が呼び出し先へ移る一時として印を付ける
+            if (arg_local == lowered_arg && owned_call_temp_dtor_name(ctx, *arg)) {
+                ctx.func->locals[arg_local].transfers_ownership = true;
             }
             args.push_back(MirOperand::copy(MirPlace{arg_local}));
         }

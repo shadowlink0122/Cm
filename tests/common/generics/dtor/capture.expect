@@ -1,0 +1,17 @@
+C1
+visit call
+visit call
+visit call
+visited 3
+C2
+consume call
+consume call
+consume
+D2
+consumed 2
+C3
+hold
+D3
+held
+end
+D1
