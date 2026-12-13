@@ -102,6 +102,12 @@ void TypeChecker::check_dtor_copy_policy(const ast::TypePtr& source_type,
     if (!is_place_expr(*value_expr)) {
         return;
     }
+    // enumのバリアント名（Slot::Empty 等）は値を新しく作る式で、コピー元になる変数が無いため対象外
+    // ユニットバリアントの識別子はenum型の値として型付けされるため、式の形と型だけでは変数のコピーと区別できない
+    if (const auto* ident = value_expr->as<ast::IdentExpr>();
+        ident && enum_values_.count(ident->name) > 0) {
+        return;
+    }
     if (!type_has_destructor(source_type)) {
         return;
     }
