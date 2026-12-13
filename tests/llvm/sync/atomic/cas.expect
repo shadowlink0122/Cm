@@ -1,0 +1,8 @@
+long match: ok=true now=200 expected=100
+long mismatch: ok=false now=200 expected=200
+long retry: ok=true now=300 expected=200
+long wide: ok=false now=4294967297 expected=4294967297
+int: match=true mismatch=false now=20 expected=20
+direct i64: match=true mismatch=false now=8 expected=8
+direct i32: match=true mismatch=false now=2 expected=2
+threads: counter=1000
