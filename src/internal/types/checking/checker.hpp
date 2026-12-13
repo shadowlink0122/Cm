@@ -444,6 +444,9 @@ class TypeChecker {
     // 恒久対応（{fnptr, env}のファットポインタ化）までは該当箇所を診断付きで拒否する
     std::unordered_set<std::string> closure_vars_;
 
+    // ==/!=の直接のオペランドとして推論中の識別子（enum値とペイロード付きバリアントの裸名のタグ比較 s == Opt::Some を受理するため、この識別子だけは裸名の診断から外す）
+    const ast::IdentExpr* tag_comparison_operand_ = nullptr;
+
     // 式がキャプチャ付きクロージャ（ラムダ直書きまたはclosure_vars_の変数参照）か
     bool is_capturing_closure_expr(const ast::Expr& expr) const;
 

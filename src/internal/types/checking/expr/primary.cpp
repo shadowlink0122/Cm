@@ -817,6 +817,15 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
         return ast::make_error();
     }
 
+    // ペイロード付きバリアントの裸名（Opt::Some）は、ペイロードが無いためenumの値にならず、関数値としても扱えない（HIRはペイロードの無い構築を生成する）
+    // 変数宣言・return・代入が期待型へ黙って合わせてペイロードがゼロの値になったり、autoで受けて呼び出すと壊れたりするため、引数付きの構築（呼び出しの形）以外は拒否する
+    // ==/!=の直接のオペランドだけはタグ比較（s == Opt::Some）として使えるため対象外にし、相手側が同じenumの値かどうかはinfer_binaryが検査する
+    if (sym->is_function && enum_values_.count(ident.name) > 0 &&
+        tag_comparison_operand_ != &ident) {
+        error(current_span_, i18n::msgf(i18n::MsgId::TcEnumVariantRequiresPayload, ident.name));
+        return ast::make_error();
+    }
+
     // 変数使用をマーク（未使用変数検出用 W001）
     scopes_.current().mark_used(ident.name);
 

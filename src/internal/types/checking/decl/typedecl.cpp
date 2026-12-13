@@ -83,10 +83,16 @@ void TypeChecker::register_enum(ast::EnumDecl& en) {
                            "  " + full_name + "(...) -> " + en.name + " [variant constructor]",
                            debug::Level::Debug);
         } else {
-            // シンプルなVariant: 整数定数として登録
+            // シンプルなVariant: 値enumでは整数定数として登録する
             int64_t value = member.value.value_or(0);
             enum_values_[full_name] = value;
-            scopes_.global().define(full_name, ast::make_int());
+            // ペイロード付きenum（タグ付きユニオン）のユニットバリアントは、そのenum型の値として登録する
+            // HIRはバリアント名からタグ付きユニオンの構築（タグ+空ペイロード）を生成するため、intとして登録すると型と値の表現が食い違い、int型の変数・引数へ渡したときやautoで受けたときに無診断で誤値になる
+            // ジェネリックenumはバリアント名だけでは型引数が決まらないため従来どおりintで登録し、期待型のある位置（type_unit_variant_as_expected）で特殊化した型へ置き換える
+            const bool typed_as_enum = en.generic_params.empty() && en.is_tagged_union();
+            scopes_.global().define(full_name, typed_as_enum
+                                                   ? resolve_typedef(ast::make_named(en.name))
+                                                   : ast::make_int());
 
             debug::tc::log(debug::tc::Id::Resolved,
                            "  " + full_name + " = " + std::to_string(value), debug::Level::Debug);

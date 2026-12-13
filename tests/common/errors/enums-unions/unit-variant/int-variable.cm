@@ -1,0 +1,21 @@
+// ペイロード付きenumのユニットバリアントはそのenumの値であり、int型の変数へは代入できない
+// 従来は無診断で受理され、不定値になっていた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int main() {
+    int k = Opt::None;
+    println("{k}");
+    return 0;
+}

@@ -475,6 +475,7 @@ enum class MsgId : int {
     TcUndefinedTypeFieldStruct,
     TcNestedCssFieldRequiresType,
     TcEnumVariantHasMultiplePayload,
+    TcEnumVariantRequiresPayload,
     TcUndefinedTypeFieldEnumVariant,
     TcUndefinedTypeTypedef,
     TcUndefinedReturnTypeInterfaceMethod,

@@ -1,1 +1,0 @@
-Argument type mismatch in call to 'value_or': expected Opt, got Opt(*)(int)
