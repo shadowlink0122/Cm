@@ -1,0 +1,14 @@
+// 構造体リテラルで同じフィールドを2回指定するとコンパイルエラーになる
+// 従来は無診断で受理され、後の指定が前の値を黙って上書きしていた（x=2 y=3）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P p = P{x: 1, x: 2, y: 3};
+    println("x={p.x} y={p.y}");
+    return 0;
+}

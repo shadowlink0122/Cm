@@ -1,6 +1,7 @@
 // MIR lowering - 構築式（構造体リテラル・配列リテラル・enum構築/ペイロード抽出）
 
 #include "internal/base/debug.hpp"
+#include "internal/base/i18n.hpp"
 #include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/expr.hpp"
 
@@ -40,15 +41,12 @@ LocalId ExprLowering::lower_struct_literal(const hir::HirStructLiteral& lit,
     // 各フィールドを初期化（名前付き初期化のみ）
     for (const auto& field : lit.fields) {
         // フィールドインデックスを名前から検索
-        size_t field_idx = 0;
+        std::optional<FieldId> field_idx;
         hir::TypePtr field_type = nullptr;
         if (struct_def) {
-            auto idx = ctx.get_field_index(lit.type_name, field.name);
-            if (idx) {
-                field_idx = *idx;
-                if (*idx < struct_def->fields.size()) {
-                    field_type = struct_def->fields[*idx].type;
-                }
+            field_idx = ctx.get_field_index(lit.type_name, field.name);
+            if (field_idx && *field_idx < struct_def->fields.size()) {
+                field_type = struct_def->fields[*field_idx].type;
             }
         }
 
@@ -91,9 +89,23 @@ LocalId ExprLowering::lower_struct_literal(const hir::HirStructLiteral& lit,
         // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する（B2/Y1）
         field_value = ctx.coerce_to_expected(field_value, field_type);
 
+        // 格納先を名前から引けないフィールドは値の評価だけ行い代入を生成しない（仮の位置へ書くと先頭フィールドを黙って上書きする）
+        if (!field_idx) {
+            if (struct_def) {
+                // 型検査で拒否済みの想定だが、漏れてきた場合も黙殺せずエラー診断としてcodegen前に停止する
+                report_error(
+                    field.value ? field.value->span : Span{},
+                    i18n::msgf(i18n::MsgId::TcUnknownFieldStruct, field.name, lit.type_name));
+            } else {
+                debug_msg("MIR", "Struct literal type unresolved: '" + lit.type_name +
+                                     "' (field '" + field.name + "' is not stored)");
+            }
+            continue;
+        }
+
         // フィールドへの代入を生成
         MirPlace place{result};
-        place.projections.push_back(PlaceProjection::field(field_idx));
+        place.projections.push_back(PlaceProjection::field(*field_idx));
 
         ctx.push_statement(
             MirStatement::assign(place, MirRvalue::use(MirOperand::copy(MirPlace{field_value}))));

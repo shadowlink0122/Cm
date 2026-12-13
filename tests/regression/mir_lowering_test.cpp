@@ -6,6 +6,7 @@
 
 #include <fstream>
 #include <gtest/gtest.h>
+#include <map>
 #include <memory>
 #include <sstream>
 
@@ -656,4 +657,58 @@ TEST_F(MirLoweringTest, ClosureCaptureAggregateIsBorrowedNotDestroyed) {
     EXPECT_GE(count_calls(*main_fn, "Pair__dtor"), 1);
     EXPECT_GE(count_calls(*main_fn, "__TaggedUnion_Slot__dtor"), 1);
     EXPECT_GE(count_calls(*main_fn, "Res__dtor"), 1);
+}
+
+// ============================================================
+// 構造体リテラルの未知フィールドの防御
+// ============================================================
+// 定義に無いフィールド名は格納先を名前から引けないため、仮の位置（先頭フィールド）へ書かずにエラー診断として報告する。
+// 型検査が先に拒否するため、型検査を経ずにloweringしてMIR単独の防御を確かめる（従来は未知フィールドの値が先頭フィールドxを上書きしていた）
+TEST_F(MirLoweringTest, StructLiteralUnknownFieldDoesNotOverwriteFirstField) {
+    auto code = load_case("struct-literal/unknown-field");
+    Lexer lex(code);
+    std::vector<Token> tokens = lex.tokenize();
+    Parser p(tokens);
+    auto ast = p.parse();
+    ASSERT_FALSE(p.has_errors());
+
+    hir::HirLowering hir_lowering;
+    auto hir = hir_lowering.lower(ast);
+
+    mir::MirLowering mir_lowering;
+    auto program = mir_lowering.lower(hir);
+
+    // 未知フィールドはMIR段階のエラー診断になる（codegen前に停止する）
+    int unknown_field_errors = 0;
+    for (const auto& d : mir_lowering.mir_diagnostics()) {
+        if (d.severity == Severity::Error && d.message.find("'nope'") != std::string::npos) {
+            ++unknown_field_errors;
+        }
+    }
+    EXPECT_EQ(unknown_field_errors, 1);
+
+    // リテラルのフィールド格納はxとyの1回ずつで、未知フィールドの値はどのフィールドへも書かれない
+    const auto* main_fn = find_function(program, "main");
+    ASSERT_NE(main_fn, nullptr);
+    std::map<mir::FieldId, int> stores_by_field;
+    for (const auto& block : main_fn->basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (!stmt || stmt->kind != mir::MirStatement::Assign) {
+                continue;
+            }
+            const auto* ad = std::get_if<mir::MirStatement::AssignData>(&stmt->data);
+            if (!ad || ad->place.projections.size() != 1 ||
+                ad->place.projections[0].kind != mir::ProjectionKind::Field) {
+                continue;
+            }
+            ++stores_by_field[ad->place.projections[0].field_id];
+        }
+    }
+    EXPECT_EQ(stores_by_field.size(), 2u);
+    EXPECT_EQ(stores_by_field[0], 1)
+        << "先頭フィールドxへの格納が未知フィールドの分だけ増えています";
+    EXPECT_EQ(stores_by_field[1], 1);
 }

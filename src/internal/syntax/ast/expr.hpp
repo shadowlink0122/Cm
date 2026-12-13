@@ -378,8 +378,10 @@ struct TypenameOfExpr {
 struct StructLiteralField {
     std::string name;  // フィールド名（必須）
     ExprPtr value;
+    Span name_span{};  // フィールド名の位置（未知フィールド等の診断表示用）
 
-    StructLiteralField(std::string n, ExprPtr v) : name(std::move(n)), value(std::move(v)) {}
+    StructLiteralField(std::string n, ExprPtr v, Span ns = {})
+        : name(std::move(n)), value(std::move(v)), name_span(ns) {}
 };
 
 struct StructLiteralExpr {

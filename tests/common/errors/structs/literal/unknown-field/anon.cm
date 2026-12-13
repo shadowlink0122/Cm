@@ -1,0 +1,13 @@
+// 型名を省略した構造体リテラル（宣言型から型を推論する）でも未知のフィールド名はコンパイルエラーになる
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P p = {x: 1, nope: 2};
+    println("x={p.x} y={p.y}");
+    return 0;
+}
