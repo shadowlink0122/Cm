@@ -1,0 +1,6 @@
+tiny len=0 reduce=3
+short len=0 some=false
+long len=0 reduce=5
+float len=0 findIndex=-1
+double len=0 reduce=1.5
+closure len=0 0 0

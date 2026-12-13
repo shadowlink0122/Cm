@@ -1,0 +1,22 @@
+//! platform: !sv
+// 空スライス同士の==は表現（空リテラル・HOFの空結果・reverse/sortの空結果）に依らず真になる（内容比較: 長さ＋要素）
+import std::io::println;
+
+int main() {
+    int[] e = [];
+    int[] m = e.map((int x) => { return x + 1; });
+    int[] f = e.filter((int x) => { return x > 0; });
+    int[] rv = e.reverse();
+    int[] so = e.sort();
+    int[] src = [1, 2];
+    int[] none = src.filter((int x) => { return x > 5; });
+    println("{e == m} {e == f} {m == f} {e == rv} {m == so} {rv == none}");
+    println("{e != m} {rv != so}");
+
+    // 長さや要素が異なれば偽になる（空と非空の比較を含む）
+    int[] one = [1];
+    int[] two = src.map((int x) => { return x; });
+    int[] other = [1, 3];
+    println("{e == one} {one == e} {rv == one} {two == src} {two == other}");
+    return 0;
+}

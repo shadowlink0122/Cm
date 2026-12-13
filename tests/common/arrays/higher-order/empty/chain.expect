@@ -1,0 +1,11 @@
+chain len=0
+filter len=0 reduce=7
+map len=0 0
+none len=0
+some=false every=true findIndex=-1 find=0
+indexOf=-1 includes=false
+first=0 last=0
+forEach done
+sortBy=0 sort=0 reverse=0
+push len=2 p2=50,60
+closure len=0 reduce=1
