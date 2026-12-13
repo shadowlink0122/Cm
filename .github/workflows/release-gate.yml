@@ -1,0 +1,37 @@
+# リリースPR（feature/vX.Y.Z → main）のマージゲート
+# ラベルP0/P1のissueとPR本文「## 関連Issue」節のissueが全てクローズされるまで失敗する
+# rulesetでこのジョブ（関連Issueゲート）をmainの必須チェックに指定し、未解決のままのマージを止める
+# issue側の変化（起票・クローズ・ラベル変更など）とissue自動クローズの完了時は、release-gate-refresh.yml がこのワークフローの最新の実行を再実行する
+# 判定の実処理は scripts/ci/release-gate.sh（ローカルでも PR_NUMBER=<番号> で同じ判定を再現できる）
+name: Release Gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: 関連Issueゲート
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+
+      - name: 関連issueの解決状況を判定
+        run: scripts/ci/release-gate.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}

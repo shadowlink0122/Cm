@@ -37,7 +37,7 @@ std::vector<std::string> widthNormalizedCandidates(const std::string& name) {
     const bool hasAcc64 = stripSuffix("_acc64");
     // 幅サフィックス表（符号なし幅はJSでは同じ格納表現のため同列に正規化する）
     static const char* const kWidthSuffixes[] = {"_i8", "_i16", "_i32", "_i64", "_f32", "_f64",
-                                                 "_u8", "_u16", "_u32", "_u64", "_ptr"};
+                                                 "_u8", "_u16", "_u32", "_u64", "_ptr", "_ptrval"};
     bool hadWidth = false;
     for (const char* const width : kWidthSuffixes) {
         if (stripSuffix(width)) {

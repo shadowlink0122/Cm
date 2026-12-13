@@ -413,6 +413,58 @@ TEST_F(MirLoweringTest, ForInIterableEvaluatedOnce) {
 }
 
 // ============================================================
+// スライスfirst/lastのloweringテスト（ポインタ・文字列要素）
+// ============================================================
+TEST_F(MirLoweringTest, SliceStringFirstLastCallsPtrvalRuntime) {
+    // string要素スライスのfirst()/last()は値返却のcm_slice_*_ptrval変種を呼ぶ
+    // （アドレス返却のcm_slice_first_ptr/cm_slice_last_ptrに割り当てると要素スロットの番地が文字列ハンドルに化ける）
+    auto mir = check_and_lower_case("slice_str_first_last");
+    const auto& func = *mir->functions[0];
+    EXPECT_EQ(func.name, "main");
+    EXPECT_EQ(count_calls(func, "cm_slice_first_ptrval"), 1);
+    EXPECT_EQ(count_calls(func, "cm_slice_last_ptrval"), 1);
+    EXPECT_EQ(count_calls(func, "cm_slice_first_ptr"), 0);
+    EXPECT_EQ(count_calls(func, "cm_slice_last_ptr"), 0);
+}
+
+// ============================================================
+// 総称構造体dtor特殊化の要素dtorループ挿入ゲート
+// ============================================================
+namespace {
+// 名前が一致するMIR関数を検索する
+const mir::MirFunction* find_function(const mir::MirProgram& program, const std::string& name) {
+    for (const auto& func : program.functions) {
+        if (func && func->name == name) {
+            return func.get();
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+TEST_F(MirLoweringTest, GenericDtorNoVectorLoopForNonVectorLayout) {
+    // Vectorレイアウトを持たない総称構造体のdtor特殊化には要素dtorループを挿入しない
+    // （挿入すると1フィールド構造体は存在しないフィールドへの不正GEP、
+    //   2フィールド構造体はフィールド値をサイズ/データポインタと誤読してSIGSEGVになる）
+    auto mir = check_and_lower_case("generic_dtor_no_vector_loop");
+    const auto* box_dtor = find_function(*mir, "GBox__Tracer__dtor");
+    ASSERT_NE(box_dtor, nullptr);
+    EXPECT_EQ(count_calls(*box_dtor, "Tracer__dtor"), 0);
+    const auto* pair_dtor = find_function(*mir, "GPair__Tracer__dtor");
+    ASSERT_NE(pair_dtor, nullptr);
+    EXPECT_EQ(count_calls(*pair_dtor, "Tracer__dtor"), 0);
+}
+
+TEST_F(MirLoweringTest, GenericDtorVectorLayoutKeepsElementLoop) {
+    // data(T*)/size(int)のVector実レイアウトを持つ総称構造体のdtor特殊化には
+    // 要素dtorループが挿入され、要素型のdtorが呼ばれる
+    auto mir = check_and_lower_case("generic_dtor_vector_layout_loop");
+    const auto* vec_dtor = find_function(*mir, "MyVec__Tracer__dtor");
+    ASSERT_NE(vec_dtor, nullptr);
+    EXPECT_EQ(count_calls(*vec_dtor, "Tracer__dtor"), 1);
+}
+
+// ============================================================
 // 総称enumの型パラメータ名伝搬
 // ============================================================
 // 総称enumの型パラメータ名がMIRのenum定義へ伝搬される（==の深い比較でのペイロード型具象化に必要）
@@ -430,7 +482,6 @@ TEST_F(MirLoweringTest, EnumGenericParamsPropagate) {
     EXPECT_EQ(target->generic_params[1], "E");
 }
 
-// ============================================================
 // ============================================================
 // インターフェイス値サイズ（fat pointer）のテスト
 // ============================================================

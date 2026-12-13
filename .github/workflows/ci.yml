@@ -21,6 +21,7 @@ concurrency:
 
 env:
   BUILD_TYPE: Debug
+  # LLVMはactions/cacheで保存しない（ubuntuはランナーイメージ導入済みのroot所有の/usr/lib/llvm-17へ非rootのtarが展開できず復元が毎回失敗し、macOSはopt配下のシンボリックリンクしか保存されないため）
   LLVM_VERSION: "17"
 
 jobs:
@@ -152,15 +153,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        id: cache-llvm
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -228,14 +220,6 @@ jobs:
 
       - run: chmod +x build/bin/* cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
 
@@ -271,14 +255,6 @@ jobs:
           name: cm-build-${{ matrix.os }}
 
       - run: chmod +x build/bin/* cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
@@ -320,14 +296,6 @@ jobs:
           name: cm-build-${{ matrix.os }}
 
       - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
@@ -391,12 +359,6 @@ jobs:
 
       - run: chmod +x cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-24.04
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -412,11 +374,11 @@ jobs:
 
   # ========================================
   # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E
-  # （cm test コマンド / i18nメッセージ / linter機能テスト / サニタイザ）
+  # （cm test コマンド / libsの単体テスト / i18nメッセージ / linter機能テスト / サニタイザ）
   # サニタイザはOS依存が強い（ASan/TSanランタイム・MSanのLinux限定）ため両OSで検証する
   # ========================================
   tooling-test:
-    name: Tooling (cm test / i18n / lint / sanitize / ts) (${{ matrix.os }})
+    name: Tooling (cm test / libs / i18n / lint / sanitize / ts) (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
@@ -433,14 +395,6 @@ jobs:
 
       - run: chmod +x cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -450,6 +404,10 @@ jobs:
 
       - name: Run cm test command E2E
         run: make test-cm-test
+
+      # libsのimport検査と単体テスト（libs/**/*_test.cm）。libmなどOS側のライブラリの実装差で結果が変わりうるため両OSで実行する
+      - name: Run libs tests
+        run: make test-libs
 
       - name: Run i18n message E2E
         run: make test-i18n
@@ -486,12 +444,6 @@ jobs:
           name: cm-build-ubuntu-24.04
 
       - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-24.04
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}

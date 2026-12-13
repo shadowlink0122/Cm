@@ -1,0 +1,45 @@
+import std::io::println;
+
+// ジェネリック構造体のフィールド型解決の回帰テスト
+// 短い名前（1〜2文字）の具象enum/structが第2型引数でも、フィールド読み出しが切り詰めなく行われることを検証する
+enum E { Non, Val(int), Txt(string) }
+
+struct P { int x; long y; }
+
+struct Pair<K, V> { V second; K first; }
+
+int main() {
+    // 第2型引数のenum（intペイロード）
+    Pair<int, E> pe = Pair<int, E>{ second: E::Val(10), first: 1 };
+    E a = pe.second;
+    match (a) {
+        E::Val(v) => { println("enum_val={v}"); }
+        E::Txt(s) => { println("enum_txt={s}"); }
+        E::Non => { println("non"); }
+    }
+
+    // 第2型引数のenum（stringペイロード）
+    Pair<int, E> pt = Pair<int, E>{ second: E::Txt("two"), first: 2 };
+    E b = pt.second;
+    match (b) {
+        E::Val(v) => { println("enum_val={v}"); }
+        E::Txt(s) => { println("enum_txt={s}"); }
+        E::Non => { println("non"); }
+    }
+
+    // 第2型引数のstruct（4バイト超のlongフィールド）
+    Pair<int, P> pp = Pair<int, P>{ second: P { x: 7, y: 9000000000 }, first: 3 };
+    P c = pp.second;
+    println("struct_x={c.x} struct_y={c.y}");
+
+    // 型引数順を入れ替えた対照（enumが第1型引数でも正しいまま）
+    Pair<E, int> ps = Pair<E, int>{ second: 5, first: E::Val(42) };
+    E d = ps.first;
+    int n = ps.second;
+    match (d) {
+        E::Val(v) => { println("swap_val={v} n={n}"); }
+        E::Txt(s) => { println("swap_txt={s}"); }
+        E::Non => { println("swap_non"); }
+    }
+    return 0;
+}

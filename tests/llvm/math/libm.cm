@@ -1,5 +1,6 @@
 // native::math同名22関数が実行時値でlibm値を返すことの検証（自己再帰によるjit/native崩壊の回帰防止）
-// 丸め保証のない超越関数は範囲判定で、IEEEで厳密な関数は値そのもので確認する
+// IEEE 754で正しい丸めが保証されない関数は、結果が整数になる入力でもlibmにより1ulpずれる（glibcのcbrt(27)は3.0000000000000004）ため範囲判定で確認する
+// sqrt・丸め系・fmod・absは結果が厳密に定まるため値そのもので確認する
 import std::io::println;
 import native::math::{sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh};
 import native::math::{exp, log10, log2, pow, sqrt, cbrt, hypot, ceil, floor, round, trunc, fmod};
@@ -10,7 +11,7 @@ double runtime(double x) {
     return x + 0.0;
 }
 
-// 期待値の近傍にあるか（超越関数のlibm実装差を許容する）
+// 期待値の近傍にあるか（libmの実装差を許容する）
 bool near(double v, double lo, double hi) {
     return v > lo && v < hi;
 }
@@ -28,6 +29,12 @@ int main() {
     bool tanh_ok = near(tanh(one), 0.761594, 0.761595);
     bool exp_ok = near(exp(one), 2.718281, 2.718282);
     bool ln_ok = near(ln(runtime(E)), 0.999999, 1.000001);
+    bool acos_ok = near(acos(one), -0.000001, 0.000001);
+    bool log10_ok = near(log10(runtime(100.0)), 1.999999, 2.000001);
+    bool log2_ok = near(log2(runtime(8.0)), 2.999999, 3.000001);
+    bool pow_ok = near(pow(runtime(2.0), runtime(10.0)), 1023.999999, 1024.000001);
+    bool cbrt_ok = near(cbrt(runtime(27.0)), 2.999999, 3.000001);
+    bool hypot_ok = near(hypot(runtime(3.0), runtime(4.0)), 4.999999, 5.000001);
     println("sin_ok={sin_ok}");
     println("cos_ok={cos_ok}");
     println("tan_ok={tan_ok}");
@@ -39,13 +46,13 @@ int main() {
     println("tanh_ok={tanh_ok}");
     println("exp_ok={exp_ok}");
     println("ln_ok={ln_ok}");
-    println("acos={acos(one)}");
-    println("log10={log10(runtime(100.0))}");
-    println("log2={log2(runtime(8.0))}");
-    println("pow={pow(runtime(2.0), runtime(10.0))}");
+    println("acos_ok={acos_ok}");
+    println("log10_ok={log10_ok}");
+    println("log2_ok={log2_ok}");
+    println("pow_ok={pow_ok}");
+    println("cbrt_ok={cbrt_ok}");
+    println("hypot_ok={hypot_ok}");
     println("sqrt={sqrt(runtime(2.0))}");
-    println("cbrt={cbrt(runtime(27.0))}");
-    println("hypot={hypot(runtime(3.0), runtime(4.0))}");
     double x = runtime(2.5);
     println("ceil={ceil(x)}");
     println("floor={floor(x)}");

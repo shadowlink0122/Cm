@@ -35,6 +35,7 @@
 - ブランチ名 `feature/vX.Y.Z` と `VERSION` ファイルは一致させる（CIが検証）
 - バージョン更新時は `make update-docs-version` でドキュメントバッジを追従
 - リリース手順: feature → PR → mainへsquashマージ → マージコミットに `git tag vX.Y.Z`
+- リリースPRは必須チェック「関連Issueゲート」（`scripts/ci/release-gate.sh`）が通るまでマージできない。ラベル `P0`/`P1` のissueとPR本文「## 関連Issue」節に1件ずつ記載したissueが全てクローズされていることを確認する（詳細は `docs/CONTRIBUTING.md` のリリースプロセス）
 
 ## ドキュメント運用
 

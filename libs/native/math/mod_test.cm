@@ -1,6 +1,7 @@
 // native::math の単体テスト（テスト対象と同じディレクトリに置く）。
 // #[test] 属性の付いた関数を `cm test` が実行する。ランナーは tests/libs/run.sh。
 // libm同名関数（sin等）が自己再帰せずlibmの値を返すことを実行時値で検証する
+// IEEE 754で正しい丸めが保証されない関数は、結果が整数になる入力でもlibmにより1ulpずれる（glibcのcbrt(27)は3.0000000000000004）ため範囲で検証する
 import std::debug::assert;
 import native::math::*;
 
@@ -20,7 +21,7 @@ void trig_functions_return_libm_values() {
     assert(cos(one) > 0.540302 && cos(one) < 0.540303, "cos(1)");
     assert(tan(one) > 1.557407 && tan(one) < 1.557408, "tan(1)");
     assert(asin(one) > 1.570796 && asin(one) < 1.570797, "asin(1)");
-    assert(acos(one) == 0.0, "acos(1)");
+    assert(acos(one) > -0.000001 && acos(one) < 0.000001, "acos(1)");
     assert(atan(one) > 0.785398 && atan(one) < 0.785399, "atan(1)");
     assert(atan2(one, one) > 0.785398 && atan2(one, one) < 0.785399, "atan2(1,1)");
 }
@@ -37,17 +38,22 @@ void hyperbolic_functions_return_libm_values() {
 void exp_log_pow_return_libm_values() {
     double one = runtime(1.0);
     assert(exp(one) > 2.718281 && exp(one) < 2.718282, "exp(1)");
-    assert(log10(runtime(100.0)) == 2.0, "log10(100)");
-    assert(log2(runtime(8.0)) == 3.0, "log2(8)");
-    assert(pow(runtime(2.0), runtime(10.0)) == 1024.0, "pow(2,10)");
+    double lg10 = log10(runtime(100.0));
+    assert(lg10 > 1.999999 && lg10 < 2.000001, "log10(100)");
+    double lg2 = log2(runtime(8.0));
+    assert(lg2 > 2.999999 && lg2 < 3.000001, "log2(8)");
+    double p = pow(runtime(2.0), runtime(10.0));
+    assert(p > 1023.999999 && p < 1024.000001, "pow(2,10)");
     assert(ln(runtime(E)) > 0.999999 && ln(runtime(E)) < 1.000001, "ln(E)");
 }
 
 #[test]
 void roots_and_rounding_return_libm_values() {
     assert(sqrt(runtime(2.0)) > 1.414213 && sqrt(runtime(2.0)) < 1.414214, "sqrt(2)");
-    assert(cbrt(runtime(27.0)) == 3.0, "cbrt(27)");
-    assert(hypot(runtime(3.0), runtime(4.0)) == 5.0, "hypot(3,4)");
+    double cb = cbrt(runtime(27.0));
+    assert(cb > 2.999999 && cb < 3.000001, "cbrt(27)");
+    double hy = hypot(runtime(3.0), runtime(4.0));
+    assert(hy > 4.999999 && hy < 5.000001, "hypot(3,4)");
     double x = runtime(2.5);
     assert(ceil(x) == 3.0, "ceil(2.5)");
     assert(floor(x) == 2.0, "floor(2.5)");
