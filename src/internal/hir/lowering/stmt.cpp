@@ -451,7 +451,7 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         len_call->args.push_back(make_iterable_ref());
         cond_binary->rhs = std::make_unique<HirExpr>(std::move(len_call), ast::make_int());
     } else if (is_string) {
-        // 文字列の場合: バイト長で反復する（添字 s[i] がバイト単位のため、コードポイント数ではなくバイト長を境界にする）
+        // 文字列の場合: byte_len() と同じバイト長を境界にする（要素取得の byte_at と添字空間をそろえるバイト系の反復）
         auto len_call = std::make_unique<HirCall>();
         len_call->func_name = "__builtin_string_len";
         len_call->args.push_back(make_iterable_ref());
@@ -490,12 +490,16 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
     auto idx_ref3 = std::make_unique<HirVarRef>();
     idx_ref3->name = idx_name;
     if (is_string) {
-        // 文字列は __builtin_string_charAt(s, __i) でバイトを読む（s[i] の正準lowering。HirIndexは配列専用のため）
-        auto char_at = std::make_unique<HirCall>();
-        char_at->func_name = "__builtin_string_charAt";
-        char_at->args.push_back(make_iterable_ref());
-        char_at->args.push_back(std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int()));
-        elem_let->init = std::make_unique<HirExpr>(std::move(char_at), ast::make_char());
+        // 文字列は s.byte_at(__i) as char で生バイト（0..255）を読む（境界の byte_len() と同じバイト添字。コードポイント添字の charAt / s[i] を使うと非ASCIIで添字空間が食い違い '\0' を量産する）
+        auto byte_at = std::make_unique<HirCall>();
+        byte_at->func_name = "__builtin_string_byte_at";
+        byte_at->args.push_back(make_iterable_ref());
+        byte_at->args.push_back(std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int()));
+        // byte_at の戻り値は int のため char（符号なし8bit）へ変換する（値域0..255なので切り詰めで値は変わらない）
+        auto to_char = std::make_unique<HirCast>();
+        to_char->operand = std::make_unique<HirExpr>(std::move(byte_at), ast::make_int());
+        to_char->target_type = ast::make_char();
+        elem_let->init = std::make_unique<HirExpr>(std::move(to_char), ast::make_char());
     } else {
         auto arr_expr = make_iterable_ref();
         auto index_expr = std::make_unique<HirIndex>();

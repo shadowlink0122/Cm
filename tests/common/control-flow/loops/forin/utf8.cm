@@ -1,0 +1,56 @@
+// 文字列の for-in は byte_len()/byte_at() と同じバイト系で反復する: 非ASCII文字列でも反復回数はバイト長、各要素は生バイト値（0..255）の char になる
+// 旧: 境界はバイト長・要素はコードポイント添字の charAt という添字空間の混在で、"aé😀" が7回反復し 'a' 以外の6要素が '\0' になっていた
+import std::io::println;
+import std::strings::from_bytes;
+
+string make_word() {
+    return "é";
+}
+
+int main() {
+    // 1・2・4バイトのUTF-8文字の混在: 7バイトを先頭から順に取り出す
+    const string s = "aé😀";
+    int n = 0;
+    for (char ch in s) {
+        const int code = ch as int;
+        println("code={code}");
+        n = n + 1;
+    }
+    println("n={n} byte_len={s.byte_len()} len={s.len()}");
+
+    // 各要素は同じバイト添字の byte_at(i) と一致する
+    int i = 0;
+    int mismatch = 0;
+    for (char ch in s) {
+        if (ch as int != s.byte_at(i)) {
+            mismatch = mismatch + 1;
+        }
+        i = i + 1;
+    }
+    println("mismatch={mismatch}");
+
+    // 継続バイト（0b10xxxxxx）以外の先頭バイトの個数はコードポイント数 len() と一致する
+    int leads = 0;
+    for (char ch in s) {
+        if (((ch as int) & 192) != 128) {
+            leads = leads + 1;
+        }
+    }
+    println("leads={leads}");
+
+    // 取り出したバイト列から元の文字列を復元できる（反復で情報を失わない）
+    utiny[] raw = [];
+    for (char ch in "日本") {
+        raw.push(ch as utiny);
+    }
+    const string rebuilt = from_bytes(raw);
+    const bool same = rebuilt == "日本";
+    println("raw_len={raw.len()} rebuilt={rebuilt} same={same}");
+
+    // 関数呼び出しの iterable（ループ開始時に1回だけ評価する経路）でも同じバイト単位で反復する
+    for (char ch in make_word()) {
+        const int w = ch as int;
+        println("w={w}");
+    }
+    return 0;
+}
