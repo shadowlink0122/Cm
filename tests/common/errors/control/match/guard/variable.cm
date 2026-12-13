@@ -1,0 +1,11 @@
+// 全ての値を覆うアームがガード付きの変数束縛だけのmatchは網羅的でない
+import std::io::println;
+
+int main() {
+    int v = 3;
+    match (v) {
+        x if x > 100 => { println("big {x}"); }
+        x if x > 10 => { println("medium {x}"); }
+    }
+    return 0;
+}

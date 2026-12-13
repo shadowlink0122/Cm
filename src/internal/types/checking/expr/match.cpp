@@ -56,13 +56,6 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
 
         check_match_pattern(arm.pattern.get(), scrutinee_type);
 
-        if (arm.guard) {
-            auto guard_type = infer_type(*arm.guard);
-            if (!guard_type || guard_type->kind != ast::TypeKind::Bool) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcMatchGuardMustBooleanExpression));
-            }
-        }
-
         // 内側スコープ: EnumVariantWithBindingのペイロード精密型がcheck_match_patternの粗い定義をシャドウできるようにする（同一スコープでの再定義は無効のためネストが必要）
         scopes_.push();
 
@@ -125,6 +118,14 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
             }
         }
 
+        // ガードはパターン束縛を参照できるため、ペイロードの精密型を束縛した後に検査する（Option::Some(v) if f(v) の v はペイロード型）
+        if (arm.guard) {
+            auto guard_type = infer_type(*arm.guard);
+            if (!guard_type || guard_type->kind != ast::TypeKind::Bool) {
+                error(current_span_, i18n::msg(i18n::MsgId::TcMatchGuardMustBooleanExpression));
+            }
+        }
+
         if (arm.is_block_form) {
             // ブロック形式: 各文をチェック
             for (auto& stmt : arm.block_body) {
@@ -179,9 +180,15 @@ void TypeChecker::check_match_exhaustiveness(ast::MatchExpr& match, ast::TypePtr
     if (!scrutinee_type)
         return;
 
-    bool has_wildcard = false;
-    bool has_variable_binding = false;
-    std::set<std::string> covered_values;
+    // アームが覆う値の集合（catch_allは全ての値を覆うアーム、valuesは個別に覆ったbool値・enumのバリアント）
+    struct Coverage {
+        bool catch_all = false;
+        std::set<std::string> values;
+    };
+    // ガード付きのアームはガードが偽になる値を取りこぼすため、網羅性の判定にはガードの無いアームだけを数える（unguarded）
+    // ガード付きのアームも数えた集合（with_guards）は、網羅できていない原因がガードにあるときの診断の出し分けにだけ使う
+    Coverage unguarded;
+    Coverage with_guards;
     std::string detected_enum_name;
 
     // 修飾パターン名からenum名部分を最長一致で切り出す（ネストenumのOuter::Inner::MEMはOuterでなくOuter::Innerを検出する）
@@ -214,22 +221,32 @@ void TypeChecker::check_match_exhaustiveness(ast::MatchExpr& match, ast::TypePtr
         if (!arm.pattern)
             continue;
 
+        const bool guarded = arm.guard != nullptr;
+        auto cover_all = [&]() {
+            with_guards.catch_all = true;
+            if (!guarded) {
+                unguarded.catch_all = true;
+            }
+        };
+        auto cover_value = [&](const std::string& value) {
+            with_guards.values.insert(value);
+            if (!guarded) {
+                unguarded.values.insert(value);
+            }
+        };
+
         switch (arm.pattern->kind) {
             case ast::MatchPatternKind::Wildcard:
-                has_wildcard = true;
-                break;
             case ast::MatchPatternKind::Variable:
-                if (!arm.guard) {
-                    has_variable_binding = true;
-                }
+                cover_all();
                 break;
             case ast::MatchPatternKind::Literal:
                 if (arm.pattern->value) {
                     if (auto* lit = arm.pattern->value->as<ast::LiteralExpr>()) {
                         if (lit->is_int()) {
-                            covered_values.insert(std::to_string(std::get<int64_t>(lit->value)));
+                            cover_value(std::to_string(std::get<int64_t>(lit->value)));
                         } else if (lit->is_bool()) {
-                            covered_values.insert(std::get<bool>(lit->value) ? "true" : "false");
+                            cover_value(std::get<bool>(lit->value) ? "true" : "false");
                         }
                     }
                 }
@@ -237,7 +254,7 @@ void TypeChecker::check_match_exhaustiveness(ast::MatchExpr& match, ast::TypePtr
             case ast::MatchPatternKind::EnumVariant:
                 if (arm.pattern->value) {
                     if (auto* ident = arm.pattern->value->as<ast::IdentExpr>()) {
-                        covered_values.insert(ident->name);
+                        cover_value(ident->name);
                         std::string enum_name = detect_enum_name(ident->name);
                         if (!enum_name.empty()) {
                             detected_enum_name = enum_name;
@@ -248,7 +265,7 @@ void TypeChecker::check_match_exhaustiveness(ast::MatchExpr& match, ast::TypePtr
             case ast::MatchPatternKind::EnumVariantWithBinding:
                 // EnumType::Variant(binding) パターン
                 if (!arm.pattern->enum_variant.empty()) {
-                    covered_values.insert(arm.pattern->enum_variant);
+                    cover_value(arm.pattern->enum_variant);
                     std::string enum_name = detect_enum_name(arm.pattern->enum_variant);
                     if (!enum_name.empty()) {
                         detected_enum_name = enum_name;
@@ -270,52 +287,60 @@ void TypeChecker::check_match_exhaustiveness(ast::MatchExpr& match, ast::TypePtr
                 break;
         }
     }
-    if (has_wildcard || has_variable_binding) {
+
+    // 覆った値の集合が全ての値を網羅しているかを判定する（網羅していれば exhaustive をtrueにし、網羅を強制する型で不足があれば診断文を返す）
+    auto judge = [&](const Coverage& coverage, bool& exhaustive) -> std::optional<std::string> {
+        exhaustive = false;
+        if (coverage.catch_all) {
+            exhaustive = true;
+            return std::nullopt;
+        }
+
+        if (scrutinee_type->kind == ast::TypeKind::Bool) {
+            if (!coverage.values.count("true") || !coverage.values.count("false")) {
+                return i18n::msg(i18n::MsgId::TcNonExhaustiveMatchMissingTrue);
+            }
+            exhaustive = true;
+            return std::nullopt;
+        }
+
+        std::string enum_name = detected_enum_name;
+        if (enum_name.empty()) {
+            std::string type_name = ast::type_to_string(*scrutinee_type);
+            if (enum_names_.count(type_name)) {
+                enum_name = type_name;
+            }
+        }
+        if (!enum_name.empty()) {
+            for (const auto& variant : collect_direct_variants(enum_name)) {
+                if (!coverage.values.count(variant)) {
+                    return i18n::msgf(i18n::MsgId::TcNonExhaustiveMatchMissingPattern, variant);
+                }
+            }
+            exhaustive = true;
+            return std::nullopt;
+        }
+
+        if (scrutinee_type->is_integer()) {
+            return i18n::msg(i18n::MsgId::TcNonExhaustiveMatchIntegerPatterns);
+        }
+        return std::nullopt;
+    };
+
+    bool exhaustive = false;
+    if (auto missing = judge(unguarded, exhaustive)) {
+        // ガード付きのアームを数えれば網羅できていた場合は、ガードの無いアームが必要なことを伝える（「'_' を追加してください」だけではガード付きの '_' を書いた利用者に原因が伝わらない）
+        bool exhaustive_with_guards = false;
+        if (!judge(with_guards, exhaustive_with_guards)) {
+            error(current_span_, i18n::msg(i18n::MsgId::TcNonExhaustiveMatchGuardedArms));
+        } else {
+            error(current_span_, *missing);
+        }
+        return;
+    }
+    if (exhaustive) {
         // R12: return網羅解析（stmt_terminates）が網羅済みmatchを終端と認識できるよう記録する
         match.known_exhaustive = true;
-        return;
-    }
-
-    if (scrutinee_type->kind == ast::TypeKind::Bool) {
-        if (!covered_values.count("true") || !covered_values.count("false")) {
-            error(current_span_, i18n::msg(i18n::MsgId::TcNonExhaustiveMatchMissingTrue));
-        } else {
-            match.known_exhaustive = true;
-        }
-        return;
-    }
-
-    if (!detected_enum_name.empty()) {
-        std::set<std::string> all_variants = collect_direct_variants(detected_enum_name);
-
-        for (const auto& variant : all_variants) {
-            if (!covered_values.count(variant)) {
-                error(current_span_,
-                      i18n::msgf(i18n::MsgId::TcNonExhaustiveMatchMissingPattern, variant));
-                return;
-            }
-        }
-        match.known_exhaustive = true;
-        return;
-    }
-
-    std::string type_name = ast::type_to_string(*scrutinee_type);
-    if (enum_names_.count(type_name)) {
-        std::set<std::string> all_variants = collect_direct_variants(type_name);
-
-        for (const auto& variant : all_variants) {
-            if (!covered_values.count(variant)) {
-                error(current_span_,
-                      i18n::msgf(i18n::MsgId::TcNonExhaustiveMatchMissingPattern, variant));
-                return;
-            }
-        }
-        match.known_exhaustive = true;
-        return;
-    }
-
-    if (scrutinee_type->is_integer()) {
-        error(current_span_, i18n::msg(i18n::MsgId::TcNonExhaustiveMatchIntegerPatterns));
     }
 }
 
