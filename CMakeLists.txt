@@ -298,6 +298,7 @@ set(CM_PARSER_SOURCES
 )
 set(CM_HIR_LOWERING_SOURCES
     src/internal/hir/lowering/impl.cpp
+    src/internal/hir/lowering/ctor.cpp
     src/internal/hir/lowering/decl.cpp
     src/internal/hir/lowering/stmt.cpp
     src/internal/hir/lowering/expr/dispatch.cpp
