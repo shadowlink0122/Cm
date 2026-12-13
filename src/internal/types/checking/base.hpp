@@ -30,6 +30,8 @@ struct MethodInfo {
     bool is_static = false;                                // 静的メソッドかどうか
     // 必須引数の数（デフォルト値のない引数）。SIZE_MAXは全引数必須
     size_t required_params = SIZE_MAX;
+    // メソッド自身の型パラメータ（<U> int count(U x)等。implの型パラメータと異なり呼び出しごとに実引数から推論する）
+    std::vector<std::string> generic_params;
 };
 
 // TypeCheckerの前方宣言

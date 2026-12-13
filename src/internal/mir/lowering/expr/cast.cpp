@@ -121,6 +121,17 @@ LocalId ExprLowering::lower_cast(const hir::HirCast& cast, LoweringContext& ctx)
         return ctx.coerce_to_expected(operand, target_type);
     }
 
+    // 固定長配列→スライスのCastはヒープスライスへ実体化する（暗黙変換の統一ドライバへ委譲）。
+    // asによる配列型へのキャストは型検査が拒否するため、ここへ来るのは総称呼び出しの実引数へ型検査が挿入した暗黙変換のみ
+    if (target_type && target_type->kind == hir::TypeKind::Array &&
+        !target_type->array_size.has_value() && operand < ctx.func->locals.size()) {
+        const auto& operand_type = ctx.resolve_typedef(ctx.func->locals[operand].type);
+        if (operand_type && operand_type->kind == hir::TypeKind::Array &&
+            operand_type->array_size.has_value()) {
+            return ctx.coerce_to_expected(operand, target_type);
+        }
+    }
+
     // 配列→ポインタ型キャストの場合、array-to-pointer decay（暗黙的Ref）を挿入
     // パーサーは &b as void* を &(b as void*) として解析する
     // b as void* で配列全体がコピーされるのを防ぐため、配列のアドレスを取得してからポインタキャストを行う

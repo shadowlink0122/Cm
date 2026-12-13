@@ -1,0 +1,12 @@
+// 回帰: 明示型引数で決めたTと食い違う実引数はコンパイルエラーになる
+import std::io::println;
+
+<T> T second(T a, T b) {
+    return b;
+}
+
+int main() {
+    second<int>(1, "two");
+    println("unreachable");
+    return 0;
+}

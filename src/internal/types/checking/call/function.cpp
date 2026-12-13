@@ -9,7 +9,6 @@
 #include <memory>
 #include <optional>
 #include <regex>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -173,24 +172,10 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
             std::string base_name = ident->name.substr(0, lt_pos);
             auto base_gen_it = generic_functions_.find(base_name);
             if (base_gen_it != generic_functions_.end()) {
-                // 型引数文字列を抽出: "WorkerArg" from "size_of<WorkerArg>"
-                std::string type_args_str = ident->name.substr(lt_pos + 1);
-                type_args_str =
-                    type_args_str.substr(0, type_args_str.size() - 1);  // 末尾の > を削除
-
-                // 型引数をパースしてcallに設定
-                std::vector<ast::TypePtr> explicit_type_args;
-                std::istringstream iss(type_args_str);
-                std::string type_arg_name;
-                while (std::getline(iss, type_arg_name, ',')) {
-                    // 空白をトリム
-                    size_t start = type_arg_name.find_first_not_of(" ");
-                    size_t end = type_arg_name.find_last_not_of(" ");
-                    if (start != std::string::npos && end != std::string::npos) {
-                        type_arg_name = type_arg_name.substr(start, end - start + 1);
-                    }
-                    explicit_type_args.push_back(ast::make_named(type_arg_name));
-                }
+                // 型引数をパースしてcallに設定する（"size_of<WorkerArg>"・"mapv<int, double>"の山括弧内）。
+                // 静的メソッドの受け手型と同じ再帰パースで構造化し、プリミティブ葉は正しいTypeKindで作る（従来はカンマ単純分割のmake_namedでint・double等が同名の構造体型になり、「expected double, got double」の誤診断になっていた）
+                std::vector<ast::TypePtr> explicit_type_args =
+                    parse_static_recv_type(ident->name)->type_args;
 
                 // H15: 明示的型引数の個数がジェネリックパラメータ数と一致するか検証する
                 if (explicit_type_args.size() != base_gen_it->second.size()) {

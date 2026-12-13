@@ -100,6 +100,10 @@ run_case z5-check-warn-en   "$CM" check "$DIR/z5_narrowing.cm"
 run_case z5-strict-error-en "$CM" check --strict "$DIR/z5_narrowing.cm"
 run_case z5-strict-error-ja "$CM" check --strict --lang=ja "$DIR/z5_narrowing.cm"
 
+# ---------- 総称呼び出しの型パラメータ束縛の矛盾診断 ----------
+run_case conflicting-type-param-en "$CM" check "$DIR/conflicting_type_param.cm"
+run_case conflicting-type-param-ja "$CM" check --lang=ja "$DIR/conflicting_type_param.cm"
+
 # ---------- for-inイテレータプロトコル検査（Q1） ----------
 run_case q1-forin-iter-en "$CM" check "$DIR/q1_forin_iterator.cm"
 run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"
