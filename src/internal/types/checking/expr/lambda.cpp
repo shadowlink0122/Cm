@@ -39,6 +39,8 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
 
     // 新しいスコープを作成してパラメータを登録
     scopes_.push();
+    // 本体の型検査中にキャプチャ（本体の外で宣言された変数）を見分けられるよう、本体のスコープレベルを積む
+    lambda_body_scope_levels_.push_back(scopes_.current().level());
     for (const auto& param : lambda.params) {
         scopes_.current().define(param.name, param.type);
         // ラムダパラメータは呼び出し時に必ず値が渡されるため初期化済み
@@ -455,6 +457,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     // 戻り値型を復元
     current_return_type_ = saved_return_type;
 
+    lambda_body_scope_levels_.pop_back();
     scopes_.pop();
 
     // キャプチャされる変数を特定

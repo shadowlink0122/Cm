@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // ============================================================
@@ -339,6 +340,16 @@ class TypeChecker {
     int loop_depth_ = 0;
     // 反復実行されるループ区間のスコープレベルのスタック（区間より外で宣言された変数のmoveは次反復のuse-after-moveになるため拒否する）
     std::vector<int> loop_body_scope_levels_;
+    // 検査中のdefer本体ごとの記録枠（defer本体の中のdeferは外側のdefer本体の一部としても実行されるため、参照は有効な全ての枠へ記録する）
+    struct DeferredUseFrame {
+        // deferの登録先スコープのレベル
+        int scope_level = 0;
+        // 本体が参照した、defer本体の外で宣言された変数の（名前, 宣言スコープレベル）
+        std::set<std::pair<std::string, int>> uses;
+    };
+    std::vector<DeferredUseFrame> deferred_use_frames_;
+    // 型検査中のラムダ本体のスコープレベルのスタック（本体の外で宣言された変数はキャプチャで、本体でのmoveはinfer_lambdaがキャプチャのmove禁止として報告する）
+    std::vector<int> lambda_body_scope_levels_;
     std::vector<Diagnostic> diagnostics_;
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
 
@@ -471,6 +482,9 @@ class TypeChecker {
 
     // 移動後の使用をチェック（Scope経由）
     void check_use_after_move(const std::string& name, Span span);
+
+    // 検査中のdefer本体が参照した変数を記録する（スコープ退出時の使用として登録後のmoveと突き合わせる）
+    void record_deferred_use(const std::string& name, const Symbol& sym);
 };
 
 }  // namespace cm
