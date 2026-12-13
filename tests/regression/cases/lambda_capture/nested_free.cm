@@ -1,0 +1,9 @@
+// ネストしたラムダだけが外側関数の変数を参照する（外側ラムダもキャプチャする）
+int main() {
+    int a = 5;
+    int*() outer = () => {
+        int*() inner = () => { return a + 1; };
+        return inner();
+    };
+    return 0;
+}

@@ -1,0 +1,12 @@
+// 先行ブロック内のシャドーイングはブロック外の自由使用に影響しない
+int main() {
+    int y = 5;
+    int*() g = () => {
+        if (true) {
+            int y = 1;
+            int t = y;
+        }
+        return y;
+    };
+    return 0;
+}

@@ -1,0 +1,13 @@
+// matchパターンの束縛名（変数パターン）と同名の外側変数はキャプチャされない
+int main() {
+    int m = 50;
+    int n = 3;
+    int*() g = () => {
+        int out = 0;
+        match (n) {
+            m => { out = m * 2; }
+        }
+        return out;
+    };
+    return 0;
+}
