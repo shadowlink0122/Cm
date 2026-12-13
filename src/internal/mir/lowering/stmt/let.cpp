@@ -241,6 +241,8 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
             ctx.push_statement(MirStatement::assign(
                 MirPlace{guard}, MirRvalue::use(MirOperand::constant(true_const))));
             LocalId init_value = expr_lowering->lower_expression(*let.init, ctx);
+            // 宣言型への暗黙変換（インターフェースupcast・ユニオン構築・数値変換・固定長配列→スライス）を通常のlet初期化と同じcoerce_to_expectedで挿入する
+            init_value = ctx.coerce_to_expected(init_value, ctx.resolve_typedef(let.type));
             ctx.push_statement(MirStatement::assign(
                 MirPlace{local}, MirRvalue::use(MirOperand::copy(MirPlace{init_value}))));
             ctx.set_terminator(MirTerminator::goto_block(after_block));
