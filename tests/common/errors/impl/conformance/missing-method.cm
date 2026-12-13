@@ -1,0 +1,21 @@
+// インターフェースのメソッドを一部しか実装しないimplはコンパイルエラー（実装漏れ）
+interface Shape {
+    int area();
+    int perimeter();
+}
+
+struct Square {
+    int side;
+}
+
+impl Square for Shape {
+    int area() {
+        return self.side * self.side;
+    }
+}
+
+int main() {
+    Square s = Square { side: 3 };
+    println("{s.area()}");
+    return 0;
+}

@@ -1,0 +1,13 @@
+// 組み込みの演算子インターフェースAddを演算子+なしで実装するimplはコンパイルエラー（実装漏れ）
+struct Weight {
+    int v;
+}
+
+impl Weight for Add {
+}
+
+int main() {
+    Weight a = Weight { v: 1 };
+    println("{a.v}");
+    return 0;
+}

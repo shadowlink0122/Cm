@@ -310,6 +310,8 @@ void TypeChecker::check_impl(ast::ImplDecl& impl) {
         impl_interfaces_[type_name].insert(impl.interface_name);
         debug::tc::log(debug::tc::Id::Resolved, type_name + " implements " + impl.interface_name,
                        debug::Level::Debug);
+        // インターフェースの全メソッド・演算子の実装とシグネチャの一致を検査する
+        check_impl_conformance(impl, type_name);
     }
 
     // operator定義からインターフェース名を自動登録

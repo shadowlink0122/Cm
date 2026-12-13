@@ -258,6 +258,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/decl/dispatch.cpp
     src/internal/types/checking/decl/attributes.cpp
     src/internal/types/checking/decl/impl.cpp
+    src/internal/types/checking/decl/conformance.cpp
     src/internal/types/checking/decl/typedecl.cpp
     src/internal/types/checking/decl/function.cpp
     src/internal/types/checking/stmt.cpp
