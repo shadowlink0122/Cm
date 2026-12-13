@@ -1,0 +1,40 @@
+# issueの起票・クローズ・ラベルやマイルストーンの変更と、issue自動クローズ（close-linked-issues.yml）の完了のたびに、オープン中のリリースPRで「関連Issueゲート」を再実行する
+# ゲートはpull_requestイベントでしか走らないため、これが無いとissue側の変化が判定に反映されず古い結果が残る
+# 自動クローズはGITHUB_TOKENでissueを閉じるためissuesイベントを発生させない。その反映は自動クローズのワークフローの完了（workflow_run）で受ける
+# issuesイベントとworkflow_runイベントは既定ブランチ（main）上のワークフロー定義でのみ発火する
+# 判定の実処理は scripts/ci/release-gate-refresh.sh
+name: Release Gate Refresh
+
+on:
+  issues:
+    types: [opened, reopened, closed, edited, labeled, unlabeled, milestoned, demilestoned, transferred, deleted]
+  workflow_run:
+    workflows: [Close linked issues]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+  pull-requests: read
+
+# 連続したissue操作では後続の実行が先行の実行を打ち切り、最後の1回だけが再実行する
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: 関連Issueゲートの再実行
+    # 自動クローズの対象外（マージされずに閉じたPRなど）でジョブが飛ばされた回はissueが変わらないため再実行しない
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+
+      - name: リリースPRのゲートを再実行
+        run: scripts/ci/release-gate-refresh.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
