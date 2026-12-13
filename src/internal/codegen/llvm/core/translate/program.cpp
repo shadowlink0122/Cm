@@ -605,6 +605,11 @@ void MIRToLLVM::convert(const mir::MirProgram& program) {
                     worklist.push(entry.impl_function_name);
                 }
             }
+            // vtable末尾の破棄スロットが指す具象型のdtor（インターフェース値が所有するboxの破棄で呼ぶ）
+            const std::string dtorName = vt->type_name + "__dtor";
+            if (funcNameToIndex.count(dtorName) > 0 && reachableFunctions.insert(dtorName).second) {
+                worklist.push(dtorName);
+            }
         }
 
         // BFS実行

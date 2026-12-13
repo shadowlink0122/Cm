@@ -1,0 +1,43 @@
+import std::io::println;
+
+// moveで渡した具象値・インターフェース値のboxは移動先だけが破棄する（移動元のdtorは走らない）
+
+interface Noisy {
+    int id();
+}
+
+struct Res {
+    int n;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.n}");
+    }
+}
+
+impl Res for Noisy {
+    int id() {
+        return self.n;
+    }
+}
+
+int main() {
+    Res r1 = Res{n: 1};
+    Res r2 = Res{n: 2};
+    {
+        Noisy a = Res{n: 0};
+        // 具象値のmove代入: r1・r2自身のdtorは走らず、boxの破棄で1回だけ走る
+        a = move r1;
+        println("a={a.id()}");
+        a = move r2;
+        println("a={a.id()}");
+        // インターフェース値同士のmove代入: bのboxはcへ引き継がれ、cのスコープ退出時に1回だけ破棄する
+        Noisy b = Res{n: 3};
+        Noisy c = Res{n: 4};
+        c = move b;
+        println("c={c.id()}");
+    }
+    println("block end");
+    return 0;
+}

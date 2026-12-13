@@ -268,6 +268,11 @@ class MIRToLLVM {
                                        const std::string& interfaceName);
     /// インターフェースupcast（MIRのiface_upcast Cast構築物）をfat pointer値へ変換
     llvm::Value* convertInterfaceUpcast(const mir::MirRvalue::CastData& castData);
+    /// 値upcastのペイロードをヒープへ確保するターゲットか（malloc無しのベアメタルnoStdは元の格納場所を指す）
+    bool interfaceBoxUsesHeap() const;
+    /// インターフェース値が所有するboxを破棄する（vtable末尾の破棄スロットでペイロードを破棄し、ヒープのboxを解放する）
+    void generateInterfaceBoxDrop(const std::string& interfaceName, llvm::Value* dataPtr,
+                                  llvm::Value* vtablePtr);
 
     /// vtableを生成
     void generateVTables(const mir::MirProgram& program);

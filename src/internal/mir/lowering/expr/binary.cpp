@@ -3,6 +3,7 @@
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/drop/overwrite.hpp"
 #include "internal/mir/lowering/expr.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
@@ -816,6 +817,15 @@ LocalId ExprLowering::lower_assign(const hir::HirBinary& bin, LoweringContext& c
         // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する（B2）
         (void)rhs_resolved;
         rhs_value = ctx.coerce_to_expected(rhs_value, lhs_resolved);
+        // インターフェース値の所有者候補は所有中の旧boxを破棄してから書き込み、新しいboxの所有を記録する
+        if (place.projections.empty() &&
+            iface::assign_owner(ctx, place.local, rhs_value, bin.rhs.get(), true)) {
+            // 式の値は書き込み後の所有者候補のコピーで返す（新しいboxの一時を他の書き込み先と共有させない）
+            LocalId result = ctx.new_temp(ctx.func->locals[place.local].type);
+            ctx.push_statement(MirStatement::assign(
+                MirPlace{result}, MirRvalue::use(MirOperand::copy(MirPlace{place.local}))));
+            return result;
+        }
         // 所有中の変数・selfのフィールド/要素は右辺の評価後・書き込み前に旧値を破棄する
         drop::drop_before_overwrite(ctx, place, lhs_resolved);
         ctx.push_statement(

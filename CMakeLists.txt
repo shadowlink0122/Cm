@@ -343,6 +343,7 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/stmt/scope.cpp
     src/internal/mir/lowering/stmt/temp_drop.cpp
     src/internal/mir/lowering/stmt/asm.cpp
+    src/internal/mir/lowering/iface/ownership.cpp
     src/internal/mir/lowering/expr.cpp
     src/internal/mir/lowering/expr/basic.cpp
     src/internal/mir/lowering/expr/access.cpp

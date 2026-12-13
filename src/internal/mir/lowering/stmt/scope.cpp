@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/drop/glue.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/stmt.hpp"
 #include "internal/mir/passes/scalar/const_eval.hpp"
 
@@ -51,6 +52,10 @@ void StmtLowering::emit_destructor_calls(const std::vector<std::pair<LocalId, st
                                          LoweringContext& ctx) {
     // 登録名の解決とself参照渡しの呼び出し（固定長配列は要素の破棄ループ）は破棄グルーの共通実装へ委ねる
     for (const auto& [local_id, type_name] : vars) {
+        // インターフェース値が所有するboxは所有フラグを確かめてから破棄する
+        if (iface::emit_scope_drop(ctx, local_id)) {
+            continue;
+        }
         drop::emit_drop_registered(ctx, local_id, type_name);
     }
 }

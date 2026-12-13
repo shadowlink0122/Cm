@@ -720,6 +720,55 @@ TEST(MirPassTest, LICM_HoistsInvariantOutOfHeader) {
     EXPECT_LT(f->basic_blocks[header]->statements.size(), header_stmts_before);
 }
 
+TEST(MirPassTest, LICM_KeepsBoxedInterfaceUpcastInLoop) {
+    // boxedな値upcastは評価のたびに新しいboxをヒープへ確保するため、オペランドがループ不変でも巻き上げない。
+    // 巻き上げると周回間で同じboxを共有し、所有者のインターフェース値がboxを破棄した後の周回で解放済みのboxを使う
+    auto f = make_function();
+    LocalId s = f->add_local("s", hir::make_named("Res"));
+    LocalId n = f->add_local("n", hir::make_int());
+    f->arg_locals = {s, n};
+    LocalId i = f->add_local("i", hir::make_int());
+    LocalId cond = f->add_local("cond", hir::make_bool());
+    LocalId box = f->add_local("box", hir::make_named("Noisy"));
+
+    BlockId header = f->add_block();
+    BlockId body = f->add_block();
+    BlockId exit = f->add_block();
+
+    emit(*f, 0, i, rv_use(cint(0)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::goto_block(header));
+
+    emit(*f, header, box,
+         MirRvalue::iface_upcast(use_of(s, hir::make_named("Res")), hir::make_named("Noisy"), "Res",
+                                 false, true));
+    emit(*f, header, cond, rv_bin(MirBinaryOp::Lt, use_of(i), use_of(n), hir::make_bool()));
+    f->basic_blocks[header]->set_terminator(
+        MirTerminator::switch_int(use_of(cond, hir::make_bool()), {{1, body}}, exit));
+
+    emit(*f, body, i, rv_bin(MirBinaryOp::Add, use_of(i), cint(1)));
+    f->basic_blocks[body]->set_terminator(MirTerminator::goto_block(header));
+
+    emit(*f, exit, f->return_local, rv_use(use_of(i)));
+    f->basic_blocks[exit]->set_terminator(MirTerminator::return_value());
+    f->build_cfg();
+
+    opt::LoopInvariantCodeMotion licm;
+    licm.run(*f);
+
+    // boxの確保はヘッダに残り、プリヘッダ（エントリブロック）へ移動しない
+    auto writes_box = [&](BlockId b) {
+        for (const auto& stmt : f->basic_blocks[b]->statements) {
+            if (stmt && stmt->kind == MirStatement::Assign &&
+                std::get<MirStatement::AssignData>(stmt->data).place.local == box) {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(writes_box(header));
+    EXPECT_FALSE(writes_box(0));
+}
+
 // ============================================================
 // ConstantLoopUnroll（定数ループ展開）
 // ============================================================
@@ -912,6 +961,40 @@ TEST(MirPassTest, ProgramDCE_KeepsCalleesOfRetainedSameTypeMethod) {
     EXPECT_NE(find_function(program, "Point__other"), nullptr);
     EXPECT_NE(find_function(program, "free_helper"), nullptr);
     EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
+}
+
+TEST(MirPassTest, ProgramDCE_KeepsDestructorReferencedByVTable) {
+    // インターフェース値が所有するboxの破棄はvtable末尾の破棄スロットから具象型のdtorを呼ぶため、直接の呼び出しが無くてもdtorを削除しない
+    MirProgram program;
+    {
+        auto id_fn = make_function("Res__id");
+        emit(*id_fn, 0, id_fn->return_local, rv_use(cint(1)));
+        id_fn->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+        program.functions.push_back(std::move(id_fn));
+    }
+    // dtorの本体からしか呼ばれない関数も、dtorと一緒に保持する
+    add_leaf_function(program, "release_handle");
+    add_caller_function(program, "Res__dtor", "release_handle");
+    {
+        auto main_fn = make_function("main");
+        emit(*main_fn, 0, main_fn->return_local, rv_use(cint(0)));
+        main_fn->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+        program.functions.push_back(std::move(main_fn));
+    }
+    auto vtable = std::make_unique<VTable>();
+    vtable->type_name = "Res";
+    vtable->interface_name = "Noisy";
+    VTableEntry entry;
+    entry.method_name = "id";
+    entry.impl_function_name = "Res__id";
+    vtable->entries.push_back(std::move(entry));
+    program.vtables.push_back(std::move(vtable));
+
+    opt::ProgramDeadCodeElimination program_dce;
+    program_dce.run(program);
+    EXPECT_NE(find_function(program, "Res__dtor"), nullptr);
+    EXPECT_NE(find_function(program, "release_handle"), nullptr);
+    EXPECT_NE(find_function(program, "Res__id"), nullptr);
 }
 
 // ============================================================

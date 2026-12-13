@@ -4,6 +4,7 @@
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/mir/lowering/drop/glue.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 #include "lowering.hpp"
@@ -141,6 +142,9 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(
         emit_falloff_return_value(ctx, resolved_return_type);
         ctx.set_terminator(MirTerminator::return_value());
     }
+
+    // インターフェース値が所有するboxの所有を確定する（受け手以外へコピーした変数は破棄しない）
+    iface::finalize(ctx);
 
     return mir_func;
 }
@@ -370,6 +374,9 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         ctx.set_terminator(MirTerminator::return_value());
     }
 
+    // インターフェース値が所有するboxの所有を確定する（受け手以外へコピーした変数は破棄しない）
+    iface::finalize(ctx);
+
     // デバッグ: 最終的なbb0の内容を確認
     if (mir_func->name == "main" && !mir_func->basic_blocks.empty()) {
         auto* bb0 = mir_func->basic_blocks[0].get();
@@ -393,6 +400,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
 // デストラクタ呼び出しを生成（暗黙の関数終端。明示returnと同じくselfを参照渡しする共通実装を使う）
 void MirLowering::emit_destructors(LoweringContext& ctx) {
     for (const auto& [local_id, type_name] : ctx.get_all_destructor_vars()) {
+        // インターフェース値が所有するboxは所有フラグを確かめてから破棄する
+        if (iface::emit_scope_drop(ctx, local_id)) {
+            continue;
+        }
         drop::emit_drop_registered(ctx, local_id, type_name);
     }
 }

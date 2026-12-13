@@ -124,6 +124,14 @@ void ProgramDeadCodeElimination::collect_used_functions(const MirProgram& progra
         }
     }
 
+    // vtable末尾の破棄スロットが指す具象型のdtor（インターフェース値が所有するboxの破棄で呼ぶ）は、呼び出し先も含めて保持する
+    // usedへ直接入れると走査の対象に積まれず、同じ型のメソッドとして後から保持するときも既に使用済みとして本体を辿らないため、根と同じく走査へ積む
+    for (const auto& vt : program.vtables) {
+        if (vt && func_map.count(vt->type_name + "__dtor") > 0) {
+            mark_used(vt->type_name + "__dtor");
+        }
+    }
+
     // 呼び出しグラフをたどって使用される関数を収集
     std::set<std::string> used_types;
     while (!worklist.empty()) {

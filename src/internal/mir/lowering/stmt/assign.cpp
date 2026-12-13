@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/drop/overwrite.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/stmt.hpp"
 #include "internal/mir/passes/scalar/const_eval.hpp"
 
@@ -129,10 +130,13 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
             // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する
             (void)rhs_type;
             rhs_value = ctx.coerce_to_expected(rhs_value, lhs_type);
-            // 右辺の評価後・書き込み前に旧値を破棄する（所有中の変数のみ）
-            drop::drop_before_overwrite(ctx, MirPlace{*lhs_opt}, lhs_type);
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{*lhs_opt}, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
+            // インターフェース値の所有者候補は所有中の旧boxを破棄してから書き込み、新しいboxの所有を記録する
+            if (!iface::assign_owner(ctx, *lhs_opt, rhs_value, assign.value.get(), true)) {
+                // 右辺の評価後・書き込み前に旧値を破棄する（所有中の変数のみ）
+                drop::drop_before_overwrite(ctx, MirPlace{*lhs_opt}, lhs_type);
+                ctx.push_statement(MirStatement::assign(
+                    MirPlace{*lhs_opt}, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
+            }
         }
     } else if (std::get_if<std::unique_ptr<hir::HirMember>>(&assign.target->kind) ||
                std::get_if<std::unique_ptr<hir::HirIndex>>(&assign.target->kind) ||

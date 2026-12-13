@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/hir/nodes.hpp"
+#include "internal/mir/lowering/iface/state.hpp"
 #include "internal/mir/nodes.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 
@@ -200,6 +201,9 @@ class LoweringContext {
                (type->kind == hir::TypeKind::Generic || type->kind == hir::TypeKind::Struct) &&
                generic_param_names.count(type->name) > 0;
     }
+
+    // インターフェース値が所有するbox（値upcastでヒープへ実体化したペイロード）の追跡（iface/ownership.cpp）
+    iface::BoxOwnershipState iface_boxes;
 
     // コンストラクタ
     explicit LoweringContext(MirFunction* f) : func(f) { push_scope(); }

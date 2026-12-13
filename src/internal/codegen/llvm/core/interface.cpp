@@ -5,6 +5,7 @@
 #include "mir_to_llvm.hpp"
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace cm::codegen::llvm_backend {
@@ -97,11 +98,9 @@ llvm::Value* MIRToLLVM::convertInterfaceUpcast(const mir::MirRvalue::CastData& c
 
     llvm::Value* dataPtr = srcAddr;
     if (castData.iface_boxed) {
-        // ペイロードをヒープへ実体化（boxing）してから包む。malloc無しのベアメタルnoStdのみスキップ
-        // （wasmはランタイムがmallocを提供する）。ヒープペイロードの解放は将来のdrop対応課題
-        const auto& targetConfig = ctx.getTargetConfig();
-        const bool has_malloc = !targetConfig.noStd || targetConfig.target == BuildTarget::Wasm;
-        if (has_malloc && srcHirType) {
+        // ペイロードをヒープへ実体化（boxing）してから包む（malloc無しのベアメタルnoStdのみスキップし、wasmはランタイムがmallocを提供する）。
+        // boxは所有者のインターフェース値の再代入・スコープ退出時にgenerateInterfaceBoxDropで解放する
+        if (interfaceBoxUsesHeap() && srcHirType) {
             auto structTy = convertType(srcHirType);
             if (structTy) {
                 const auto& dl = module->getDataLayout();
@@ -120,8 +119,78 @@ llvm::Value* MIRToLLVM::convertInterfaceUpcast(const mir::MirRvalue::CastData& c
     return createInterfaceFatPtr(dataPtr, castData.iface_concrete, ifaceName);
 }
 
+// 値upcastのペイロードをヒープへ確保するターゲットか（malloc無しのベアメタルnoStdは元の格納場所を指し、wasmはランタイムがmallocを提供する）
+bool MIRToLLVM::interfaceBoxUsesHeap() const {
+    const auto& targetConfig = ctx.getTargetConfig();
+    return !targetConfig.noStd || targetConfig.target == BuildTarget::Wasm;
+}
+
+// インターフェース値が所有するboxの破棄（MIRの予約メソッドkInterfaceBoxDropMethodの仮想呼び出し）。
+// vtable末尾の破棄スロット（具象型のdtorで、無ければnull）でペイロードを破棄してから、ヒープへ確保したboxを解放する
+void MIRToLLVM::generateInterfaceBoxDrop(const std::string& interfaceName, llvm::Value* dataPtr,
+                                         llvm::Value* vtablePtr) {
+    // boxを作らないターゲットではdataが元の格納場所を指すだけで、インターフェース値はペイロードを所有しない
+    if (!interfaceBoxUsesHeap() || !dataPtr) {
+        return;
+    }
+    size_t methodCount = 0;
+    bool found = false;
+    if (currentProgram) {
+        for (const auto& iface : currentProgram->interfaces) {
+            if (iface && iface->name == interfaceName) {
+                methodCount = iface->methods.size();
+                found = true;
+                break;
+            }
+        }
+    }
+    auto* func = builder->GetInsertBlock()->getParent();
+    if (found && vtablePtr) {
+        // vtable未解決（null）のfat pointerではスロットを読まない
+        auto* hasVtable = builder->CreateICmpNE(
+            vtablePtr, llvm::Constant::getNullValue(vtablePtr->getType()), "box_has_vtable");
+        auto* loadBlock = llvm::BasicBlock::Create(ctx.getContext(), "box_drop_slot", func);
+        auto* callBlock = llvm::BasicBlock::Create(ctx.getContext(), "box_drop_dtor", func);
+        auto* doneBlock = llvm::BasicBlock::Create(ctx.getContext(), "box_drop_free", func);
+        builder->CreateCondBr(hasVtable, loadBlock, doneBlock);
+
+        builder->SetInsertPoint(loadBlock);
+        const auto ptrSize = module->getDataLayout().getPointerSize();
+        auto* slotPtr = builder->CreateGEP(
+            ctx.getI8Type(), vtablePtr,
+            llvm::ConstantInt::get(ctx.getI64Type(), methodCount * ptrSize), "box_drop_slot_ptr");
+        auto* dtorPtr = builder->CreateLoad(ctx.getPtrType(), slotPtr, "box_dtor");
+        auto* hasDtor = builder->CreateICmpNE(
+            dtorPtr, llvm::Constant::getNullValue(ctx.getPtrType()), "box_has_dtor");
+        builder->CreateCondBr(hasDtor, callBlock, doneBlock);
+
+        builder->SetInsertPoint(callBlock);
+        auto* dtorType = llvm::FunctionType::get(ctx.getVoidType(), {ctx.getPtrType()}, false);
+        builder->CreateCall(dtorType, dtorPtr, {dataPtr});
+        builder->CreateBr(doneBlock);
+
+        builder->SetInsertPoint(doneBlock);
+    }
+    auto freeCallee = module->getOrInsertFunction(
+        "free", llvm::FunctionType::get(ctx.getVoidType(), {ctx.getPtrType()}, false));
+    builder->CreateCall(freeCallee, {dataPtr});
+}
+
 // vtable生成
 void MIRToLLVM::generateVTables(const mir::MirProgram& program) {
+    // 具象型のdtor（MIR名 Type__dtor）→ LLVM関数（引数型サフィックス付きの関数IDで宣言されている）
+    std::unordered_map<std::string, llvm::Function*> dtorFunctions;
+    for (const auto& func : program.functions) {
+        if (!func || func->name.size() < 6 ||
+            func->name.compare(func->name.size() - 6, 6, "__dtor") != 0) {
+            continue;
+        }
+        auto it = functions.find(generateFunctionId(*func));
+        if (it != functions.end() && it->second) {
+            dtorFunctions[func->name] = it->second;
+        }
+    }
+
     for (const auto& vtable : program.vtables) {
         if (!vtable)
             continue;
@@ -155,6 +224,14 @@ void MIRToLLVM::generateVTables(const mir::MirProgram& program) {
                 // 関数がまだ宣言されていない場合は、後で解決するためにnullを入れる
                 vtableEntries.push_back(llvm::Constant::getNullValue(ctx.getPtrType()));
             }
+        }
+
+        // 末尾は破棄スロット: インターフェース値が所有するboxを破棄するときに呼ぶ具象型のdtor（無ければnull）
+        auto dtorIt = dtorFunctions.find(vtable->type_name + "__dtor");
+        if (dtorIt != dtorFunctions.end()) {
+            vtableEntries.push_back(dtorIt->second);
+        } else {
+            vtableEntries.push_back(llvm::Constant::getNullValue(ctx.getPtrType()));
         }
 
         // vtable配列型を作成
