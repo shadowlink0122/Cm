@@ -1178,6 +1178,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcUnknownFieldStruct
     {"Unknown field '{0}' in struct '{1}'",
      "構造体 '{1}' に不明なフィールド '{0}' が指定されました"},
+    // TcDuplicateFieldStructLiteral
+    {"Field '{0}' is specified more than once in the literal of struct '{1}'",
+     "構造体 '{1}' のリテラルでフィールド '{0}' が重複して指定されています"},
     // TcUnknownStructType
     {"Unknown struct type '{0}'",
      "不明な構造体型 '{0}' です"},
@@ -1507,6 +1510,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcUnknownStructType2
     {"Unknown struct type: {0}",
      "不明な構造体型: {0}"},
+    // TcCannotInferAnonymousStructLiteral
+    {"Cannot infer the struct type of an anonymous struct literal (write the type name as in 'Name{...}', or declare the type of the variable)",
+     "無名の構造体リテラルの型を推論できません（'型名{...}' のように型名を書くか、変数の型を宣言してください）"},
     // TcCannotStoreCapturingClosureStruct
     {"Cannot store a capturing closure in struct field '{0}' of '{1}': closures lose their captured environment when stored as values (bind to a local variable and call it directly)",
      "キャプチャ付きクロージャを '{1}' の構造体フィールド '{0}' へ格納できません: クロージャは値として格納するとキャプチャ環境を失います（ローカル変数へ束縛して直接呼び出してください）"},

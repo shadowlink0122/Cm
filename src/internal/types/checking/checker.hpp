@@ -451,6 +451,25 @@ class TypeChecker {
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う
     void propagate_literal_expected_type(ast::Expr& expr, const ast::TypePtr& expected);
 
+    // 無名の構造体リテラルの「型を推論できない」診断を、スコープを抜けるまで保留する
+    // ジェネリック関数の実引数は、他の実引数で型パラメータが束縛された後に期待型つきで推論し直されるため、最初の推論の時点では型が無くても誤りではない
+    // スコープを抜ける時点でも型が決まっていないリテラルだけを診断する
+    class DeferredUntypedLiterals {
+       public:
+        explicit DeferredUntypedLiterals(TypeChecker& checker) : checker_(checker) {}
+        ~DeferredUntypedLiterals();
+        DeferredUntypedLiterals(const DeferredUntypedLiterals&) = delete;
+        DeferredUntypedLiterals& operator=(const DeferredUntypedLiterals&) = delete;
+        // 式そのもの、または配列リテラルの要素として現れる無名の構造体リテラルを保留の対象に加える
+        void add(ast::Expr& expr);
+
+       private:
+        TypeChecker& checker_;
+        std::vector<ast::Expr*> exprs_;
+    };
+    // 診断を保留している無名の構造体リテラル（DeferredUntypedLiteralsが出し入れする）
+    std::unordered_set<const ast::Expr*> deferred_untyped_literals_;
+
     // 宣言された非const変数の情報（名前 → Span）
     std::unordered_map<std::string, Span> non_const_variable_spans_;
 

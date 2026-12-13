@@ -65,6 +65,8 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
     };
 
     // 引数の型を推論
+    // 型パラメータを含む仮引数へ渡す無名の構造体リテラルは、他の実引数で型パラメータが束縛された後に期待型つきで推論し直すため、型を推論できない旨の診断をこの呼び出しの検査が終わるまで保留する
+    DeferredUntypedLiterals deferred_literals(*this);
     std::vector<ast::TypePtr> arg_types;
     for (size_t i = 0; i < call.args.size(); ++i) {
         ast::TypePtr expected;
@@ -75,6 +77,9 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                 // 型パラメータを含まない仮引数は非総称の呼び出しと同じく仮引数型を期待型にする（無名構造体リテラル・nullの型決定）
                 expected = sym->param_types[i];
             }
+        }
+        if (!expected && call.args[i]) {
+            deferred_literals.add(*call.args[i]);
         }
         arg_types.push_back(expected ? infer_type_expecting(*call.args[i], expected)
                                      : infer_type(*call.args[i]));

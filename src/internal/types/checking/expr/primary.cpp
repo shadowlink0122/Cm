@@ -48,6 +48,13 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
     } else if (auto* array_lit = expr.as<ast::ArrayLiteralExpr>()) {
         inferred_type = infer_array_literal(*array_lit);
     } else if (auto* struct_lit = expr.as<ast::StructLiteralExpr>()) {
+        // 型名が無く、期待型も伝わっていない無名リテラル（auto p = {x: 1}; 等）は構造体の型を決められないため拒否する
+        // 見逃すとエラー型のまま後段へ進み、参照しなければ無診断で通り、関数へ渡すとコード生成の検証エラーになる
+        // ジェネリック関数の実引数として後から期待型が決まり得るリテラルは、束縛が済むまで診断を保留する（DeferredUntypedLiterals）
+        if (struct_lit->type_name.empty() && !expr.type &&
+            deferred_untyped_literals_.count(&expr) == 0) {
+            error(expr.span, i18n::msg(i18n::MsgId::TcCannotInferAnonymousStructLiteral));
+        }
         inferred_type = infer_struct_literal(*struct_lit);
     } else if (auto* lambda_expr = expr.as<ast::LambdaExpr>()) {
         inferred_type = infer_lambda(*lambda_expr);
@@ -494,6 +501,36 @@ ast::TypePtr TypeChecker::infer_type_expecting(ast::Expr& expr, const ast::TypeP
     return infer_type(expr);
 }
 
+void TypeChecker::DeferredUntypedLiterals::add(ast::Expr& expr) {
+    if (auto* slit = expr.as<ast::StructLiteralExpr>()) {
+        if (slit->type_name.empty() && !expr.type) {
+            checker_.deferred_untyped_literals_.insert(&expr);
+            exprs_.push_back(&expr);
+        }
+        return;
+    }
+    if (auto* alit = expr.as<ast::ArrayLiteralExpr>()) {
+        for (auto& element : alit->elements) {
+            if (element) {
+                add(*element);
+            }
+        }
+    }
+}
+
+TypeChecker::DeferredUntypedLiterals::~DeferredUntypedLiterals() {
+    for (ast::Expr* expr : exprs_) {
+        checker_.deferred_untyped_literals_.erase(expr);
+        const auto* slit = expr->as<ast::StructLiteralExpr>();
+        // 期待型つきの推論し直しで型名が補われたリテラルは型が決まっている
+        const bool typed = !slit || !slit->type_name.empty() ||
+                           (expr->type && expr->type->kind != ast::TypeKind::Error);
+        if (!typed) {
+            checker_.error(expr->span, i18n::msg(i18n::MsgId::TcCannotInferAnonymousStructLiteral));
+        }
+    }
+}
+
 // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
 // 「構造体リテラル > 配列リテラル > 無名構造体リテラル」等のネストで要素側の期待型が
 // 伝わらず、型不明のままゼロ/未初期化blobとしてlowerされてフィールド喪失・ゴミ値になっていた
@@ -648,6 +685,8 @@ ast::TypePtr TypeChecker::infer_struct_literal(ast::StructLiteralExpr& lit) {
         return ast::make_error();
     }
 
+    // リテラルの中で既に指定されたフィールド名（同じフィールドの重複指定の検出用）
+    std::unordered_set<std::string> specified_fields;
     for (auto& field : lit.fields) {
         // フィールド型を期待型として値へ渡す（W1。無名リテラルの型決定はinfer_type_expectingへ一元化）
         {
@@ -663,14 +702,19 @@ ast::TypePtr TypeChecker::infer_struct_literal(ast::StructLiteralExpr& lit) {
                     break;
                 }
             }
+            // 診断はリテラル全体ではなくフィールド名の位置を指す（位置を持たない合成リテラルでは値の位置で代える）
+            Span field_span = field.name_span;
+            if (field_span.is_empty() && field.value) {
+                field_span = field.value->span;
+            }
             // 定義に無いフィールド名はメンバアクセスと同じ診断で拒否する（見逃すと後段で格納先を名前から引けず、別のフィールドを黙って上書きする）
             if (!field_declared) {
-                Span field_span = field.name_span;
-                if (field_span.is_empty() && field.value) {
-                    field_span = field.value->span;
-                }
                 error(field_span,
                       i18n::msgf(i18n::MsgId::TcUnknownFieldStruct, field.name, lit.type_name));
+            } else if (!specified_fields.insert(field.name).second) {
+                // 同じフィールドを2回以上指定すると、後の指定が前の値を黙って上書きして先に書いた値が失われるため拒否する
+                error(field_span, i18n::msgf(i18n::MsgId::TcDuplicateFieldStructLiteral, field.name,
+                                             lit.type_name));
             }
             auto field_value_type = infer_type_expecting(*field.value, field_expected);
             // フィールド初期化の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）

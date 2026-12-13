@@ -1,0 +1,18 @@
+// 型名が無く、宣言型も無い無名の構造体リテラルは型を決められないためコンパイルエラーになる
+// 従来は無診断で受理され、関数へ渡すとコード生成の検証エラーになっていた
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int sum(P p) {
+    return p.x + p.y;
+}
+
+int main() {
+    auto p = {x: 1, y: 2};
+    println("{sum(p)}");
+    return 0;
+}
