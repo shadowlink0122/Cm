@@ -318,6 +318,7 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/auto_impl/css.cpp
     src/internal/mir/lowering/auto_impl/debug.cpp
     src/internal/mir/lowering/drop/glue.cpp
+    src/internal/mir/lowering/drop/overwrite.cpp
     src/internal/mir/lowering/drop/synth.cpp
     src/internal/mir/lowering/impl.cpp
     src/internal/mir/lowering/mono/scan.cpp

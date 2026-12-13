@@ -1,0 +1,28 @@
+C1
+C2
+D1
+C3
+D2
+held 3
+D3
+--
+C6
+D4
+arr 6 5
+D5
+D6
+--
+C7
+D0
+cell 7
+D7
+--
+C8
+D0
+loop cell 8
+D8
+C9
+D0
+loop cell 9
+D9
+end
