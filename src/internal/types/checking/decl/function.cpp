@@ -113,20 +113,20 @@ void TypeChecker::check_function(ast::FunctionDecl& func) {
 
         // 未使用変数チェック (W001)
         check_unused_variables();
+    }
 
-        // H6: return網羅解析。非void関数の一部経路が値を返さずに末尾へ到達する場合を警告する
-        // （従来は無診断で、下流バックエンドが未定義値を返していた。段階導入のためまず警告）
-        bool is_non_void = func.return_type && func.return_type->kind != ast::TypeKind::Void &&
-                           func.return_type->kind != ast::TypeKind::Inferred;
-        bool exempt = func.is_extern || func.is_always || func.is_async || func.body.empty() ||
-                      func.name == "main";
-        if (is_non_void && !exempt && !cm_stmts_terminate(func.body, true)) {
-            // H6段階3: --strict（check/lint --strict）ではエラーへ昇格する。通常のcheck/lintは警告のまま
-            if (enable_naming_check_) {
-                error(func.name_span, i18n::msgf(i18n::MsgId::TypeNotAllPathsReturn, func.name));
-            } else {
-                warning(func.name_span, i18n::msgf(i18n::MsgId::TypeNotAllPathsReturn, func.name));
-            }
+    // H6: return網羅解析。非void関数の一部経路が値を返さずに末尾へ到達する場合を警告する。
+    // 到達した経路は戻り型のゼロ値を返すが、多くは書き漏れのためcheck/lintに限らずrun/compileでも常に診断する
+    bool is_non_void = func.return_type && func.return_type->kind != ast::TypeKind::Void &&
+                       func.return_type->kind != ast::TypeKind::Inferred;
+    bool exempt = func.is_extern || func.is_always || func.is_async || func.body.empty() ||
+                  func.name == "main";
+    if (is_non_void && !exempt && !cm_stmts_terminate(func.body, true)) {
+        // H6段階3: --strict（check/lint --strict）ではエラーへ昇格する。それ以外は警告のまま
+        if (enable_naming_check_) {
+            error(func.name_span, i18n::msgf(i18n::MsgId::TypeNotAllPathsReturn, func.name));
+        } else {
+            warning(func.name_span, i18n::msgf(i18n::MsgId::TypeNotAllPathsReturn, func.name));
         }
     }
 

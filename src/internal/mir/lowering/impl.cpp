@@ -132,22 +132,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     // デフォルトのreturn
     auto* current = ctx.get_current_block();
     if (current && !current->terminator) {
-        // 戻り値がvoid、構造体、配列（動的スライス含む）型でない場合のみデフォルト値を設定
-        if (resolved_return_type && resolved_return_type->kind != hir::TypeKind::Void &&
-            resolved_return_type->kind != hir::TypeKind::Struct &&
-            resolved_return_type->kind != hir::TypeKind::Array) {
-            MirConstant default_return;
-            default_return.type = resolved_return_type;
-            if (resolved_return_type->is_floating()) {
-                default_return.value = 0.0;
-            } else {
-                // すべての型で整数0を使用（LLVMコード生成側で適切に変換）
-                default_return.value = int64_t(0);
-            }
-
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{0}, MirRvalue::use(MirOperand::constant(default_return))));
-        }
+        emit_falloff_return_value(ctx, resolved_return_type);
         ctx.set_terminator(MirTerminator::return_value());
     }
 
@@ -367,30 +352,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         // デストラクタを呼び出す（defer逆順→dtor逆順の規約を維持）
         emit_destructors(ctx);
 
-        // 構造体、void、配列（動的スライス含む）型はデフォルト値代入をスキップ
-        bool skip_default_assign = false;
-        auto resolved_return_type = resolve_typedef(func.return_type);
-        if (resolved_return_type) {
-            if (resolved_return_type->kind == hir::TypeKind::Struct ||
-                resolved_return_type->kind == hir::TypeKind::Void ||
-                resolved_return_type->kind == hir::TypeKind::Array) {
-                skip_default_assign = true;
-            }
-        }
-
-        if (!skip_default_assign) {
-            MirConstant default_return;
-            default_return.type = resolved_return_type;
-            // 型に応じたデフォルト値を設定
-            if (resolved_return_type && resolved_return_type->is_floating()) {
-                default_return.value = 0.0;
-            } else {
-                default_return.value = int64_t(0);
-            }
-
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{0}, MirRvalue::use(MirOperand::constant(default_return))));
-        }
+        emit_falloff_return_value(ctx, resolved_return_type);
         ctx.set_terminator(MirTerminator::return_value());
     }
 
@@ -456,6 +418,43 @@ void MirLowering::emit_destructors(LoweringContext& ctx) {
         ctx.set_terminator(std::move(call_term));
         ctx.switch_to_block(success_block);
     }
+}
+
+// 暗黙return（return漏れ経路）の戻り値。全バックエンドが戻り型のゼロ値を返すよう、型に合った値を戻り値ローカルへ格納する。
+// 集約型以外へ一律に整数0を代入すると、string戻りがLLVM系でnull文字列（""と不一致）、jsで数値0（文字列演算でTypeError）になり、bool戻りもjsで0と表示されて分裂する
+void MirLowering::emit_falloff_return_value(LoweringContext& ctx,
+                                            const hir::TypePtr& resolved_return_type) {
+    if (!resolved_return_type || resolved_return_type->kind == hir::TypeKind::Void) {
+        return;
+    }
+    // スカラ・文字列は初期化子なしのlet宣言と同一の型付きゼロ定数（文字列は空文字列、boolはfalse）
+    if (auto zero = LoweringContext::zero_constant_for(resolved_return_type)) {
+        ctx.push_statement(MirStatement::assign(
+            MirPlace{0}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+        return;
+    }
+    // スライスは初期化子なしのスライス型letと同じく容量0の空スライスを確保する（未初期化のままではnativeが不正なポインタを返す）
+    if (resolved_return_type->kind == hir::TypeKind::Array &&
+        !resolved_return_type->array_size.has_value()) {
+        expr_lowering.materialize_slice_literal({}, resolved_return_type, ctx, MirPlace{0});
+        return;
+    }
+    // 構造体・固定長配列は各バックエンドが戻り値スロットをゼロ初期化する。
+    // 総称型パラメータ（T）はここではゼロ値を決められないため、暗黙returnのブロックを記録して単相化で具体型のゼロ値を補う
+    if (resolved_return_type->kind == hir::TypeKind::Struct ||
+        resolved_return_type->kind == hir::TypeKind::Array ||
+        resolved_return_type->kind == hir::TypeKind::Generic) {
+        if (auto* current = ctx.get_current_block()) {
+            ctx.func->falloff_block = current->id;
+        }
+        return;
+    }
+    // その他（ユニオン・SV固有型等）は従来どおり整数0を格納する
+    MirConstant default_return;
+    default_return.type = resolved_return_type;
+    default_return.value = int64_t(0);
+    ctx.push_statement(MirStatement::assign(
+        MirPlace{0}, MirRvalue::use(MirOperand::constant(std::move(default_return)))));
 }
 
 // impl内のメソッドをlowering

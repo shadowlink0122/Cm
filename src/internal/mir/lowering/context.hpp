@@ -238,6 +238,10 @@ class LoweringContext {
     // typedefとenumを解決（必要に応じて再帰的に）
     hir::TypePtr resolve_typedef(const hir::TypePtr& type);
 
+    // 解決済みのスカラ・文字列型のゼロ値を型付き定数で返す（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）。
+    // 初期化子なしのlet宣言と関数末尾の暗黙returnが共有する正準表で、構造体・ユニオン・配列等の集約型と未知の型はnulloptを返す
+    static std::optional<MirConstant> zero_constant_for(const hir::TypePtr& resolved_type);
+
     // 浮動小数が絡む数値文脈の暗黙変換Castを挿入する（B2/Z5）。整数→浮動小数（sitofp/uitofp相当）・
     // float/double幅違い（fpext/fptrunc相当）・浮動小数→整数（fptosi/fptoui相当）を宛先型へ揃える。変換不要ならvalueをそのまま返す
     LocalId coerce_numeric_context(LocalId value, const hir::TypePtr& target_type);
