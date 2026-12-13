@@ -13,7 +13,13 @@
 
 namespace cm {
 
-namespace {}  // namespace
+namespace {
+
+// Eq/Ordのderiveがインターフェース値の比較になるフィールドの拒否理由（Cannot derive診断の理由欄）
+constexpr const char* kInterfaceFieldReason =
+    "fields containing interface values cannot be compared";
+
+}  // namespace
 
 void TypeChecker::register_auto_impl(const ast::StructDecl& st, const std::string& iface_name) {
     // 導出可能セット（コンパイラ組み込み）。with / #[derive] 共通の検証
@@ -152,6 +158,54 @@ std::string TypeChecker::derive_field_unsupported_reason(const std::string& ifac
     return "";
 }
 
+std::string TypeChecker::derive_interface_field_reason(const std::string& iface_name,
+                                                       const ast::TypePtr& t) {
+    // Eqの合成本体は==でフィールドを比較するため、組み込みの構造比較がインターフェース値へ到達するフィールドを拒否する（Eq未実装の構造体・配列・ペイロード付きenum・ユニオンを経由する場合を含む）
+    if (iface_name == "Eq" && !interface_reached_by_builtin_eq(t).empty()) {
+        return kInterfaceFieldReason;
+    }
+    // Ordの合成本体は<と>でフィールドを比較し、順序比較は構造体のフィールドを辿らないため、インターフェース型のフィールドそのものだけを拒否する
+    if (iface_name == "Ord" && is_interface_value_type(t)) {
+        return kInterfaceFieldReason;
+    }
+    return "";
+}
+
+void TypeChecker::report_derive_interface_field(const ast::StructDecl& st,
+                                                const std::string& iface_name,
+                                                const std::string& field_name) {
+    if (!reported_derived_interface_fields_.insert(st.name + "/" + iface_name + "/" + field_name)
+             .second) {
+        return;
+    }
+    Span span = st.name_span.is_empty() ? current_span_ : st.name_span;
+    error(span, i18n::msgf(i18n::MsgId::TcCannotDeriveStructField, iface_name, st.name, field_name,
+                           kInterfaceFieldReason));
+}
+
+void TypeChecker::validate_derive_interface_fields(const ast::StructDecl& st) {
+    // ジェネリック構造体は特殊化時の検証（validate_derive_instantiation）が受け持つ。
+    // derive合成へ展開済みのトレイトはauto_implsから除去され、合成本体の比較の検査が同じ診断を報告する
+    if (!st.generic_params.empty()) {
+        return;
+    }
+    auto impl_it = impl_interfaces_.find(st.name);
+    for (const auto& iface_name : st.auto_impls) {
+        if (iface_name != "Eq" && iface_name != "Ord") {
+            continue;
+        }
+        // 宣言時の検証で既に拒否されたトレイト（登録されていない）は重ねて報告しない
+        if (impl_it == impl_interfaces_.end() || impl_it->second.count(iface_name) == 0) {
+            continue;
+        }
+        for (const auto& field : st.fields) {
+            if (!derive_interface_field_reason(iface_name, field.type).empty()) {
+                report_derive_interface_field(st, iface_name, field.name);
+            }
+        }
+    }
+}
+
 bool TypeChecker::validate_derive_field_types(const ast::StructDecl& st,
                                               const std::string& iface_name) {
     // 診断位置は構造体名の位置にする（従来はcurrent_span_のままで無関係なstdlib位置を指していた。R21付随）
@@ -198,6 +252,9 @@ void TypeChecker::validate_derive_instantiation(const ast::StructDecl& st,
                 substituted = resolved;
             }
             std::string reason = derive_field_unsupported_reason(iface_name, substituted);
+            if (reason.empty()) {
+                reason = derive_interface_field_reason(iface_name, substituted);
+            }
             if (!reason.empty()) {
                 error(current_span_, i18n::msgf(i18n::MsgId::TcCannotDeriveStructField, iface_name,
                                                 inst_name, field.name, reason));

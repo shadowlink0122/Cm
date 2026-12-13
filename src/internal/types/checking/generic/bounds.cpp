@@ -89,6 +89,9 @@ void TypeChecker::check_generic_operator_bounds(ast::FunctionDecl& func) {
                 if (param) {
                     auto hb = has_bound.find(*param);
                     if (hb != has_bound.end() && !hb->second) {
+                        // 呼び出し側でインターフェース値へ到達する型の束縛を拒否できるよう、比較される境界なしの型パラメータを記録する
+                        generic_unbounded_compare_ops_[func.name].emplace(
+                            *param, ast::binary_op_str(bin->op));
                         std::string key = *param + "/" + bound;
                         if (reported.insert(key).second) {
                             // 段階導入: 既存の正当なコード（インスタンス化側の制約検査で守られて

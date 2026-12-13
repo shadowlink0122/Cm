@@ -133,6 +133,7 @@ struct Point with Ord {
 }
 )");
     const std::string expected =
+        "#[__derived]\n"
         "impl Point for Ord {\n"
         "    operator bool <(Point other) {\n"
         "        if (self.x < other.x) {\n"

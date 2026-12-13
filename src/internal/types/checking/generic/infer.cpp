@@ -175,6 +175,24 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
         }
     }
 
+    // 境界なしの型パラメータの値を本体で比較している関数へ、インターフェース値へ到達する型を束縛する呼び出しを拒否する。
+    // 単相化後の比較がインターフェース値の比較になり、バックエンドごとの素の表現比較で結果が分裂するため（境界付きはEq等の制約検査で拒否される）
+    auto compare_it = generic_unbounded_compare_ops_.find(func_name);
+    if (compare_it != generic_unbounded_compare_ops_.end()) {
+        for (const auto& [param_name, op] : compare_it->second) {
+            auto inferred_it = inferred_types.find(param_name);
+            if (inferred_it == inferred_types.end() || !inferred_it->second) {
+                continue;
+            }
+            const std::string iface = interface_reached_by_builtin_eq(inferred_it->second);
+            if (!iface.empty()) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcGenericComparisonOnInterfaceValue, func_name,
+                                 ast::type_to_string(*inferred_it->second), param_name, op, iface));
+            }
+        }
+    }
+
     // 戻り値の型を置換
     std::string return_type_str = ast::type_to_string(*sym->return_type);
     auto it = inferred_types.find(return_type_str);
