@@ -8,7 +8,6 @@
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/context.hpp"
 #include "internal/mir/lowering/expr.hpp"
-#include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/mono/monomorphization.hpp"
 #include "internal/mir/lowering/zero.hpp"
 
@@ -143,20 +142,12 @@ bool match_type_param_zero(const MirStatement& stmt, const MirFunction& func) {
     return constant && is_type_param_zero_marker(constant->type);
 }
 
-// 発行: 置換後の型をlet loweringと同じ規則で解決し（typedefは実体へ、値enumはintへ）、スカラなら型別ゼロ値を代入する。
+// 発行: 置換後の型がスカラなら型別ゼロ値を代入する（型の解決とゼロ値の選択は暗黙returnのT戻りの補完と同じ規則を使う）。
 // 構造体・ユニオン・固定長配列はallocaのゼロ初期化とjsの既定値が担うため何も発行しない（元のマーカー代入は分割で切り落とされる）
 void emit_type_param_zero(const MirStatement& stmt, LoweringContext& ctx) {
     const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
     const LocalId dst = ad.place.local;
-    hir::TypePtr type = ctx.resolve_typedef(ctx.func->locals[dst].type);
-    if (type && type->kind == hir::TypeKind::Struct && type->type_args.empty()) {
-        // 値enum（ペイロード無し）の実体はint（ペイロード付きenumはタグ付きユニオンの構造体としてallocaのゼロ初期化に任せる）
-        const MirEnum* e = layout::find_tagged_enum_def(ctx.mir_enums, type->name);
-        if (e && !e->is_tagged_union()) {
-            type = hir::make_int();
-        }
-    }
-    if (auto zero = scalar_zero_constant(type)) {
+    if (auto zero = ctx.zero_constant_for_specialized(ctx.func->locals[dst].type)) {
         ctx.push_statement(MirStatement::assign(
             MirPlace{dst}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
     }

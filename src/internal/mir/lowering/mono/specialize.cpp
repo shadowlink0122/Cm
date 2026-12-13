@@ -398,9 +398,13 @@ void Monomorphization::generate_generic_specializations(
 
         // 暗黙return（return漏れ経路）のゼロ値を補う。総称の戻り型（T）はlowering時にゼロ値を決められず未代入のため、具体化した戻り型がスカラ・文字列なら非総称関数と同一の型付きゼロ定数を暗黙returnのブロック末尾へ格納する。
         // 未代入のままだとLLVM系は未初期化の戻り値スロットを返し、native -O0ではstring戻りがクラッシュする
+        // ゼロ値は初期化子なしのTのローカルと同じ規則で選び、型引数のtypedef別名は実体の型へ、値enumはintへ解決する
         specialized->falloff_block = original_mir->falloff_block;
         if (specialized->falloff_block && specialized->return_local < specialized->locals.size()) {
-            auto zero = LoweringContext::zero_constant_for(
+            LoweringContext zero_ctx(specialized.get());
+            zero_ctx.typedef_defs = typedef_defs_;
+            zero_ctx.mir_enums = mir_enums_;
+            auto zero = zero_ctx.zero_constant_for_specialized(
                 specialized->locals[specialized->return_local].type);
             if (zero) {
                 for (auto& block : specialized->basic_blocks) {

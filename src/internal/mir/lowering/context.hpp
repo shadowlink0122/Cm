@@ -252,6 +252,10 @@ class LoweringContext {
     // 初期化子なしのlet宣言と関数末尾の暗黙returnが共有する正準表で、構造体・ユニオン・配列等の集約型と未知の型はnulloptを返す
     static std::optional<MirConstant> zero_constant_for(const hir::TypePtr& resolved_type);
 
+    // 単相化で確定した型のゼロ値を型付き定数で返す（初期化子なしのTのローカルと暗黙returnのT戻りが共有する）。
+    // 置換後の型に残るtypedef別名は実体の型へ、値enumはintへ解決してからzero_constant_forを引くため、typedef_defsとmir_enumsを設定したコンテキストで呼ぶ
+    std::optional<MirConstant> zero_constant_for_specialized(const hir::TypePtr& type);
+
     // 浮動小数が絡む数値文脈の暗黙変換Castを挿入する（B2/Z5）。整数→浮動小数（sitofp/uitofp相当）・
     // float/double幅違い（fpext/fptrunc相当）・浮動小数→整数（fptosi/fptoui相当）を宛先型へ揃える。変換不要ならvalueをそのまま返す
     LocalId coerce_numeric_context(LocalId value, const hir::TypePtr& target_type);
