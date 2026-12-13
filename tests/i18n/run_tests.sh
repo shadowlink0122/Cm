@@ -108,6 +108,10 @@ run_case z5-strict-error-ja "$CM" check --strict --lang=ja "$DIR/z5_narrowing.cm
 run_case conflicting-type-param-en "$CM" check "$DIR/conflicting_type_param.cm"
 run_case conflicting-type-param-ja "$CM" check --lang=ja "$DIR/conflicting_type_param.cm"
 
+# ---------- インターフェース値の比較の拒否診断 ----------
+run_case interface-compare-en "$CM" check "$DIR/interface_compare.cm"
+run_case interface-compare-ja "$CM" check --lang=ja "$DIR/interface_compare.cm"
+
 # ---------- for-inイテレータプロトコル検査（Q1） ----------
 run_case q1-forin-iter-en "$CM" check "$DIR/q1_forin_iterator.cm"
 run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"

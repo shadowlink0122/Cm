@@ -1444,6 +1444,15 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcStructComparisonRequiresEq
     {"Cannot compare values of struct type '{0}' with '==' / '!=': implement Eq (with Eq) for '{0}'",
      "構造体型 '{0}' の値は '==' / '!=' で比較できません: '{0}' に Eq を実装してください（with Eq）"},
+    // TcInterfaceValueComparison
+    {"Cannot compare values of interface type '{0}' with '{1}': interface values have no built-in equality or ordering (compare values obtained through the interface's methods instead)",
+     "インターフェース型 '{0}' の値は '{1}' で比較できません: インターフェース値には組み込みの等値比較・順序比較がありません（インターフェースのメソッドで取り出した値どうしを比較してください）"},
+    // TcComparisonReachesInterfaceValue
+    {"Cannot compare values of type '{0}' with '{1}': the comparison reaches a value of interface type '{2}', which has no built-in equality",
+     "型 '{0}' の値は '{1}' で比較できません: 比較がインターフェース型 '{2}' の値に及びますが、インターフェース値には組み込みの等値比較がありません"},
+    // TcGenericComparisonOnInterfaceValue
+    {"Cannot use '{1}' as type parameter '{2}' of '{0}': '{0}' compares '{2}' values with '{3}', but values of interface type '{4}' have no built-in equality or ordering",
+     "'{0}' の型パラメータ '{2}' に '{1}' は指定できません: '{0}' は '{2}' の値を '{3}' で比較しますが、インターフェース型 '{4}' の値には組み込みの等値比較・順序比較がありません"},
     // TcAssignmentTypeMismatch
     {"Assignment type mismatch",
      "代入の型が一致しません"},

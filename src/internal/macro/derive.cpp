@@ -162,9 +162,8 @@ std::string synthesize_ord_impl(const ast::StructDecl& st) {
     }
     body += "        return false;\n";
     std::string source;
-    if (!st.generic_params.empty()) {
-        source += "#[__derived]\n";
-    }
+    // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がインターフェース値フィールドの<（意味論の無い比較）をderiveの診断として構造体名の位置へ報告するための判別に使う
+    source += "#[__derived]\n";
     source += "impl " + type_text + " for Ord" + where_clause_for(st, "Ord") + " {\n";
     source += "    operator bool <(" + type_text + " other) {\n";
     source += body;

@@ -1,0 +1,25 @@
+// インターフェース値同士の!=も型検査エラー（==と同じく意味論が未定義のため）
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    println("{a != b}");
+    return 0;
+}
