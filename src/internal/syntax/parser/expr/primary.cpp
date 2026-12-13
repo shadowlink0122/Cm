@@ -611,6 +611,8 @@ ast::ExprPtr Parser::parse_primary() {
             ast::Param param;
             param.type = param_type;
             param.name = std::string(current().get_string());
+            // 名前の位置を記録する（引数の重複の診断用）
+            param.name_span = Span{current().start, current().end};
             advance();
 
             potential_params.push_back(std::move(param));

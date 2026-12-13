@@ -170,6 +170,10 @@ run_case eprintln-type-mismatch-ja "$CM" check --lang=ja "$DIR/eprintln_type_mis
 run_case call-not-function-en "$CM" check "$DIR/call_not_function.cm"
 run_case call-not-function-ja "$CM" check --lang=ja "$DIR/call_not_function.cm"
 
+# ---------- 同じスコープでの同名の変数の再宣言の診断（再宣言した箇所と以前の宣言の位置の注記） ----------
+run_case redeclaration-en "$CM" check "$DIR/redeclaration.cm"
+run_case redeclaration-ja "$CM" check --lang=ja "$DIR/redeclaration.cm"
+
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd
 run_case lang-cli-over-env env CM_LANG=ja "$CM" nosuchcmd --lang=en

@@ -291,6 +291,8 @@ int run_build(cli::Options& opts, const char* argv0) {
                 std::cout << "=== Type Checker ===\n";
             auto phase_typecheck_start = std::chrono::steady_clock::now();
             TypeChecker checker;
+            // 同名のグローバル変数の宣言が同じファイルにあるかを判定できるよう、ファイルごとの範囲を渡す
+            checker.set_module_ranges(&preprocess_result.module_ranges);
             // SV入力ポート代入検査（R16。ターゲット指定またはソースの //! platform: sv で有効化）
             checker.set_sv_platform(opts.target == "sv" || opts.target == "verilog" ||
                                     opts.target == "systemverilog" ||

@@ -1,0 +1,13 @@
+// 入れ子のブロックの中でも、そのブロック自身のスコープで同名の変数を2回宣言するとコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int total = 0;
+    if (total == 0) {
+        int t = 1;
+        int t = 2;
+        total = t;
+    }
+    println("total={total}");
+    return 0;
+}

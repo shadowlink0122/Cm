@@ -1342,6 +1342,18 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcDuplicateMethodOnType
     {"Duplicate method: '{0}' already has method '{1}'",
      "メソッドが重複しています: '{0}' には既にメソッド '{1}' が定義されています"},
+    // TcVariableRedeclaredInSameScope
+    {"Variable '{0}' is already declared in this scope",
+     "変数 '{0}' は同じスコープで既に宣言されています"},
+    // TcForVariableRedeclaredInEnclosingScope
+    {"Variable '{0}' declared in the for statement is already declared in the scope enclosing the for statement",
+     "for文で宣言した変数 '{0}' は、for文を囲むスコープで既に宣言されています"},
+    // TcDuplicateParameter
+    {"Parameter '{0}' is declared more than once",
+     "パラメータ '{0}' が重複して宣言されています"},
+    // TcPreviousDeclarationHere
+    {"Previous declaration of '{0}' is here",
+     "'{0}' は先にここで宣言されています"},
     // TcUndefinedTypeGlobalVariable
     {"Undefined type: '{0}' for global variable '{1}'",
      "未定義の型: グローバル変数 '{1}' の '{0}'"},

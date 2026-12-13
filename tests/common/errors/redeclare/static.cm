@@ -1,0 +1,14 @@
+// static宣言の再宣言も、同じスコープでの同名の変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int counter() {
+    static int count = 0;
+    static int count = 100;
+    count++;
+    return count;
+}
+
+int main() {
+    println(counter());
+    return 0;
+}

@@ -1,0 +1,13 @@
+// for-inの本体の直下はループ変数と同じスコープなので、入れ子のfor-inで外側のループ変数と同名のループ変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int[2] rows = [1, 2];
+    int[2] cols = [10, 20];
+    for (int r in rows) {
+        for (int r in cols) {
+            println("r={r}");
+        }
+    }
+    return 0;
+}

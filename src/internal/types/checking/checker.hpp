@@ -13,6 +13,7 @@
 
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
+#include "internal/base/source/module_range.hpp"
 
 namespace cm {
 
@@ -70,6 +71,16 @@ class TypeChecker {
     void register_typedef(ast::TypedefDecl& td);
     void check_import(ast::ImportDecl& import);
     void check_function(ast::FunctionDecl& func);
+
+    // 引数を現在のスコープ（本体の直下と同じスコープ）へ登録する（関数・implのメンバ・ラムダで共用し、同名の引数の重複を診断する）
+    // 名前の位置を持たない引数の診断はfallback_spanを指す
+    void define_parameter(const ast::Param& param, ast::TypePtr type, Span fallback_span);
+
+    // 宣言の時点で現在のスコープに利用者が宣言した同名の変数があれば、msg_idの再宣言エラーと以前の宣言の位置の注記を出してtrueを返す
+    bool diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id);
+
+    // 2つの宣言の位置が同じソースファイルにあるかを返す（importで結合した別ファイルの宣言を区別する）
+    bool declared_in_same_file(Span a, Span b) const;
     void register_println();
     void register_print();
 
@@ -186,12 +197,17 @@ class TypeChecker {
     // SVプラットフォーム（//! platform: sv）のとき有効化。入力ポートへの代入検査に使う
     void set_sv_platform(bool enabled) { sv_platform_ = enabled; }
 
+    // 結合後のソースで各ファイルが占めるバイト範囲を渡す（同名のグローバル変数の宣言が同じファイルにあるかの判定に使う。未設定のときは全体を1つのファイルとして扱う）
+    void set_module_ranges(const std::vector<cm::ModuleRange>* ranges) { module_ranges_ = ranges; }
+
     // js/ts系ターゲット（構造的配列lowering）のとき有効化（局所処理調査E系）。
     // 配列高階関数はネイティブ系では要素幅別ランタイムを使うため非スカラ要素を診断で止めるが、js/tsは要素型に依存しないJS配列メソッドへlowerされるため集約・文字列要素も許可する
     void set_structural_array_lowering(bool enabled) { structural_array_lowering_ = enabled; }
 
    private:
     bool sv_platform_ = false;
+    // 結合後のソースで各ファイルが占めるバイト範囲（ドライバが設定する。所有しない）
+    const std::vector<cm::ModuleRange>* module_ranges_ = nullptr;
     bool structural_array_lowering_ = false;
     bool in_test_function_ = false;  // #[test]関数本体の検査中か（入力ポート駆動を許可）
     std::unordered_set<std::string> sv_input_ports_;  // #[input]属性つきグローバル（SVポート）
@@ -254,6 +270,8 @@ class TypeChecker {
     std::optional<Symbol> lookup_var_ident(ast::IdentExpr& ident);
     void error(Span span, const std::string& msg);
     void warning(Span span, const std::string& msg);
+    // 直前のエラーを補足する注記（エラー・警告の件数には数えない）
+    void note(Span span, const std::string& msg);
     bool type_implements_interface(const std::string& type_name, const std::string& interface_name);
     bool check_type_constraints(const std::string& type_name,
                                 const std::vector<std::string>& constraints);

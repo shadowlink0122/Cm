@@ -40,7 +40,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     // 新しいスコープを作成してパラメータを登録
     scopes_.push();
     for (const auto& param : lambda.params) {
-        scopes_.current().define(param.name, param.type);
+        define_parameter(param, param.type, lambda_span);
         // ラムダパラメータは呼び出し時に必ず値が渡されるため初期化済み
         mark_variable_initialized(param.name);
     }

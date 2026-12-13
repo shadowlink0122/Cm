@@ -1,0 +1,13 @@
+// 関数本体の直下のfor文では、引数と同名の初期化宣言がfor文を囲むスコープ（引数と同じスコープ）での重複としてコンパイルエラーになる
+import std::io::println;
+
+void count_up(int n) {
+    for (int n = 0; n < 2; n++) {
+    }
+    println(n);
+}
+
+int main() {
+    count_up(9);
+    return 0;
+}

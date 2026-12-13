@@ -1,0 +1,83 @@
+// 外側の変数をシャドーする宣言の初期化子は、宣言より前に見えていた外側の同名の変数を参照することの回帰テスト
+// 旧: 宣言した名前を先に登録してから初期化子を下げていたため、初期化子が未初期化の自分自身を読んでいた
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+impl Point {
+    self(int x, int y) {
+        self.x = x;
+        self.y = y;
+    }
+}
+
+int main() {
+    // 初期化子の中の同名の参照は外側の変数を指す（入れ子を重ねても1つ外側の変数を指す）
+    int w = 5;
+    {
+        int w = w * 2;
+        println(w);
+        {
+            int w = w + 1;
+            println(w);
+        }
+        println(w);
+    }
+    println(w);
+
+    // 文字列の連結
+    string s = "ab";
+    {
+        string s = s + "cd";
+        println(s);
+    }
+    println(s);
+
+    // 型を変えるシャドーイングで、初期化子の文字列補間が外側の変数を参照する
+    int n = 42;
+    {
+        string n = "n={n}";
+        println(n);
+    }
+    println(n);
+
+    // constの初期化子
+    const int K = 3;
+    {
+        const int K = K * 10;
+        println(K);
+    }
+    println(K);
+
+    // コンストラクタ呼び出しの引数
+    Point p(1, 2);
+    {
+        Point p(p.x + 10, p.y + 20);
+        println("{p.x},{p.y}");
+    }
+    println("{p.x},{p.y}");
+
+    // for-inのループ変数が反復対象と同名
+    int[3] v = [1, 2, 3];
+    {
+        for (int v in v) {
+            println(v);
+        }
+    }
+    println(v.len());
+
+    // matchの束縛が検査対象と同名
+    Option<int> o = Option::Some(7);
+    match (o) {
+        Option::Some(o) => println(o),
+        Option::None => println("none"),
+    }
+
+    // ラムダの引数が外側の変数と同名で、呼び出しの引数に外側の変数を渡す
+    int*(int) twice = (int w) => w * 2;
+    println(twice(w));
+    return 0;
+}

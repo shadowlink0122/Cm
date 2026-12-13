@@ -1,0 +1,10 @@
+// 型の異なる変数と同名の初期化宣言も、for文を囲むスコープでの重複としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    string s = "outer";
+    for (int s = 0; s < 2; s++) {
+    }
+    println("s={s}");
+    return 0;
+}

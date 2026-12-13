@@ -295,9 +295,43 @@ void TypeChecker::warn_addr_of_const_into_mutable_ptr(const ast::TypePtr& dest_t
     }
 }
 
+bool TypeChecker::diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id) {
+    const Symbol* previous = scopes_.current().find_local_variable(name);
+    if (!previous) {
+        return false;
+    }
+    error(span, i18n::msgf(msg_id, name));
+    // 以前の宣言の位置が分かるときは注記で示す（位置を持たないmatchの束縛等は示さない）
+    if (!previous->decl_span.is_empty()) {
+        note(previous->decl_span, i18n::msgf(i18n::MsgId::TcPreviousDeclarationHere, name));
+    }
+    return true;
+}
+
+bool TypeChecker::declared_in_same_file(Span a, Span b) const {
+    if (!module_ranges_ || module_ranges_->empty()) {
+        return true;
+    }
+    // 位置を含むファイルの範囲を引く（どの範囲にも入らない位置どうしは同じファイルとして扱う）
+    auto range_of = [this](uint32_t offset) -> const cm::ModuleRange* {
+        for (const auto& range : *module_ranges_) {
+            if (offset >= range.start_offset && offset < range.end_offset) {
+                return &range;
+            }
+        }
+        return nullptr;
+    };
+    return range_of(a.start) == range_of(b.start);
+}
+
 void TypeChecker::check_let(ast::LetStmt& let) {
     // エラー表示用に文のSpanを保存
     Span stmt_span = current_span_;
+
+    // 宣言の時点で同じスコープに利用者が宣言した同名の変数があれば、再宣言としてエラーにする（auto・const・staticの宣言も同じ）
+    // 本体の直下は、関数・メソッド・ラムダの引数、for文の見出しの宣言、matchのアームの束縛と同じスコープとして扱う（いずれも本体の直下と同じスコープに登録されている）
+    // 入れ子のブロック（{}・while本体・if/elseの本体・switchのcase・must {}・ラムダの本体）とグローバル変数は別のスコープなので、外側の同名の変数のシャドーイングとして許可する
+    diagnose_redeclaration(let.name, stmt_span, i18n::MsgId::TcVariableRedeclaredInSameScope);
 
     // ジェネリック型引数の個数を検証する（H15。ローカル変数宣言はis_valid_typeを通らないためここで検査）
     if (let.type) {
@@ -414,8 +448,8 @@ void TypeChecker::check_let(ast::LetStmt& let) {
     if (let.type && let.type->kind == ast::TypeKind::Inferred) {
         if (init_type) {
             let.type = init_type;
-            scopes_.current().define(let.name, init_type, let.is_const, let.is_static, stmt_span,
-                                     const_int_value);
+            scopes_.current().define_variable(let.name, init_type, stmt_span, let.is_const,
+                                              let.is_static, stmt_span, const_int_value);
             debug::tc::log(debug::tc::Id::TypeInfer,
                            "auto " + let.name + " : " + ast::type_to_string(*init_type),
                            debug::Level::Trace);
@@ -493,12 +527,12 @@ void TypeChecker::check_let(ast::LetStmt& let) {
             check_literal_assignment(resolved_type, let.init.get(), stmt_span);
         }
         let.type = resolved_type;
-        scopes_.current().define(let.name, resolved_type, let.is_const, let.is_static, stmt_span,
-                                 const_int_value);
+        scopes_.current().define_variable(let.name, resolved_type, stmt_span, let.is_const,
+                                          let.is_static, stmt_span, const_int_value);
     } else if (init_type) {
         let.type = init_type;
-        scopes_.current().define(let.name, init_type, let.is_const, let.is_static, stmt_span,
-                                 const_int_value);
+        scopes_.current().define_variable(let.name, init_type, stmt_span, let.is_const,
+                                          let.is_static, stmt_span, const_int_value);
         debug::tc::log(debug::tc::Id::TypeInfer, let.name + " : " + ast::type_to_string(*init_type),
                        debug::Level::Trace);
     } else {
@@ -713,6 +747,15 @@ void TypeChecker::check_while(ast::WhileStmt& while_stmt) {
 
 void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     Span stmt_span = current_span_;
+
+    // 初期化宣言はfor文を囲むスコープ（for文を直接含むブロック）と同じスコープの宣言として扱い、その時点で囲むスコープに同名の変数があればエラーにする
+    // 有効範囲はfor文の中だけなので、ループの後の同名の宣言や、同名の初期化宣言を持つforの連続は許可する（宣言の時点で囲むスコープに同名の変数が無いため）
+    if (for_stmt.init) {
+        if (auto* init_let = for_stmt.init->as<ast::LetStmt>()) {
+            diagnose_redeclaration(init_let->name, for_stmt.init->span,
+                                   i18n::MsgId::TcForVariableRedeclaredInEnclosingScope);
+        }
+    }
     scopes_.push();
 
     if (for_stmt.init) {
@@ -732,6 +775,7 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     }
 
     loop_depth_++;
+    // 本体の直下はfor文の見出し（初期化宣言）と同じスコープとして扱うため、初期化宣言と同じスコープで検査する（同名の宣言はcheck_letが、入れ子のforの同名の初期化宣言はcheck_forが再宣言として診断する）
     for (auto& s : for_stmt.body) {
         check_statement(*s);
     }
@@ -743,6 +787,10 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
 
 void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
     Span stmt_span = current_span_;
+
+    // ループ変数はfor文を囲むスコープと同じスコープの宣言として扱い、その時点で囲むスコープに同名の変数があればエラーにする（有効範囲はfor文の中だけ）
+    diagnose_redeclaration(for_in.var_name, stmt_span,
+                           i18n::MsgId::TcForVariableRedeclaredInEnclosingScope);
     scopes_.push();
 
     auto iterable_type = infer_type(*for_in.iterable);
@@ -869,13 +917,14 @@ void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
         for_in.var_type = element_type;
     }
 
-    scopes_.current().define(for_in.var_name, for_in.var_type, false);
+    scopes_.current().define_variable(for_in.var_name, for_in.var_type, stmt_span);
     // ループ変数はイテレーションで毎回代入されるため初期化済みとして扱う
     mark_variable_initialized(for_in.var_name);
 
     loop_depth_++;
     // 本体は反復実行されるため、for-inスコープより外で宣言された変数のmoveを検出する（iterable式は1回のみ評価なので対象外、ループ変数は毎周再束縛されるため対象外）
     loop_body_scope_levels_.push_back(scopes_.current().level());
+    // 本体の直下はループ変数と同じスコープとして扱うため、ループ変数と同じスコープで検査する（同名の宣言はcheck_letが、入れ子のfor-inの同名のループ変数はcheck_for_inが再宣言として診断する）
     for (auto& s : for_in.body) {
         check_statement(*s);
     }

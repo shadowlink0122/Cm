@@ -1,0 +1,13 @@
+パラメータ 'a' が重複して宣言されています
+redeclaration.cm:3:21
+'a' は先にここで宣言されています
+redeclaration.cm:3:14
+変数 'v' は同じスコープで既に宣言されています
+redeclaration.cm:9:5
+'v' は先にここで宣言されています
+redeclaration.cm:8:5
+for文で宣言した変数 'w' は、for文を囲むスコープで既に宣言されています
+redeclaration.cm:11:10
+'w' は先にここで宣言されています
+redeclaration.cm:10:5
+エラー: 3, 警告: 0

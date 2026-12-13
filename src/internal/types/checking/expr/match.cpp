@@ -63,7 +63,13 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
         }
 
         // 内側スコープ: EnumVariantWithBindingのペイロード精密型がcheck_match_patternの粗い定義をシャドウできるようにする（同一スコープでの再定義は無効のためネストが必要）
-        scopes_.push();
+        // アームの束縛（変数・型パターンとペイロードの束縛）はアーム本体の直下と同じスコープとして扱うため、内側スコープはペイロードの束縛があるときだけ積み、本体もそのスコープで検査する（関数の引数と本体の直下と同じ扱いで、束縛と同名の本体の直下の宣言はcheck_letが再宣言として診断する）
+        const bool has_payload_binding =
+            arm.pattern && arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding &&
+            !arm.pattern->binding_name.empty();
+        if (has_payload_binding) {
+            scopes_.push();
+        }
 
         // EnumVariantWithBindingの場合、バインディング変数をスコープに追加
         if (arm.pattern && arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding) {
@@ -119,7 +125,8 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
                 }
                 // typedefエイリアス（typedef Ints = int[] 等）は実体型へ解決してから束縛する（未解決だとv.len()等のメソッド解決が失敗し、MIRの添字loweringもスライスと認識できない）
                 binding_type = resolve_typedef(binding_type);
-                scopes_.current().define(arm.pattern->binding_name, binding_type);
+                scopes_.current().define_variable(arm.pattern->binding_name, binding_type,
+                                                  Span::empty());
                 mark_variable_initialized(arm.pattern->binding_name);
             }
         }
@@ -147,7 +154,9 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
             }
         }
 
-        scopes_.pop();
+        if (has_payload_binding) {
+            scopes_.pop();
+        }
         scopes_.pop();
         arm_index++;
     }
@@ -328,7 +337,7 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
 
         case ast::MatchPatternKind::Variable:
             if (!pattern->var_name.empty()) {
-                scopes_.current().define(pattern->var_name, expected_type);
+                scopes_.current().define_variable(pattern->var_name, expected_type, Span::empty());
                 mark_variable_initialized(pattern->var_name);
             }
             break;
@@ -386,7 +395,8 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
                 // TODO: バインディング変数にAssociated Dataの実際の型を設定
                 // 現時点ではexpected_typeをそのまま使用
                 if (!pattern->binding_name.empty()) {
-                    scopes_.current().define(pattern->binding_name, expected_type);
+                    scopes_.current().define_variable(pattern->binding_name, expected_type,
+                                                      Span::empty());
                     mark_variable_initialized(pattern->binding_name);
                 }
             }
@@ -444,7 +454,8 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
             }
             // 束縛変数をパターン型で登録
             if (!pattern->binding_name.empty() && pattern->binding_name != "_") {
-                scopes_.current().define(pattern->binding_name, pattern->type_pattern);
+                scopes_.current().define_variable(pattern->binding_name, pattern->type_pattern,
+                                                  Span::empty());
                 mark_variable_initialized(pattern->binding_name);
             }
             break;

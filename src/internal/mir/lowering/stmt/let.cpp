@@ -194,25 +194,37 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
 
     LocalId local = ctx.new_local(let.name, actual_type, !let.is_const, true, let.is_static);
 
+    // const変数の場合、初期値をコンパイル時評価する
+    // リテラル、const参照、二項演算（ビット演算含む）に対応
+    std::optional<MirConstant> const_val;
+    if (let.is_const && let.init) {
+        const_val = try_const_eval(*let.init, ctx);
+        if (const_val) {
+            const_val->type = let.type ? let.type : const_val->type;
+        }
+    }
+
+    // 初期化は宣言した名前を登録する前に下げる（型検査と同じく、初期化子の中の同名の参照は宣言より前に見えていた外側の変数を指す）
+    // 先に登録すると、外側の変数をシャドーする宣言の初期化子（int v = v + 1; や for (int v in v) の要素取得）が未初期化の自分自身を読んでしまう
+    lower_let_init(let, local, actual_type, ctx);
+
     // 変数をスコープに登録
     ctx.register_variable(let.name, local);
+    if (const_val) {
+        ctx.register_const_value(let.name, *const_val);
+    }
 
     // デバッグ: 登録した変数を確認
     if (let.type && let.type->kind == hir::TypeKind::Function) {
         debug_msg("mir_let_func_ptr",
                   "[MIR] Registered variable '" + let.name + "' as local " + std::to_string(local));
     }
+}
 
-    // const変数の場合、初期値をコンパイル時評価して保存
-    // リテラル、const参照、二項演算（ビット演算含む）に対応
-    if (let.is_const && let.init) {
-        auto const_val = try_const_eval(*let.init, ctx);
-        if (const_val) {
-            const_val->type = let.type ? let.type : const_val->type;
-            ctx.register_const_value(let.name, *const_val);
-        }
-    }
-
+// let文の初期化（static変数のガード付き初期化・ゼロ値の代入・初期化子・コンストラクタ呼び出し）を下げ、デストラクタを持つ型の変数を登録する
+// 宣言した名前はまだスコープに登録されていないため、変数自身はlocalで直接参照する
+void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
+                                  const hir::TypePtr& actual_type, LoweringContext& ctx) {
     // static変数: 格納はゼロ初期化のグローバル（バックエンド側でfunc名_変数名の永続領域）とし、
     // 初期化子は初回到達時に1回だけ実行するガード付き代入として発行する（X1。
     // 従来は初期化コード自体を生成せず、非ゼロ初期値が全スコープで無視されていた）

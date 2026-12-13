@@ -26,6 +26,28 @@ bool Scope::define(const std::string& name, ast::TypePtr type, bool is_const, bo
     return true;
 }
 
+// 利用者が宣言した変数の登録
+bool Scope::define_variable(const std::string& name, ast::TypePtr type, Span decl_span,
+                            bool is_const, bool is_static, Span span,
+                            std::optional<int64_t> const_int_value) {
+    if (!define(name, std::move(type), is_const, is_static, span, const_int_value)) {
+        return false;
+    }
+    auto& sym = symbols_[name];
+    sym.is_user_variable = true;
+    sym.decl_span = decl_span;
+    return true;
+}
+
+// 現スコープのみで、利用者が宣言した同名の変数を検索
+const Symbol* Scope::find_local_variable(const std::string& name) const {
+    auto it = symbols_.find(name);
+    if (it == symbols_.end() || !it->second.is_user_variable) {
+        return nullptr;
+    }
+    return &it->second;
+}
+
 // 関数登録
 bool Scope::define_function(const std::string& name, std::vector<ast::TypePtr> params,
                             ast::TypePtr ret, size_t required_params, bool is_variadic) {

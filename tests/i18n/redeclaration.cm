@@ -1,0 +1,14 @@
+// i18n E2Eテスト用: 同じスコープでの同名の変数の再宣言の診断を検証するプログラム
+// 引数の重複、ブロックでの再宣言、for文の初期化宣言と囲むスコープの重複の3系統を出し、再宣言した箇所と以前の宣言の位置の注記を確かめる
+int pick(int a, int a) {
+    return a;
+}
+
+int main() {
+    const int v = 1;
+    const string v = "hello";
+    int w = 2;
+    for (int w = 0; w < 3; w++) {
+    }
+    return pick(v, w);
+}

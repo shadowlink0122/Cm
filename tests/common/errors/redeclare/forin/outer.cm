@@ -1,0 +1,12 @@
+// for-inのループ変数はfor文を囲むスコープと同じスコープの宣言として扱い、囲むスコープの同名の変数との重複はコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int[3] values = [1, 2, 3];
+    int x = 100;
+    for (int x in values) {
+        println("x={x}");
+    }
+    println("x={x}");
+    return 0;
+}

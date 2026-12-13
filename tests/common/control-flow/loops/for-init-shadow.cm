@@ -1,72 +1,64 @@
-// for初期化宣言はfor文のスコープに属し、外側の同名変数を乗っ取らないことの回帰テスト
-// 旧: 初期化宣言が囲いスコープへ直接登録され、ループ後の同名参照が初期化宣言の変数（ループ終了時の値）へ解決されていた
+// for初期化宣言の有効範囲はfor文の中だけで、許可される同名の宣言の後も元の変数を正しく参照できることの回帰テスト
+// 旧: 初期化宣言が囲いスコープへ直接登録され、ループ後の同名の参照が初期化宣言の変数（ループ終了時の値）へ解決されていた
+// for文を囲むスコープに同名の変数がある初期化宣言はコンパイルエラーになる（tests/common/errors/redeclare/for 配下で検証する）
 import std::io::println;
 
 int g = 42;
 
-// 引数と同名の初期化宣言もループ後は引数を参照する（旧: 2）
-void shadow_param(int n) {
-    for (int n = 0; n < 2; n++) {
-    }
-    println(n);
-}
-
 int main() {
-    // ループ後は外側のvが元の値を保つ（旧: 3）
+    // 同名の初期化宣言を持つforを続けて書いても、互いに独立したループ変数になる
+    for (int i = 0; i < 2; i++) {
+        println(i);
+    }
+    for (int i = 10; i < 12; i++) {
+        println(i);
+    }
+
+    // ループの後で初期化宣言と同じ名前を宣言できる（初期化宣言の有効範囲はfor文の中だけ）
+    for (int j = 0; j < 3; j++) {
+    }
+    int j = 99;
+    println(j);
+
+    // グローバル変数と同名の初期化宣言も、ループ後はグローバル変数を参照する（旧: 2）
+    for (int g = 0; g < 2; g++) {
+        println(g);
+    }
+    println(g);
+
+    // 外側のブロックの変数と同名の初期化宣言は、同じブロックのループ後に外側の変数を参照する（旧: 3）
     int v = 1;
-    for (int v = 0; v < 3; v++) {
-        println(v);
-    }
-    println(v);
-
-    // 条件・更新・本体から見えるのは初期化宣言の変数で、外側の同名変数は書き換わらない
-    int w = 10;
-    for (int w = 5; w < 7; w++) {
-        println(w);
-    }
-    println(w);
-
-    // 同名のforを続けても互いに独立し、外側の変数へ影響しない
-    for (int v = 100; v < 101; v++) {
-        println(v);
-    }
-    println(v);
-
-    // continue・breakで抜けても外側の変数は元の値のまま
-    int k = 7;
-    for (int k = 0; k < 10; k++) {
-        if (k == 1) {
-            continue;
+    {
+        for (int v = 0; v < 3; v++) {
+            println(v);
         }
-        if (k == 3) {
-            break;
+        println(v);
+    }
+    println(v);
+
+    // continue・breakで抜けても、外側のブロックの変数は元の値のまま（旧: 3）
+    int k = 7;
+    if (k > 0) {
+        for (int k = 0; k < 10; k++) {
+            if (k == 1) {
+                continue;
+            }
+            if (k == 3) {
+                break;
+            }
+            println(k);
         }
         println(k);
     }
-    println(k);
 
-    // 入れ子のforで同名の初期化宣言を使っても、内側のループ後は外側ループの変数を参照する（旧: 2442）
-    int total = 0;
-    for (int i = 0; i < 2; i++) {
-        for (int i = 10; i < 12; i++) {
-            total = total + i;
-        }
-        total = total + i * 100;
-    }
-    println(total);
-
-    // 型の異なる外側変数もループ後に元の型と値で参照できる（旧: 初期化宣言のint変数へ解決され2を出力）
+    // 型の異なる外側のブロックの変数も、ループ後に元の型と値で参照できる（旧: 初期化宣言のint変数へ解決されていた）
     string s = "outer";
-    for (int s = 0; s < 2; s++) {
+    while (s.len() > 0) {
+        for (int s = 0; s < 2; s++) {
+            println(s);
+        }
         println(s);
+        break;
     }
-    println(s);
-
-    shadow_param(9);
-
-    // グローバル変数と同名の初期化宣言もループ後はグローバル変数を参照する（旧: 2）
-    for (int g = 0; g < 2; g++) {
-    }
-    println(g);
     return 0;
 }
