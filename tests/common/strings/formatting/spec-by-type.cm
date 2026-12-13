@@ -1,0 +1,51 @@
+//! platform: !sv
+// 書式指定子の型×指定子の組み合わせを全バックエンドで同一の出力にする
+// 文字列・char・boolは幅・整列・フィルを適用し（既定は左詰め・幅はコードポイント数・0フラグは無視）、精度と型文字は無視する
+// 整数の:cはUnicodeコードポイントとしてUTF-8の1文字にし（範囲外はU+FFFD）、浮動小数への基数・:cと整数への精度・指数は無視する
+// 文法に合わない指定子は全体を無視して既定表示にする
+import std::io::println;
+
+int main() {
+    string s = "ab";
+    println("s_r=[{s:>6}] s_l=[{s:<6}] s_c=[{s:^6}] s_w=[{s:6}]");
+    println("s_fill=[{s:.>6}] s_star=[{s:*^7}] s_zero=[{s:06}]");
+    string ja = "あい";
+    println("ja_w=[{ja:>6}] ja_fill=[{ja:・<5}]");
+    string long_s = "abcdefgh";
+    println("s_narrow=[{long_s:>3}] s_prec=[{s:.1}] ls_prec=[{long_s:.3}]");
+    char c = 'A';
+    println("c_x={c:x} c_c={c:c} c_w=[{c:>4}] c_d=[{c:4}]");
+    bool b = false;
+    println("b_w=[{b:>7}] b_d=[{b:7}] b_x={b:x} b_p={b:.2}");
+    double d = 3.5;
+    println("d_x={d:x} d_b={d:b} d_c={d:c}");
+    double pi = 3.14159265;
+    double npi = -3.14159265;
+    println("dw=[{pi:10.2}] dl=[{pi:<10.3}] dz=[{pi:010.2}] dzn=[{npi:08.2}] df=[{pi:.2f}]");
+    double half = 0.5;
+    double h25 = 2.5;
+    double h35 = 3.5;
+    double hn25 = -2.5;
+    double h125 = 0.125;
+    double e125 = 1.125;
+    println("r0={half:.0} r25={h25:.0} r35={h35:.0} rn25={hn25:.0} r125={h125:.2} re={e125:.2e}");
+    double whole = 3.0;
+    println("whole={whole:.2} whole_e={whole:.1e} whole_w=[{whole:6}]");
+    double tenth = 0.1;
+    double huge = 1e21;
+    double nz = -0.001;
+    println("tenth={tenth:.20} huge={huge:.2} nz={nz:.2}");
+    float f = 0.1;
+    println("fw=[{f:8}] fp={f:.3}");
+    int n = 255;
+    println("n_p={n:.2} n_e={n:e} n_c={n:c} n_cw=[{n:4c}]");
+    uint u = 200 as uint;
+    println("u_w=[{u:6}] u_x=[{u:8x}] u_z={u:06}");
+    int bmp = 12354;
+    int big = 128512;
+    int bad = -1;
+    long lc = 12354 as long;
+    println("bmp={bmp:c} big={big:c} bad={bad:c} lc={lc:c}");
+    println("inv=[{n:q}] inv2=[{n:5.}]");
+    return 0;
+}

@@ -166,6 +166,9 @@ class JSCodeGen {
     // 型解決ヘルパー
     hir::TypePtr getPlaceType(const mir::MirPlace& place, const mir::MirFunction& func);
     hir::TypePtr getOperandType(const mir::MirOperand& operand, const mir::MirFunction& func);
+    // 書式化関数へ渡す浮動小数の値を静的型でタグ付けする（float系は{__f32: v}、double系は{__f64: v}）
+    std::string tagFormatFloatArg(const mir::MirOperand& arg, const mir::MirFunction& func,
+                                  const std::string& argStr);
 
     // 構造体の実引数を値渡しとしてクローンすべきか（H3: LLVM系との値セマンティクス統一）。
     // implメソッドのself（__入り関数の第1引数）と仮想ディスパッチのレシーバは
