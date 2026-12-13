@@ -1,0 +1,68 @@
+// for-inのiterable式は毎反復ではなくループ開始時に1回だけ評価される（副作用つき関数呼び出しで検証）
+import std::io::println;
+
+int g_calls = 0;
+
+int[] make_slice() {
+    g_calls = g_calls + 1;
+    int[] a = [g_calls * 100 + 1, g_calls * 100 + 2, g_calls * 100 + 3];
+    return a;
+}
+
+string make_string() {
+    g_calls = g_calls + 1;
+    return "ab";
+}
+
+int main() {
+    // スライスを返す関数呼び出し: 1回だけ評価され、要素は初回評価の内容になる
+    for (x in make_slice()) {
+        println("x={x}");
+    }
+    println("slice calls={g_calls}");
+
+    // 文字列を返す関数呼び出し: 1回だけ評価される
+    g_calls = 0;
+    for (char c in make_string()) {
+        println("c={c}");
+    }
+    println("string calls={g_calls}");
+
+    // 配列リテラルiterable: 一時変数経由でも全要素を反復する
+    int sum = 0;
+    for (x in [1, 2, 3]) {
+        sum = sum + x;
+    }
+    println("sum={sum}");
+
+    // break併用: 一時変数ブロックからの早期脱出でも評価回数は1回のまま
+    g_calls = 0;
+    for (x in make_slice()) {
+        if (x > 101) {
+            break;
+        }
+        println("b x={x}");
+    }
+    println("break calls={g_calls}");
+
+    // ネスト: 内側のfor-in文は外側の各反復ごとに1回ずつiterableを評価する
+    g_calls = 0;
+    for (char u in make_string()) {
+        for (char v in make_string()) {
+            println("{u}{v}");
+        }
+    }
+    println("nest calls={g_calls}");
+
+    // 素の変数iterable: ループ内の要素変更を後続反復が見る従来挙動を維持する
+    int[] nums = [1, 2, 3];
+    bool first = true;
+    for (x in nums) {
+        if (first) {
+            nums[2] = 99;
+            first = false;
+        }
+        println("n x={x}");
+    }
+    return 0;
+}

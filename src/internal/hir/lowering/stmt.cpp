@@ -396,6 +396,21 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
 
     std::string idx_name = "__for_in_idx_" + for_in.var_name;
 
+    // iterable式はループ開始時に1回だけ評価する（副作用つき式が条件・要素取得で毎反復再評価される誤りの修正）。
+    // 素の変数参照は再評価しても副作用がなく、反復中の要素変更の可視性も従来どおり保てるため直接参照のままにする
+    const bool hoist_iterable = (is_fixed_array || is_slice || is_string) &&
+                                for_in.iterable->as<ast::IdentExpr>() == nullptr;
+    const std::string coll_name = "__for_in_coll_" + for_in.var_name;
+    // iterable参照式を生成する（hoist時は一時変数への参照、非hoist時は従来どおりのlower_expr）
+    auto make_iterable_ref = [&]() -> HirExprPtr {
+        if (!hoist_iterable) {
+            return lower_expr(*for_in.iterable);
+        }
+        auto coll_ref = std::make_unique<HirVarRef>();
+        coll_ref->name = coll_name;
+        return std::make_unique<HirExpr>(std::move(coll_ref), iterable_type);
+    };
+
     // init: int __i = 0;
     auto init_let = std::make_unique<HirLet>();
     init_let->name = idx_name;
@@ -421,13 +436,13 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         // スライスの場合: iterable.len() を呼び出す
         auto len_call = std::make_unique<HirCall>();
         len_call->func_name = "__builtin_slice_len";
-        len_call->args.push_back(lower_expr(*for_in.iterable));
+        len_call->args.push_back(make_iterable_ref());
         cond_binary->rhs = std::make_unique<HirExpr>(std::move(len_call), ast::make_int());
     } else if (is_string) {
         // 文字列の場合: バイト長で反復する（添字 s[i] がバイト単位のため、コードポイント数ではなくバイト長を境界にする）
         auto len_call = std::make_unique<HirCall>();
         len_call->func_name = "__builtin_string_len";
-        len_call->args.push_back(lower_expr(*for_in.iterable));
+        len_call->args.push_back(make_iterable_ref());
         cond_binary->rhs = std::make_unique<HirExpr>(std::move(len_call), ast::make_int());
     } else {
         // その他（エラーケース）: 0回ループ
@@ -466,11 +481,11 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         // 文字列は __builtin_string_charAt(s, __i) でバイトを読む（s[i] の正準lowering。HirIndexは配列専用のため）
         auto char_at = std::make_unique<HirCall>();
         char_at->func_name = "__builtin_string_charAt";
-        char_at->args.push_back(lower_expr(*for_in.iterable));
+        char_at->args.push_back(make_iterable_ref());
         char_at->args.push_back(std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int()));
         elem_let->init = std::make_unique<HirExpr>(std::move(char_at), ast::make_char());
     } else {
-        auto arr_expr = lower_expr(*for_in.iterable);
+        auto arr_expr = make_iterable_ref();
         auto index_expr = std::make_unique<HirIndex>();
         index_expr->object = std::move(arr_expr);
         index_expr->index = std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int());
@@ -485,7 +500,20 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         }
     }
 
-    return std::make_unique<HirStmt>(std::move(hir_for));
+    if (!hoist_iterable) {
+        return std::make_unique<HirStmt>(std::move(hir_for));
+    }
+
+    // 一時変数宣言（iterable式の1回評価）とforループをブロックで包み、一時変数のスコープをループに限定する
+    auto coll_let = std::make_unique<HirLet>();
+    coll_let->name = coll_name;
+    coll_let->type = iterable_type;
+    coll_let->init = lower_expr(*for_in.iterable);
+
+    auto hoist_block = std::make_unique<HirBlock>();
+    hoist_block->stmts.push_back(std::make_unique<HirStmt>(std::move(coll_let)));
+    hoist_block->stmts.push_back(std::make_unique<HirStmt>(std::move(hir_for)));
+    return std::make_unique<HirStmt>(std::move(hoist_block));
 }
 
 // switch文

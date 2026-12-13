@@ -846,6 +846,23 @@ if(BUILD_TESTING)
         target_link_libraries(narrowing_diag_test gtest_main cm_frontend)
         gtest_discover_tests(narrowing_diag_test PROPERTIES LABELS "regression")
 
+        # Integration tests - ラムダのキャプチャ解析（補間・match走査と宣言位置を考慮したシャドーイング）
+        # （Cmプログラムを tests/regression/cases/lambda_capture/ から読み込む）
+        add_executable(lambda_capture_test
+            tests/regression/lambda_capture_test.cpp
+            ${CM_LEXER_SOURCES}
+            ${CM_AST_SOURCES}
+            ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
+            ${CM_I18N_SOURCES}
+        )
+        set_target_properties(lambda_capture_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_compile_definitions(lambda_capture_test PRIVATE
+            CM_LAMBDA_CAPTURE_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/lambda_capture")
+        target_include_directories(lambda_capture_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+        target_link_libraries(lambda_capture_test gtest_main cm_frontend)
+        gtest_discover_tests(lambda_capture_test PROPERTIES LABELS "regression")
+
         # Integration tests - dtor持ち構造体の暗黙コピー診断（二重解放ハザードの言語側対策）
         # （Cmプログラムを tests/regression/cases/dtor_copy_diag/ から読み込む）
         add_executable(dtor_copy_diag_test

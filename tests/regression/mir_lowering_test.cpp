@@ -382,6 +382,37 @@ TEST_F(MirLoweringTest, NoErrorArtifactSymbolsInRepresentativeProgram) {
 }
 
 // ============================================================
+// for-in脱糖のテスト（iterable式の単回評価）
+// ============================================================
+// for-inのiterable式（関数呼び出し）はループ外の一時変数へ1回だけ評価して束縛される。
+// 従来はループ条件とループ本体の双方へ埋め込まれ、MIR上に静的2箇所・実行時2n+1回の呼び出しが生成されていた
+TEST_F(MirLoweringTest, ForInIterableEvaluatedOnce) {
+    auto mir = check_and_lower_case("forin_iterable_once");
+
+    const mir::MirFunction* main_func = nullptr;
+    for (const auto& f : mir->functions) {
+        if (f->name == "main") {
+            main_func = f.get();
+        }
+    }
+    ASSERT_NE(main_func, nullptr);
+
+    // make()へのCall終端がmain内に静的に1箇所だけ存在すること
+    int make_call_count = 0;
+    for (const auto& block : main_func->basic_blocks) {
+        if (!block->terminator || block->terminator->kind != mir::MirTerminator::Call) {
+            continue;
+        }
+        const auto& call = std::get<mir::MirTerminator::CallData>(block->terminator->data);
+        if (call.func && call.func->kind == mir::MirOperand::FunctionRef &&
+            std::get<std::string>(call.func->data) == "make") {
+            make_call_count++;
+        }
+    }
+    EXPECT_EQ(make_call_count, 1);
+}
+
+// ============================================================
 // スライスfirst/lastのloweringテスト（ポインタ・文字列要素）
 // ============================================================
 TEST_F(MirLoweringTest, SliceStringFirstLastCallsPtrvalRuntime) {

@@ -4,6 +4,7 @@
 
 #include "internal/base/format/text.hpp"
 #include "internal/base/i18n.hpp"
+#include "internal/types/checking/match_hoist.hpp"
 #include "internal/types/type_checker.hpp"
 
 #include <functional>
@@ -48,13 +49,33 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
 
     ast::TypePtr return_type = ast::make_void();
 
-    // キャプチャ検出用：ラムダ内で使用される識別子を収集
+    // キャプチャ検出用：使用時点で束縛されていない自由識別子を収集
     std::unordered_set<std::string> used_identifiers;
-    std::unordered_set<std::string> local_vars;  // ラムダ内で定義された変数
 
-    // 書き込み検出用：代入・複合代入・インクリメント/デクリメントの対象となる基底変数名（出現順）
+    // 束縛名のスコープスタック（最外殻はパラメータ）。
+    // LetStmt等の束縛は走査が宣言に到達した時点から有効になり、ブロックを抜けると消える
+    // （従来は本体全体の平坦な集合で、ネストブロックの後置シャドーイングが先行する外側変数使用のキャプチャまで落としていた）
+    std::vector<std::unordered_set<std::string>> bound_scopes;
+    bound_scopes.push_back(param_names);
+
+    // 指定名が現在の走査位置でパラメータまたはローカルに束縛されているか
+    auto is_bound = [&](const std::string& name) {
+        for (auto it = bound_scopes.rbegin(); it != bound_scopes.rend(); ++it) {
+            if (it->count(name) > 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // 現在の最内スコープへ束縛名を追加する
+    auto bind_name = [&](const std::string& name) { bound_scopes.back().insert(name); };
+
+    // 書き込み検出用：代入・複合代入・インクリメント/デクリメントの対象となる自由変数名（出現順）
     std::vector<std::string> mutated_names;
     std::unordered_set<std::string> mutated_seen;
+
+    // ネストしたラムダ本体の走査中は書き込み記録を抑制する（最内のラムダ自身の推論が診断するため二重報告しない）
+    bool in_nested_lambda = false;
 
     // 左辺値式の基底となる識別子名を求める（メンバ・添字チェーンは剥がし、デリファレンス経由はポインタの指す先への書き込みで伝播するため対象外）
     std::function<const ast::IdentExpr*(const ast::Expr&)> mutation_base =
@@ -73,16 +94,33 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
 
     auto record_mutation = [&](const ast::Expr& target) {
         if (const auto* base = mutation_base(target)) {
-            if (mutated_seen.insert(base->name).second) {
+            // 使用時点で束縛されているローカルへの書き込みはキャプチャと無関係
+            if (!in_nested_lambda && !is_bound(base->name) &&
+                mutated_seen.insert(base->name).second) {
                 mutated_names.push_back(base->name);
             }
         }
     };
 
-    // 式からすべての識別子を収集するヘルパーラムダ
+    // 式からすべての自由識別子を収集するヘルパーラムダ。
+    // match・ネストラムダは式の中に文を含むため、文走査（collect_from_stmt）と相互再帰する
+    std::function<void(ast::Stmt&)> collect_from_stmt;
     std::function<void(ast::Expr&)> collect_identifiers = [&](ast::Expr& expr) {
         if (auto* ident = expr.as<ast::IdentExpr>()) {
-            used_identifiers.insert(ident->name);
+            // 使用時点で束縛されていない名前だけがキャプチャ候補の自由変数。
+            // "::" を含む修飾パス（enum値や静的パス）はコンパイル時に解決される実体でありキャプチャ対象外
+            if (!is_bound(ident->name) && ident->name.find("::") == std::string::npos) {
+                used_identifiers.insert(ident->name);
+            }
+        } else if (auto* lit = expr.as<ast::LiteralExpr>()) {
+            // 文字列補間プレースホルダの部分式（従来は未走査で、補間内でだけ参照される外側変数がキャプチャ漏れでゼロ値になっていた）。
+            // 本走査は本体の型検査より先に走るため、ここで脱糖する（interp_scannedフラグで冪等）
+            desugar_string_interpolation(*lit, expr.span);
+            for (auto& [content, part] : lit->interp_parts) {
+                if (part) {
+                    collect_identifiers(*part);
+                }
+            }
         } else if (auto* binary = expr.as<ast::BinaryExpr>()) {
             if (ast::is_assign_op(binary->op)) {
                 record_mutation(*binary->left);
@@ -102,9 +140,29 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             }
         } else if (auto* member = expr.as<ast::MemberExpr>()) {
             collect_identifiers(*member->object);
+            // メソッド呼び出しの実引数（従来は未走査で、引数内でだけ参照される外側変数がキャプチャ漏れになっていた）
+            for (auto& arg : member->args) {
+                if (arg) {
+                    collect_identifiers(*arg);
+                }
+            }
         } else if (auto* index = expr.as<ast::IndexExpr>()) {
             collect_identifiers(*index->object);
             collect_identifiers(*index->index);
+        } else if (auto* slice = expr.as<ast::SliceExpr>()) {
+            // スライスの対象・境界・ステップ（従来は未走査）
+            if (slice->object) {
+                collect_identifiers(*slice->object);
+            }
+            if (slice->start) {
+                collect_identifiers(*slice->start);
+            }
+            if (slice->end) {
+                collect_identifiers(*slice->end);
+            }
+            if (slice->step) {
+                collect_identifiers(*slice->step);
+            }
         } else if (auto* ternary = expr.as<ast::TernaryExpr>()) {
             collect_identifiers(*ternary->condition);
             collect_identifiers(*ternary->then_expr);
@@ -112,6 +170,20 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         } else if (auto* cast = expr.as<ast::CastExpr>()) {
             // as/isキャストの被演算子（従来は走査されず、キャスト内でだけ参照される外側変数がキャプチャ漏れでゼロ値になっていた）
             collect_identifiers(*cast->operand);
+        } else if (auto* move_expr = expr.as<ast::MoveExpr>()) {
+            if (move_expr->operand) {
+                collect_identifiers(*move_expr->operand);
+            }
+        } else if (auto* await_expr = expr.as<ast::AwaitExpr>()) {
+            if (await_expr->operand) {
+                collect_identifiers(*await_expr->operand);
+            }
+        } else if (auto* new_expr = expr.as<ast::NewExpr>()) {
+            for (auto& arg : new_expr->args) {
+                if (arg) {
+                    collect_identifiers(*arg);
+                }
+            }
         } else if (auto* slit = expr.as<ast::StructLiteralExpr>()) {
             for (auto& field : slit->fields) {
                 if (field.value) {
@@ -124,17 +196,115 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
                     collect_identifiers(*el);
                 }
             }
+        } else if (auto* match_expr = expr.as<ast::MatchExpr>()) {
+            // match（従来は未走査で、scrutinee・アーム内でだけ参照される外側変数がキャプチャ漏れ・書き込み診断漏れになっていた）
+            if (match_expr->scrutinee) {
+                collect_identifiers(*match_expr->scrutinee);
+            }
+            // パターンの束縛名はアームのスコープへ束縛し、部分式（リテラル値・範囲境界）は走査する
+            std::function<void(ast::MatchPattern&)> collect_pattern = [&](ast::MatchPattern& pat) {
+                switch (pat.kind) {
+                    case ast::MatchPatternKind::Variable:
+                        if (!pat.var_name.empty()) {
+                            bind_name(pat.var_name);
+                        }
+                        break;
+                    case ast::MatchPatternKind::EnumVariantWithBinding:
+                        if (!pat.binding_name.empty()) {
+                            bind_name(pat.binding_name);
+                        }
+                        break;
+                    case ast::MatchPatternKind::Type:
+                        // チェッカーと同じく "_" は束縛しない
+                        if (!pat.binding_name.empty() && pat.binding_name != "_") {
+                            bind_name(pat.binding_name);
+                        }
+                        break;
+                    case ast::MatchPatternKind::Literal:
+                    case ast::MatchPatternKind::EnumVariant:
+                        if (pat.value) {
+                            collect_identifiers(*pat.value);
+                        }
+                        break;
+                    case ast::MatchPatternKind::Range:
+                        if (pat.range_start) {
+                            collect_identifiers(*pat.range_start);
+                        }
+                        if (pat.range_end) {
+                            collect_identifiers(*pat.range_end);
+                        }
+                        break;
+                    case ast::MatchPatternKind::Or:
+                        for (auto& sub : pat.or_patterns) {
+                            if (sub) {
+                                collect_pattern(*sub);
+                            }
+                        }
+                        break;
+                    default:
+                        // Wildcard・Maskedは束縛も部分式も持たない
+                        break;
+                }
+            };
+            for (auto& arm : match_expr->arms) {
+                bound_scopes.emplace_back();
+                if (arm.pattern) {
+                    collect_pattern(*arm.pattern);
+                }
+                if (arm.guard) {
+                    collect_identifiers(*arm.guard);
+                }
+                if (arm.expr_body) {
+                    collect_identifiers(*arm.expr_body);
+                }
+                for (auto& s : arm.block_body) {
+                    if (s) {
+                        collect_from_stmt(*s);
+                    }
+                }
+                bound_scopes.pop_back();
+            }
+        } else if (auto* nested = expr.as<ast::LambdaExpr>()) {
+            // ネストしたラムダ本体の自由変数は外側ラムダにとっても自由変数
+            // （外側がキャプチャしないと内側クロージャの生成時に値を供給できない）。
+            // 内側のパラメータ・ローカルはスコープで束縛し、書き込み診断は内側自身の推論に委ねる
+            bound_scopes.emplace_back();
+            for (const auto& p : nested->params) {
+                bind_name(p.name);
+            }
+            const bool saved_nested = in_nested_lambda;
+            in_nested_lambda = true;
+            if (nested->is_expr_body()) {
+                auto& nested_body = std::get<ast::ExprPtr>(nested->body);
+                if (nested_body) {
+                    collect_identifiers(*nested_body);
+                }
+            } else {
+                for (auto& s : std::get<std::vector<ast::StmtPtr>>(nested->body)) {
+                    if (s) {
+                        collect_from_stmt(*s);
+                    }
+                }
+            }
+            in_nested_lambda = saved_nested;
+            bound_scopes.pop_back();
         }
-        // その他の式タイプも必要に応じて追加
+        // sizeof/typeof/alignof/__typename__はコンパイル時に定数へ畳み込まれ実行時に評価されないため走査しない
     };
 
-    // 文から識別子を収集するヘルパーラムダ
-    std::function<void(ast::Stmt&)> collect_from_stmt = [&](ast::Stmt& stmt) {
+    // 文から自由識別子を収集するヘルパーラムダ（ブロック境界で束縛スコープを出し入れする）
+    collect_from_stmt = [&](ast::Stmt& stmt) {
         if (auto* let = stmt.as<ast::LetStmt>()) {
-            local_vars.insert(let->name);  // ローカル変数として記録
+            // 初期化式・コンストラクタ引数は宣言名の束縛前に走査する（宣言より前の位置では同名の外側変数が見える）
             if (let->init) {
                 collect_identifiers(*let->init);
             }
+            for (auto& arg : let->ctor_args) {
+                if (arg) {
+                    collect_identifiers(*arg);
+                }
+            }
+            bind_name(let->name);
         } else if (auto* ret = stmt.as<ast::ReturnStmt>()) {
             if (ret->value) {
                 collect_identifiers(*ret->value);
@@ -143,18 +313,26 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             collect_identifiers(*expr_stmt->expr);
         } else if (auto* if_stmt = stmt.as<ast::IfStmt>()) {
             collect_identifiers(*if_stmt->condition);
+            bound_scopes.emplace_back();
             for (auto& s : if_stmt->then_block) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
+            bound_scopes.emplace_back();
             for (auto& s : if_stmt->else_block) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         } else if (auto* while_stmt = stmt.as<ast::WhileStmt>()) {
             collect_identifiers(*while_stmt->condition);
+            bound_scopes.emplace_back();
             for (auto& s : while_stmt->body) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         } else if (auto* for_stmt = stmt.as<ast::ForStmt>()) {
+            // for初期化で宣言した変数の束縛はfor全体（条件・更新・本体）に及ぶ
+            bound_scopes.emplace_back();
             if (for_stmt->init)
                 collect_from_stmt(*for_stmt->init);
             if (for_stmt->condition)
@@ -164,32 +342,61 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             for (auto& s : for_stmt->body) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         } else if (auto* forin_stmt = stmt.as<ast::ForInStmt>()) {
-            local_vars.insert(forin_stmt->var_name);  // ループ変数はラムダ内ローカル
+            // イテレート対象はループ変数の束縛前に走査する
             collect_identifiers(*forin_stmt->iterable);
+            bound_scopes.emplace_back();
+            bind_name(forin_stmt->var_name);
             for (auto& s : forin_stmt->body) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         } else if (auto* block_stmt = stmt.as<ast::BlockStmt>()) {
+            bound_scopes.emplace_back();
             for (auto& s : block_stmt->stmts) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         } else if (auto* switch_stmt = stmt.as<ast::SwitchStmt>()) {
             collect_identifiers(*switch_stmt->expr);
+            // caseパターンの部分式（単一値・範囲境界・ORの各要素）も走査する
+            std::function<void(ast::Pattern&)> collect_case_pattern = [&](ast::Pattern& pat) {
+                if (pat.value) {
+                    collect_identifiers(*pat.value);
+                }
+                if (pat.range_start) {
+                    collect_identifiers(*pat.range_start);
+                }
+                if (pat.range_end) {
+                    collect_identifiers(*pat.range_end);
+                }
+                for (auto& sub : pat.or_patterns) {
+                    if (sub) {
+                        collect_case_pattern(*sub);
+                    }
+                }
+            };
             for (auto& sw_case : switch_stmt->cases) {
+                if (sw_case.pattern) {
+                    collect_case_pattern(*sw_case.pattern);
+                }
+                bound_scopes.emplace_back();
                 for (auto& s : sw_case.stmts) {
                     collect_from_stmt(*s);
                 }
+                bound_scopes.pop_back();
             }
         } else if (auto* defer_stmt = stmt.as<ast::DeferStmt>()) {
             if (defer_stmt->body)
                 collect_from_stmt(*defer_stmt->body);
         } else if (auto* must_stmt = stmt.as<ast::MustBlockStmt>()) {
+            bound_scopes.emplace_back();
             for (auto& s : must_stmt->body) {
                 collect_from_stmt(*s);
             }
+            bound_scopes.pop_back();
         }
-        // その他の文タイプも必要に応じて追加
     };
 
     if (lambda.is_expr_body()) {
@@ -225,14 +432,9 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     scopes_.pop();
 
     // キャプチャされる変数を特定
-    // used_identifiers から param_names と local_vars を除いたものが外部変数
+    // used_identifiersは使用時点の束縛（パラメータ・ローカル）を除いた自由識別子のみを含む
     lambda.captures.clear();
     for (const auto& name : used_identifiers) {
-        // パラメータまたはラムダ内ローカル変数は除外
-        if (param_names.count(name) > 0 || local_vars.count(name) > 0) {
-            continue;
-        }
-
         // 外側のスコープで定義されているか確認
         auto sym = scopes_.current().lookup(name);
         if (sym && sym->type) {

@@ -1,0 +1,21 @@
+// メソッド呼び出しの実引数・スライス境界内でだけ参照される外側変数のキャプチャ回帰
+import std::io::println;
+
+int main() {
+    int k = 42;
+    int*() f = () => {
+        int[] v = [];
+        v.push(k);
+        return v[0];
+    };
+    println("f={f()}");
+    int lo = 1;
+    int hi = 3;
+    int*() g = () => {
+        int[] w = [10, 20, 30, 40];
+        int[] s = w[lo:hi];
+        return s[0] + s.len();
+    };
+    println("g={g()}");
+    return 0;
+}

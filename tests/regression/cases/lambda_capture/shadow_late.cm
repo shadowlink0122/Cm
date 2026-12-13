@@ -1,0 +1,13 @@
+// ネストブロックの後置シャドーイングより前の使用はキャプチャされる
+int main() {
+    int x = 42;
+    int*() f = () => {
+        int before = x;
+        if (true) {
+            int x = 7;
+            before = before + x;
+        }
+        return before;
+    };
+    return 0;
+}
