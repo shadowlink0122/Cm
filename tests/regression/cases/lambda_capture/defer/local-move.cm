@@ -1,0 +1,20 @@
+// クロージャ本体で宣言した変数を本体のdefer登録後にmoveする（本体のdeferは呼び出しの終了時に走るため、defer参照のmove診断で拒否する）
+struct R {
+    int id;
+}
+
+void sink(R r) {}
+
+int peek(R r) {
+    return r.id;
+}
+
+int main() {
+    int*() f = () => {
+        R b = R{id: 2};
+        defer peek(b);
+        sink(move b);
+        return 7;
+    };
+    return 0;
+}

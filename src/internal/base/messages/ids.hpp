@@ -605,6 +605,7 @@ enum class MsgId : int {
     TcArrayIndexOutOfBounds,
     TypeMoveOfOuterVariableInLoop,
     TcCannotCallCapturingClosureExpr,
+    TypeMoveOfVariableUsedByDefer,
     Count,
 };
 

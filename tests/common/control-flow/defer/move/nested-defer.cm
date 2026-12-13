@@ -1,0 +1,30 @@
+// defer本体の中のdeferが参照する変数も外側のdeferの実行時（スコープ退出時）に使われるため、外側のdefer登録後のmoveは拒否される
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+void sink(R r) {
+    println("sink {r.id}");
+}
+
+int main() {
+    R a(1);
+    defer {
+        defer println("inner defer sees {a.id}");
+        println("outer defer");
+    }
+    sink(move a);
+    return 0;
+}

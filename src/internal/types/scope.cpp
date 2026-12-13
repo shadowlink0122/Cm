@@ -205,6 +205,23 @@ bool Scope::is_moved(const std::string& name) const {
     return false;
 }
 
+// 登録済みdeferの本体が参照する変数を記録する
+void Scope::add_deferred_use(const std::string& name, int decl_level) {
+    deferred_uses_.emplace(name, decl_level);
+}
+
+// 実行待ちのdeferが指定の変数を参照しているかを現スコープから祖先へ検索する。
+// 祖先スコープのdeferも現スコープより後に退出時実行されるため対象になる
+bool Scope::has_deferred_use(const std::string& name, int decl_level) const {
+    if (deferred_uses_.count({name, decl_level}) > 0) {
+        return true;
+    }
+    if (parent_) {
+        return parent_->has_deferred_use(name, decl_level);
+    }
+    return false;
+}
+
 // 変数のスコープレベルを取得
 int Scope::get_scope_level(const std::string& name) const {
     auto it = symbols_.find(name);

@@ -323,6 +323,7 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/mono/canonicalize.cpp
     src/internal/mir/lowering/mono/rewrite.cpp
     src/internal/mir/lowering/mono/driver.cpp
+    src/internal/mir/lowering/mono/ownership.cpp
     src/internal/mir/lowering/mono/typeinfo.cpp
     src/internal/mir/lowering/mono/internal.cpp
     src/internal/mir/lowering/mono/structs.cpp

@@ -1,0 +1,33 @@
+sink 1
+D1
+defer sees 2
+D2
+inner
+inner defer sees 3
+sink 3
+D3
+sink 5
+D5
+defer sees outer 4
+D4
+defer sees 6
+D6
+loop defer sees 7
+loop defer sees 7
+sink 7
+D7
+branch
+branch defer sees 8
+sink 8
+D8
+body
+defer sees 9
+sink 9
+D9
+body
+sink 10
+D10
+arm
+arm defer sees 11
+sink 11
+D11

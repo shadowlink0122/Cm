@@ -342,6 +342,10 @@ LocalId ExprLowering::lower_var_ref(const hir::HirVarRef& var, const hir::TypePt
     LocalId temp = ctx.new_temp(var_type);
     ctx.push_statement(
         MirStatement::assign(MirPlace{temp}, MirRvalue::use(MirOperand::copy(MirPlace{local}))));
+    // move式の値は所有権を引数の渡し先へ移す一時として印を付ける
+    if (var.is_moved_from) {
+        ctx.func->locals[temp].transfers_ownership = true;
+    }
 
     return temp;
 }
