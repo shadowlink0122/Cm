@@ -1088,6 +1088,15 @@ if(BUILD_TESTING)
         target_link_libraries(mir_pass_test gtest_main cm_frontend)
         gtest_discover_tests(mir_pass_test PROPERTIES LABELS "unit")
 
+        # Unit tests - JSコード生成の出力器JSEmitter（ヘッダーのみのため、テスト本体だけをビルドする）
+        add_executable(js_emitter_test
+            tests/unit/codegen/js/emitter_test.cpp
+        )
+        set_target_properties(js_emitter_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(js_emitter_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(js_emitter_test gtest_main)
+        gtest_discover_tests(js_emitter_test PROPERTIES LABELS "unit")
+
         # Integration tests - MIR Interpreter (disabled until MirBuilder is implemented)
         # add_executable(mir_interpreter_test
         #     tests/regression/mir_interpreter_test.cpp
