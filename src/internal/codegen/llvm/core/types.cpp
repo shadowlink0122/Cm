@@ -5,6 +5,7 @@
 #include "internal/syntax/ast/typekey.hpp"
 #include "mir_to_llvm.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -244,6 +245,17 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                 // enum名を抽出（__TaggedUnion_Status -> Status）
                 std::string enumName = lookupName.substr(14);
 
+                // 特殊化サフィックス付きの総称enum名（__TaggedUnion_Option$1$5$Shape等）は基底enumの共有型へ正規化する。
+                // 正規化しないとenumDefs未登録の別名として{i32, [8 x i8]}の別型が生成され、
+                // 共有型（実需要サイズ）との間の値コピーでペイロードが切り詰められていた
+                const std::string baseEnum = cm::ast::typekey::spec_base_name(enumName);
+                if (baseEnum != enumName && enumDefs.count(enumName) == 0 &&
+                    enumDefs.count(baseEnum) > 0) {
+                    auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+                    tagged->name = "__TaggedUnion_" + baseEnum;
+                    return convertType(tagged);
+                }
+
                 // enumDefsから最大ペイロードサイズを取得
                 // LLVM DataLayoutを使用して構造体型のサイズも正確に計算
                 uint32_t maxPayloadSize = 8;  // デフォルト8バイト
@@ -273,6 +285,9 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                         }
                     }
                     maxPayloadSize = (computedMax > 0) ? computedMax : 8;
+                    // 総称enum（Option<T>等）の定義由来の計算は未置換Tのフォールバックで過小になるため、
+                    // モノモーフ化後に実使用から集計したペイロード下限とのmaxをとる
+                    maxPayloadSize = std::max(maxPayloadSize, enumIt->second->payload_demand);
                 }
 
                 auto structType = llvm::StructType::create(ctx.getContext(), lookupName);

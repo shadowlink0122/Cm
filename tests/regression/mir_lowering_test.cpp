@@ -429,3 +429,88 @@ TEST_F(MirLoweringTest, EnumGenericParamsPropagate) {
     EXPECT_EQ(target->generic_params[0], "T");
     EXPECT_EQ(target->generic_params[1], "E");
 }
+
+// ============================================================
+// ============================================================
+// インターフェイス値サイズ（fat pointer）のテスト
+// ============================================================
+namespace {
+
+// 関数内の全Assign文からint64定数値を収集する（sizeof畳み込み値の検証用）
+std::vector<int64_t> collect_assigned_int_consts(const mir::MirFunction& func) {
+    std::vector<int64_t> values;
+    for (const auto& block : func.basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (!stmt || stmt->kind != mir::MirStatement::Assign) {
+                continue;
+            }
+            const auto* ad = std::get_if<mir::MirStatement::AssignData>(&stmt->data);
+            if (!ad || !ad->rvalue || ad->rvalue->kind != mir::MirRvalue::Use) {
+                continue;
+            }
+            const auto& ud = std::get<mir::MirRvalue::UseData>(ad->rvalue->data);
+            if (!ud.operand || ud.operand->kind != mir::MirOperand::Constant) {
+                continue;
+            }
+            const auto* c = std::get_if<mir::MirConstant>(&ud.operand->data);
+            if (c) {
+                if (const auto* v = std::get_if<int64_t>(&c->value)) {
+                    values.push_back(*v);
+                }
+            }
+        }
+    }
+    return values;
+}
+
+bool contains_value(const std::vector<int64_t>& values, int64_t v) {
+    for (int64_t x : values) {
+        if (x == v) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_F(MirLoweringTest, InterfaceSizeofIsFatPointer) {
+    // インターフェイス値のsizeofがfat pointer（2×ポインタ=16）になることを、
+    // HIR直接畳み込み経路（main内の__sizeof__(Shape)）と
+    // モノモーフ化再計算経路（特殊化ctor内の__sizeof__(Holder<K, V>)）の両方で固定する
+    auto mir = check_and_lower_case("interface_sizeof_fatptr");
+
+    const mir::MirFunction* main_fn = nullptr;
+    const mir::MirFunction* spec_ctor = nullptr;
+    for (const auto& func : mir->functions) {
+        if (!func) {
+            continue;
+        }
+        if (func->name == "main") {
+            main_fn = func.get();
+        }
+        // 特殊化されたMeterのctor（名前にMeterとShapeの両方を含む）
+        if (func->name.find("Meter") != std::string::npos &&
+            func->name.find("Shape") != std::string::npos) {
+            spec_ctor = func.get();
+        }
+    }
+    ASSERT_NE(main_fn, nullptr);
+    ASSERT_NE(spec_ctor, nullptr) << "Meter<int, Shape>の特殊化ctorが見つかりません";
+
+    // main: __sizeof__(Shape) = 16（従来はフォールバックの8）
+    const auto main_consts = collect_assigned_int_consts(*main_fn);
+    EXPECT_TRUE(contains_value(main_consts, 16)) << "__sizeof__(Shape)が16に畳まれていません";
+    EXPECT_FALSE(contains_value(main_consts, 8))
+        << "__sizeof__(Shape)がフォールバックの8のままです";
+
+    // 特殊化ctor: __sizeof__(Holder<int, Shape>) = 24（Shape 16 + int 4 + bool 1 → 8整列で24。従来は16）
+    const auto ctor_consts = collect_assigned_int_consts(*spec_ctor);
+    EXPECT_TRUE(contains_value(ctor_consts, 24))
+        << "__sizeof__(Holder<int, Shape>)が24に再計算されていません";
+    EXPECT_FALSE(contains_value(ctor_consts, 16))
+        << "__sizeof__(Holder<int, Shape>)がShape=8の過小レイアウト（16）のままです";
+}

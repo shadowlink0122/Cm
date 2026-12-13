@@ -8,6 +8,7 @@
 #include "internal/mir/lowering/mono/monomorphization.hpp"
 #include "internal/mir/lowering/mono/utils.hpp"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -64,6 +65,49 @@ void Monomorphization::rewrite_generic_calls(MirProgram& program, const SpecRequ
                 debug_msg("MONO",
                           "Rewrote call in " + caller_name + ": " + func_name + " -> " + spec_name);
                 func_name = spec_name;
+            }
+            // 特殊化で確定したパラメータ型へ実引数を整合させる。
+            // 初期loweringは総称パラメータ型（V等）しか見えずcoerce_to_expectedのupcastが効かないため、
+            // 具象構造体値をインターフェイスパラメータへ渡す呼び出しはfat pointer構築（iface_upcast）が
+            // 挿入されず、生の具象値がfat pointerとして誤読されクラッシュ・誤ディスパッチになっていた
+            auto sit = func_index.find(spec_name);
+            if (sit == func_index.end())
+                continue;
+            MirFunction* spec_fn = sit->second;
+            const size_t argc = std::min(call_data.args.size(), spec_fn->arg_locals.size());
+            for (size_t ai = 0; ai < argc; ++ai) {
+                auto& arg = call_data.args[ai];
+                if (!arg || (arg->kind != MirOperand::Copy && arg->kind != MirOperand::Move))
+                    continue;
+                const LocalId param_local = spec_fn->arg_locals[ai];
+                if (param_local >= spec_fn->locals.size())
+                    continue;
+                const hir::TypePtr& param_type = spec_fn->locals[param_local].type;
+                if (!param_type || param_type->kind != hir::TypeKind::Struct ||
+                    !is_interface_type(param_type->name))
+                    continue;
+                const auto* place = std::get_if<MirPlace>(&arg->data);
+                if (!place)
+                    continue;
+                hir::TypePtr arg_type;
+                if (!place->projections.empty()) {
+                    arg_type = place->projections.back().result_type;
+                } else if (place->local < caller->locals.size()) {
+                    arg_type = caller->locals[place->local].type;
+                }
+                if (!arg_type || arg_type->kind != hir::TypeKind::Struct ||
+                    arg_type->name.empty() || arg_type->name == param_type->name ||
+                    is_interface_type(arg_type->name))
+                    continue;
+                // 具象値→インターフェイス値のupcast（ペイロードをboxして包む。coerce_to_expectedと同一規約）
+                LocalId fat = caller->add_local("_iface_up", param_type, true, false);
+                block->statements.push_back(MirStatement::assign(
+                    MirPlace{fat}, MirRvalue::iface_upcast(std::move(arg), param_type,
+                                                           arg_type->name, false, true)));
+                arg = MirOperand::copy(MirPlace{fat});
+                debug_msg("MONO", "Inserted iface upcast for arg " + std::to_string(ai) + " (" +
+                                      arg_type->name + " -> " + param_type->name + ") in call to " +
+                                      spec_name);
             }
         }
     }

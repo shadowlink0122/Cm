@@ -80,6 +80,8 @@ int64_t tagged_union_size_of(const MirEnum& e, SizeFn&& size_of, AlignFn&& align
         // codegenの {i32, [N x i8]} はペイロード最低8バイトなので下限8へクランプして一致させる
         payload = std::max<int64_t>(max_payload, 8);
     }
+    // 実使用から集計したペイロード下限（総称enumの実体化後の大型ペイロード）を反映しcodegenと一致させる
+    payload = std::max<int64_t>(payload, static_cast<int64_t>(e.payload_demand));
     return align_to(4 + payload, 4);
 }
 

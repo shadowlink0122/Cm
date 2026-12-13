@@ -1,0 +1,64 @@
+import std::io::println;
+// インターフェイス値のsizeof/alignof: fat pointer（dataポインタ+vtableポインタ）でポインタ2個分になることを検証する
+// 期待値はポインタ幅との関係式で書き、64bit/wasm32のどちらでも成り立つようにする
+
+interface Shape {
+    int area();
+}
+
+// 1文字名のインターフェイス（総称パラメータ風の名前はsizeof_forマーカー経路を通る）もfat pointerサイズになること
+interface I {
+    int f();
+}
+
+struct Sq {
+    int s;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+}
+
+impl Sq for I {
+    int f() {
+        return self.s;
+    }
+}
+
+struct Pair<K, V> {
+    V value;
+    K key;
+    bool occupied;
+}
+
+int main() {
+    const int p = __sizeof__(void*);
+
+    // インターフェイス値のサイズはポインタ2個分
+    if (__sizeof__(Shape) != 2 * p) {
+        println("FAIL: sizeof(Shape) = {__sizeof__(Shape)}");
+        return 1;
+    }
+    if (__sizeof__(I) != 2 * p) {
+        println("FAIL: sizeof(I) = {__sizeof__(I)}");
+        return 1;
+    }
+    // インターフェイス値のアライメントはポインタ幅
+    if (__alignof__(Shape) != p) {
+        println("FAIL: alignof(Shape) = {__alignof__(Shape)}");
+        return 1;
+    }
+
+    // インターフェイスフィールドを含む総称構造体: value(2p) + key(int 4) + occupied(bool 1) をmax(p, 4)で整列
+    const int pair_align = p > 4 ? p : 4;
+    const int expected_pair = ((2 * p + 4 + 1) + pair_align - 1) / pair_align * pair_align;
+    if (__sizeof__(Pair<int, Shape>) != expected_pair) {
+        println("FAIL: sizeof(Pair<int, Shape>) = {__sizeof__(Pair<int, Shape>)}");
+        return 1;
+    }
+
+    println("All interface sizeof tests passed!");
+    return 0;
+}
