@@ -194,6 +194,9 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
     // MIR → LLVM IR 変換
     // ネイティブ設定を使用
     auto targetConfig = llvm_backend::TargetConfig::getNative();
+    // JITが実際に機械語を生成するデータレイアウトを、IR生成と最適化より前にモジュールへ設定する（nativeのconfigureModuleに相当する）
+    // 未設定のままだとLLVM既定のレイアウト（i64のABIアライメントが4バイト）で構造体のmemcpy長やポインタ演算の要素サイズ、enumペイロード長が算出され、addIRModuleで適用されるホストのレイアウトのフィールド位置と食い違って値が壊れる
+    targetConfig.dataLayout = jit_->getDataLayout().getStringRepresentation();
     llvm_backend::LLVMContext llvmCtx("jit_module", targetConfig);
     llvm_backend::MIRToLLVM converter(llvmCtx);
     converter.convert(program);
