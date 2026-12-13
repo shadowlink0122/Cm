@@ -127,7 +127,7 @@ class Monomorphization : public MirLoweringBase {
 
     // 特殊化後正準化パス（実装はmono/canonicalize.cpp）。
     // 総称本体でTが未確定のためHIR脱糖できなかった生命令を、特殊化で型が確定した後に正準形へ書き換える。
-    // 書き換え規則は登録制（現在はユニオン/動的スライスの生Eq/Neの等値規則）で、新しい正準化は規則表へ追加する
+    // 書き換え規則は登録制（現在はユニオン/動的スライスの生Eq/Neの等値規則と、浮動小数×整数の混在比較の昇格規則）で、新しい正準化は規則表へ追加する
     void canonicalize_specialized_function(MirFunction& func);
 
     void generate_generic_specializations(

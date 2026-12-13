@@ -519,6 +519,7 @@ enum class MsgId : int {
     TcNegationRequiresNumericOperand,
     TcLogicalNotRequiresBoolOperand,
     TcBitwiseNotRequiresIntegerOperand,
+    TcTypeParamOperatorRequiresBound,
     TcCannotDereferenceNonPointer,
     TcCannotModifyConstVariable,
     TcCannotModifyWhileItBorrowed,

@@ -67,7 +67,8 @@ export <T> T clamp(T value, T min_val, T max_val) {
 }
 
 // 絶対値を返す（自由関数オーバーロードは未サポートのためmin/maxと同様のジェネリック1本に統一。R9）
-export <T> T abs(T x) {
+// 本体の比較（<）と符号反転（-）を境界で宣言し、数値型で呼び出せるようにする
+export <T: Ord + Neg> T abs(T x) {
     if (x < 0) {
         return -x;
     }

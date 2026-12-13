@@ -855,6 +855,28 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
     // typedef型を基底型に解決（単項演算のis_numeric()チェック用）
     otype = resolve_typedef(otype);
 
+    // 型パラメータは二項演算（<T: Add>等）と同じく、演算子を提供する組み込み境界（<T: Neg>・<T: BitNot>）の宣言で受理する。
+    // 実引数の型が境界を満たすかは呼び出し側の境界充足検査が担い、単相化後の本体は具体型の単項演算になる
+    auto bound_provides = [&](const char* bound) {
+        return is_builtin_unary_bound(bound) && type_param_has_bound(otype, bound);
+    };
+    // 被演算子の型エラー診断。型パラメータには演算子を提供する境界の宣言を促し（宣言済みの境界があれば、それに足した形を示す）、それ以外の型には演算子固有の診断を出す
+    auto report_operand_error = [&](const char* op, const char* bound, i18n::MsgId fallback) {
+        const std::string tname = ast::type_to_string(*otype);
+        const auto* tp = generic_context_.get_type_param(tname);
+        if (!tp || !is_builtin_unary_bound(bound)) {
+            error(current_span_, i18n::msg(fallback));
+            return;
+        }
+        std::string suggested;
+        for (const auto& b : tp->bounds) {
+            suggested += b + " + ";
+        }
+        suggested += bound;
+        error(current_span_,
+              i18n::msgf(i18n::MsgId::TcTypeParamOperatorRequiresBound, tname, op, suggested));
+    };
+
     switch (unary.op) {
         case ast::UnaryOp::Try: {
             // ?演算子: Result<T,E>/Option<T> のエラー伝播。
@@ -893,8 +915,8 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             return ast::make_int();
         }
         case ast::UnaryOp::Neg:
-            if (!otype->is_numeric()) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcNegationRequiresNumericOperand));
+            if (!otype->is_numeric() && !bound_provides("Neg")) {
+                report_operand_error("-", "Neg", i18n::MsgId::TcNegationRequiresNumericOperand);
             }
             return otype;
         case ast::UnaryOp::Not:
@@ -903,11 +925,13 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
         case ast::UnaryOp::BitNot:
-            // SVのbitベクタ（bit[N]）のビット反転も受理する
+            // SVのbitベクタ（bit[N]）のビット反転も受理する。型パラメータは境界（<T: BitNot>）の宣言で受理する
             if (!otype->is_integer() &&
                 !(otype->kind == ast::TypeKind::Array && otype->element_type &&
-                  otype->element_type->kind == ast::TypeKind::Bit)) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcBitwiseNotRequiresIntegerOperand));
+                  otype->element_type->kind == ast::TypeKind::Bit) &&
+                !bound_provides("BitNot")) {
+                report_operand_error("~", "BitNot",
+                                     i18n::MsgId::TcBitwiseNotRequiresIntegerOperand);
             }
             return otype;
         case ast::UnaryOp::Deref:

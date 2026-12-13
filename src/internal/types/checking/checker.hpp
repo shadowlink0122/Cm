@@ -302,6 +302,10 @@ class TypeChecker {
     // メソッド表へ演算子を書かないため）
     bool type_implements_operator(const ast::TypePtr& t, const std::string& op_symbol,
                                   const std::string& iface_name);
+    // tが現在のジェネリック文脈の型パラメータで、境界（<T: Neg>・where T: Ord等）にiface_nameを宣言しているか
+    bool type_param_has_bound(const ast::TypePtr& t, const std::string& iface_name);
+    // iface_nameが単項演算子の組み込み境界（符号反転Neg・ビット反転BitNot）を指すか
+    bool is_builtin_unary_bound(const std::string& iface_name) const;
 
     // インターフェース値の比較の拒否（実装はexpr/operator.cpp）。
     // インターフェース値には組み込みの等値比較・順序比較の意味論が無く、放置するとバックエンドごとの素の表現比較（fat pointerの生バイト比較とペイロードの構造比較）が結果を分裂させる
