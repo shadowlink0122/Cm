@@ -1,0 +1,9 @@
+// 境界<T: BitNot>は整数型だけが満たすため、浮動小数を渡すと呼び出し側でコンパイルエラーになる
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+int main() {
+    const double d = invert(2.5);
+    return 0;
+}

@@ -1,0 +1,11 @@
+// 境界Ordだけを宣言した型パラメータを、境界Ord + Negを要求するstd::math::absへ渡すとコンパイルエラーになる
+import std::math::abs;
+
+<T: Ord> T magnitude(T x) {
+    return abs(x);
+}
+
+int main() {
+    const int v = magnitude(-3);
+    return v;
+}

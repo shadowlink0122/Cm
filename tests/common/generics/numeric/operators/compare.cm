@@ -1,0 +1,39 @@
+// ジェネリック関数の本体で型パラメータの値を数値リテラルと比較したとき、特殊化で浮動小数と整数の混在になる場合も仕様10.2どおり整数側を昇格して比較することを検証する
+// 型検査はTが未確定のため昇格Castを挿入できず、特殊化後の正準化が担う
+import std::io::println;
+
+<T: Ord> bool is_negative(T x) {
+    return x < 0;
+}
+
+<T: Eq> bool is_zero(T x) {
+    return x == 0;
+}
+
+<T: Eq> bool is_nonzero(T x) {
+    return x != 0;
+}
+
+<T: Ord> bool above_half(T x) {
+    return x > 0.5;
+}
+
+<T: Ord> bool in_unit(T x) {
+    return x >= 0 && x <= 1;
+}
+
+int main() {
+    println("{is_negative(-2.5)} {is_negative(2.5)} {is_negative(-3)} {is_negative(3)}");
+
+    const float f = -0.25;
+    println("{is_negative(f)} {in_unit(f)}");
+
+    println("{is_zero(0.0)} {is_zero(0.5)} {is_zero(0)} {is_zero(7)}");
+    println("{is_nonzero(0.0)} {is_nonzero(-0.5)} {is_nonzero(0)} {is_nonzero(-7)}");
+    println("{above_half(1)} {above_half(0)} {above_half(0.75)} {above_half(0.25)}");
+    println("{in_unit(0.5)} {in_unit(2)} {in_unit(1)} {in_unit(1.5)}");
+
+    const long big = 3000000000;
+    println("{is_negative(big)} {above_half(big)} {in_unit(big)}");
+    return 0;
+}

@@ -1,0 +1,9 @@
+// 境界の無い型パラメータへの符号反転は、境界<T: Neg>の宣言を促すコンパイルエラーになる
+<T> T negate(T x) {
+    return -x;
+}
+
+int main() {
+    const int v = negate(5);
+    return v;
+}

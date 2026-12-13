@@ -1489,6 +1489,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcBitwiseNotRequiresIntegerOperand
     {"Bitwise not requires integer operand",
      "ビット否定には整数オペランドが必要です"},
+    // TcTypeParamOperatorRequiresBound
+    {"type parameter '{0}' uses operator '{1}' but no declared bound provides it (declare <{0}: {2}>)",
+     "型パラメータ '{0}' に演算子 '{1}' を使用していますが、宣言された境界がこの演算子を提供していません（<{0}: {2}> と宣言してください）"},
     // TcCannotDereferenceNonPointer
     {"Cannot dereference non-pointer",
      "ポインタでない値をデリファレンスできません"},
