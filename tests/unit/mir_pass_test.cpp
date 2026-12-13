@@ -857,6 +857,63 @@ TEST(MirPassTest, ProgramDCE_RemovesUnreachableFunction) {
     EXPECT_NE(find_function(program, "main"), nullptr);
 }
 
+// 定数を返すだけの関数を追加する
+static void add_leaf_function(MirProgram& program, const std::string& name) {
+    auto f = make_function(name);
+    emit(*f, 0, f->return_local, rv_use(cint(1)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+    program.functions.push_back(std::move(f));
+}
+
+// calleeを1回呼んでその戻り値を返す関数を追加する
+static void add_caller_function(MirProgram& program, const std::string& name,
+                                const std::string& callee) {
+    auto f = make_function(name);
+    BlockId after = f->add_block();
+    f->basic_blocks[0]->set_terminator(call_terminator(callee, after, MirPlace{f->return_local}));
+    f->basic_blocks[after]->set_terminator(MirTerminator::return_value());
+    program.functions.push_back(std::move(f));
+}
+
+// インターフェース値経由の呼び出しはディスパッチ名（実体の無いInterface__method）で現れる。
+// vtableのimpl関数を根として本体も走査し、impl本体からしか呼ばれない関数を残す
+TEST(MirPassTest, ProgramDCE_KeepsCalleesOfVtableImpl) {
+    MirProgram program;
+    add_leaf_function(program, "calc_helper");
+    add_caller_function(program, "MyCalc__calculate", "calc_helper");
+    add_leaf_function(program, "unused_fn");
+    add_caller_function(program, "main", "Calculator__calculate");
+    {
+        auto vtable = std::make_unique<VTable>();
+        vtable->type_name = "MyCalc";
+        vtable->interface_name = "Calculator";
+        vtable->entries.push_back(VTableEntry{"calculate", "MyCalc__calculate"});
+        program.vtables.push_back(std::move(vtable));
+    }
+
+    opt::ProgramDeadCodeElimination program_dce;
+    EXPECT_TRUE(program_dce.run(program));
+    EXPECT_NE(find_function(program, "MyCalc__calculate"), nullptr);
+    EXPECT_NE(find_function(program, "calc_helper"), nullptr);
+    EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
+}
+
+// 使用型のメソッドとして保持した関数（呼び出しグラフからは未到達）も本体を走査し、その呼び出し先を残す
+TEST(MirPassTest, ProgramDCE_KeepsCalleesOfRetainedSameTypeMethod) {
+    MirProgram program;
+    add_leaf_function(program, "free_helper");
+    add_leaf_function(program, "Point__get");
+    add_caller_function(program, "Point__other", "free_helper");
+    add_leaf_function(program, "unused_fn");
+    add_caller_function(program, "main", "Point__get");
+
+    opt::ProgramDeadCodeElimination program_dce;
+    EXPECT_TRUE(program_dce.run(program));
+    EXPECT_NE(find_function(program, "Point__other"), nullptr);
+    EXPECT_NE(find_function(program, "free_helper"), nullptr);
+    EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
+}
+
 // ============================================================
 // UndefinedCheckInstrumentation（--sanitize=undefined）
 // ============================================================

@@ -1,0 +1,67 @@
+import std::io::println;
+
+// ジェネリックenum・組み込みOption/Resultの位置と、enumコンストラクタのペイロード位置へユニットバリアントを直接渡す
+enum Opt {
+    None,
+    Some(int),
+}
+
+enum MyOpt<T> {
+    Nothing,
+    Just(T),
+}
+
+enum Wrap {
+    Empty,
+    Held(Opt),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int generic_or(MyOpt<int> o, int d) {
+    match (o) {
+        MyOpt::Just(v) => { return v; }
+        MyOpt::Nothing => { return d; }
+    }
+}
+
+int option_or(Option<int> o, int d) {
+    match (o) {
+        Option::Some(v) => { return v; }
+        Option::None => { return d; }
+    }
+}
+
+Result<Opt, string> wrap_ok() {
+    return Result::Ok(Opt::None);
+}
+
+int main() {
+    // ジェネリックenumと組み込みOptionの引数
+    int gen = generic_or(MyOpt::Nothing, 8);
+    int opt = option_or(Option::None, 9);
+    println("generic={gen} option={opt}");
+
+    // enumコンストラクタのペイロード位置（非ジェネリックenumと組み込みResult）
+    Wrap w = Wrap::Held(Opt::None);
+    match (w) {
+        Wrap::Held(o) => { println("ctor={value_or(o, 10)}"); }
+        Wrap::Empty => { println("ctor=empty"); }
+    }
+    Result<Opt, string> made = wrap_ok();
+    match (made) {
+        Result::Ok(o) => { println("result_ctor={value_or(o, 11)}"); }
+        Result::Err(e) => { println("result_ctor={e}"); }
+    }
+
+    // 組み込みResultのメソッド引数
+    Result<Opt, string> r = Result::Err("e");
+    int unwrapped = value_or(r.unwrap_or(Opt::None), 12);
+    println("unwrap_or={unwrapped}");
+    return 0;
+}

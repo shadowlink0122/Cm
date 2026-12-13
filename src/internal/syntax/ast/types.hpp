@@ -159,6 +159,11 @@ struct Type {
         return kind == TypeKind::Pointer || kind == TypeKind::Reference;
     }
 
+    // SVのbitベクタ型（bit[N] = Bit要素の配列）かどうか判定
+    bool is_bit_vector() const {
+        return kind == TypeKind::Array && element_type && element_type->kind == TypeKind::Bit;
+    }
+
     bool is_error() const { return kind == TypeKind::Error; }
 
     // サイズ・アライメント情報を取得（実装は types.cpp）
@@ -260,6 +265,24 @@ inline TypePtr make_reg(TypePtr elem) {
 }
 inline TypePtr make_bit() {
     return std::make_shared<Type>(TypeKind::Bit);
+}
+
+// bitベクタ（bit[N]）を含む二項演算の結果型を返す（bitベクタを含まない組はnullptr）。
+// bit[N]同士は広い側（同幅は左辺）、bit[N]と整数はbit[N]側。
+// 型検査とMIR loweringの一時変数型が同じ規則で決まるよう、両者はこの関数を共有する
+inline TypePtr bit_vector_binary_result(const TypePtr& lhs, const TypePtr& rhs) {
+    const bool lhs_vec = lhs && lhs->is_bit_vector();
+    const bool rhs_vec = rhs && rhs->is_bit_vector();
+    if (lhs_vec && rhs_vec) {
+        return lhs->array_size.value_or(1) >= rhs->array_size.value_or(1) ? lhs : rhs;
+    }
+    if (lhs_vec) {
+        return lhs;
+    }
+    if (rhs_vec) {
+        return rhs;
+    }
+    return nullptr;
 }
 
 inline TypePtr make_pointer(TypePtr elem) {

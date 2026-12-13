@@ -258,6 +258,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/decl/dispatch.cpp
     src/internal/types/checking/decl/attributes.cpp
     src/internal/types/checking/decl/impl.cpp
+    src/internal/types/checking/decl/conformance.cpp
     src/internal/types/checking/decl/typedecl.cpp
     src/internal/types/checking/decl/function.cpp
     src/internal/types/checking/stmt.cpp
@@ -274,6 +275,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/utils/compat.cpp
     src/internal/types/checking/utils/conversion.cpp
     src/internal/types/checking/utils/ownership.cpp
+    src/internal/types/checking/utils/lifetime.cpp
     src/internal/types/checking/utils/interp.cpp
     src/internal/types/checking/utils/diagnostics.cpp
     src/internal/types/checking/utils/naming.cpp
@@ -297,6 +299,7 @@ set(CM_PARSER_SOURCES
 )
 set(CM_HIR_LOWERING_SOURCES
     src/internal/hir/lowering/impl.cpp
+    src/internal/hir/lowering/ctor.cpp
     src/internal/hir/lowering/decl.cpp
     src/internal/hir/lowering/stmt.cpp
     src/internal/hir/lowering/expr/dispatch.cpp
@@ -462,6 +465,7 @@ list(APPEND CM_SOURCES
     src/internal/codegen/sv/codegen/expr.cpp
     src/internal/codegen/sv/codegen/stmt.cpp
     src/internal/codegen/sv/codegen/control.cpp
+    src/internal/codegen/sv/codegen/enum.cpp
     src/internal/codegen/sv/analyze.cpp
     src/internal/codegen/sv/analyze/globals.cpp
     src/internal/codegen/sv/analyze/ports.cpp
@@ -943,6 +947,7 @@ if(BUILD_TESTING)
             src/internal/codegen/sv/codegen/expr.cpp
             src/internal/codegen/sv/codegen/stmt.cpp
             src/internal/codegen/sv/codegen/control.cpp
+            src/internal/codegen/sv/codegen/enum.cpp
             src/internal/codegen/sv/analyze.cpp
             src/internal/codegen/sv/analyze/globals.cpp
             src/internal/codegen/sv/analyze/ports.cpp

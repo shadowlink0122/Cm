@@ -42,7 +42,10 @@ class HirLowering {
     std::unordered_map<std::string, int64_t> macro_values_;  // v0.13.0: int型定数マクロ
     std::unordered_map<std::string, std::string> macro_string_values_;  // v0.13.0: string型マクロ
     std::unordered_map<std::string, bool> macro_bool_values_;           // v0.13.0: bool型マクロ
+    // 引数なしコンストラクタを持つ非総称型（表示形の完全一致で照合する）
     std::unordered_set<std::string> types_with_default_ctor_;
+    // 引数なしコンストラクタを持つ総称構造体のimpl（基底名ごと。宣言型の具象化を対象型パターンと照合する）
+    std::unordered_map<std::string, std::vector<const ast::ImplDecl*>> generic_default_ctor_impls_;
     std::unordered_map<std::string, TypePtr> typedef_defs_;        // typedef定義
     std::unordered_map<std::string, std::string> import_aliases_;  // インポートエイリアス
 
@@ -53,6 +56,14 @@ class HirLowering {
     std::string get_default_member_name(const std::string& struct_name) const;
     void process_namespace(ast::ModuleDecl& mod, const std::string& parent_namespace,
                            HirProgram& hir);
+
+    // 初期化子なし宣言の暗黙の既定コンストラクタ呼び出し（実装は ctor.cpp）
+    void register_default_ctor(const ast::ImplDecl& impl);
+    bool has_default_ctor(const ast::Type& type) const;
+    bool match_impl_target(const ast::ImplDecl& impl, const ast::Type& pattern,
+                           const ast::Type& actual,
+                           std::unordered_map<std::string, std::string>& bindings) const;
+    bool is_impl_type_param(const ast::ImplDecl& impl, const ast::Type& type) const;
 
     // 宣言のlowering
     HirDeclPtr lower_decl(ast::Decl& decl);

@@ -227,16 +227,13 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             const bool elem_is_slice =
                 elem_type->kind == hir::TypeKind::Array && !elem_type->array_size.has_value();
 
-            // スライス値（CmSlice*）を場所化する。基点が{ptr, deref}（インライン格納の
-            // 内側ヘッダ）の場合、derefコピーはヘッダ先頭のdataポインタを値として読む
-            // 誤り（W2のSIGSEGV源）のため、ポインタ自体をCmSlice*として使う
+            // スライス値（CmSlice*）を場所化する。
+            // インライン格納の内側ヘッダはsubslice_ref降下で{inner}（Derefなし）に置かれるため、{p, deref}基点は利用者のスライスへのポインタ（(*p)[i] = v）だけが作る。
+            // そのpはスライス変数のスロットのアドレス（&xs）なので、読み経路・len/push経路と同じくderefコピーでCmSlice*を取り出す（p自体をCmSlice*とみなすとスロットをヘッダとして読み、書き込みが実体に届かない）
             LocalId slice_local;
             MirPlace slice_place = place;
             slice_place.projections.resize(pi);
-            if (slice_place.projections.size() == 1 &&
-                slice_place.projections[0].kind == ProjectionKind::Deref) {
-                slice_local = slice_place.local;
-            } else if (slice_place.projections.empty()) {
+            if (slice_place.projections.empty()) {
                 slice_local = slice_place.local;
             } else {
                 slice_local = ctx.new_temp(walk_type);
@@ -455,9 +452,14 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
         }
 
         if (lhs_type && rhs_type) {
+            // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
+            // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
+            if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
+                result_type = bit_vector_type;
+            }
             // doubleがあればdouble
-            if (lhs_type->kind == hir::TypeKind::Double ||
-                rhs_type->kind == hir::TypeKind::Double) {
+            else if (lhs_type->kind == hir::TypeKind::Double ||
+                     rhs_type->kind == hir::TypeKind::Double) {
                 result_type = hir::make_double();
             }
             // floatがあればfloat

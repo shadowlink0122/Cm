@@ -26,8 +26,9 @@ int64_t cm_atomic_fetch_sub_i64(int64_t* ptr, int64_t value) {
     return __atomic_fetch_sub(ptr, value, __ATOMIC_SEQ_CST);
 }
 
-int cm_atomic_compare_exchange_i64(int64_t* ptr, int64_t expected, int64_t desired) {
-    return __atomic_compare_exchange_n(ptr, &expected, desired, false, __ATOMIC_SEQ_CST,
+// expectedはCm側の宣言（mod.cm）とコンパイラの既知関数表に合わせてポインタで受け取り、不一致時は現在値を書き戻す
+int cm_atomic_compare_exchange_i64(int64_t* ptr, int64_t* expected, int64_t desired) {
+    return __atomic_compare_exchange_n(ptr, expected, desired, false, __ATOMIC_SEQ_CST,
                                        __ATOMIC_SEQ_CST)
                ? 1
                : 0;

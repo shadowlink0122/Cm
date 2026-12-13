@@ -559,8 +559,13 @@ void SVCodeGen::emitTermBranch(const mir::MirTerminator::SwitchIntData& sd, cons
             // 両辺同一なら分岐自体が不要（旧・冗長三項除去パス相当）
             ss << indent() << t_lhs << t_op << t_rhs << ";\n";
         } else {
-            ss << indent() << t_lhs << t_op << "(" << cond << ") ? " << t_rhs << " : " << f_rhs
-               << ";\n";
+            std::string select = "(" + cond + ") ? " + t_rhs + " : " + f_rhs;
+            // iverilogは両腕がenum値でも条件演算子の結果をenum型と認めないため、enum型信号への代入は全体を型名キャストで包む
+            auto enum_it = enum_assign_targets_.find(t_lhs);
+            if (enum_it != enum_assign_targets_.end()) {
+                select = sv_type_name(enum_it->second->name) + "'(" + select + ")";
+            }
+            ss << indent() << t_lhs << t_op << select << ";\n";
         }
     } else {
         ss << indent() << "if (" << cond << ") begin\n";
@@ -765,12 +770,11 @@ std::string SVCodeGen::resolveCallArg(const mir::MirOperand& op, const CallArgMa
         if (const_it != maps.const_map.end()) {
             return emitConstant(const_it->second.first, const_it->second.second);
         }
-        // ツリー化済みテンポラリはスプライスする（Phase 2:
-        // 定義行が出力されないため、名前参照のままだと未定義になる）
+        // ツリー化済みテンポラリはスプライスする（定義行が出力されないため、名前参照のままだと未定義になる）。
+        // 連接・リダクション等の被演算子はSVで自己確定幅になるため、通常のオペランドと同じく宣言幅で自己確定して型の幅を保つ
         if (place.projections.empty()) {
-            auto tree_it = temp_trees_.find(place.local);
-            if (tree_it != temp_trees_.end()) {
-                return tree_it->second->to_string();
+            if (SVExprPtr tree = spliceTempTree(place.local, func)) {
+                return tree->to_string();
             }
         }
         return emitPlace(place, func);
@@ -1164,7 +1168,13 @@ void SVCodeGen::emitCallGeneric(const std::string& func_name,
     // 戻り値がある場合は代入文として出力
     if (cd.destination) {
         std::string lhs = emitPlace(*cd.destination, func);
-        ss << indent() << lhs << (use_nb ? " <= " : " = ") << callee << "(" << args_str << ");\n";
+        std::string call = callee + "(" + args_str + ")";
+        // 関数の戻り値型はenumをintへ解決した型で宣言されるため、enum型信号への代入は型名キャストで包む
+        if (const auto* dest_enum = enumTypedefOf(placeDeclType(*cd.destination, func))) {
+            call = sv_type_name(dest_enum->name) + "'(" + call + ")";
+            enum_assign_targets_[lhs] = dest_enum;
+        }
+        ss << indent() << lhs << (use_nb ? " <= " : " = ") << call << ";\n";
     } else {
         // void関数呼び出し（taskの場合等）
         ss << indent() << callee << "(" << args_str << ");\n";

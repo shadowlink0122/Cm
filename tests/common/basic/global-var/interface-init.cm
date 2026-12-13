@@ -1,0 +1,55 @@
+// グローバル変数のインターフェース値初期化（mainエントリの初期化列）でfat pointerが構築され、正しくディスパッチされることを検証する
+// 従来は宣言型への変換が挿入されず具象値がそのまま格納され、さらにグローバルへの格納が一時のアドレスを書き込んでいたため全バックエンドでクラッシュしていた
+// グローバル構造体のインターフェース値フィールドへの代入も、一時のアドレスでなくfat pointer本体をコピーすることを検証する
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int s;
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+}
+
+struct Holder {
+    Shape sh;
+    int tag;
+}
+
+Shape g1 = Sq{s: 3};
+Shape g2 = Rect{w: 2, h: 5};
+Shape g3 = g1;
+Holder gh = Holder{sh: Rect{w: 2, h: 3}, tag: 1};
+
+int total() {
+    return g1.area() + g2.area();
+}
+
+int main() {
+    println("g1={g1.area()} g2={g2.area()} g3={g3.area()}");
+    println("total={total()}");
+    g2 = Sq{s: 10};
+    println("g2={g2.area()} total={total()}");
+    println("gh.sh={gh.sh.area()} tag={gh.tag}");
+    gh.sh = Sq{s: 4};
+    gh.tag = 2;
+    println("gh.sh={gh.sh.area()} tag={gh.tag}");
+    return 0;
+}

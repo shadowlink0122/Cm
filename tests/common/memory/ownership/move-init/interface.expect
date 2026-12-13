@@ -1,0 +1,6 @@
+sq 9
+rect 10
+describe sq 9
+describe rect 10
+total=19
+sq 16

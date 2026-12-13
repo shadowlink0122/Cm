@@ -1,0 +1,36 @@
+// implのインターフェース適合性（実装漏れ・シグネチャ不一致）の診断表示
+interface Shape {
+    int area();
+    double scale(int k);
+}
+
+interface Same<T> {
+    operator bool ==(T other);
+}
+
+struct Sq {
+    int s;
+}
+
+impl Sq for Shape {
+    int scale(int k) {
+        return self.s * k;
+    }
+}
+
+impl Sq for Same<Sq> {
+    operator bool ==(int other) {
+        return self.s == other;
+    }
+}
+
+struct Ci {
+    int r;
+}
+
+impl Ci for Same<Ci> {
+}
+
+int main() {
+    return 0;
+}

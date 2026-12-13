@@ -159,11 +159,15 @@ static std::optional<MirConstant> try_const_eval(const hir::HirExpr& expr, Lower
 void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
     // move初期化の場合、新しいローカルを作成せずエイリアスとして登録（真のゼロコストmove）
     // is_moveフラグはHIR loweringでMoveExprから初期化された場合に立てられる
-    if (let.is_move && let.init && !let.ctor_call) {
+    // エイリアスは下の通常経路と等価な場合（初期化元のローカルを宣言型のまま共有できる場合）に限る
+    // 宣言型への暗黙変換（インターフェースupcast・ユニオン構築・数値変換・固定長配列→スライス）が要る場合は、通常経路のcoerce_to_expectedで変換して新しいローカルへ格納する
+    // static変数は永続領域へ1回だけ初期化する必要があるため、エイリアスにせずstatic経路で下げる
+    if (let.is_move && let.init && !let.ctor_call && !let.is_static) {
         if (auto* var_ref = std::get_if<std::unique_ptr<hir::HirVarRef>>(&let.init->kind)) {
             if (*var_ref && !(*var_ref)->is_function_ref && !(*var_ref)->is_closure) {
                 auto src_local = ctx.resolve_variable((*var_ref)->name);
-                if (src_local) {
+                if (src_local && *src_local < ctx.func->locals.size() &&
+                    !ctx.needs_implicit_conversion(ctx.func->locals[*src_local].type, let.type)) {
                     // 元の変数を新しい名前で再登録（エイリアス）
                     ctx.register_variable(let.name, *src_local);
                     debug_msg("mir_move_alias", "[MIR] Move alias: '" + let.name + "' -> local " +
@@ -275,6 +279,8 @@ void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
             ctx.push_statement(MirStatement::assign(
                 MirPlace{guard}, MirRvalue::use(MirOperand::constant(true_const))));
             LocalId init_value = expr_lowering->lower_expression(*let.init, ctx);
+            // 宣言型への暗黙変換（インターフェースupcast・ユニオン構築・数値変換・固定長配列→スライス）を通常のlet初期化と同じcoerce_to_expectedで挿入する
+            init_value = ctx.coerce_to_expected(init_value, ctx.resolve_typedef(let.type));
             ctx.push_statement(MirStatement::assign(
                 MirPlace{local}, MirRvalue::use(MirOperand::copy(MirPlace{init_value}))));
             ctx.set_terminator(MirTerminator::goto_block(after_block));

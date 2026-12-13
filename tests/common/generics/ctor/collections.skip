@@ -1,0 +1,2 @@
+# std::collections（HashMap等）はlibcのvoid*に依存しており、JSターゲットはvoid*を明示エラーにするためスキップ
+js

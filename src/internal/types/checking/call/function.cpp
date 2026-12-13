@@ -561,24 +561,28 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
                                     // 引数の型チェック（バリアントにデータがある場合）
                                     if (member.has_data() && !call.args.empty()) {
-                                        auto arg_type = infer_type(*call.args[0]);
                                         // バリアントのデータ型をジェネリックパラメータから解決
                                         auto& type_params = enum_it->second;
                                         auto& type_args = resolved_return_type->type_args;
 
                                         // member.fieldsからデータ型を取得（1フィールドのみサポート）
+                                        ast::TypePtr expected_type;
                                         if (!member.fields.empty() && member.fields[0].second) {
-                                            auto expected_type = substitute_generic_type(
+                                            expected_type = substitute_generic_type(
                                                 member.fields[0].second, type_params, type_args);
-                                            if (!types_compatible(expected_type, arg_type)) {
-                                                error(current_span_,
-                                                      i18n::msgf(
-                                                          i18n::MsgId::
-                                                              TcArgumentTypeMismatchEnumConstructor,
-                                                          ident->name,
-                                                          ast::type_to_string(*expected_type),
-                                                          ast::type_to_string(*arg_type)));
-                                            }
+                                        }
+                                        // ユニットバリアント（Opt::None等）のペイロードは関数引数と同じくペイロードのenum型で型付けする
+                                        type_unit_variants_expecting(*call.args[0], expected_type);
+                                        auto arg_type = infer_type(*call.args[0]);
+                                        if (expected_type &&
+                                            !types_compatible(expected_type, arg_type)) {
+                                            error(current_span_,
+                                                  i18n::msgf(
+                                                      i18n::MsgId::
+                                                          TcArgumentTypeMismatchEnumConstructor,
+                                                      ident->name,
+                                                      ast::type_to_string(*expected_type),
+                                                      ast::type_to_string(*arg_type)));
                                         }
                                     }
                                 } else {
@@ -616,7 +620,6 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
 
                                 // 引数の型チェック
                                 if (!call.args.empty()) {
-                                    auto arg_type = infer_type(*call.args[0]);
                                     auto& type_params = enum_it->second;
                                     (void)type_params;  // 将来使用予定
                                     auto& type_args = resolved_return_type->type_args;
@@ -627,16 +630,19 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                                     if (type_name == "Result" && method_name == "Err") {
                                         param_idx = 1;  // E is the second type param
                                     }
-                                    if (param_idx < type_args.size()) {
-                                        auto expected_type = type_args[param_idx];
-                                        if (!types_compatible(expected_type, arg_type)) {
-                                            error(current_span_,
-                                                  i18n::msgf(
-                                                      i18n::MsgId::TcArgumentTypeMismatchExpected,
-                                                      ident->name,
-                                                      ast::type_to_string(*expected_type),
-                                                      ast::type_to_string(*arg_type)));
-                                        }
+                                    ast::TypePtr expected_type = param_idx < type_args.size()
+                                                                     ? type_args[param_idx]
+                                                                     : nullptr;
+                                    // ユニットバリアント（Opt::None等）のペイロードは関数引数と同じくペイロードのenum型で型付けする
+                                    type_unit_variants_expecting(*call.args[0], expected_type);
+                                    auto arg_type = infer_type(*call.args[0]);
+                                    if (expected_type &&
+                                        !types_compatible(expected_type, arg_type)) {
+                                        error(current_span_,
+                                              i18n::msgf(
+                                                  i18n::MsgId::TcArgumentTypeMismatchExpected,
+                                                  ident->name, ast::type_to_string(*expected_type),
+                                                  ast::type_to_string(*arg_type)));
                                     }
                                 }
                             } else {

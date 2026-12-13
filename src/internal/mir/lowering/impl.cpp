@@ -338,6 +338,9 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
                 // cm_array_to_sliceでヒープスライスへ変換して格納（正準ヘルパへ委譲）
                 ctx.materialize_array_to_slice(MirPlace{init_val}, vt, gtype, MirPlace{gid});
             } else {
+                // 宣言型への暗黙変換（インターフェースupcastのfat pointer構築・ユニオン構築・数値変換）をlet初期化と同じcoerce_to_expectedで挿入する
+                // 変換せずに格納すると、インターフェース値のvtableが未設定のままディスパッチでクラッシュし、ユニオンはタグ未設定・浮動小数は整数ビットの再解釈になる
+                init_val = ctx.coerce_to_expected(init_val, gtype);
                 ctx.push_statement(MirStatement::assign(
                     MirPlace{gid}, MirRvalue::use(MirOperand::copy(MirPlace{init_val}))));
             }

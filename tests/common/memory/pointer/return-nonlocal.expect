@@ -1,0 +1,5 @@
+self: 100 4 11 21
+global: 5 10
+static: 1 2
+pointer: 100 21 4
+assign: 2

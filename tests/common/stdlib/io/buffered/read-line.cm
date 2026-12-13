@@ -1,0 +1,66 @@
+//! platform: !wasm|js|sv
+// BufReader.read_lineが各行を独立した文字列として返すことを検証する（短い行へ前行の残骸が混入せず、返した文字列が後続の呼び出しで書き換わらず、内部バッファより長い行も分割しない）
+import std::io::println;
+import native::io::{BufReader, IoResult};
+
+use libc {
+    int pipe(int* fds);
+    long write(int fd, void* buf, long count);
+    int close(int fd);
+}
+
+string line_of(IoResult<string> res) {
+    match (res) {
+        IoResult::Ok(l) => {
+            return l;
+        }
+        IoResult::Err(e) => {
+            return "<err: " + e.message + ">";
+        }
+    }
+    return "";
+}
+
+int main() {
+    // 入力はパイプへ書き込んでから読み戻す（標準入力やファイルに依存しない）
+    int[2] fds;
+    if (pipe(&fds[0]) != 0) {
+        println("pipe failed");
+        return 1;
+    }
+
+    // 内部バッファ（4096バイト）の境界をまたぐ5000バイトの行を含める
+    string long_line = "";
+    for (int i = 0; i < 500; i++) {
+        long_line = long_line + "0123456789";
+    }
+    const string data = "alpha\nbeta\n\nab\r\ncd\r" + long_line + "\n日本語\ntail";
+    utiny* bytes = data as utiny*;
+    const long written = write(fds[1], bytes as void*, data.byte_len() as long);
+    close(fds[1]);
+    println("written={written == data.byte_len() as long}");
+
+    // 全行を読み終えてから表示し、先に返した文字列が後の呼び出しで書き換わらないことも確かめる
+    BufReader r = BufReader::from_fd(fds[0]);
+    const string l1 = line_of(r.read_line());
+    const string l2 = line_of(r.read_line());
+    const string l3 = line_of(r.read_line());
+    const string l4 = line_of(r.read_line());
+    const string l5 = line_of(r.read_line());
+    const string l6 = line_of(r.read_line());
+    const string l7 = line_of(r.read_line());
+    const string l8 = line_of(r.read_line());
+    const string l9 = line_of(r.read_line());
+    close(fds[0]);
+
+    println("L1=[{l1}] len={l1.len()}");
+    println("L2=[{l2}] len={l2.len()}");
+    println("L3=[{l3}] len={l3.len()}");
+    println("L4=[{l4}] len={l4.len()}");
+    println("L5=[{l5}] len={l5.len()}");
+    println("L6 len={l6.len()} same={l6 == long_line}");
+    println("L7=[{l7}] len={l7.len()} bytes={l7.byte_len()}");
+    println("L8=[{l8}] len={l8.len()}");
+    println("L9=[{l9}] len={l9.len()}");
+    return 0;
+}

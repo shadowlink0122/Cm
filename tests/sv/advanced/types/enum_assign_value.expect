@@ -1,0 +1,9 @@
+SIM_OK
+TEST 1: code_local=0
+TEST 1: code_func=404
+TEST 1: code_sel=404
+TEST 1: code_cast=404
+TEST 2: code_local=503
+TEST 2: code_func=503
+TEST 2: code_sel=503
+TEST 2: code_cast=503

@@ -111,10 +111,12 @@ void JSCodeGen::compile(const mir::MirProgram& program) {
     // 生成コードから必要なランタイムヘルパーを抽出
     used_runtime_helpers_ = collectUsedRuntimeHelpers(emitter_.getCode());
     bool needs_web_runtime = emitter_.getCode().find("cm.web.") != std::string::npos;
-    // 構造体コピーの型駆動ヘルパー: 本文が参照する__cm_copy_*を閉包生成し、フォールバックの__cm_cloneを依存に含める
+    // 構造体コピーの型駆動ヘルパー: 本文が参照する__cm_copy_*を閉包生成し、ヘルパー本体が呼ぶランタイム（フォールバックの__cm_clone・インターフェース値の__cm_iface_copy）を依存に含める
     const std::string struct_copy_helpers = buildStructCopyHelpers();
-    if (struct_copy_helpers.find("__cm_clone(") != std::string::npos) {
-        used_runtime_helpers_.insert("__cm_clone");
+    for (const char* runtime_helper : {"__cm_clone", "__cm_iface_copy"}) {
+        if (struct_copy_helpers.find(std::string(runtime_helper) + "(") != std::string::npos) {
+            used_runtime_helpers_.insert(runtime_helper);
+        }
     }
     expandRuntimeHelperDependencies(used_runtime_helpers_);
     emitRuntime(emitter_, used_runtime_helpers_);

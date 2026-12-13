@@ -120,6 +120,10 @@ run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"
 run_case q4-undeclared-iface-en "$CM" check "$DIR/q4_undeclared_interface.cm"
 run_case q4-undeclared-iface-ja "$CM" check --lang=ja "$DIR/q4_undeclared_interface.cm"
 
+# ---------- implのインターフェース適合性検査（実装漏れ・シグネチャ不一致） ----------
+run_case impl-conformance-en "$CM" check "$DIR/conformance.cm"
+run_case impl-conformance-ja "$CM" check --lang=ja "$DIR/conformance.cm"
+
 # ---------- プリプロセッサの閉じ忘れ診断（R6） ----------
 run_case r6-unclosed-en "$CM" check "$DIR/r6_unclosed_ifdef.cm"
 run_case r6-unclosed-ja "$CM" check --lang=ja "$DIR/r6_unclosed_ifdef.cm"
@@ -131,6 +135,10 @@ run_case r5-invalid-escape-ja "$CM" check --lang=ja "$DIR/r5_invalid_escape.cm"
 # ---------- クロージャのキャプチャ変数書き込み診断（R4） ----------
 run_case r4-capture-assign-en "$CM" check "$DIR/r4_closure_capture_assign.cm"
 run_case r4-capture-assign-ja "$CM" check --lang=ja "$DIR/r4_closure_capture_assign.cm"
+
+# ---------- キャプチャ付きクロージャのキャスト拒否 ----------
+run_case capturing-closure-cast-en "$CM" check "$DIR/capturing-closure-cast.cm"
+run_case capturing-closure-cast-ja "$CM" check --lang=ja "$DIR/capturing-closure-cast.cm"
 
 # ---------- デフォルト引数の前パラメータ参照診断（R8） ----------
 run_case r8-default-arg-en "$CM" check "$DIR/r8_default_arg_param.cm"
