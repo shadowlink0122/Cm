@@ -30,8 +30,11 @@ while read -r pr sha; do
         fi
         read -r run_id status <<<"$run"
         if [ "$status" = "completed" ]; then
-            gh run rerun "$run_id" --repo "$REPO"
-            echo "PR #${pr} のゲート（run ${run_id}）を再実行しました"
+            if gh run rerun "$run_id" --repo "$REPO"; then
+                echo "PR #${pr} のゲート（run ${run_id}）を再実行しました"
+            else
+                echo "::warning::PR #${pr} のゲート（run ${run_id}）を再実行できませんでした（30日を超えた実行は再実行できないため、その場合はPRを更新して判定し直してください）"
+            fi
             break
         fi
         if [ "$SECONDS" -ge "$deadline" ]; then

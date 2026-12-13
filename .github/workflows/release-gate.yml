@@ -1,7 +1,7 @@
 # リリースPR（feature/vX.Y.Z → main）のマージゲート
 # ラベルP0/P1のissueとPR本文「## 関連Issue」節のissueが全てクローズされるまで失敗する
 # rulesetでこのジョブ（関連Issueゲート）をmainの必須チェックに指定し、未解決のままのマージを止める
-# issue側の変化（起票・クローズ・ラベル変更など）では release-gate-refresh.yml がこのワークフローの最新の実行を再実行する
+# issue側の変化（起票・クローズ・ラベル変更など）とissue自動クローズの完了時は、release-gate-refresh.yml がこのワークフローの最新の実行を再実行する
 # 判定の実処理は scripts/ci/release-gate.sh（ローカルでも PR_NUMBER=<番号> で同じ判定を再現できる）
 name: Release Gate
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # リリースPR（feature/vX.Y.Z → main）のマージ可否を関連issueの解決状況で判定する（rulesetの必須チェック「関連Issueゲート」の実処理）
 # 次のissueが1件でもopenなら失敗し、未解決のままmainへマージされるのを防ぐ
-#   - PR本文の「## 関連Issue」節で参照しているissue（PRへの参照、HTMLコメントとコード内の番号は対象外）
-#   - 優先度ラベル（既定はP0とP1）が付いたopenのissue（このリリースより新しいバージョンのマイルストーンを設定したものは次版送りとして除外する）
+#   - 優先度ラベル（既定はP0とP1）が付いたissue（優先度はラベルだけで決め、複数付いていれば最も重いものを使う）
+#   - PR本文の「## 関連Issue」節で参照しているissue（PRへの参照と、コードブロック・インラインコード・HTMLコメント内の番号は対象外）
+# このリリースより新しいバージョンのマイルストーンを設定したissueは、次版送りとしてどちらからも除外する
 # ローカル実行: PR_NUMBER=83 scripts/ci/release-gate.sh（gh auth login済みであること）
 set -euo pipefail
 
@@ -41,10 +42,40 @@ while :; do
     sleep 10
 done
 
-# 本文の「## 関連Issue」節（次の「## 」見出しまで）にある #番号 を収集する
-listed_json=$(jq -r '.body // "" | gsub("\r"; "") | gsub("<!--[\\s\\S]*?-->"; "") | gsub("```[\\s\\S]*?```"; "") | gsub("`[^`\n]*`"; "")' <<<"$pr_json" |
-    awk '/^## 関連Issue/ { in_section = 1; next } /^## / { in_section = 0 } in_section' |
-    { grep -oE '#[0-9]+' || true; } | tr -d '#' | jq -R 'tonumber' | jq -s 'unique')
+# 本文の「## 関連Issue」節（次のレベル1〜2の見出しまで）にある #番号 を集める
+# コードフェンス（```と~~~）の中は見出しも番号も読まないため、コード例の中の見出しで節が途切れることもない
+listed_json=$(jq -c '
+    def fence_open:
+        [capture("^ {0,3}(?<mark>`{3,}|~{3,})(?<info>.*)$")] | first
+        | if . != null and (.mark | startswith("`")) and (.info | contains("`")) then null else . end;
+    def fence_close($fence):
+        test("^ {0,3}" + $fence.mark[0:1] + "{" + ($fence.mark | length | tostring) + ",}[ \t]*$");
+    def heading:
+        [capture("^ {0,3}(?<marks>#{1,6})(?:[ \t]+(?<text>.*?))?[ \t]*$")] | first
+        | if . == null then null
+          else {level: (.marks | length), text: ((.text // "") | sub("(^|[ \t]+)#+$"; ""))} end;
+    def strip_inline_code: gsub("``.*?``"; "") | gsub("`[^`]*`"; "");
+    (.body // "")
+    | gsub("\r"; "")
+    | gsub("<!--[\\s\\S]*?-->"; "")
+    | split("\n")
+    | reduce .[] as $line ({fence: null, in_section: false, numbers: []};
+        . as $state
+        | if $state.fence != null then
+              (if ($line | fence_close($state.fence)) then .fence = null else . end)
+          else
+              ($line | fence_open) as $opened
+              | if $opened != null then .fence = $opened
+                else
+                    ($line | heading) as $h
+                    | if $h != null and $h.level <= 2 then
+                          .in_section = ($h.level == 2 and ($h.text | test("^関連\\s*[Ii]ssue")))
+                      elif $state.in_section then
+                          .numbers += [$line | strip_inline_code | scan("(?:^|[^A-Za-z0-9_/&#])#([0-9]+)") | .[0] | tonumber]
+                      else . end
+                end
+          end)
+    | .numbers | unique' <<<"$pr_json")
 
 # issue一覧は件数に比例して大きくなるため、コマンドライン引数の長さ上限に触れないよう標準入力でjqへ渡す
 issues_json=$(gh api --paginate "repos/$REPO/issues?state=all&per_page=100" \
@@ -67,25 +98,28 @@ result=$(jq \
     --arg version "$version" \
     --arg since "$since" '
     def semver: [capture("^v?(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)$") | [.a, .b, .c] | map(tonumber)] | first;
-    def any_priority:
-        ([.labels[] | select(test("^P[0-9]+$"))] | first)
-        // ([.title | capture("^\\[(?<p>P[0-9]+)\\]") | .p] | first);
-    def gate_priority: any_priority as $p | if $p != null and ($labels | index($p)) then $p else null end;
+    def priority_labels: [.labels[] | select(test("^P[0-9]+$"))];
+    def gate_priority:
+        priority_labels | map(select(. as $p | $labels | index($p) != null))
+        | sort_by(ltrimstr("P") | tonumber) | first;
+    def title_priority: [.title | capture("^\\[(?<p>P[0-9]+)\\]") | .p] | first;
     def is_listed: .number as $n | $listed | index($n) != null;
     def is_deferred: (.milestone | semver) as $m | $m != null and $m > ($version | semver);
     . as $issues
-    | [$issues[] | select(.is_pr | not) | . + {priority: gate_priority} | select(.priority != null)] as $prio
-    | [$prio[] | select(.state == "open" and (is_deferred | not))] as $open_prio
-    | [$issues[] | select(is_listed and .state == "open" and (.is_pr | not))
-       | . + {priority: (gate_priority // "本文記載")}] as $open_listed
+    | [$issues[] | select(.is_pr | not)] as $plain
+    | [$plain[] | . + {priority: gate_priority} | select(.priority != null)] as $prio
+    | [$plain[] | select(is_listed) | . + {priority: (gate_priority // "本文記載")}] as $listed_issues
+    | ([($prio + $listed_issues)[] | select(.state == "open")] | unique_by(.number)) as $open_targets
     | {
         version: $version,
         listed_count: ($listed | length),
-        blocking: ($open_prio + $open_listed | unique_by(.number)),
-        deferred: [$prio[] | select(.state == "open" and is_deferred and (is_listed | not))],
+        blocking: [$open_targets[] | select(is_deferred | not)],
+        deferred: [$open_targets[] | select(is_deferred)],
         unlisted: [$prio[] | select((is_listed | not) and (.state == "open" or ((.closed_at // "") > $since)))
                    | select(.state == "closed" or (is_deferred | not))],
-        missing: [$listed[] | select(. as $n | [$issues[].number] | index($n) | not)]
+        unlabeled: [$plain[] | select(.state == "open" and (priority_labels | length) == 0)
+                    | title_priority as $t | select($t != null and ($labels | index($t)) != null)],
+        missing: [$listed[] | select(. as $n | [$issues[].number] | index($n) == null)]
       }' <<<"$issues_json")
 
 report=$(jq -r '
@@ -96,7 +130,7 @@ report=$(jq -r '
     (if (.blocking | length) == 0
      then "- 判定: 合格（未解決の関連issueなし。本文記載 \(.listed_count)件）"
      else "- 判定: 不合格（未解決 \(.blocking | length)件。全てクローズされるまでマージできません）" end),
-    "- issueの起票やクローズなどの変更時はmainの再判定ワークフローがこのジョブを再実行する（手動で再実行しても判定を更新できる）",
+    "- issueの起票やクローズ、issue自動クローズの完了時は、mainの再判定ワークフローがこのジョブを再実行する（手動で再実行しても判定を更新できる）",
     (if (.blocking | length) > 0 then
         "", "### 未解決のissue",
         (.blocking | group_by(.priority)[] | "- \(.[0].priority)（\(length)件）", (.[] | item))
@@ -109,6 +143,10 @@ report=$(jq -r '
         "", "### PR本文の「関連Issue」節に未記載のissue（本文への追記が必要）",
         (.unlisted[] | "- #\(.number) \(.title | strip_prio)")
      else empty end),
+    (if (.unlabeled | length) > 0 then
+        "", "### 優先度ラベルがなくタイトルだけが対象の優先度のissue（ラベルの付け忘れの可能性。判定には使っていない）",
+        (.unlabeled[] | "- #\(.number) \(.title)")
+     else empty end),
     (if (.missing | length) > 0 then
         "", "### 本文に記載されているが存在しない番号",
         (.missing[] | "- #\(.)")
@@ -120,7 +158,11 @@ echo "$report" >>"$SUMMARY"
 
 unlisted_count=$(jq '.unlisted | length' <<<"$result")
 if [ "$unlisted_count" -gt 0 ]; then
-    echo "::warning::PR本文の「関連Issue」節に未記載のP0/P1 issueが${unlisted_count}件あります"
+    echo "::warning::PR本文の「関連Issue」節に未記載の優先度ラベル付きissueが${unlisted_count}件あります"
+fi
+unlabeled_count=$(jq '.unlabeled | length' <<<"$result")
+if [ "$unlabeled_count" -gt 0 ]; then
+    echo "::warning::優先度ラベルがなくタイトルだけが対象の優先度のissueが${unlabeled_count}件あります（ラベルを付けると判定対象になります）"
 fi
 blocking_count=$(jq '.blocking | length' <<<"$result")
 if [ "$blocking_count" -gt 0 ]; then
