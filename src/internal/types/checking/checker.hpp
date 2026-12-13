@@ -15,6 +15,7 @@
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
 #include "internal/base/source/module_range.hpp"
+#include "internal/syntax/ast/derivable.hpp"
 
 namespace cm {
 
@@ -315,6 +316,25 @@ class TypeChecker {
     // メソッド表へ演算子を書かないため）
     bool type_implements_operator(const ast::TypePtr& t, const std::string& op_symbol,
                                   const std::string& iface_name);
+
+    // インターフェース値の比較の拒否（実装はexpr/operator.cpp）。
+    // インターフェース値には組み込みの等値比較・順序比較の意味論が無く、放置するとバックエンドごとの素の表現比較（fat pointerの生バイト比較とペイロードの構造比較）が結果を分裂させる
+    // 型がインターフェース型（インターフェース値）か
+    bool is_interface_value_type(const ast::TypePtr& type) const;
+    // 組み込みの等値比較（配列・スライスの要素、ペイロード付きenumのペイロード、ユニオンの変種、構造体のフィールドを辿る構造比較）がインターフェース値へ到達するなら、そのインターフェース型名を返す（到達しなければ空文字列）。
+    // eq_impl_appliesは型がEq実装を持つ構造体ならそのoperator==が比較を担う位置（比較の起点・ユニオンの変種）か。配列要素・enumペイロード・構造体フィールドは組み込みの構造比較がoperator==を呼ばないためfalseで辿る
+    std::string interface_reached_by_builtin_eq(const ast::TypePtr& type,
+                                                bool eq_impl_applies = true);
+    // 比較演算子のオペランドがインターフェース値へ到達するなら診断してtrueを返す
+    bool reject_interface_comparison(const ast::BinaryExpr& binary, const ast::TypePtr& ltype,
+                                     const ast::TypePtr& rtype);
+    // Eq/Ordのderive（合成本体のフィールド比較）がインターフェース値の比較になるフィールド型なら拒否理由を返す（実装はauto_impl.cpp。該当しなければ空文字列）
+    std::string derive_interface_field_reason(const std::string& iface_name, const ast::TypePtr& t);
+    // インターフェース値の比較になるderiveのフィールドを構造体名の位置へ報告する（構造体・トレイト・フィールドの組ごとに1回）
+    void report_derive_interface_field(const ast::StructDecl& st, const std::string& iface_name,
+                                       const std::string& field_name);
+    // 非ジェネリック構造体のEq/Ordのderiveを、インターフェース名・演算子implが出揃った本体検査の段階で検証する（宣言順に依存させない）
+    void validate_derive_interface_fields(const ast::StructDecl& st);
     // R10: constジェネリックパラメータ（<N: const int>）は実体化未実装のため宣言時に明示診断で拒否する
     void reject_const_generic_params(const std::vector<ast::GenericParam>& params, Span span);
 
@@ -396,6 +416,8 @@ class TypeChecker {
     // 現在derive合成impl（#[__derived]）の本体をチェック中か。
     // 合成Eq本体のネスト構造体フィールド==はEq未実装でも許容する（コード生成が全バイト内容比較で処理する）
     bool in_derived_impl_body_ = false;
+    // インターフェース値の比較になるderiveのフィールドを報告済みの「構造体/トレイト/フィールド」（合成Ord本体は1フィールドを<と>で2回比較するため重複報告を抑止する）
+    std::unordered_set<std::string> reported_derived_interface_fields_;
 
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;
@@ -425,6 +447,8 @@ class TypeChecker {
 
     // enum定義のキャッシュ（Tagged Union用）
     std::unordered_map<std::string, const ast::EnumDecl*> enum_defs_;
+    // derive検証が参照するenum種別表（ソース展開器と同じ収集結果。宣言順に依存せず後方宣言のenumも含む）
+    ast::derivable::EnumKinds derive_enum_kinds_;
 
     // typedef定義のキャッシュ (エイリアス名 -> 実際の型)
     std::unordered_map<std::string, ast::TypePtr> typedef_defs_;
@@ -454,6 +478,10 @@ class TypeChecker {
 
     // ジェネリック関数の制約情報（関数名 → GenericParamリスト）
     std::unordered_map<std::string, std::vector<ast::GenericParam>> generic_function_constraints_;
+    // 境界なしの型パラメータの値を本体で比較しているジェネリック関数（関数名 → 型パラメータ名 → 比較演算子）。
+    // 呼び出し時にインターフェース値へ到達する型の束縛を拒否するために使う（check_generic_operator_boundsが記録する）
+    std::unordered_map<std::string, std::unordered_map<std::string, std::string>>
+        generic_unbounded_compare_ops_;
 
     // ジェネリック構造体の登録情報（構造体名 → ジェネリックパラメータリスト）
     std::unordered_map<std::string, std::vector<std::string>> generic_structs_;
@@ -485,6 +513,10 @@ class TypeChecker {
 
     // 式がキャプチャ付きクロージャ（ラムダ直書きまたはclosure_vars_の変数参照）か
     bool is_capturing_closure_expr(const ast::Expr& expr) const;
+
+    // ユーザー定義の関数やメソッドへの実引数がキャプチャ付きクロージャなら拒否する（非総称関数の引数渡しの拒否と同じ規則。組み込み高階メソッドは呼び出し側で対象外にする）
+    void reject_capturing_closure_arg(const ast::Expr& arg, size_t index,
+                                      const std::string& callee);
 
     // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う

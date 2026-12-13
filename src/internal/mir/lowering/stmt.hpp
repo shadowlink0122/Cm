@@ -31,7 +31,7 @@ class StmtLowering : public MirLoweringBase {
     void lower_let(const hir::HirLet& let, LoweringContext& ctx);
     // let文の初期化を下げる（宣言した名前をスコープへ登録する前に呼び、変数自身はlocalで直接参照する）
     void lower_let_init(const hir::HirLet& let, LocalId local, const hir::TypePtr& actual_type,
-                        LoweringContext& ctx);
+                        bool owns_value, LoweringContext& ctx);
 
     // 代入文のlowering
     void lower_assign(const hir::HirAssign& assign, LoweringContext& ctx);

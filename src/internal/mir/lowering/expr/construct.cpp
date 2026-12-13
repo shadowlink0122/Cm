@@ -1,6 +1,7 @@
 // MIR lowering - 構築式（構造体リテラル・配列リテラル・enum構築/ペイロード抽出）
 
 #include "internal/base/debug.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/expr.hpp"
 
 #include <memory>
@@ -250,6 +251,12 @@ LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, Lowe
 LocalId ExprLowering::lower_enum_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx) {
     debug_msg("MIR", "Lowering enum payload extract for variant: " + ep.variant_name);
 
+    if (ep.is_moved_from) {
+        if (auto moved = lower_moved_payload(ep, ctx)) {
+            return *moved;
+        }
+    }
+
     // scrutineeをlowering
     LocalId scrutinee_local = lower_expression(*ep.scrutinee, ctx);
 
@@ -269,6 +276,43 @@ LocalId ExprLowering::lower_enum_payload(const hir::HirEnumPayload& ep, Lowering
     ctx.push_statement(
         MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(payload_place))));
 
+    return result;
+}
+
+// match式の腕が束縛をそのまま返す・move式で取り出すときのペイロードの取り出し。
+// 照合対象の場所から直接読み、照合対象の所有者が破棄時に同じペイロードを再び破棄しないよう取り出し元をゼロ値へ戻す
+std::optional<LocalId> ExprLowering::lower_moved_payload(const hir::HirEnumPayload& ep,
+                                                         LoweringContext& ctx) {
+    if (!ep.scrutinee || !drop::drop_name_of(ctx, ep.payload_type) ||
+        !drop::is_place_chain(*ep.scrutinee)) {
+        return std::nullopt;
+    }
+    // 破棄グルーの対象外のenum（総称enum等）は所有者が破棄しないため、従来どおりの取り出しにする（場所化の前に判定し、添字式を二重に評価しない）
+    hir::TypePtr union_type =
+        ep.scrutinee->type ? ctx.resolve_typedef(ep.scrutinee->type) : nullptr;
+    if (union_type && union_type->kind == hir::TypeKind::Pointer) {
+        union_type =
+            union_type->element_type ? ctx.resolve_typedef(union_type->element_type) : nullptr;
+    }
+    if (!drop::drop_name_of(ctx, union_type)) {
+        return std::nullopt;
+    }
+    MirPlace scrutinee_place{0};
+    hir::TypePtr scrutinee_type;
+    if (!lower_place(ep.scrutinee.get(), ctx, scrutinee_place, scrutinee_type)) {
+        return std::nullopt;
+    }
+    // selfポインタ経由のmatchはderefしてからペイロードを射影する
+    hir::TypePtr place_type = scrutinee_type ? ctx.resolve_typedef(scrutinee_type) : nullptr;
+    if (place_type && place_type->kind == hir::TypeKind::Pointer) {
+        scrutinee_place.projections.push_back(PlaceProjection::deref());
+    }
+    MirPlace payload_place = scrutinee_place;
+    payload_place.projections.push_back(PlaceProjection::field(1));
+    LocalId result = ctx.new_temp(ep.payload_type);
+    ctx.push_statement(
+        MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(payload_place))));
+    drop::reset_to_zero(ctx, payload_place, ep.payload_type);
     return result;
 }
 

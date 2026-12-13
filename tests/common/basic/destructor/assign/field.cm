@@ -1,0 +1,71 @@
+import std::io::println;
+// フィールド・配列要素・selfのフィールドへのmove代入: 旧値を破棄してから書き込む
+// コンストラクタ内のフィールド代入は初期化として扱い、旧値（ゼロ値）を破棄しない
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Holder {
+    R r;
+}
+
+impl Holder {
+    self(int id) {
+        R init(id);
+        self.r = move init;
+    }
+
+    void replace(int id) {
+        R n(id);
+        self.r = move n;
+    }
+}
+
+struct Cell {
+    R r;
+}
+
+int main() {
+    {
+        Holder h(1);
+        h.replace(2);
+        R a(3);
+        h.r = move a;
+        println("held {h.r.id}");
+    }
+    println("--");
+    {
+        R[2] arr = [R{id: 4}, R{id: 5}];
+        R a(6);
+        arr[0] = move a;
+        println("arr {arr[0].id} {arr[1].id}");
+    }
+    println("--");
+    {
+        // 宣言のみのフィールドはゼロ値を保持しており、上書き前にゼロ値として破棄される
+        R a(7);
+        Cell c;
+        c.r = move a;
+        println("cell {c.r.id}");
+    }
+    println("--");
+    for (int i = 8; i < 10; i++) {
+        R a(i);
+        Cell c;
+        c.r = move a;
+        println("loop cell {c.r.id}");
+    }
+    println("end");
+    return 0;
+}

@@ -3,6 +3,7 @@
 #include "internal/base/mangle.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 #include "lowering.hpp"
@@ -16,8 +17,9 @@
 namespace cm::mir {
 
 // 演算子実装のlowering
-std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorImpl& op_impl,
-                                                         const std::string& type_name) {
+std::unique_ptr<MirFunction> MirLowering::lower_operator(
+    const hir::HirOperatorImpl& op_impl, const std::string& type_name,
+    const std::vector<hir::HirGenericParam>& generic_params) {
     std::string op_name;
     switch (op_impl.op) {
         case hir::HirOperatorKind::Eq:
@@ -99,6 +101,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     ctx.tagged_union_names = &tagged_union_names;
     ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称演算子implの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // selfパラメータを登録（値型として - 呼び出し側が参照を渡す）。
     // ジェネリックimpl（type_name="Wrap<T>"等）は基底名で型付けする。型引数付きの名前のままだと
@@ -213,6 +219,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     ctx.tagged_union_names = &tagged_union_names;
     ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称関数・総称implメソッドの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : func.generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // デストラクタを持つ型の情報をコンテキストに渡す
     for (const auto& type_name : types_with_destructor) {
@@ -377,47 +387,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     return mir_func;
 }
 
-// デストラクタ呼び出しを生成
+// デストラクタ呼び出しを生成（暗黙の関数終端。明示returnと同じくselfを参照渡しする共通実装を使う）
 void MirLowering::emit_destructors(LoweringContext& ctx) {
-    auto destructor_vars = ctx.get_all_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
-        // ネストジェネリック型名の正規化（Vector<int> → Vector__int）
-        std::string normalized_name = type_name;
-        if (normalized_name.find('<') != std::string::npos) {
-            std::string result;
-            for (char c : normalized_name) {
-                if (c == '<' || c == '>') {
-                    if (c == '<')
-                        result += "__";
-                } else if (c == ',' || c == ' ') {
-                    // カンマと空白は省略
-                } else {
-                    result += c;
-                }
-            }
-            normalized_name = result;
-        }
-        std::string dtor_name = normalized_name + "__dtor";
-
-        // デストラクタ呼び出しを生成
-        std::vector<MirOperandPtr> args;
-        args.push_back(MirOperand::copy(MirPlace{local_id}));
-
-        BlockId success_block = ctx.new_block();
-
-        auto func_operand = MirOperand::function_ref(dtor_name);
-        auto call_term = std::make_unique<MirTerminator>();
-        call_term->kind = MirTerminator::Call;
-        call_term->data = MirTerminator::CallData{std::move(func_operand),
-                                                  std::move(args),
-                                                  std::nullopt,  // void戻り値
-                                                  success_block,
-                                                  std::nullopt,
-                                                  "",
-                                                  "",
-                                                  false};  // 通常の関数呼び出し
-        ctx.set_terminator(std::move(call_term));
-        ctx.switch_to_block(success_block);
+    for (const auto& [local_id, type_name] : ctx.get_all_destructor_vars()) {
+        drop::emit_drop_registered(ctx, local_id, type_name);
     }
 }
 
@@ -502,7 +475,7 @@ void MirLowering::lower_impl(const hir::HirImpl& impl) {
             continue;
 
         // 専用のlowering関数を使用
-        auto mir_func = lower_operator(*op_impl, type_name);
+        auto mir_func = lower_operator(*op_impl, type_name, impl.generic_params);
         if (mir_func) {
             debug_msg("MIR", "Lowered operator: " + mir_func->name);
 

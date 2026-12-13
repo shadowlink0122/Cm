@@ -361,6 +361,9 @@ void TypeChecker::check_declaration(ast::Decl& decl) {
 
         generic_context_.clear();
 
+        // Eq/Ordのderiveがインターフェース値の比較になるフィールドを持たないか検証する（後方で宣言されたインターフェース・演算子implも見えるよう本体検査の段階で行う）
+        validate_derive_interface_fields(*st);
+
         bool is_css_struct =
             std::find(st->auto_impls.begin(), st->auto_impls.end(), "Css") != st->auto_impls.end();
         if (is_css_struct) {

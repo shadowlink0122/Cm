@@ -1,0 +1,26 @@
+// インターフェース値同士の順序比較（<）は型検査エラー。
+// 従来はjit/native/wasmがfat pointerの生バイト順、jsがオブジェクトの素の比較になり、結果がバックエンド間で分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 2};
+    I a = s1;
+    I b = s2;
+    println("{a < b}");
+    return 0;
+}

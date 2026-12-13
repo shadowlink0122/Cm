@@ -1,0 +1,39 @@
+// インターフェース値を含む型でも、インターフェース値どうしの比較にならない比較は受理され、全バックエンドで同じ結果になる。
+// enumのバリアント名との比較はタグだけを比較し、ユニオンと他の変種の値との比較はその変種のときだけ値を比較する
+import std::io::println;
+
+interface Shape {
+    int id();
+}
+
+struct Circle {
+    int r;
+}
+
+impl Circle for Shape {
+    int id() {
+        return self.r;
+    }
+}
+
+enum Slot {
+    Empty,
+    Filled(Shape)
+}
+
+typedef Value = Shape | int;
+
+int main() {
+    Circle c1 = Circle{r: 1};
+    Shape a = c1;
+    Slot s = Slot::Filled(a);
+    Slot e = Slot::Empty;
+    println("{s == Slot::Empty} {e == Slot::Empty} {s != Slot::Empty}");
+    Option<Shape> o1 = Option::Some(a);
+    Option<Shape> o2 = Option::None;
+    println("{o1 == Option::None} {o2 == Option::None} {o1 != Option::None}");
+    Value v1 = a;
+    Value v2 = 5;
+    println("{v1 == 5} {v2 == 5} {v2 != 7}");
+    return 0;
+}

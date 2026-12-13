@@ -134,6 +134,10 @@ class HirLowering {
     // 型サイズ計算（sizeof用）
     int64_t calculate_type_size(const TypePtr& type);
     int64_t calculate_type_align(const TypePtr& type);
+    // sizeof/alignof用: 型名が指すenum宣言を引く（__TaggedUnion_接頭辞と型引数表記を剥がして照合し、enumでなければnullptr）
+    const ast::EnumDecl* find_enum_decl(const TypePtr& type) const;
+    // sizeof用: enum型のサイズ（ペイロード無しはint、ペイロード付きはタグ付きユニオンの実レイアウト）
+    int64_t calculate_enum_size(const ast::EnumDecl& en, const TypePtr& type);
 
     // typedefエイリアスを実体型へ再帰解決する（matchペイロード束縛型の決定用）
     TypePtr resolve_typedef_alias(const TypePtr& type) const;

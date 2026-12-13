@@ -1,0 +1,49 @@
+import std::io::println;
+// 明示dtorを持つ構造体の破棄: 本体の実行後にdtor持ちフィールドが宣言の逆順に破棄される（本体の早期returnでも連鎖する）
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Pair {
+    R x;
+    R y;
+    int tag;
+}
+
+impl Pair {
+    ~self() {
+        println("Dpair {self.tag}");
+        if (self.tag == 0) {
+            return;
+        }
+        println("Dpair end");
+    }
+}
+
+int main() {
+    {
+        R a(1);
+        R b(2);
+        Pair p = Pair{x: move a, y: move b, tag: 1};
+        println("body");
+    }
+    {
+        R a(3);
+        R b(4);
+        Pair p = Pair{x: move a, y: move b, tag: 0};
+        println("body");
+    }
+    println("end");
+    return 0;
+}

@@ -429,7 +429,12 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".replace(/[A-Z]/g, (c) => c.toLowerCase())";
     }
     if (name == "__builtin_string_trim" && argStrs.size() >= 1) {
-        return argStrs[0] + ".trim()";
+        // 除去する空白はスペースと\t・\n・\v・\f・\r（std::strings::chars::is_spaceと同じ集合）に限定し、NBSPやU+3000等のUnicode空白も除去するString.prototype.trimは使わずにnative/wasmと揃える
+        // 末尾側も線形走査にして、正規表現による末尾空白除去の二乗時間を避ける
+        const std::string ws = "\" \\t\\n\\v\\f\\r\"";
+        return "((s) => { let a = 0; let b = s.length; while (a < b && " + ws +
+               ".includes(s.charAt(a))) a++; while (b > a && " + ws +
+               ".includes(s.charAt(b - 1))) b--; return s.slice(a, b); })(" + argStrs[0] + ")";
     }
     if (name == "__builtin_string_startsWith" && argStrs.size() >= 2) {
         return argStrs[0] + ".startsWith(" + argStrs[1] + ")";
@@ -456,11 +461,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_str_concat(" + argStrs[0] + ", " + argStrs[1] + ")";
     }
     if (name == "__builtin_string_first" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(0) : 0)";
+        // first()はcharAt(0)と同じ規則（先頭コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        return "((cp) => (cp === undefined || cp > 0x7F ? 0 : cp))((" + argStrs[0] +
+               ").codePointAt(0))";
     }
     if (name == "__builtin_string_last" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(" + argStrs[0] +
-               ".length - 1) : 0)";
+        // last()はcharAt(len() - 1)と同じ規則（末尾コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        // 末尾のUTF-16単位がASCIIならそれ自体が末尾コードポイントで、下位サロゲートや非ASCIIは0になる（空文字列はcharCodeAtのNaNで0）
+        return "((s) => { const c = s.charCodeAt(s.length - 1); return c <= 0x7F ? c : 0; })(" +
+               argStrs[0] + ")";
     }
 
     // 配列メソッド
@@ -634,8 +643,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").forEach((x) => " + argStrs[2] + "(x))";
     }
     if (name == "cm_slice_push_blob" && argStrs.size() >= 2) {
-        // blob push: 参照が {__arr, __idx} 形式（ユニオン等のboxed値）なら指し先を、オブジェクト直接参照（構造体ローカルの&）ならそのままpushする
-        return "__cm_unwrap(" + argStrs[0] + ").push(__cm_deref(" + argStrs[1] + "))";
+        // blob push: 値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）でポインタの指し先を型駆動で値コピーした格納値
+        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "cm_slice_get_element_ptr" && argStrs.size() >= 2) {
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
@@ -695,8 +704,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] = " + argStrs[2] + ")";
     }
     if (name == "cm_slice_push_slice" && argStrs.size() >= 2) {
-        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、JSも参照pushではなく1段の配列コピーを格納して意味論を揃える
-        return "__cm_unwrap(" + argStrs[0] + ").push([...__cm_unwrap(" + argStrs[1] + ")])";
+        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）で作った内側スライスの複製（集約要素は要素ごとに値コピー済み）
+        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "malloc" && argStrs.size() >= 1) {
         return "{value: 0}";

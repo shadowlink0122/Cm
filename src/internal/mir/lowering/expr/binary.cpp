@@ -1,6 +1,7 @@
 // MIR lowering - 二項演算式
 
 #include "internal/base/debug.hpp"
+#include "internal/mir/lowering/drop/overwrite.hpp"
 #include "internal/mir/lowering/expr.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
@@ -604,8 +605,17 @@ std::optional<LocalId> ExprLowering::try_lower_assign_array_literal_unroll(
             auto lhs_opt = ctx.resolve_variable((*var_ref)->name);
             if (lhs_opt) {
                 MirPlace base_place{*lhs_opt};
-                for (size_t i = 0; i < arr_lit.elements.size(); ++i) {
-                    LocalId elem_value = lower_expression(*arr_lit.elements[i], ctx);
+                // 要素を全て評価してから旧値を破棄して書き込む（右辺が旧要素を読む場合も書き込み前の値を使う）
+                std::vector<LocalId> elem_values;
+                elem_values.reserve(arr_lit.elements.size());
+                for (const auto& element : arr_lit.elements) {
+                    elem_values.push_back(lower_expression(*element, ctx));
+                }
+                if (!elem_values.empty()) {
+                    drop::drop_before_overwrite(ctx, base_place, nullptr);
+                }
+                for (size_t i = 0; i < elem_values.size(); ++i) {
+                    LocalId elem_value = elem_values[i];
 
                     // インデックス用の定数を変数に格納
                     LocalId idx_local = ctx.new_temp(hir::make_int());
@@ -804,6 +814,8 @@ LocalId ExprLowering::lower_assign(const hir::HirBinary& bin, LoweringContext& c
         // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する（B2）
         (void)rhs_resolved;
         rhs_value = ctx.coerce_to_expected(rhs_value, lhs_resolved);
+        // 所有中の変数・selfのフィールド/要素は右辺の評価後・書き込み前に旧値を破棄する
+        drop::drop_before_overwrite(ctx, place, lhs_resolved);
         ctx.push_statement(
             MirStatement::assign(place, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
         return rhs_value;

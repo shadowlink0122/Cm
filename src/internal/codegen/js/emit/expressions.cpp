@@ -335,73 +335,18 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             if (!data.place.projections.empty()) {
                 const auto& lastProj = data.place.projections.back();
                 if (lastProj.kind == mir::ProjectionKind::Index) {
-                    // 配列のベースを取得（indexプロジェクション前まで）
-                    std::string base = getLocalVarName(func, data.place.local);
-                    if (boxed_locals_.count(data.place.local)) {
-                        base += "[0]";
-                    }
-                    // index前のプロジェクションを適用
-                    for (size_t i = 0; i < data.place.projections.size() - 1; ++i) {
-                        const auto& proj = data.place.projections[i];
-                        if (proj.kind == mir::ProjectionKind::Field) {
-                            hir::TypePtr currentType = nullptr;
-                            if (data.place.local < func.locals.size()) {
-                                currentType = func.locals[data.place.local].type;
-                            }
-                            if (currentType && currentType->kind == TypeKind::Struct) {
-                                const auto* st = findStructDef(*currentType);
-                                if (st && proj.field_id < st->fields.size()) {
-                                    base +=
-                                        "." + sanitizeIdentifier(st->fields[proj.field_id].name);
-                                }
-                            }
-                        } else if (proj.kind == mir::ProjectionKind::Deref) {
-                            // 構造体ポインタのDerefはno-op
-                        }
-                    }
-                    // インデックス値（inline_values_フォールバック付き）
-                    std::string idxStr;
-                    auto it_idx = inline_values_.find(lastProj.index_local);
-                    if (it_idx != inline_values_.end()) {
-                        idxStr = it_idx->second;
-                    } else {
-                        idxStr = getLocalVarName(func, lastProj.index_local);
-                    }
-                    return "{__arr: " + base + ", __idx: " + idxStr + "}";
+                    hir::TypePtr baseType;
+                    std::string base = emitRefBase(data.place, func, baseType);
+                    return "{__arr: " + base +
+                           ", __idx: " + emitIndexLocal(lastProj.index_local, func) + "}";
                 }
             }
             // 構造体フィールドへのRef（&p.x）→ {__arr: 親オブジェクト, __idx: "フィールド名"}
             // 文字列キーでも obj[key] で読み書きできるため、配列要素ポインタと同一のデリファレンス経路（.__arr[.__idx]）がそのまま機能する
             if (!data.place.projections.empty() &&
                 data.place.projections.back().kind == mir::ProjectionKind::Field) {
-                std::string base = getLocalVarName(func, data.place.local);
-                if (boxed_locals_.count(data.place.local)) {
-                    base += "[0]";
-                }
-                hir::TypePtr currentType = nullptr;
-                if (data.place.local < func.locals.size()) {
-                    currentType = func.locals[data.place.local].type;
-                }
-                // 最後のFieldの手前までを辿る（ネストフィールド・ポインタ経由に対応）
-                for (size_t i = 0; i + 1 < data.place.projections.size(); ++i) {
-                    const auto& proj = data.place.projections[i];
-                    if (proj.kind == mir::ProjectionKind::Deref) {
-                        // JSでは構造体ポインタはオブジェクト参照そのものなのでno-op
-                        if (currentType && (currentType->kind == TypeKind::Pointer ||
-                                            currentType->kind == TypeKind::Reference)) {
-                            currentType = currentType->element_type;
-                        }
-                        continue;
-                    }
-                    if (proj.kind == mir::ProjectionKind::Field && currentType &&
-                        currentType->kind == TypeKind::Struct) {
-                        const auto* st = findStructDef(*currentType);
-                        if (st && proj.field_id < st->fields.size()) {
-                            base += "." + sanitizeIdentifier(st->fields[proj.field_id].name);
-                            currentType = st->fields[proj.field_id].type;
-                        }
-                    }
-                }
+                hir::TypePtr currentType;
+                std::string base = emitRefBase(data.place, func, currentType);
                 // 最後のFieldはキーとして返す
                 const auto& lastProj = data.place.projections.back();
                 if (currentType && currentType->kind == TypeKind::Struct) {
@@ -424,7 +369,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             std::string operand = emitOperand(*data.operand, func);
 
             // インターフェースupcast（MIRのiface_upcast構築物）: {data, vtable}のfatオブジェクトを構築する。
-            // JSはGC参照のためboxing・ポインタ/値の区別は不要（dataは同一オブジェクト参照）
+            // ポインタupcastは既存ストレージを指すためdataは同一オブジェクト参照のまま包む。
+            // 値upcast（boxed）はネイティブがペイロードをヒープへ複製して包むため、JSも値コピーを包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全interface値が同じdataを共有する）
             if (!data.iface_concrete.empty() && data.target_type) {
                 std::string ifaceName = data.target_type->name;
                 if (data.iface_from_pointer && data.target_type->element_type) {
@@ -432,7 +378,11 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
                 std::string vtableName = sanitizeIdentifier(data.iface_concrete) + "_" +
                                          sanitizeIdentifier(ifaceName) + "_vtable";
-                return "{ data: " + operand + ", vtable: " + vtableName + " }";
+                std::string payload = operand;
+                if (!data.iface_from_pointer && data.iface_boxed) {
+                    payload = storedValueCopyExpr(getOperandType(*data.operand, func), operand);
+                }
+                return "{ data: " + payload + ", vtable: " + vtableName + " }";
             }
 
             // ユニオン型の実行時型判別 (expr is Type):
@@ -468,10 +418,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 hir::TypePtr tgtResolved = resolveUnionAlias(data.target_type);
                 if (tgtResolved && tgtResolved->kind == TypeKind::Union &&
                     (!srcType || srcType->kind != TypeKind::Union)) {
-                    // ユニオン構築: 変種タグを付けてbox化
+                    // ユニオン構築: 変種タグを付けてbox化する。
+                    // ペイロードはネイティブと同じく値として複製して包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全ユニオン値が同じペイロードを共有する）
                     int tag = computeUnionTag(tgtResolved, srcType);
                     if (tag >= 0) {
-                        return "{ field0: " + std::to_string(tag) + ", field1: " + operand + " }";
+                        return "{ field0: " + std::to_string(tag) +
+                               ", field1: " + storedValueCopyExpr(srcType, operand) + " }";
                     }
                     // タグ不明（型情報欠落）は従来どおり生値
                     return operand;
@@ -966,6 +918,59 @@ std::string JSCodeGen::emitPlace(const mir::MirPlace& place, const mir::MirFunct
     }
 
     return result;
+}
+
+std::string JSCodeGen::emitRefBase(const mir::MirPlace& place, const mir::MirFunction& func,
+                                   hir::TypePtr& base_type) {
+    std::string base = getLocalVarName(func, place.local);
+    if (boxed_locals_.count(place.local)) {
+        base += "[0]";
+    }
+    base_type = place.local < func.locals.size() ? func.locals[place.local].type : nullptr;
+    for (size_t i = 0; i + 1 < place.projections.size(); ++i) {
+        const auto& proj = place.projections[i];
+        switch (proj.kind) {
+            case mir::ProjectionKind::Deref: {
+                if (!base_type || (base_type->kind != TypeKind::Pointer &&
+                                   base_type->kind != TypeKind::Reference)) {
+                    break;
+                }
+                // 構造体ポインタはemitPlaceと同じく__cm_derefで指し先を取り出す（オブジェクトの直接参照はそのまま、{__arr, __idx}のポインタオブジェクトは指し先の構造体になる）。
+                // 配列等へのポインタは指し先の値そのものを保持するため何もしない
+                if (base_type->element_type && base_type->element_type->kind == TypeKind::Struct) {
+                    base = "__cm_deref(" + base + ")";
+                }
+                base_type = base_type->element_type;
+                break;
+            }
+            case mir::ProjectionKind::Field: {
+                const auto* st = (base_type && base_type->kind == TypeKind::Struct)
+                                     ? findStructDef(*base_type)
+                                     : nullptr;
+                if (st && proj.field_id < st->fields.size()) {
+                    base += "." + sanitizeIdentifier(st->fields[proj.field_id].name);
+                    base_type = st->fields[proj.field_id].type;
+                } else {
+                    base_type = nullptr;
+                }
+                break;
+            }
+            case mir::ProjectionKind::Index: {
+                base += "[" + emitIndexLocal(proj.index_local, func) + "]";
+                base_type = base_type ? base_type->element_type : nullptr;
+                break;
+            }
+        }
+    }
+    return base;
+}
+
+std::string JSCodeGen::emitIndexLocal(mir::LocalId index_local, const mir::MirFunction& func) {
+    auto it = inline_values_.find(index_local);
+    if (it != inline_values_.end()) {
+        return it->second;
+    }
+    return getLocalVarName(func, index_local);
 }
 
 std::string JSCodeGen::emitConstant(const mir::MirConstant& constant) {

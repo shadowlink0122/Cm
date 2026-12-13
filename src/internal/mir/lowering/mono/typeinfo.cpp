@@ -1,6 +1,7 @@
 // 単相化 - 型名の正規化・特殊化名の生成・特殊化型のサイズ/アライメント計算
 
 #include "internal/base/debug.hpp"
+#include "internal/base/taggedunion.hpp"
 #include "internal/base/target.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/mono/internal.hpp"
@@ -313,10 +314,9 @@ int64_t Monomorphization::calculate_specialized_type_align(const hir::TypePtr& t
             if (is_interface_type(type->name)) {
                 return cm::interface_fat_ptr_align();
             }
-            // ペイロード付きenum（タグ付きユニオン {i32, [N x i8]}）のアライメントはUnionと同じ4
-            if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name);
-                e && e->is_tagged_union()) {
-                return 4;
+            // enumはタグ付きユニオン {i32, [N x i8]}・ペイロード無しのint（i32）のどちらもアライメント4
+            if (layout::find_tagged_enum_def(mir_enums_, type->name)) {
+                return cm::tagged_union::kAlign;
             }
             // 特殊化名・型引数を考慮した置換済みフィールド型で計算する（sizeと同一基準）
             auto fields = resolve_struct_field_types(type);
@@ -385,8 +385,11 @@ int64_t Monomorphization::calculate_specialized_type_size(const hir::TypePtr& ty
             // ペイロード付きenum（タグ付きユニオン {i32 tag, [N x i8] payload}）はenum定義からallocサイズを計算する。
             // 従来は__TaggedUnion_名がresolve_struct_field_typesで解決できずフォールバックの8になり、
             // 特殊化内のcm_slice_new再計算が初期loweringの正しいストライドを8で上書きしてペイロードが切り捨てられていた
-            if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name);
-                e && e->is_tagged_union()) {
+            if (const MirEnum* e = layout::find_tagged_enum_def(mir_enums_, type->name)) {
+                if (!e->is_tagged_union()) {
+                    // ペイロード無しenumはcodegenでint（i32）として表現される（構造体フォールバックの8はEntry<K, enum>等の確保サイズを実ストライドからずらしていた）
+                    return 4;
+                }
                 return layout::tagged_union_size_of(
                     *e,
                     [this](const hir::TypePtr& ft) { return calculate_specialized_type_size(ft); },

@@ -1,0 +1,14 @@
+// 組み込みOptionのフィールドを持つ構造体のOrd導出は、cm checkと同じくderive検証の診断で拒否される
+// 従来はcm runとcm compileが展開して受理し、順序比較が意味のない結果（a < bとb < aがともにfalse）を返していた
+import std::io::println;
+
+struct Item with Ord {
+    Option<int> label;
+}
+
+int main() {
+    Item a = { label: Option::Some(1) };
+    Item b = { label: Option::Some(2) };
+    println("{a < b} {b < a}");
+    return 0;
+}

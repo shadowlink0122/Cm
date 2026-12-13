@@ -246,6 +246,7 @@ set(CM_AST_SOURCES
     src/internal/syntax/ast/typekey.cpp
     src/internal/syntax/ast/convkind.cpp
     src/internal/syntax/ast/nested.cpp
+    src/internal/syntax/ast/derivable.cpp
 )
 # メッセージi18nカタログ本文テーブル（i18n::msg/msgf を使うターゲットは必ずリンクする）
 # 型検査（cm本体と回帰テストターゲットで共有。型情報に依存するMIR loweringの検証に必要）
@@ -317,6 +318,9 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/auto_impl/compare.cpp
     src/internal/mir/lowering/auto_impl/css.cpp
     src/internal/mir/lowering/auto_impl/debug.cpp
+    src/internal/mir/lowering/drop/glue.cpp
+    src/internal/mir/lowering/drop/overwrite.cpp
+    src/internal/mir/lowering/drop/synth.cpp
     src/internal/mir/lowering/impl.cpp
     src/internal/mir/lowering/mono/scan.cpp
     src/internal/mir/lowering/mono/specialize.cpp
@@ -1024,11 +1028,15 @@ if(BUILD_TESTING)
             ${CM_LEXER_SOURCES}
             ${CM_AST_SOURCES}
             ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
             ${CM_I18N_SOURCES}
         )
         set_target_properties(derive_expansion_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        # 型検査だけの経路と展開後の経路の判定一致を検証するCmソースを tests/regression/cases/derive_expansion/ から読み込む
+        target_compile_definitions(derive_expansion_test PRIVATE
+            CM_DERIVE_EXPANSION_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/derive_expansion")
         target_include_directories(derive_expansion_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
-        target_link_libraries(derive_expansion_test gtest_main)
+        target_link_libraries(derive_expansion_test gtest_main cm_frontend)
         gtest_discover_tests(derive_expansion_test PROPERTIES LABELS "regression")
 
         # Unit tests - レイアウト問い合わせAPI（layout-query-unification。スライス格納/配列実ストライドの2意味論）
@@ -1088,6 +1096,15 @@ if(BUILD_TESTING)
         target_include_directories(mir_pass_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(mir_pass_test gtest_main cm_frontend)
         gtest_discover_tests(mir_pass_test PROPERTIES LABELS "unit")
+
+        # Unit tests - JSコード生成の出力器JSEmitter（ヘッダーのみのため、テスト本体だけをビルドする）
+        add_executable(js_emitter_test
+            tests/unit/codegen/js/emitter_test.cpp
+        )
+        set_target_properties(js_emitter_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(js_emitter_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(js_emitter_test gtest_main)
+        gtest_discover_tests(js_emitter_test PROPERTIES LABELS "unit")
 
         # Integration tests - MIR Interpreter (disabled until MirBuilder is implemented)
         # add_executable(mir_interpreter_test

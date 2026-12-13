@@ -77,15 +77,17 @@ void cm_slice_free(void* slice_ptr) {
     CM_RT_FREE(slice);
 }
 
+// 文字列のバイト長（format.c定義。ヘッダ付き文字列は埋め込みNULを含む全長、ヘッダ無しはstrlen）
+size_t cm_string_byte_len(const char* s);
+
 // 文字列のコードポイント列をuint(i32)スライスで返す（H9のchars()。for-in列挙用の実体化スライス）
 void* __builtin_string_chars(const char* str) {
-    // コードポイント数を数える（継続バイト0b10xxxxxxを除外）
+    // コードポイント数を数える（継続バイト0b10xxxxxxを除外）。走査はヘッダのバイト長境界で行い、埋め込みNULも1コードポイントとして数える
+    const size_t blen = str ? cm_string_byte_len(str) : 0;
     int64_t n = 0;
-    if (str) {
-        for (const unsigned char* p = (const unsigned char*)str; *p; p++) {
-            if ((*p & 0xC0) != 0x80) {
-                n++;
-            }
+    for (size_t i = 0; i < blen; i++) {
+        if ((((const unsigned char*)str)[i] & 0xC0) != 0x80) {
+            n++;
         }
     }
     CmSlice* slice = (CmSlice*)cm_slice_new(sizeof(int32_t), n > 0 ? n : 1);
@@ -96,7 +98,8 @@ void* __builtin_string_chars(const char* str) {
     int64_t idx = 0;
     if (str) {
         const unsigned char* p = (const unsigned char*)str;
-        while (*p && idx < n) {
+        const unsigned char* p_end = p + blen;
+        while (p < p_end && idx < n) {
             unsigned char b0 = *p;
             uint32_t cp = 0;
             int adv = 1;
@@ -1168,7 +1171,7 @@ CM_DEFINE_CMP(f32, float)
 CM_DEFINE_CMP(f64, double)
 #undef CM_DEFINE_CMP
 
-// 文字列（char*）要素の比較（cm_strcmpに依存せず自前でバイト比較する）
+// 文字列（char*）要素の比較（ヘッダのバイト長境界で全バイトを符号なし比較し、埋め込みNULで打ち切らない。共通部分が等しければ短い方が前）
 static int cm_slice_cmp_str(const void* a, const void* b) {
     const char* sa = *(const char* const*)a;
     const char* sb = *(const char* const*)b;
@@ -1178,11 +1181,18 @@ static int cm_slice_cmp_str(const void* a, const void* b) {
         return -1;
     if (!sb)
         return 1;
-    while (*sa && (*sa == *sb)) {
-        sa++;
-        sb++;
+    const size_t la = cm_string_byte_len(sa);
+    const size_t lb = cm_string_byte_len(sb);
+    const size_t n = la < lb ? la : lb;
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char ca = (unsigned char)sa[i];
+        const unsigned char cb = (unsigned char)sb[i];
+        if (ca != cb)
+            return (int)ca - (int)cb;
     }
-    return (int)(unsigned char)*sa - (int)(unsigned char)*sb;
+    if (la == lb)
+        return 0;
+    return la < lb ? -1 : 1;
 }
 
 // 与えられた比較関数でソートしたコピーを返す共通処理

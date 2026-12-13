@@ -1,0 +1,98 @@
+import std::io::println;
+// ポインタの先（enumのメソッドのself）や構造体のフィールド（self.s・b.s）を照合対象にしたペイロードの参照とmove
+// 束縛は照合対象のペイロードを参照するだけで、moveで取り出した場合は取り出し元にゼロ値が残り、所有者の破棄でゼロ値に対してdtorが走る
+struct R {
+    int id;
+}
+
+impl R {
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+enum Slot {
+    Empty,
+    Full(R),
+    Count(int)
+}
+
+impl Slot {
+    int peek() {
+        match (self) {
+            Slot::Full(r) => {
+                return r.id;
+            }
+            _ => {
+                return -1;
+            }
+        }
+    }
+
+    R take() {
+        return match (self) {
+            Slot::Full(r) => r,
+            _ => R{id: 0},
+        };
+    }
+}
+
+struct Box {
+    Slot s;
+}
+
+impl Box {
+    R take() {
+        return match (self.s) {
+            Slot::Full(r) => r,
+            _ => R{id: 0},
+        };
+    }
+}
+
+void consume(R r) {
+    println("consume {r.id}");
+}
+
+int main() {
+    {
+        Slot s = Slot::Full(R{id: 1});
+        println("peek {s.peek()}");
+    }
+    println("--");
+    {
+        Slot s = Slot::Full(R{id: 2});
+        R t = s.take();
+        println("took {t.id}");
+    }
+    println("--");
+    {
+        Box b = Box{s: Slot::Full(R{id: 3})};
+        R t = b.take();
+        println("box took {t.id}");
+    }
+    println("--");
+    {
+        Box b = Box{s: Slot::Full(R{id: 4})};
+        R t = match (b.s) {
+            Slot::Full(r) => r,
+            _ => R{id: 0},
+        };
+        println("field took {t.id}");
+    }
+    println("--");
+    {
+        Box b = Box{s: Slot::Full(R{id: 5})};
+        match (b.s) {
+            Slot::Full(r) => {
+                consume(move r);
+            }
+            _ => {
+                println("other");
+            }
+        }
+        println("after field move");
+    }
+    println("end");
+    return 0;
+}

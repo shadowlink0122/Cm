@@ -3,8 +3,10 @@
 #include "internal/base/debug.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/mir/lowering/stmt.hpp"
+#include "internal/mir/lowering/zero.hpp"
 #include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
@@ -205,11 +207,33 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
     }
 
     // 初期化は宣言した名前を登録する前に下げる（型検査と同じく、初期化子の中の同名の参照は宣言より前に見えていた外側の変数を指す）
-    // 先に登録すると、外側の変数をシャドーする宣言の初期化子（int v = v + 1; や for (int v in v) の要素取得）が未初期化の自分自身を読んでしまう
-    lower_let_init(let, local, actual_type, ctx);
+    // 先に登録すると、グローバル変数と同名の宣言の初期化子（int g = g + 1; や for (int items in items) の要素取得）が未初期化の自分自身を読んでしまう
+
+    // 場所式のmatch対象（h.opt等）を束縛した一時・matchの変数パターンは照合対象の値の複製で所有しない。
+    // 実体の場所を記録して破棄登録せず、実体の所有者だけが破棄する（複製も破棄すると二重破棄になる）
+    bool owns_value = true;
+    bool bound_as_view = false;
+    if (drop::is_view_binding(ctx, let)) {
+        owns_value = false;
+        MirPlace source{0};
+        hir::TypePtr source_type;
+        if (expr_lowering->lower_place(let.init.get(), ctx, source, source_type)) {
+            ctx.push_statement(
+                MirStatement::assign(MirPlace{local}, MirRvalue::use(MirOperand::copy(source))));
+            drop::record_borrowed(ctx, local, source);
+            bound_as_view = true;
+        }
+    }
+    if (!bound_as_view) {
+        lower_let_init(let, local, actual_type, owns_value, ctx);
+    }
 
     // 変数をスコープに登録
     ctx.register_variable(let.name, local);
+    // 実体の場所から複製した束縛は、初期化も破棄登録も済んでいる
+    if (bound_as_view) {
+        return;
+    }
     if (const_val) {
         ctx.register_const_value(let.name, *const_val);
     }
@@ -223,8 +247,10 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
 
 // let文の初期化（static変数のガード付き初期化・ゼロ値の代入・初期化子・コンストラクタ呼び出し）を下げ、デストラクタを持つ型の変数を登録する
 // 宣言した名前はまだスコープに登録されていないため、変数自身はlocalで直接参照する
+// owns_valueがfalseの束縛（照合対象の値の複製）は破棄登録しない
 void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
-                                  const hir::TypePtr& actual_type, LoweringContext& ctx) {
+                                  const hir::TypePtr& actual_type, bool owns_value,
+                                  LoweringContext& ctx) {
     // static変数: 格納はゼロ初期化のグローバル（バックエンド側でfunc名_変数名の永続領域）とし、
     // 初期化子は初回到達時に1回だけ実行するガード付き代入として発行する（X1。
     // 従来は初期化コード自体を生成せず、非ゼロ初期値が全スコープで無視されていた）
@@ -270,13 +296,26 @@ void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
     // 構造体・ユニオン・固定長配列はLLVM側のzeroInitAggregate memset（H4）とjs側のjsDefaultValueが既にゼロ初期化を担うため対象外
     if (!let.init && !let.ctor_call) {
         // ゼロ値の正準表は関数末尾の暗黙returnと共有する
-        std::optional<MirConstant> zero =
-            LoweringContext::zero_constant_for(ctx.resolve_typedef(actual_type));
-        if (zero) {
+        hir::TypePtr zero_type = ctx.resolve_typedef(actual_type);
+        if (auto zero = LoweringContext::zero_constant_for(zero_type)) {
             ctx.push_statement(MirStatement::assign(
                 MirPlace{local}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
             return;
         }
+        // 総称型パラメータ（T）のローカルは単相化まで具体型が決まらず、上の型別ゼロ値もallocaのゼロ初期化も効かないため、ゼロ値マーカー定数を代入して単相化で確定させる
+        if (ctx.is_generic_param_type(zero_type)) {
+            MirConstant marker;
+            marker.type = make_type_param_zero_marker();
+            marker.value = int64_t(0);
+            ctx.push_statement(MirStatement::assign(
+                MirPlace{local}, MirRvalue::use(MirOperand::constant(std::move(marker)))));
+        }
+    }
+
+    // 初期化子の無い・コンストラクタで初期化する破棄対象の値は宣言の時点でゼロ値にする。
+    // 集約のゼロ初期化は関数入口の1回だけのため、ループで宣言へ再び到達すると前の周で破棄済みの値が残り、代入前やスコープ退出の破棄が同じ資源を再び破棄してしまう
+    if (!let.init || let.ctor_call) {
+        drop::reset_to_zero(ctx, MirPlace{local}, actual_type);
     }
 
     // コンストラクタ呼び出しがある場合はlet.initをスキップ（コンストラクタが初期化を担当）
@@ -471,6 +510,12 @@ void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
         }
     }
 
+    // matchのペイロード束縛は所有者の破棄と重ならないかを判定する（所有しないビューは登録しない）
+    owns_value = owns_value && drop::let_owns_value(ctx, let, local);
+    if (!owns_value) {
+        return;
+    }
+
     // デストラクタを持つ型の変数を登録
     if (let.type && let.type->kind == hir::TypeKind::Struct) {
         std::string type_name = let.type->name;
@@ -485,6 +530,9 @@ void StmtLowering::lower_let_init(const hir::HirLet& let, LocalId local,
             ctx.register_destructor_var(local, type_name);
         }
     }
+
+    // 固定長配列・タグ付きenumは内包値の破棄が必要なら破棄名で登録する（構造体の登録は上で済んでいる）
+    drop::register_aggregate_local(ctx, local, actual_type);
 }
 
 }  // namespace cm::mir

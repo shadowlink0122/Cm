@@ -4,6 +4,7 @@
 #include "internal/base/debug/codegen.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
+#include "internal/syntax/ast/typekey.hpp"
 
 #include <iostream>
 #include <llvm/IR/InlineAsm.h>
@@ -20,6 +21,80 @@
 #include <vector>
 
 namespace cm::codegen::llvm_backend {
+
+namespace {
+constexpr const char* kTaggedUnionPrefix = "__TaggedUnion_";
+}  // namespace
+
+// ユニオンのローカル自体（u.1）に加え、ポインタ越し（self.*.1）・構造体フィールド（h.s.1）・配列要素のユニオンも射影の型を辿って判定する。
+// ペイロード領域は型を持たないバイト列のため、判定できないとオペランドの一般経路が既定のi64で読み書きし、8バイト未満のペイロードでは領域外アクセスになる
+hir::TypePtr MIRToLLVM::taggedUnionOfPayloadPlace(const mir::MirPlace& place) {
+    if (!currentMIRFunction || place.local >= currentMIRFunction->locals.size() ||
+        place.projections.empty()) {
+        return nullptr;
+    }
+    const auto& last = place.projections.back();
+    if (last.kind != mir::ProjectionKind::Field || last.field_id != 1) {
+        return nullptr;
+    }
+    hir::TypePtr t = currentMIRFunction->locals[place.local].type;
+    for (size_t i = 0; t && i + 1 < place.projections.size(); ++i) {
+        if (auto resolved = resolveTypeAlias(t)) {
+            t = resolved;
+        }
+        const auto& proj = place.projections[i];
+        if (proj.kind == mir::ProjectionKind::Deref) {
+            if ((t->kind == hir::TypeKind::Pointer || t->kind == hir::TypeKind::Reference) &&
+                t->element_type) {
+                t = t->element_type;
+            }
+            continue;
+        }
+        if (proj.kind == mir::ProjectionKind::Index) {
+            const bool indexable =
+                t->kind == hir::TypeKind::Array || t->kind == hir::TypeKind::Pointer;
+            t = indexable ? t->element_type : nullptr;
+            continue;
+        }
+        // ユニオン自体のフィールド（タグ・ペイロード）の先は構造体ではないため打ち切る
+        if ((t->kind != hir::TypeKind::Struct && t->kind != hir::TypeKind::Generic) ||
+            t->name.rfind(kTaggedUnionPrefix, 0) == 0) {
+            return nullptr;
+        }
+        // 構造体の参照キーはconvertPlaceToAddressと同じくモノモーフ化の正準関数で組み立てる
+        std::string key = t->name;
+        if (!t->type_args.empty() && key.find("__") == std::string::npos &&
+            key.find('$') == std::string::npos) {
+            key =
+                cm::ast::typekey::struct_key_from_tree(key.substr(0, key.find('<')), t->type_args);
+        }
+        auto it = structDefs.find(key);
+        if (it == structDefs.end() || !it->second || proj.field_id >= it->second->fields.size()) {
+            return nullptr;
+        }
+        t = it->second->fields[proj.field_id].type;
+    }
+    if (t) {
+        if (auto resolved = resolveTypeAlias(t)) {
+            t = resolved;
+        }
+    }
+    if (!t || t->kind != hir::TypeKind::Struct) {
+        return nullptr;
+    }
+    if (t->name.rfind(kTaggedUnionPrefix, 0) == 0) {
+        return t;
+    }
+    // 構造体フィールド経由のユニオンは元のenum名のまま届くため、enum定義から__TaggedUnion_名の型へ引き直す
+    const auto* enumDef = lookupEnumDefByTypeName(t->name);
+    if (!enumDef || !enumDef->is_tagged_union()) {
+        return nullptr;
+    }
+    auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+    tagged->name = kTaggedUnionPrefix + enumDef->name;
+    tagged->type_args = t->type_args;
+    return tagged;
+}
 
 /// Assign文の変換本体（分離元のswitch脱出用breakはreturnに置換済み）
 void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assign) {
@@ -74,19 +149,10 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                                 useData.operand->kind == mir::MirOperand::Move)) {
             auto& srcPlace = std::get<mir::MirPlace>(useData.operand->data);
 
-            // ソースがTagged Unionのfield[1]か確認
-            bool isSrcTaggedUnionPayload = false;
-            if (!srcPlace.projections.empty() &&
-                srcPlace.projections.back().kind == mir::ProjectionKind::Field &&
-                srcPlace.projections.back().field_id == 1) {
-                if (currentMIRFunction && srcPlace.local < currentMIRFunction->locals.size()) {
-                    auto& srcLocal = currentMIRFunction->locals[srcPlace.local];
-
-                    if (srcLocal.type && srcLocal.type->name.find("__TaggedUnion_") == 0) {
-                        isSrcTaggedUnionPayload = true;
-                    }
-                }
-            }
+            // ソースがTagged Unionのfield[1]か確認（ポインタ越し・構造体フィールドのユニオンも含む）。
+            // 以下は代入先をローカルそのものとして書き込むため、射影なしのローカルへの代入に限る
+            const bool isSrcTaggedUnionPayload =
+                assign.place.projections.empty() && taggedUnionOfPayloadPlace(srcPlace) != nullptr;
 
             // ターゲットが構造体型か確認
             bool isTargetStruct = false;
@@ -207,7 +273,11 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                     }
                 }
 
-                if (hasDeref && currentMIRFunction &&
+                // Tagged Unionペイロードへの書き込み（ポインタ越し・構造体フィールドのユニオンも含む）。
+                // ペイロード領域はGEPの結果型（i8配列）のまま扱う（射影の型を辿るとユニオン自体の型になり、ペイロード領域を越えて書き込む）
+                const hir::TypePtr payloadUnionType = taggedUnionOfPayloadPlace(assign.place);
+
+                if (hasDeref && !payloadUnionType && currentMIRFunction &&
                     assign.place.local < currentMIRFunction->locals.size()) {
                     auto& local = currentMIRFunction->locals[assign.place.local];
                     // プロジェクションチェーンを辿って最終的なターゲット型を取得
@@ -488,22 +558,7 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
 
                     // Tagged Unionペイロードへの書き込みを検出
                     // field[1]への書き込みで、ターゲットがi8配列の場合はmemcpyを使用
-                    bool isTaggedUnionPayload = false;
-                    bool isFieldProj =
-                        !assign.place.projections.empty() &&
-                        assign.place.projections.back().kind == mir::ProjectionKind::Field &&
-                        assign.place.projections.back().field_id == 1;
-
-                    if (isFieldProj) {
-                        // 親がTagged Union型か確認
-                        if (currentMIRFunction &&
-                            assign.place.local < currentMIRFunction->locals.size()) {
-                            auto& local = currentMIRFunction->locals[assign.place.local];
-                            if (local.type && local.type->name.find("__TaggedUnion_") == 0) {
-                                isTaggedUnionPayload = true;
-                            }
-                        }
-                    }
+                    const bool isTaggedUnionPayload = payloadUnionType != nullptr;
 
                     // rvalueが構造体値、またはallocaポインタで構造体を指す場合
                     bool isStructPayload = rvalue->getType()->isStructTy();
@@ -563,21 +618,13 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                             // ペイロードi8配列のサイズを取得
                             // addrはGEPでfield[1]を指すポインタ
                             uint64_t payloadSize = 8;  // デフォルト8バイト
-                            if (currentMIRFunction &&
-                                assign.place.local < currentMIRFunction->locals.size()) {
-                                auto& local = currentMIRFunction->locals[assign.place.local];
-                                if (local.type) {
-                                    auto llvmStructType = convertType(local.type);
-                                    if (llvmStructType->isStructTy()) {
-                                        auto structTy =
-                                            llvm::cast<llvm::StructType>(llvmStructType);
-                                        if (structTy->getNumElements() >= 2) {
-                                            auto payloadFieldType = structTy->getElementType(1);
-                                            auto dataLayout = module->getDataLayout();
-                                            payloadSize =
-                                                dataLayout.getTypeAllocSize(payloadFieldType);
-                                        }
-                                    }
+                            auto llvmStructType = convertType(payloadUnionType);
+                            if (llvmStructType && llvmStructType->isStructTy()) {
+                                auto structTy = llvm::cast<llvm::StructType>(llvmStructType);
+                                if (structTy->getNumElements() >= 2) {
+                                    auto payloadFieldType = structTy->getElementType(1);
+                                    auto dataLayout = module->getDataLayout();
+                                    payloadSize = dataLayout.getTypeAllocSize(payloadFieldType);
                                 }
                             }
                             // ペイロード領域をゼロクリア

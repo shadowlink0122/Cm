@@ -1,0 +1,41 @@
+//! platform: !sv
+// trimが除去する空白はスペースと\t・\n・\v・\f・\r（std::strings::chars::is_spaceと同じ集合）で、全バックエンドが同じ結果を返す回帰。
+// 従来はnative/wasmが\vと\fを残し、jsはString.prototype.trimでNBSP等のUnicode空白まで除去していた
+import std::io::println;
+
+int main() {
+    // ASCII空白6種は両端からすべて除去する
+    string ascii = " \t\n\v\f\rcm\r\f\v\n\t ";
+    string a = ascii.trim();
+    println("ascii=[{a}] {a.byte_len()}");
+
+    // 片側だけの\v・\fも除去する
+    string vt = "\vx";
+    println("vt={vt.trim().byte_len()}");
+    string ff = "x\f";
+    println("ff={ff.trim().byte_len()}");
+
+    // 内側の空白は残す
+    string inner = "\va\f b\v";
+    string i = inner.trim();
+    println("inner={i.byte_len()} {i.byte_at(1)} {i.byte_at(2)}");
+
+    // Unicode空白（NBSP・NEL・全角空白・行区切り・BOM）は空白集合に含めず残す
+    string nbsp = "\u00A0x\u00A0";
+    println("nbsp={nbsp.trim().byte_len()}");
+    string nel = "\u0085x";
+    println("nel={nel.trim().byte_len()}");
+    string ideo = "\u3000x\u3000";
+    println("ideographic={ideo.trim().byte_len()}");
+    string ls = "x\u2028";
+    println("line_sep={ls.trim().byte_len()}");
+    string bom = "\uFEFFx";
+    println("bom={bom.trim().byte_len()}");
+
+    // 空白だけの文字列と空文字列は空文字列になる
+    string blank = " \v\f\t ";
+    println("blank={blank.trim().byte_len()}");
+    string empty = "";
+    println("empty={empty.trim().byte_len()}");
+    return 0;
+}
