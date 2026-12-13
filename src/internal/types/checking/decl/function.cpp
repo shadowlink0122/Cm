@@ -143,7 +143,15 @@ void TypeChecker::define_parameter(const ast::Param& param, ast::TypePtr type, S
     // 引数どうしは同じスコープの宣言なので、同名の引数の重複はエラーにする（本体の直下も同じスコープのため、引数と同名の本体の直下の宣言はcheck_letが再宣言として診断する）
     // 名前の無い引数（extern宣言の型だけの引数）は変数の宣言ではないため対象外
     if (!param.name.empty()) {
-        diagnose_redeclaration(param.name, decl_span, i18n::MsgId::TcDuplicateParameter);
+        // SVのプロセスの感度リスト（posedge clk / negedge rst_n）は、同名のグローバル信号そのものを指す書き方で新しい変数の宣言ではないため、グローバル変数を隠す警告の対象にしない
+        // SV以外のターゲットで検査するとposedge/negedgeはキーワードにならず、同名の名前付きの型として届くため、宣言に書かれた型名でも判定する
+        const auto is_edge_type = [](const ast::TypePtr& t) {
+            return t && (t->kind == ast::TypeKind::Posedge || t->kind == ast::TypeKind::Negedge ||
+                         t->name == "posedge" || t->name == "negedge");
+        };
+        const bool names_signal = is_edge_type(type) || is_edge_type(param.type);
+        diagnose_redeclaration(param.name, decl_span, i18n::MsgId::TcDuplicateParameter,
+                               !names_signal);
     }
     // 引数は未使用変数の警告の対象外のため、警告用のspanは空のまま登録する
     scopes_.current().define_variable(param.name, std::move(type), decl_span,

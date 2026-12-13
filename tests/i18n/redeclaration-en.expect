@@ -6,7 +6,7 @@ Variable 'v' is already declared in this scope
 redeclaration.cm:9:5
 Previous declaration of 'v' is here
 redeclaration.cm:8:5
-Variable 'w' declared in the for statement is already declared in the scope enclosing the for statement
+Variable 'w' is already declared in an enclosing scope (a variable cannot be redeclared in a nested scope of the same function; use a different name)
 redeclaration.cm:11:10
 Previous declaration of 'w' is here
 redeclaration.cm:10:5

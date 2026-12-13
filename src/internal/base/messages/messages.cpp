@@ -1345,15 +1345,21 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcVariableRedeclaredInSameScope
     {"Variable '{0}' is already declared in this scope",
      "変数 '{0}' は同じスコープで既に宣言されています"},
-    // TcForVariableRedeclaredInEnclosingScope
-    {"Variable '{0}' declared in the for statement is already declared in the scope enclosing the for statement",
-     "for文で宣言した変数 '{0}' は、for文を囲むスコープで既に宣言されています"},
+    // TcVariableRedeclaredInEnclosingScope
+    {"Variable '{0}' is already declared in an enclosing scope (a variable cannot be redeclared in a nested scope of the same function; use a different name)",
+     "変数 '{0}' は外側のスコープで既に宣言されています（同じ関数の中では入れ子のスコープでも同じ名前の変数を再宣言できません。別の名前を使ってください）"},
     // TcDuplicateParameter
     {"Parameter '{0}' is declared more than once",
      "パラメータ '{0}' が重複して宣言されています"},
     // TcPreviousDeclarationHere
     {"Previous declaration of '{0}' is here",
      "'{0}' は先にここで宣言されています"},
+    // TcVariableShadowsGlobalVariable
+    {"Variable '{0}' has the same name as a global variable and hides it in this scope",
+     "変数 '{0}' はグローバル変数と同じ名前で、このスコープではグローバル変数を隠します"},
+    // TcGlobalVariableDeclaredHere
+    {"Global variable '{0}' is declared here",
+     "グローバル変数 '{0}' はここで宣言されています"},
     // TcUndefinedTypeGlobalVariable
     {"Undefined type: '{0}' for global variable '{1}'",
      "未定義の型: グローバル変数 '{1}' の '{0}'"},

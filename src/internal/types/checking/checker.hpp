@@ -76,8 +76,15 @@ class TypeChecker {
     // 名前の位置を持たない引数の診断はfallback_spanを指す
     void define_parameter(const ast::Param& param, ast::TypePtr type, Span fallback_span);
 
-    // 宣言の時点で現在のスコープに利用者が宣言した同名の変数があれば、msg_idの再宣言エラーと以前の宣言の位置の注記を出してtrueを返す
-    bool diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id);
+    // 変数を宣言する時点で、同名の変数が既に見えていないかを診断する（エラーを出したときにtrueを返す）
+    // 現在のスコープに同名の変数があればmsg_idの再宣言エラー、同じ関数の外側のスコープ（ラムダの中からは外側の関数のスコープを含む）にあれば入れ子のスコープでの再宣言エラーにし、以前の宣言の位置を注記で示す
+    // 同名のグローバル変数しか無いときはエラーにせず、グローバル変数を隠すことを警告する（warn_global_shadowがfalseなら警告しない）
+    bool diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id,
+                                bool warn_global_shadow = true);
+
+    // ローカルの宣言が隠すグローバル変数を返す（無ければnullptr）
+    // 非修飾名で見えるグローバル変数だけを対象にする（同じファイルの宣言と、exportされた宣言。名前空間の中では囲む名前空間の宣言も含む）
+    const Symbol* find_shadowed_global_variable(const std::string& name, Span span) const;
 
     // 2つの宣言の位置が同じソースファイルにあるかを返す（importで結合した別ファイルの宣言を区別する）
     bool declared_in_same_file(Span a, Span b) const;
@@ -381,6 +388,9 @@ class TypeChecker {
 
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;
+
+    // exportされたグローバル変数の登録名（別のファイルのローカル宣言が隠すグローバル変数の判定用）
+    std::unordered_set<std::string> exported_global_variables_;
 
     // インターフェース実装情報 (型名 → 実装しているインターフェース名のセット)
     std::unordered_map<std::string, std::unordered_set<std::string>> impl_interfaces_;

@@ -207,7 +207,10 @@ int run_check(const cli::Options& opts) {
                     count_as_error = (diag.severity == DiagKind::Error);
                 }
 
-                emitter.emit(diag, prefix);
+                // 同じ位置・同じ本文の診断を既に表示していれば、件数にも数えない
+                if (!emitter.emit(diag, prefix)) {
+                    continue;
+                }
                 if (count_as_error) {
                     total_errors++;
                 } else {

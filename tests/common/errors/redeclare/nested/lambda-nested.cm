@@ -1,0 +1,11 @@
+// 入れ子のラムダの引数が外側のラムダの引数と同名だと、外側のスコープの変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int*(int) outer = (int a) => {
+        int*(int) inner = (int a) => a + 1;
+        return inner(a);
+    };
+    println(outer(2));
+    return 0;
+}

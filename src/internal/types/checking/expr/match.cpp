@@ -337,6 +337,8 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
 
         case ast::MatchPatternKind::Variable:
             if (!pattern->var_name.empty()) {
+                diagnose_redeclaration(pattern->var_name, current_span_,
+                                       i18n::MsgId::TcVariableRedeclaredInSameScope);
                 scopes_.current().define_variable(pattern->var_name, expected_type, Span::empty());
                 mark_variable_initialized(pattern->var_name);
             }
@@ -395,6 +397,11 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
                 // TODO: バインディング変数にAssociated Dataの実際の型を設定
                 // 現時点ではexpected_typeをそのまま使用
                 if (!pattern->binding_name.empty()) {
+                    // 値を捨てる束縛（_）は変数の宣言として扱わない
+                    if (pattern->binding_name != "_") {
+                        diagnose_redeclaration(pattern->binding_name, current_span_,
+                                               i18n::MsgId::TcVariableRedeclaredInSameScope);
+                    }
                     scopes_.current().define_variable(pattern->binding_name, expected_type,
                                                       Span::empty());
                     mark_variable_initialized(pattern->binding_name);
@@ -454,6 +461,8 @@ void TypeChecker::check_match_pattern(ast::MatchPattern* pattern, ast::TypePtr e
             }
             // 束縛変数をパターン型で登録
             if (!pattern->binding_name.empty() && pattern->binding_name != "_") {
+                diagnose_redeclaration(pattern->binding_name, current_span_,
+                                       i18n::MsgId::TcVariableRedeclaredInSameScope);
                 scopes_.current().define_variable(pattern->binding_name, pattern->type_pattern,
                                                   Span::empty());
                 mark_variable_initialized(pattern->binding_name);

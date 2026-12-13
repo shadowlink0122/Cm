@@ -170,9 +170,17 @@ run_case eprintln-type-mismatch-ja "$CM" check --lang=ja "$DIR/eprintln_type_mis
 run_case call-not-function-en "$CM" check "$DIR/call_not_function.cm"
 run_case call-not-function-ja "$CM" check --lang=ja "$DIR/call_not_function.cm"
 
-# ---------- 同じスコープでの同名の変数の再宣言の診断（再宣言した箇所と以前の宣言の位置の注記） ----------
+# ---------- 同じ関数の中での同名の変数の再宣言の診断（再宣言した箇所と以前の宣言の位置の注記） ----------
 run_case redeclaration-en "$CM" check "$DIR/redeclaration.cm"
 run_case redeclaration-ja "$CM" check --lang=ja "$DIR/redeclaration.cm"
+# グローバル変数と同じ名前のローカルの宣言は警告にとどめ、check/lintに限らずrunでも表示する（エラーにはしない）
+run_case global-shadow-check-en "$CM" check "$DIR/global-shadow.cm"
+run_case global-shadow-check-ja "$CM" check --lang=ja "$DIR/global-shadow.cm"
+run_case global-shadow-run-en   "$CM" run "$DIR/global-shadow.cm"
+run_case global-shadow-run-ja   "$CM" run --lang=ja "$DIR/global-shadow.cm"
+# importしたモジュールの中の診断は、モジュールの本文が2通りで検査されても1箇所につき1回だけ表示して1件と数える
+run_case module-shadow-en "$CM" check "$DIR/module-shadow/main.cm"
+run_case module-shadow-ja "$CM" check --lang=ja "$DIR/module-shadow/main.cm"
 
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd

@@ -1,0 +1,73 @@
+// グローバル変数と同じ名前のローカルの宣言は許可され（コンパイル時に警告が出る）、その有効範囲ではローカルの変数を、有効範囲の外ではグローバル変数を参照することの回帰テスト
+// 宣言の初期化子とfor-inの反復対象は、宣言より前に見えていたグローバル変数を参照する（旧: 宣言した名前を先に登録してから初期化子を下げていたため、初期化子が未初期化の自分自身を読んでいた）
+import std::io::println;
+
+int g = 42;
+int[3] items = [1, 2, 3];
+
+int read_global() {
+    return g;
+}
+
+// ローカル変数: 初期化子のgはグローバル変数を指す
+int local_case() {
+    int g = g + 1;
+    return g;
+}
+
+// 引数
+int param_case(int g) {
+    return g * 2;
+}
+
+// for文の見出しの宣言: ループの後はグローバル変数を参照する
+int for_case() {
+    int sum = 0;
+    for (int g = 0; g < 3; g++) {
+        sum += g;
+    }
+    return sum + g;
+}
+
+// for-inのループ変数: 反復対象のitemsはグローバル変数を指す
+int for_in_case() {
+    int sum = 0;
+    for (int items in items) {
+        sum += items;
+    }
+    return sum + items.len();
+}
+
+// must {} の中の宣言: ブロックの後はグローバル変数を参照する
+int must_case() {
+    must {
+        int g = 2;
+        println(g);
+    }
+    return g;
+}
+
+// ラムダの引数と本体の中の宣言: ラムダの中でも宣言より前の参照はグローバル変数を指す
+int lambda_case() {
+    int*(int) by_param = (int g) => g + 1;
+    int*() by_local = () => {
+        int before = g;
+        if (before > 0) {
+            int g = 7;
+            before += g;
+        }
+        return before + g;
+    };
+    return by_param(1) + by_local();
+}
+
+int main() {
+    println(local_case());
+    println(param_case(5));
+    println(for_case());
+    println(for_in_case());
+    println(must_case());
+    println(lambda_case());
+    println(read_global());
+    return 0;
+}

@@ -1,1 +1,1 @@
-Variable 'v' declared in the for statement is already declared in the scope enclosing the for statement
+Variable 'v' is already declared in an enclosing scope

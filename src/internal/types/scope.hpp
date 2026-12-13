@@ -139,6 +139,7 @@ class ScopeStack {
 
     // グローバルスコープ
     Scope& global() { return *scopes_.front(); }
+    const Scope& global() const { return *scopes_.front(); }
 
    private:
     std::vector<std::unique_ptr<Scope>> scopes_;

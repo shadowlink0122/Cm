@@ -295,17 +295,67 @@ void TypeChecker::warn_addr_of_const_into_mutable_ptr(const ast::TypePtr& dest_t
     }
 }
 
-bool TypeChecker::diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id) {
-    const Symbol* previous = scopes_.current().find_local_variable(name);
-    if (!previous) {
+bool TypeChecker::diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id,
+                                         bool warn_global_shadow) {
+    // 以前の宣言の位置が分かるときは注記で示す（位置を持たないmatchの束縛等は示さない）
+    auto report = [&](const Symbol& previous, i18n::MsgId id) {
+        error(span, i18n::msgf(id, name));
+        if (!previous.decl_span.is_empty()) {
+            note(previous.decl_span, i18n::msgf(i18n::MsgId::TcPreviousDeclarationHere, name));
+        }
+        return true;
+    };
+    // 同じスコープでの再宣言
+    if (const Symbol* previous = scopes_.current().find_local_variable(name)) {
+        return report(*previous, msg_id);
+    }
+    // グローバルスコープの宣言（グローバル変数）には外側のスコープが無い
+    const Scope* enclosing = scopes_.current().parent();
+    if (!enclosing) {
         return false;
     }
-    error(span, i18n::msgf(msg_id, name));
-    // 以前の宣言の位置が分かるときは注記で示す（位置を持たないmatchの束縛等は示さない）
-    if (!previous->decl_span.is_empty()) {
-        note(previous->decl_span, i18n::msgf(i18n::MsgId::TcPreviousDeclarationHere, name));
+    // 同じ関数の外側のスコープでの宣言（引数、外側のブロックの変数、for文の見出しの変数、matchの束縛。ラムダの中からは外側の関数の変数も含む）
+    // グローバルスコープ（親を持たないスコープ）は対象にしない
+    for (; enclosing->parent(); enclosing = enclosing->parent()) {
+        if (const Symbol* previous = enclosing->find_local_variable(name)) {
+            return report(*previous, i18n::MsgId::TcVariableRedeclaredInEnclosingScope);
+        }
     }
-    return true;
+    // グローバル変数と同じ名前の宣言は許可するが、その有効範囲でグローバル変数を参照できなくなるため警告する
+    if (!warn_global_shadow) {
+        return false;
+    }
+    if (const Symbol* global = find_shadowed_global_variable(name, span)) {
+        warning(span, i18n::msgf(i18n::MsgId::TcVariableShadowsGlobalVariable, name));
+        if (!global->decl_span.is_empty()) {
+            note(global->decl_span, i18n::msgf(i18n::MsgId::TcGlobalVariableDeclaredHere, name));
+        }
+    }
+    return false;
+}
+
+const Symbol* TypeChecker::find_shadowed_global_variable(const std::string& name, Span span) const {
+    // importしたモジュールのグローバル変数は非修飾名でも登録されるため、別のファイルの宣言はexportされたものだけを対象にする（モジュールの内部のグローバル変数と名前が重なっただけの宣言を警告しない）
+    auto visible = [&](const std::string& global_name) -> const Symbol* {
+        const Symbol* global = scopes_.global().find_local_variable(global_name);
+        if (!global) {
+            return nullptr;
+        }
+        if (declared_in_same_file(global->decl_span, span) ||
+            exported_global_variables_.count(global_name) > 0) {
+            return global;
+        }
+        return nullptr;
+    };
+    // 名前空間の中の非修飾名は内側の名前空間の宣言から順に解決されるため、同じ順で探す
+    for (std::string ns = current_namespace_; !ns.empty();) {
+        if (const Symbol* global = visible(ns + "::" + name)) {
+            return global;
+        }
+        const auto pos = ns.rfind("::");
+        ns = pos == std::string::npos ? std::string() : ns.substr(0, pos);
+    }
+    return visible(name);
 }
 
 bool TypeChecker::declared_in_same_file(Span a, Span b) const {
@@ -328,9 +378,10 @@ void TypeChecker::check_let(ast::LetStmt& let) {
     // エラー表示用に文のSpanを保存
     Span stmt_span = current_span_;
 
-    // 宣言の時点で同じスコープに利用者が宣言した同名の変数があれば、再宣言としてエラーにする（auto・const・staticの宣言も同じ）
+    // 宣言の時点で同じ関数の中に利用者が宣言した同名の変数が見えていれば、再宣言としてエラーにする（auto・const・staticの宣言も同じ）
     // 本体の直下は、関数・メソッド・ラムダの引数、for文の見出しの宣言、matchのアームの束縛と同じスコープとして扱う（いずれも本体の直下と同じスコープに登録されている）
-    // 入れ子のブロック（{}・while本体・if/elseの本体・switchのcase・must {}・ラムダの本体）とグローバル変数は別のスコープなので、外側の同名の変数のシャドーイングとして許可する
+    // 入れ子のブロック（{}・while本体・if/elseの本体・switchのcase・must {}・ラムダの本体）から外側の変数と同じ名前を宣言することも再宣言として扱う（for文の見出しの宣言もここを通る）
+    // グローバル変数と同じ名前の宣言はエラーにせず警告にする
     diagnose_redeclaration(let.name, stmt_span, i18n::MsgId::TcVariableRedeclaredInSameScope);
 
     // ジェネリック型引数の個数を検証する（H15。ローカル変数宣言はis_valid_typeを通らないためここで検査）
@@ -748,14 +799,8 @@ void TypeChecker::check_while(ast::WhileStmt& while_stmt) {
 void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     Span stmt_span = current_span_;
 
-    // 初期化宣言はfor文を囲むスコープ（for文を直接含むブロック）と同じスコープの宣言として扱い、その時点で囲むスコープに同名の変数があればエラーにする
-    // 有効範囲はfor文の中だけなので、ループの後の同名の宣言や、同名の初期化宣言を持つforの連続は許可する（宣言の時点で囲むスコープに同名の変数が無いため）
-    if (for_stmt.init) {
-        if (auto* init_let = for_stmt.init->as<ast::LetStmt>()) {
-            diagnose_redeclaration(init_let->name, for_stmt.init->span,
-                                   i18n::MsgId::TcForVariableRedeclaredInEnclosingScope);
-        }
-    }
+    // 初期化宣言はforスコープの宣言としてcheck_letが検査し、その時点でfor文の外側のスコープに同名の変数があれば再宣言としてエラーになる
+    // 有効範囲はfor文の中だけなので、ループの後の同名の宣言や、同名の初期化宣言を持つforの連続は許可する（宣言の時点で外側のスコープに同名の変数が無いため）
     scopes_.push();
 
     if (for_stmt.init) {
@@ -788,10 +833,10 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
 void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
     Span stmt_span = current_span_;
 
-    // ループ変数はfor文を囲むスコープと同じスコープの宣言として扱い、その時点で囲むスコープに同名の変数があればエラーにする（有効範囲はfor文の中だけ）
-    diagnose_redeclaration(for_in.var_name, stmt_span,
-                           i18n::MsgId::TcForVariableRedeclaredInEnclosingScope);
     scopes_.push();
+    // ループ変数はforスコープの宣言で、その時点でfor文の外側のスコープに同名の変数があれば再宣言としてエラーにする（有効範囲はfor文の中だけ）
+    diagnose_redeclaration(for_in.var_name, stmt_span,
+                           i18n::MsgId::TcVariableRedeclaredInSameScope);
 
     auto iterable_type = infer_type(*for_in.iterable);
     if (!iterable_type) {

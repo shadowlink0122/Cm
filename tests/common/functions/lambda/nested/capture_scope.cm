@@ -1,4 +1,5 @@
-// ネストしたラムダの推移的キャプチャが、シャドーイング・ループ・関数引数・HOFと組み合わさっても使用時点の束縛どおりの値になる回帰
+// ネストしたラムダの推移的キャプチャが、外側のラムダの引数とローカル・ループ・関数引数・HOFと組み合わさっても正しい値になる回帰
+// 外側のスコープの変数と同名の宣言はコンパイルエラーになるため、ラムダの引数とローカルには外側と別の名前を使う（tests/common/errors/redeclare/nested 配下で検証する）
 import std::io::println;
 
 int square_via_nested(int n) {
@@ -12,39 +13,39 @@ int square_via_nested(int n) {
 
 int main() {
     int a = 5;
-    // 外側ラムダの引数が外側関数の変数を遮蔽する
-    int*(int) by_param = (int a) => {
-        int*() inner = () => { return a + 1; };
+    // 外側ラムダの引数を内側ラムダだけが使う
+    int*(int) by_param = (int p) => {
+        int*() inner = () => { return p + 1; };
         return inner();
     };
     println("by_param={by_param(100)} a={a}");
 
-    // 外側ラムダのローカルが外側関数の変数を遮蔽する
+    // 外側ラムダのローカルを内側ラムダだけが使う
     int*() by_local = () => {
-        int a = 40;
-        int*() inner = () => { return a + 2; };
+        int local = 40;
+        int*() inner = () => { return local + 2; };
         return inner();
     };
     println("by_local={by_local()}");
 
-    // 内側ラムダのローカル宣言より前の使用は外側関数の変数を指す
-    int*() late_local = () => {
+    // 内側ラムダのローカルと外側関数の変数を内側ラムダが使う
+    int*() inner_local = () => {
         int*() inner = () => {
             int before = a;
-            int a = 100;
-            return before + a;
+            int more = 100;
+            return before + more;
         };
         return inner();
     };
-    println("late_local={late_local()}");
+    println("inner_local={inner_local()}");
 
-    // 内側ラムダの生成より後で外側ラムダが同名ローカルを宣言しても、内側は外側関数の変数を使う
-    int*() shadow_after = () => {
+    // 内側ラムダの生成より後で外側ラムダが宣言したローカルは、内側ラムダの値に影響しない
+    int*() local_after = () => {
         int*() inner = () => { return a + 1; };
-        int a = 100;
-        return inner() + a;
+        int later = 100;
+        return inner() + later;
     };
-    println("shadow_after={shadow_after()}");
+    println("local_after={local_after()}");
 
     // 外側ラムダのループ変数と外側関数の変数を内側ラムダが使う
     int*() in_loop = () => {
