@@ -797,6 +797,16 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
             }
             return t && t->kind == ast::TypeKind::Array && t->array_size.has_value();
         };
+        // 固定長配列の値コピー式。インターフェース値を含む配列は型駆動コピーにして、要素のfatオブジェクトのdataを共有する。
+        // __cm_cloneはペイロードまで深複製するため、配列のコピー後に要素経由のselfへの変異がLLVM系と分裂する
+        auto fixed_array_copy = [&](const ast::TypePtr& array_type,
+                                    const std::string& expr) -> std::string {
+            std::unordered_set<std::string> visiting;
+            if (typeHoldsInterfaceValue(array_type, visiting)) {
+                return structCopyExprFor(array_type, expr);
+            }
+            return "__cm_clone(" + expr + ")";
+        };
         if (place.projections.empty()) {
             auto it = inline_values_.find(place.local);
             if (it != inline_values_.end()) {
@@ -809,7 +819,7 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                     }
                 }
                 if (copies_fixed_array()) {
-                    return "__cm_clone(" + it->second + ")";
+                    return fixed_array_copy(func.locals[place.local].type, it->second);
                 }
                 return it->second;
             }
@@ -848,7 +858,7 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
             }
             if (operand.kind == mir::MirOperand::Copy && copies_fixed_array() &&
                 impl_self_sources_.count(place.local) == 0) {
-                return "__cm_clone(" + result + ")";
+                return fixed_array_copy(final_type, result);
             }
             return result;
         }
