@@ -8,6 +8,7 @@
 // ============================================================
 
 #include "context.hpp"
+#include "internal/base/taggedunion.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/syntax/ast/typekey.hpp"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cm::mir::layout {
@@ -54,35 +56,15 @@ inline const MirEnum* find_tagged_enum_def(const std::vector<MirEnumPtr>* enums,
 }
 
 // タグ付きユニオン {i32 tag, [N x i8] payload} のallocサイズをenum定義から計算する。
-// フィールドのサイズ・アライメントは呼び出し側の計算系（LoweringContext::layout_* / monoのcalculate_specialized_type_*）へ委譲し、
-// 初期lowering・モノモーフ化のどちらで計算してもcodegenの実レイアウトと一致させる
+// フィールドのサイズ・アライメントは呼び出し側の計算系（LoweringContext::layout_* / monoのcalculate_specialized_type_*）へ委譲し、初期lowering・モノモーフ化のどちらで計算してもcodegenの実レイアウトと一致させる。
+// ペイロード下限・タグ幅の規則はHIRの__sizeof__畳み込みとcodegenが共有するcm::tagged_unionへ一元化している
 template <typename SizeFn, typename AlignFn>
 int64_t tagged_union_size_of(const MirEnum& e, SizeFn&& size_of, AlignFn&& align_of) {
-    auto align_to = [](int64_t offset, int64_t align) {
-        return (offset + align - 1) / align * align;
-    };
-    int64_t payload = 8;
-    int64_t max_payload = 0;
-    for (const auto& member : e.members) {
-        int64_t offset = 0;
-        int64_t member_align = 1;
-        for (const auto& [field_name, field_type] : member.fields) {
-            if (!field_type) {
-                continue;
-            }
-            const int64_t fa = align_of(field_type);
-            member_align = std::max(member_align, fa);
-            offset = align_to(offset, fa) + size_of(field_type);
-        }
-        max_payload = std::max(max_payload, align_to(offset, member_align));
-    }
-    if (max_payload > 0) {
-        // codegenの {i32, [N x i8]} はペイロード最低8バイトなので下限8へクランプして一致させる
-        payload = std::max<int64_t>(max_payload, 8);
-    }
-    // 実使用から集計したペイロード下限（総称enumの実体化後の大型ペイロード）を反映しcodegenと一致させる
-    payload = std::max<int64_t>(payload, static_cast<int64_t>(e.payload_demand));
-    return align_to(4 + payload, 4);
+    const int64_t max_variant = cm::tagged_union::max_variant_payload(
+        e.members, std::forward<SizeFn>(size_of), std::forward<AlignFn>(align_of));
+    // 実使用から集計したペイロード下限（総称enumの実体化後の大型ペイロード）も反映しcodegenと一致させる
+    return cm::tagged_union::alloc_size(
+        cm::tagged_union::payload_size(max_variant, static_cast<int64_t>(e.payload_demand)));
 }
 
 // CmSliceヘッダサイズ（data/len/cap/elem_sizeの4フィールド。ランタイムのCmSlice構造体と一致）。
