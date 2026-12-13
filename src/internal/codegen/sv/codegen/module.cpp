@@ -118,18 +118,19 @@ void SVCodeGen::emitModule(const SVModule& mod) {
             }
         }
     }
-    for (const auto& param : live_params) {
-        emitLine(param);
-    }
-    if (!live_params.empty()) {
-        append_line("");
-    }
-
-    // typedef enum / struct packed 宣言
+    // typedef enum / struct packed 宣言。
+    // enum型のlocalparam（const State S = State::RUN;）が型を参照できるようlocalparamより前に出力する（typedef側はlocalparamを参照しない）
     for (const auto& td : mod.type_declarations) {
         emitLine(td);
     }
     if (!mod.type_declarations.empty()) {
+        append_line("");
+    }
+
+    for (const auto& param : live_params) {
+        emitLine(param);
+    }
+    if (!live_params.empty()) {
         append_line("");
     }
 
@@ -251,6 +252,12 @@ std::string SVCodeGen::emitConstant(const mir::MirConstant& constant, const hir:
     if (std::holds_alternative<std::string>(constant.value)) {
         return "\"" + std::get<std::string>(constant.value) + "\"";
     }
+    // typedef enum型で宣言される信号・localparamの値はメンバ名で出力する（整数リテラルのままではenumへの暗黙変換としてiverilog/Verilatorに拒否される）
+    if (const auto* e = enumTypedefOf(type)) {
+        if (const auto* value = std::get_if<int64_t>(&constant.value)) {
+            return enumValueText(*e, *value);
+        }
+    }
     int width = getBitWidth(type);
 
     if (std::holds_alternative<bool>(constant.value)) {
@@ -322,7 +329,8 @@ std::string SVCodeGen::buildArrayInitial(const mir::MirGlobalVar& gv, const std:
         if (!elem) {
             continue;
         }
-        ss << "    " << var_name << "[" << i << "] = " << emitHirExpr(*elem) << ";\n";
+        ss << "    " << var_name << "[" << i
+           << "] = " << emitHirValueFor(*elem, gv.type ? gv.type->element_type : nullptr) << ";\n";
     }
     ss << "end\n";
     return ss.str();

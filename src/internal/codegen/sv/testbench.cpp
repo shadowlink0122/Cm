@@ -661,6 +661,11 @@ std::string SVCodeGen::emitHirExpr(const hir::HirExpr& expr) {
                 case hir::HirBinaryOp::Assign:
                     // 代入式: SVでは式として括弧に包めないため
                     // 素の代入形式で返す（式文経由で "lhs = rhs;" になる）
+                    // モジュール内（initialブロック）ではenum型で宣言された変数への代入値をメンバ名・型名キャストへ合わせる（テストベンチからはDUT内のtypedefが見えないため対象外）
+                    if (!emitting_testbench_) {
+                        return lhs + " = " +
+                               emitHirValueFor(*(*binary)->rhs, hirSignalDeclType(*(*binary)->lhs));
+                    }
                     return lhs + " = " + rhs;
                 default:
                     op = "?";
@@ -696,6 +701,17 @@ std::string SVCodeGen::emitHirExpr(const hir::HirExpr& expr) {
     // メンバアクセス
     if (auto* member = std::get_if<std::unique_ptr<hir::HirMember>>(&expr.kind)) {
         if (*member && (*member)->object) {
+            // enum比較のHIR展開（x == E::A → x.__tag == タグ値）のタグ参照は、値enum（typedef enum）では値そのものを指す。
+            // 型検査済みの式は型名（値enumはenum名付きのintへ解決済み）で、型の付かないinitialブロックの式は参照先の変数の宣言型で値enumを判定する
+            if ((*member)->member == "__tag") {
+                const hir::TypePtr& object_type = (*member)->object->type;
+                const bool is_value_enum =
+                    (object_type && enum_typedefs_.count(object_type->name) > 0) ||
+                    enumTypedefOf(hirSignalDeclType(*(*member)->object)) != nullptr;
+                if (is_value_enum) {
+                    return emitHirExpr(*(*member)->object);
+                }
+            }
             // IOインスタンスのフィールド参照（io.field）はフラットなポート名へ写像する
             if (auto* base_ref =
                     std::get_if<std::unique_ptr<hir::HirVarRef>>(&(*member)->object->kind)) {
@@ -757,7 +773,20 @@ std::string SVCodeGen::emitHirStmt(const hir::HirStmt& stmt) {
     if (auto* let = std::get_if<std::unique_ptr<hir::HirLet>>(&stmt.kind)) {
         if (*let) {
             std::string sv_type = mapType((*let)->type);
-            std::string init_val = (*let)->init ? emitHirExpr(*(*let)->init) : "0";
+            std::string init_val;
+            if (emitting_testbench_) {
+                init_val = (*let)->init ? emitHirExpr(*(*let)->init) : "0";
+            } else {
+                // モジュール内（initialブロック）ではenum型で宣言したローカル変数の初期値をメンバ名・型名キャストへ合わせる（初期値の無い宣言はゼロ値に当たるメンバにする）
+                const auto* e = enumTypedefOf((*let)->type);
+                if ((*let)->init) {
+                    init_val = emitHirValueFor(*(*let)->init, (*let)->type);
+                } else {
+                    init_val = e ? enumValueText(*e, 0) : "0";
+                }
+                // 以降の代入とenum比較で宣言型を引けるよう、ローカル変数の宣言型を記録する
+                initial_local_types_[(*let)->name] = (*let)->type;
+            }
             return sv_type + " " + (*let)->name + " = " + init_val + ";";
         }
     }
