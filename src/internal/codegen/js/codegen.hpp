@@ -234,6 +234,13 @@ class JSCodeGen {
                                   std::vector<const mir::MirStruct*>* discover = nullptr,
                                   std::unordered_set<std::string>* seen = nullptr) const;
     std::string buildStructCopyHelpers() const;
+    // 集約値を格納先（スライス要素・ユニオンのペイロード・interfaceのbox）へ値コピーする式（ネイティブのmemcpy格納に相当）。
+    // interface値（fat pointer）と外部JSオブジェクトは参照のまま、それ以外はstructCopyExprForの型駆動コピーに委ねる
+    std::string storedValueCopyExpr(const hir::TypePtr& type, const std::string& expr) const;
+    // スライスへの集約格納ビルトイン（cm_slice_push_blob / cm_slice_push_slice）の値引数を格納する値の式へ変換する。
+    // 対象外の呼び出しはargStrをそのまま返す
+    std::string sliceStoreValueExpr(const std::string& funcName, const mir::MirOperand& arg,
+                                    const std::string& argStr, const mir::MirFunction& func);
 
     // ユニオンtypedef名（IU等）を実体のユニオン型へ解決する（変種を引けない名前のままではタグ計算が-1になる）。
     // 既に変種を持つ型・typedefでない型はそのまま返す

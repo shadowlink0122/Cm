@@ -643,8 +643,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").forEach((x) => " + argStrs[2] + "(x))";
     }
     if (name == "cm_slice_push_blob" && argStrs.size() >= 2) {
-        // blob push: 参照が {__arr, __idx} 形式（ユニオン等のboxed値）なら指し先を、オブジェクト直接参照（構造体ローカルの&）ならそのままpushする
-        return "__cm_unwrap(" + argStrs[0] + ").push(__cm_deref(" + argStrs[1] + "))";
+        // blob push: 値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）でポインタの指し先を型駆動で値コピーした格納値
+        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "cm_slice_get_element_ptr" && argStrs.size() >= 2) {
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
@@ -704,8 +704,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] = " + argStrs[2] + ")";
     }
     if (name == "cm_slice_push_slice" && argStrs.size() >= 2) {
-        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、JSも参照pushではなく1段の配列コピーを格納して意味論を揃える
-        return "__cm_unwrap(" + argStrs[0] + ").push([...__cm_unwrap(" + argStrs[1] + ")])";
+        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）で作った内側スライスの複製（集約要素は要素ごとに値コピー済み）
+        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "malloc" && argStrs.size() >= 1) {
         return "{value: 0}";
