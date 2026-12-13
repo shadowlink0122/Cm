@@ -1,0 +1,58 @@
+//! platform: !js|sv
+// ユーザー定義のVector実レイアウト（data: T* / size: int）総称構造体には
+// 要素dtorループが挿入される（std Vectorと同じ要素破棄規約が適用される）
+import std::io::println;
+import std::mem::{alloc, dealloc};
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor Res {self.id}");
+    }
+}
+
+struct MyVec<T> {
+    T* data;
+    int size;
+    int cap;
+}
+
+impl<T> MyVec<T> {
+    self() {
+        const long elem_size = __sizeof__(T) as long;
+        const long total = elem_size * 4;
+        void* raw = alloc(total as int);
+        self.data = raw as T*;
+        self.size = 0;
+        self.cap = 4;
+    }
+
+    void push(T value) {
+        self.data[self.size] = value;
+        self.size = self.size + 1;
+    }
+
+    ~self() {
+        void* p = self.data as void*;
+        void* null_ptr = 0 as void*;
+        if (p != null_ptr) {
+            dealloc(p);
+        }
+        self.size = 0;
+    }
+}
+
+int main() {
+    {
+        MyVec<Res> v();
+        Res a;
+        a.id = 5;
+        v.push(move a);
+        println("len={v.size}");
+    }
+    println("end");
+    return 0;
+}

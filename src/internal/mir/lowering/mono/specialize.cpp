@@ -532,9 +532,29 @@ void Monomorphization::generate_generic_specializations(
             }
         }
 
-        // ========== デストラクタループ挿入（Vector<T>等の要素デストラクタ呼び出し） ==========
-        // 関数名が__dtorで終わり、type_argsが存在し、要素型にデストラクタがある場合
-        if (specialized_name.find("__dtor") != std::string::npos && !type_args.empty()) {
+        // ========== デストラクタループ挿入（Vectorレイアウトの要素デストラクタ呼び出し） ==========
+        // 要素dtorループは「先頭フィールド data: T* / 第2フィールド size: int」のVector実レイアウトを持つ総称構造体のdtorに限って本体の前に挿入する
+        // この形状以外へ挿入すると、1フィールド構造体では存在しないフィールドへの不正GEPでLLVM検証が失敗する
+        // 2フィールド以上の構造体ではフィールド値をサイズ/データポインタと誤読したdtor呼び出しでSIGSEGV・メモリ破壊になる
+        const bool is_vector_layout_dtor = [&]() {
+            if (specialized_name.find("__dtor") == std::string::npos || type_args.empty())
+                return false;
+            if (!hir_struct_defs || angle_pos == std::string::npos)
+                return false;
+            auto sit = hir_struct_defs->find(func_name.substr(0, angle_pos));
+            if (sit == hir_struct_defs->end() || !sit->second)
+                return false;
+            const hir::HirStruct& self_def = *sit->second;
+            if (self_def.generic_params.empty() || self_def.fields.size() < 2)
+                return false;
+            const auto& data_f = self_def.fields[0];
+            const auto& size_f = self_def.fields[1];
+            return data_f.name == "data" && data_f.type &&
+                   data_f.type->kind == hir::TypeKind::Pointer && data_f.type->element_type &&
+                   data_f.type->element_type->name == self_def.generic_params[0].name &&
+                   size_f.name == "size" && size_f.type && size_f.type->kind == hir::TypeKind::Int;
+        }();
+        if (is_vector_layout_dtor) {
             // 要素型のデストラクタ名を型引数ツリーのシンボルキーから構築する
             // 要素の構造体正準キー（$）を関数名ドメイン（base__argkey）へ変換してdtor名を組む
             std::string element_type = arg_symbol_key(type_args[0]);
