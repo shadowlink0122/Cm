@@ -274,6 +274,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/utils/compat.cpp
     src/internal/types/checking/utils/conversion.cpp
     src/internal/types/checking/utils/ownership.cpp
+    src/internal/types/checking/utils/lifetime.cpp
     src/internal/types/checking/utils/interp.cpp
     src/internal/types/checking/utils/diagnostics.cpp
     src/internal/types/checking/utils/naming.cpp
