@@ -430,6 +430,8 @@ struct LocalDecl {
     bool is_user_variable;  // ユーザー定義の変数か、コンパイラ生成の一時変数か
     bool is_static = false;  // static変数（関数呼び出し間で値が保持される）
     bool is_global = false;  // グローバル変数（MirGlobalVarへの参照）
+    // move式の値・非総称関数の値戻りなど、引数に渡すと所有権が呼び出し先へ移る一時か（単相化が総称パラメータの破棄可否の判定に使う）
+    bool transfers_ownership = false;
 
     // クロージャ関数ポインタの場合のキャプチャ情報
     bool is_closure = false;

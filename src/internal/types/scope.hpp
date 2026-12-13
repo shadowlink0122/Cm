@@ -5,8 +5,10 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace cm {
@@ -89,6 +91,13 @@ class Scope {
     // 変数がmove済みかチェック
     bool is_moved(const std::string& name) const;
 
+    // このスコープで登録済みのdefer本体が参照する変数（名前と宣言スコープレベルの組）を記録する。
+    // deferはこのスコープの退出時に実行されるため、記録した変数は退出時点での使用として扱う
+    void add_deferred_use(const std::string& name, int decl_level);
+
+    // このスコープまたは祖先スコープに、指定の変数を参照する実行待ちのdeferがあるか
+    bool has_deferred_use(const std::string& name, int decl_level) const;
+
     // 親スコープ取得
     Scope* parent() const { return parent_; }
 
@@ -99,6 +108,8 @@ class Scope {
     Scope* parent_;
     int level_ = 0;
     std::unordered_map<std::string, Symbol> symbols_;
+    // 実行待ちのdefer本体が参照する変数（名前, 宣言スコープレベル）。スコープの破棄（退出）と同時に消える
+    std::set<std::pair<std::string, int>> deferred_uses_;
 };
 
 // ============================================================

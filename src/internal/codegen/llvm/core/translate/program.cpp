@@ -247,6 +247,15 @@ void MIRToLLVM::convert(const mir::MirProgram& program) {
         structTypes[name] = structType;
     }
 
+    // 非総称enumの定義を構造体のフィールド型設定より先に登録する（フィールドのタグ付きユニオン型のペイロード計算と生のenum名の正規化がenumDefsを引くため）。
+    // 後に登録すると、構造体フィールド経由で先に生成された型が定義を見ない既定ペイロード8バイトのままキャッシュされ、8バイト超のペイロードが後続フィールドへはみ出していた。
+    // 総称enumは定義由来の計算が未置換の型パラメータのフォールバックでモノモーフ化の確保サイズとずれるため、従来どおり下のenum処理で登録する
+    for (const auto& enumPtr : program.enums) {
+        if (enumPtr && enumPtr->generic_params.empty()) {
+            enumDefs[enumPtr->name] = enumPtr.get();
+        }
+    }
+
     // パス2: フィールド型を設定
     for (const auto& structPtr : program.structs) {
         const auto& structDef = *structPtr;
@@ -741,29 +750,13 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
     register_structs_pass1(module.structs);
     register_structs_pass1(module.extern_structs);
 
-    // パス2: フィールド型を設定
-    auto register_structs_pass2 = [&](const std::vector<const mir::MirStruct*>& structs) {
-        for (const auto* structPtr : structs) {
-            const auto& name = structPtr->name;
-            auto it = structTypes.find(name);
-            if (it == structTypes.end())
-                continue;
-            if (it->second->isOpaque()) {
-                std::vector<llvm::Type*> fieldTypes;
-                for (const auto& field : structPtr->fields) {
-                    fieldTypes.push_back(convertType(field.type));
-                }
-                it->second->setBody(fieldTypes);
-            }
-        }
-    };
-    register_structs_pass2(module.structs);
-    register_structs_pass2(module.extern_structs);
-
     // === enum型を定義（自モジュール + extern） ===
-    auto register_enums = [&](const std::vector<const mir::MirEnum*>& enums) {
+    // genericがfalseなら非総称enumだけを、trueなら総称enumだけを登録する
+    auto register_enums = [&](const std::vector<const mir::MirEnum*>& enums, bool generic) {
         for (const auto* enumPtr : enums) {
             const auto& enumDef = *enumPtr;
+            if (enumDef.generic_params.empty() == generic)
+                continue;
             if (enumDefs.count(enumDef.name) > 0)
                 continue;  // 重複スキップ
             enumDefs[enumDef.name] = &enumDef;
@@ -784,8 +777,32 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
             }
         }
     };
-    register_enums(module.enums);
-    register_enums(module.extern_enums);
+    // 非総称enumは構造体のフィールド型設定（パス2）より先に登録する（フィールドのタグ付きユニオン型のペイロード計算と生のenum名の正規化がenumDefsを引くため）
+    register_enums(module.enums, false);
+    register_enums(module.extern_enums, false);
+
+    // パス2: フィールド型を設定
+    auto register_structs_pass2 = [&](const std::vector<const mir::MirStruct*>& structs) {
+        for (const auto* structPtr : structs) {
+            const auto& name = structPtr->name;
+            auto it = structTypes.find(name);
+            if (it == structTypes.end())
+                continue;
+            if (it->second->isOpaque()) {
+                std::vector<llvm::Type*> fieldTypes;
+                for (const auto& field : structPtr->fields) {
+                    fieldTypes.push_back(convertType(field.type));
+                }
+                it->second->setBody(fieldTypes);
+            }
+        }
+    };
+    register_structs_pass2(module.structs);
+    register_structs_pass2(module.extern_structs);
+
+    // 総称enumは定義由来の計算が未置換の型パラメータのフォールバックでモノモーフ化の確保サイズとずれるため、従来どおりパス2の後に登録する
+    register_enums(module.enums, true);
+    register_enums(module.extern_enums, true);
 
     // === インターフェースfat pointer型 ===
     for (const auto* iface : module.interfaces) {

@@ -1,0 +1,10 @@
+// 整数型へのキャストでもキャプチャ環境は失われるため拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    const int*(int) f = (int x) => x + base;
+    const ulong addr = f as ulong;
+    println("{addr != 0}");
+    return 0;
+}

@@ -159,3 +159,25 @@ TEST_F(LambdaCaptureTest, LocalOnlyLambdaHasNoCaptures) {
     EXPECT_EQ(capture_names(load_case("local_only")), (std::vector<std::string>{}));
     EXPECT_TRUE(error_messages_.empty());
 }
+
+// 登録済みのdeferが参照するキャプチャのクロージャ内moveは、キャプチャのmove禁止だけを報告し、defer参照のmove診断を重ねない
+TEST_F(LambdaCaptureTest, CapturedMoveUsedByDeferIsReportedOnce) {
+    capture_names(load_case("defer/captured-move"));
+    const auto count = [&](const std::string& needle) {
+        return std::count_if(
+            error_messages_.begin(), error_messages_.end(),
+            [&](const std::string& msg) { return msg.find(needle) != std::string::npos; });
+    };
+    // 外側のdeferが参照するaと、クロージャ本体のdeferが参照するcのmoveをそれぞれ1件ずつ報告する
+    EXPECT_EQ(count("Cannot move captured variable 'a'"), 1);
+    EXPECT_EQ(count("Cannot move captured variable 'c'"), 1);
+    EXPECT_EQ(count("while a registered defer uses it"), 0);
+    EXPECT_EQ(error_messages_.size(), 2u);
+}
+
+// クロージャ本体で宣言した変数は本体のdeferと照合し、本体のdefer登録後のmoveをdefer参照のmove診断で拒否する
+TEST_F(LambdaCaptureTest, LocalMoveUsedByLambdaDeferIsRejected) {
+    capture_names(load_case("defer/local-move"));
+    EXPECT_EQ(error_messages_.size(), 1u);
+    EXPECT_TRUE(has_error_containing("Cannot move variable 'b' while a registered defer uses it"));
+}

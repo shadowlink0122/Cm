@@ -635,6 +635,30 @@ TEST_F(MirLoweringTest, ClosureCaptureParamIsBorrowedNotDestroyed) {
     EXPECT_GE(count_calls(*main_fn, "GBox__int__dtor"), 1);
 }
 
+TEST_F(MirLoweringTest, ClosureCaptureAggregateIsBorrowedNotDestroyed) {
+    // 破棄グルーを持つ集約（dtor持ちのフィールドを持つ構造体・タグ付きenum・固定長配列）のキャプチャも借用で、ラムダ関数は破棄グルーも要素のdtorも呼ばない（キャプチャしたenumのmatchの束縛もキャプチャを参照するだけで破棄しない）
+    auto mir = check_and_lower_case("closure_capture_aggregate");
+
+    int lambda_count = 0;
+    for (const auto& func : mir->functions) {
+        if (!func || func->name.rfind("__lambda_", 0) != 0) {
+            continue;
+        }
+        ++lambda_count;
+        EXPECT_EQ(count_calls(*func, "Pair__dtor"), 0) << func->name;
+        EXPECT_EQ(count_calls(*func, "__TaggedUnion_Slot__dtor"), 0) << func->name;
+        EXPECT_EQ(count_calls(*func, "Res__dtor"), 0) << func->name;
+    }
+    EXPECT_EQ(lambda_count, 2) << "キャプチャ付きラムダの関数が2つ見つかりません";
+
+    // 破棄は所有者である外側のスコープに残る（固定長配列は要素の破棄ループからRes__dtorを呼ぶ）
+    const auto* main_fn = find_function(*mir, "main");
+    ASSERT_NE(main_fn, nullptr);
+    EXPECT_GE(count_calls(*main_fn, "Pair__dtor"), 1);
+    EXPECT_GE(count_calls(*main_fn, "__TaggedUnion_Slot__dtor"), 1);
+    EXPECT_GE(count_calls(*main_fn, "Res__dtor"), 1);
+}
+
 // ============================================================
 // 構造体リテラルの未知フィールドの防御
 // ============================================================

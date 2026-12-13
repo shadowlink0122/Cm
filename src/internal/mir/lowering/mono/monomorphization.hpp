@@ -139,6 +139,12 @@ class Monomorphization : public MirLoweringBase {
     void cleanup_generic_functions(MirProgram& program,
                                    const std::unordered_set<std::string>& generic_funcs);
 
+    // 総称パラメータ（T）の値渡し引数のうち、全呼び出しサイトが所有権を移して渡し本体が値を使わないものへ、特殊化の各returnの直前で破棄呼び出しを挿入する（実装はmono/ownership.cpp）
+    // specializationsは生成した特殊化名から総称シンボル名への対応
+    void insert_owned_param_drops(MirProgram& program,
+                                  const std::unordered_set<std::string>& generic_funcs,
+                                  const std::map<std::string, std::string>& specializations);
+
     // 生成済み構造体特殊化を起点に総称演算子implの特殊化要求を種蒔きする。
     // 演算子の呼び出しサイトは生のBinaryOpでスキャンに現れないため、構造体特殊化集合から要求を作る
     void seed_operator_specializations(MirProgram& program, SpecRequests& needed);

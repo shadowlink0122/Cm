@@ -191,6 +191,8 @@ void Monomorphization::monomorphize(
     // その本体から芋づる式に必要になる特殊化を生成する（メソッドチェーン A->B->C... の深さに依らず全て生成）。
     // 新規特殊化が無くなれば下の new_needed.empty() で抜ける。上限は暴走防止の安全弁（実コードのネスト深度を大きく超える）。
     std::unordered_set<std::string> all_generated;
+    // 生成した特殊化名から総称シンボル名への対応（総称パラメータの値渡し引数のcallee所有破棄の判定に使う）
+    std::map<std::string, std::string> generated_generic_names;
     const int MAX_PASSES = 64;
 
     for (int pass = 0; pass < MAX_PASSES; ++pass) {
@@ -229,8 +231,9 @@ void Monomorphization::monomorphize(
 
             generate_generic_specializations(program, hir_functions, new_needed);
 
-            for (const auto& [spec_name, _] : new_needed) {
+            for (const auto& [spec_name, req] : new_needed) {
                 all_generated.insert(spec_name);
+                generated_generic_names.emplace(spec_name, req.generic_name);
             }
         }
 
@@ -247,6 +250,8 @@ void Monomorphization::monomorphize(
     // 特殊化関数の実型が出揃った後にタグ付きユニオンのペイロード需要を集計する
     record_payload_demands(program);
     fix_struct_method_self_args(program);
+    // 呼び出しサイトの書き換えが出揃った後に、総称パラメータの値渡し引数のcallee所有破棄を確定して挿入する
+    insert_owned_param_drops(program, generic_funcs, generated_generic_names);
     cleanup_generic_functions(program, generic_funcs);
 }
 

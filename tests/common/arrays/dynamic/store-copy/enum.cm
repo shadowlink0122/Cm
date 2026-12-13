@@ -1,0 +1,48 @@
+// ペイロード付きenum値のスライスpushも格納時に値をコピーする。
+// ループ内のenumリテラルは一時を使い回すため、参照のまま格納すると全要素が最終イテレーションの値になっていた
+import std::io::println;
+
+enum Item {
+    Val(int),
+    Empty
+}
+
+struct Slot {
+    Item item;
+    int marker;
+}
+
+int value(Item it) {
+    match (it) {
+        Item::Val(v) => {
+            return v;
+        }
+        Item::Empty => {
+            return -1;
+        }
+    }
+    return -2;
+}
+
+int main() {
+    // ループ内のenumリテラルpush
+    Item[] items = [];
+    for (int i = 0; i < 3; i++) {
+        items.push(Item::Val(i + 1));
+    }
+    Item empty = Item::Empty;
+    items.push(empty);
+    for (int i = 0; i < 4; i++) {
+        println("item{i}: {value(items[i])}");
+    }
+
+    // enumフィールドを持つ構造体のリテラルpush
+    Slot[] slots = [];
+    for (int i = 0; i < 3; i++) {
+        slots.push(Slot { item: Item::Val(i + 10), marker: 100 + i });
+    }
+    for (int i = 0; i < 3; i++) {
+        println("slot{i}: item={value(slots[i].item)} marker={slots[i].marker}");
+    }
+    return 0;
+}

@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/expr.hpp"
 #include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
@@ -36,6 +37,8 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
     // 変数参照の場合は直接その変数のLocalIdを使用してコピーを避ける
     // lower_expressionだと一時変数にコピーされてしまい、プロジェクションが失われる
     LocalId object;
+    // ベースが関数戻り値のdtor持ち構造体（右辺値一時）の場合のdtor登録名
+    std::optional<std::string> base_temp_dtor;
     if (auto* var_ref = std::get_if<std::unique_ptr<hir::HirVarRef>>(&current->kind)) {
         auto var_id = ctx.resolve_variable((*var_ref)->name);
         if (var_id) {
@@ -46,6 +49,7 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
         }
     } else {
         object = lower_expression(*current, ctx);
+        base_temp_dtor = owned_call_temp_dtor_name(ctx, *current);
     }
     hir::TypePtr obj_type = current->type;
 
@@ -277,6 +281,32 @@ LocalId ExprLowering::lower_member(const hir::HirMember& member, LoweringContext
     ctx.push_statement(
         MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(place))));
 
+    // 関数戻り値の一時からフィールドを読み出しただけなら一時は文末で破棄する。
+    // 読み出した値が一時の資源を共有し得る型（ポインタ・文字列・dtor持ち構造体等）の場合は従来どおり破棄しない
+    if (base_temp_dtor && is_plain_value_type(ctx, current_type)) {
+        ctx.note_dtor_temp(object, *base_temp_dtor);
+    }
+
+    return result;
+}
+
+// move式で取り出したフィールド・要素の読み出し。
+// 取り出し元の所有者（構造体・配列・selfの呼び出し側）は破棄時に同じ場所を再び破棄するため、読み出した後で場所をゼロ値へ戻す
+std::optional<LocalId> ExprLowering::lower_moved_place(const hir::HirExpr& expr,
+                                                       LoweringContext& ctx) {
+    if (!drop::drop_name_of(ctx, expr.type) || !drop::is_place_chain(expr)) {
+        return std::nullopt;
+    }
+    MirPlace place{0};
+    hir::TypePtr place_type;
+    if (!lower_place(&expr, ctx, place, place_type)) {
+        return std::nullopt;
+    }
+    hir::TypePtr value_type = place_type ? place_type : expr.type;
+    LocalId result = ctx.new_temp(value_type);
+    ctx.push_statement(
+        MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(place))));
+    drop::reset_to_zero(ctx, place, value_type);
     return result;
 }
 

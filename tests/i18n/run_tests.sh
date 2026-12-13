@@ -108,6 +108,10 @@ run_case z5-strict-error-ja "$CM" check --strict --lang=ja "$DIR/z5_narrowing.cm
 run_case conflicting-type-param-en "$CM" check "$DIR/conflicting_type_param.cm"
 run_case conflicting-type-param-ja "$CM" check --lang=ja "$DIR/conflicting_type_param.cm"
 
+# ---------- インターフェース値の比較の拒否診断 ----------
+run_case interface-compare-en "$CM" check "$DIR/interface_compare.cm"
+run_case interface-compare-ja "$CM" check --lang=ja "$DIR/interface_compare.cm"
+
 # ---------- for-inイテレータプロトコル検査（Q1） ----------
 run_case q1-forin-iter-en "$CM" check "$DIR/q1_forin_iterator.cm"
 run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"
@@ -127,6 +131,10 @@ run_case r5-invalid-escape-ja "$CM" check --lang=ja "$DIR/r5_invalid_escape.cm"
 # ---------- クロージャのキャプチャ変数書き込み診断（R4） ----------
 run_case r4-capture-assign-en "$CM" check "$DIR/r4_closure_capture_assign.cm"
 run_case r4-capture-assign-ja "$CM" check --lang=ja "$DIR/r4_closure_capture_assign.cm"
+
+# ---------- キャプチャ付きクロージャのキャスト拒否 ----------
+run_case capturing-closure-cast-en "$CM" check "$DIR/capturing-closure-cast.cm"
+run_case capturing-closure-cast-ja "$CM" check --lang=ja "$DIR/capturing-closure-cast.cm"
 
 # ---------- デフォルト引数の前パラメータ参照診断（R8） ----------
 run_case r8-default-arg-en "$CM" check "$DIR/r8_default_arg_param.cm"

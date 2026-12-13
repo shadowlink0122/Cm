@@ -63,6 +63,9 @@ bool TypeChecker::check(ast::Program& program) {
         }
     }
 
+    // derive検証のenum種別表をPass 1より前に全宣言から作る（構造体より後ろで宣言したenumも判定に効かせ、ソース展開器の判定と一致させる）
+    derive_enum_kinds_ = ast::derivable::collect_enum_kinds(program);
+
     // 式形式matchの呼び出しscrutineeを一時変数へ退避するASTプリパス（HIRの三項演算子脱糖でのクローン多重評価を避け、単一評価を保証する）
     hoist_match_call_scrutinees(program);
 

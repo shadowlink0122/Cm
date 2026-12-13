@@ -1,0 +1,32 @@
+// Eqをderiveしたジェネリック構造体をインターフェース型で特殊化すると診断で拒否される（特殊化後の合成本体の==がインターフェース値の比較になるため）。
+// 従来はBox<I>同士の比較がjsでtrue・jit/native/wasmでfalseに分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+struct Box<T> with Eq {
+    T v;
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    Box<I> x = Box<I>{v: a};
+    Box<I> y = Box<I>{v: b};
+    println("{x == y}");
+    return 0;
+}

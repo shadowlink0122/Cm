@@ -1,0 +1,28 @@
+// インターフェース値を包んだOption同士の==は型検査エラー（Someのペイロードの比較がインターフェース値の比較になるため）。
+// 従来はOption::Some(a) == Option::Some(b)（同値ペイロードの別インスタンス）がjsでtrue・jit/native/wasmでfalseに分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    Option<I> o1 = Option::Some(a);
+    Option<I> o2 = Option::Some(b);
+    println("{o1 == o2}");
+    return 0;
+}

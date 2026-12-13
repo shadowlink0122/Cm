@@ -16,6 +16,9 @@
 namespace cm::codegen::sv {
 
 void SVCodeGen::analyzeFunction(const mir::MirFunction& func, SVModule& mod) {
+    // enum型の代入先テキストは関数ごとに解釈する（function automatic内のローカルがモジュール信号名を隠す場合があるため）
+    enum_assign_targets_.clear();
+
     // main関数はスキップ（ハードウェアにmainはない）
     if (func.name == "main")
         return;

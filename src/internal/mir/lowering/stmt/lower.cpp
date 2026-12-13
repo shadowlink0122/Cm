@@ -87,7 +87,11 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
                 if (stmt_ptr->expr) {
                     bool was_active = ctx.stmt_temp_scope.active;
                     begin_stmt_temp_scope(ctx);
-                    expr_lowering->lower_expression(*stmt_ptr->expr, ctx);
+                    LocalId value = expr_lowering->lower_expression(*stmt_ptr->expr, ctx);
+                    // 捨てられる関数戻り値（dtor持ち構造体）は誰にも所有されないため文末で破棄する
+                    if (auto dtor_name = owned_call_temp_dtor_name(ctx, *stmt_ptr->expr)) {
+                        ctx.note_dtor_temp(value, *dtor_name);
+                    }
                     end_stmt_temp_scope(ctx, was_active);
                 }
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirAsm>>) {

@@ -1,0 +1,26 @@
+// インターフェース値同士の==は型検査エラー。
+// 従来は無診断で受理され、同値ペイロードの別インスタンス比較がjsでtrue・jit/native/wasmでfalseとバックエンド間で分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    println("{a == b}");
+    return 0;
+}

@@ -6,8 +6,8 @@ name: CI
 on:
   push:
     branches: [main, develop]
-  # マージ先を問わず全てのPRで実行し、feature/vX.Y.Z 向けの修正PRのデグレーションをマージ前に検出する
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 # GITHUB_TOKENは読み取り専用で十分（最小権限の原則）
@@ -207,7 +207,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
         # コンパイラ単体機能のテスト（tests/unit/。単一ビルドオブジェクト単位）
-        test_bin: [lexer_test, error_test, mir_pass_test]
+        test_bin: [lexer_test, error_test, mir_pass_test, js_emitter_test]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
 

@@ -31,6 +31,8 @@ void TypeChecker::register_enum(ast::EnumDecl& en) {
 
     // Tagged Union情報を保存
     enum_defs_[en.name] = &en;
+    // derive検証のenum種別表はcheck()が全宣言から作成済みのため、載っていないenumだけを補う
+    derive_enum_kinds_.emplace(en.name, en.is_tagged_union());
 
     // ユーザー定義のResult/Optionは組み込み型を上書きするため
     // type_methods_をクリアする（組み込みメソッドをユーザー実装で上書き可能に）。

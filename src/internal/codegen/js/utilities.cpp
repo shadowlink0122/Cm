@@ -245,6 +245,46 @@ std::string JSCodeGen::buildStructCopyHelpers() const {
     return out;
 }
 
+// 集約値の格納コピー式。
+// interface値は{data, vtable}のfat pointerで、ネイティブの格納もdataポインタを写すだけなので共有のまま格納する。
+// 外部JSオブジェクト（関数型フィールドを持つ構造体）はクローンするとプロトタイプ上のメソッドが失われるため参照のまま格納する
+std::string JSCodeGen::storedValueCopyExpr(const hir::TypePtr& type,
+                                           const std::string& expr) const {
+    if (type && type->kind == TypeKind::Struct &&
+        (interface_names_.count(type->name) > 0 || structIsForeignObject(type->name))) {
+        return expr;
+    }
+    return structCopyExprFor(type, expr);
+}
+
+// ネイティブランタイムは集約要素をmemcpyで複製して格納するため、JSも格納時に値コピーする。
+// 参照のままpushすると、MIRがループ内で使い回すリテラル用一時を全要素が共有し、全要素が最終イテレーションの値になる
+std::string JSCodeGen::sliceStoreValueExpr(const std::string& funcName, const mir::MirOperand& arg,
+                                           const std::string& argStr,
+                                           const mir::MirFunction& func) {
+    if (funcName == "cm_slice_push_blob") {
+        // blob規約の値引数は要素へのポインタ（fat pointer {__arr, __idx} か構造体の直接参照）なので、指し先の値を複製する
+        hir::TypePtr ptr_type = getOperandType(arg, func);
+        hir::TypePtr elem_type =
+            (ptr_type && ptr_type->kind == TypeKind::Pointer) ? ptr_type->element_type : nullptr;
+        return storedValueCopyExpr(elem_type, "__cm_deref(" + argStr + ")");
+    }
+    if (funcName == "cm_slice_push_slice") {
+        // 内側スライスの格納時スナップショット（ネイティブはdataバッファを複製する）。
+        // バッファ複製で集約要素も値として複製されるため、JSも要素ごとに値コピーする
+        const std::string inner = "__cm_unwrap(" + argStr + ")";
+        hir::TypePtr slice_type = getOperandType(arg, func);
+        if (slice_type && slice_type->kind == TypeKind::Array && slice_type->element_type) {
+            const std::string elem_copy = storedValueCopyExpr(slice_type->element_type, "e_");
+            if (elem_copy != "e_") {
+                return inner + ".map((e_) => " + elem_copy + ")";
+            }
+        }
+        return "[..." + inner + "]";
+    }
+    return argStr;
+}
+
 std::unordered_set<std::string> JSCodeGen::collectUsedRuntimeHelpers(
     const std::string& code) const {
     std::unordered_set<std::string> used;

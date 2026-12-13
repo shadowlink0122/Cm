@@ -339,8 +339,9 @@ void SVCodeGen::analyzeGlobalPorts(const mir::MirProgram& program, SVModule& mod
                     arr_init << "// const配列 " << param_name << " の初期化\n";
                     arr_init << "initial begin\n";
                     for (size_t ei = 0; ei < (*arr)->elements.size(); ++ei) {
-                        arr_init << "    " << param_name << "[" << ei
-                                 << "] = " << emitHirExpr(*(*arr)->elements[ei]) << ";\n";
+                        arr_init << "    " << param_name << "[" << ei << "] = "
+                                 << emitHirValueFor(*(*arr)->elements[ei], gv->type->element_type)
+                                 << ";\n";
                     }
                     arr_init << "end\n";
                     mod.initial_blocks.push_back(arr_init.str());
@@ -365,7 +366,8 @@ void SVCodeGen::analyzeGlobalPorts(const mir::MirProgram& program, SVModule& mod
                 if (int_decl_float_expr) {
                     localparam_decl += " = $rtoi(" + emitHirExpr(*gv->init_expr) + ")";
                 } else {
-                    localparam_decl += " = " + emitHirExpr(*gv->init_expr);
+                    // enum型のlocalparamへはメンバ名・型名キャストで合わせる
+                    localparam_decl += " = " + emitHirValueFor(*gv->init_expr, gv->type);
                 }
             }
             localparam_decl += ";";
@@ -410,8 +412,8 @@ void SVCodeGen::analyzeGlobalPorts(const mir::MirProgram& program, SVModule& mod
                 if (gv->init_value) {
                     assign_stmt += " = " + emitConstant(*gv->init_value, gv->type);
                 } else if (gv->init_expr) {
-                    // 非定数式: HIR式をSVに変換
-                    assign_stmt += " = " + emitHirExpr(*gv->init_expr);
+                    // 非定数式: HIR式をSVに変換（enum型のwireへはメンバ名・型名キャストで合わせる）
+                    assign_stmt += " = " + emitHirValueFor(*gv->init_expr, gv->type);
                 } else {
                     // 初期化式なし: エラー回避のため 0 を使用
                     assign_stmt += " = 0";

@@ -1,0 +1,1 @@
+Cannot use 'I' as type parameter 'T' of 'same': 'same' compares 'T' values with '==', but values of interface type 'I' have no built-in equality or ordering

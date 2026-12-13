@@ -1447,6 +1447,15 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcStructComparisonRequiresEq
     {"Cannot compare values of struct type '{0}' with '==' / '!=': implement Eq (with Eq) for '{0}'",
      "構造体型 '{0}' の値は '==' / '!=' で比較できません: '{0}' に Eq を実装してください（with Eq）"},
+    // TcInterfaceValueComparison
+    {"Cannot compare values of interface type '{0}' with '{1}': interface values have no built-in equality or ordering (compare values obtained through the interface's methods instead)",
+     "インターフェース型 '{0}' の値は '{1}' で比較できません: インターフェース値には組み込みの等値比較・順序比較がありません（インターフェースのメソッドで取り出した値どうしを比較してください）"},
+    // TcComparisonReachesInterfaceValue
+    {"Cannot compare values of type '{0}' with '{1}': the comparison reaches a value of interface type '{2}', which has no built-in equality",
+     "型 '{0}' の値は '{1}' で比較できません: 比較がインターフェース型 '{2}' の値に及びますが、インターフェース値には組み込みの等値比較がありません"},
+    // TcGenericComparisonOnInterfaceValue
+    {"Cannot use '{1}' as type parameter '{2}' of '{0}': '{0}' compares '{2}' values with '{3}', but values of interface type '{4}' have no built-in equality or ordering",
+     "'{0}' の型パラメータ '{2}' に '{1}' は指定できません: '{0}' は '{2}' の値を '{3}' で比較しますが、インターフェース型 '{4}' の値には組み込みの等値比較・順序比較がありません"},
     // TcAssignmentTypeMismatch
     {"Assignment type mismatch",
      "代入の型が一致しません"},
@@ -1516,6 +1525,15 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotStoreCapturingClosureStruct
     {"Cannot store a capturing closure in struct field '{0}' of '{1}': closures lose their captured environment when stored as values (bind to a local variable and call it directly)",
      "キャプチャ付きクロージャを '{1}' の構造体フィールド '{0}' へ格納できません: クロージャは値として格納するとキャプチャ環境を失います（ローカル変数へ束縛して直接呼び出してください）"},
+    // TcCannotStoreCapturingClosureElement
+    {"Cannot store a capturing closure in an array element or through a pointer: closures lose their captured environment when stored as values (bind to a local variable and call it directly)",
+     "キャプチャ付きクロージャを配列要素やポインタの指す先へ格納できません: クロージャは値として格納するとキャプチャ環境を失います（ローカル変数へ束縛して直接呼び出してください）"},
+    // TcCannotUseCapturingClosureInExpr
+    {"Cannot use a capturing closure as a branch of a conditional or match expression: closures lose their captured environment when passed through expressions as values (bind each closure to its own variable and call it directly)",
+     "キャプチャ付きクロージャは三項演算子やmatch式の分岐の値にできません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（クロージャごとに変数へ束縛して直接呼び出してください）"},
+    // TcCannotBindCapturingClosureStatic
+    {"Cannot bind a capturing closure to static variable '{0}': a static variable outlives the local variables the closure captures (use a non-static local variable)",
+     "キャプチャ付きクロージャをstatic変数 '{0}' へ束縛できません: static変数はクロージャがキャプチャするローカル変数より長く生存します（staticでないローカル変数を使用してください）"},
     // TcUndefinedVariable
     {"Undefined variable '{0}'",
      "未定義の変数 '{0}' です"},
@@ -1709,6 +1727,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotCaptureCapturingClosure
     {"Cannot capture the capturing closure '{0}' in another lambda: closures lose their captured environment when captured as values (call it directly in the enclosing scope)",
      "キャプチャ付きクロージャ '{0}' を別のラムダでキャプチャできません: クロージャは値としてキャプチャされるとキャプチャ環境を失います（外側のスコープで直接呼び出してください）"},
+    // TcCannotCastCapturingClosure
+    {"Cannot cast a capturing closure to '{0}': closures lose their captured environment when cast to a value such as a pointer (pass the captured values as an argument instead, e.g. the arg of spawn_with_arg, or use a lambda without captures)",
+     "キャプチャ付きクロージャを '{0}' へキャストできません: クロージャはポインタ等の値へキャストするとキャプチャ環境を失います（キャプチャする値は spawn_with_arg の arg 等の引数で渡すか、キャプチャしないラムダを使用してください）"},
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
@@ -1733,6 +1754,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotCallCapturingClosureExpr
     {"Cannot call a capturing closure produced by an expression such as a conditional operator: closures lose their captured environment when passed through expressions as values (call each closure directly instead, e.g. 'cond ? f(x) : g(x)')",
      "三項演算子等の式が生むキャプチャ付きクロージャは呼び出せません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（各クロージャを直接呼び出してください。例: 'cond ? f(x) : g(x)'）"},
+    // TypeMoveOfVariableUsedByDefer
+    {"Cannot move variable '{0}' while a registered defer uses it: the defer runs at scope exit, after the move, and would use the moved value (move it after the defer's block has exited, or do not reference it in the defer)",
+     "登録済みのdeferが参照している変数 '{0}' はmoveできません: deferはスコープ退出時（moveの後）に実行され、move済みの値を使用します（deferのブロックを抜けてからmoveするか、deferで参照しないでください）"},
 };
 // clang-format on
 

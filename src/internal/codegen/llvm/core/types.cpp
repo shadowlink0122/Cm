@@ -1,6 +1,7 @@
 /// @file llvm_types.cpp
 /// @brief 型変換・定数変換処理
 
+#include "internal/base/taggedunion.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 #include "mir_to_llvm.hpp"
@@ -221,6 +222,25 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                 return structType;
             }
 
+            // 型引数の置換で生のenum名のまま届いた非総称enum（総称構造体の特殊化Entry$2$3$int1$EのフィールドE等）を実表現へ正規化する。
+            // 正規化しないと末尾の未知名フォールバック {i32, [8 x i8]} が別型として生成され、ペイロード8バイト超のenum値は後続フィールドへはみ出し、ペイロード無しenumは12バイトに膨らんでモノモーフ化の確保サイズ（int幅）と要素ストライドがずれていた。
+            // 総称enumの生の名前は共有型のペイロード下限が実体化ごとの確保サイズと揃っていないため対象外とする
+            const auto rawEnumIt = enumDefs.find(lookupName);
+            if (rawEnumIt != enumDefs.end() && rawEnumIt->second &&
+                rawEnumIt->second->generic_params.empty()) {
+                if (!rawEnumIt->second->is_tagged_union()) {
+                    return ctx.getI32Type();
+                }
+                auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+                tagged->name = "__TaggedUnion_" + lookupName;
+                llvm::Type* taggedType = convertType(tagged);
+                // 生の名前でstructTypesを引くフィールド投影のために、同じ型をこの名前でも登録する（従来は未知名フォールバックの型がこの名前で登録されていた）
+                if (auto* taggedStruct = llvm::dyn_cast_or_null<llvm::StructType>(taggedType)) {
+                    structTypes[lookupName] = taggedStruct;
+                }
+                return taggedType;
+            }
+
             // モノモーフィズされたenum名（Result__int__string / Result<int, string>）はベースenumの__TaggedUnion_型へ正規化する。正規化しないと未知名フォール
             // バックが同レイアウト別IDの構造体を生成し、関数シグネチャと本体で型が分裂して返却値のペイロードが失われる
             {
@@ -284,10 +304,10 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                             computedMax = memberSize;
                         }
                     }
-                    maxPayloadSize = (computedMax > 0) ? computedMax : 8;
-                    // 総称enum（Option<T>等）の定義由来の計算は未置換Tのフォールバックで過小になるため、
-                    // モノモーフ化後に実使用から集計したペイロード下限とのmaxをとる
-                    maxPayloadSize = std::max(maxPayloadSize, enumIt->second->payload_demand);
+                    // ペイロードは最低8バイトへ切り上げ、モノモーフ化後に実使用から集計したペイロード下限（未置換Tのフォールバックで過小になる総称enumの実体化分）とのmaxもとる。
+                    // 下限の規則はHIRの__sizeof__・MIRのlayout_sizeと共有する（従来は定義が引けた場合だけ下限が無く、同じenumが登録順で{i32, [4 x i8]}と{i32, [8 x i8]}に分裂していた）
+                    maxPayloadSize = static_cast<uint32_t>(cm::tagged_union::payload_size(
+                        computedMax, enumIt->second->payload_demand));
                 }
 
                 auto structType = llvm::StructType::create(ctx.getContext(), lookupName);

@@ -1,0 +1,8 @@
+// 組み込みOptionフィールドのOrd導出は型検査・展開とも拒否する（展開側だけが受理すると順序比較が無意味な結果を返す）
+struct Item with Ord {
+    Option<int> label;
+}
+
+int main() {
+    return 0;
+}
