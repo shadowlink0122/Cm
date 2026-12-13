@@ -565,3 +565,27 @@ TEST_F(MirLoweringTest, InterfaceSizeofIsFatPointer) {
     EXPECT_FALSE(contains_value(ctor_consts, 16))
         << "__sizeof__(Holder<int, Shape>)がShape=8の過小レイアウト（16）のままです";
 }
+
+// ============================================================
+// クロージャのキャプチャ由来パラメータの所有権
+// ============================================================
+TEST_F(MirLoweringTest, ClosureCaptureParamIsBorrowedNotDestroyed) {
+    // キャプチャは外側の変数の借用で所有者は外側のスコープのため、ラムダ関数はキャプチャ由来のパラメータを破棄しない（callee所有として登録すると、クロージャ呼び出しごとに生存中の資源のdtorが走る）
+    auto mir = check_and_lower_case("closure_capture_dtor");
+
+    const mir::MirFunction* lambda_fn = nullptr;
+    for (const auto& func : mir->functions) {
+        if (func && func->name.rfind("__lambda_", 0) == 0) {
+            lambda_fn = func.get();
+        }
+    }
+    ASSERT_NE(lambda_fn, nullptr) << "キャプチャ付きラムダの関数が見つかりません";
+    EXPECT_EQ(count_calls(*lambda_fn, "Res__dtor"), 0);
+    EXPECT_EQ(count_calls(*lambda_fn, "GBox__int__dtor"), 0);
+
+    // 破棄は所有者である外側のスコープに残る（return後の到達不能ブロックにも破棄列が並ぶため静的な呼び出し数は下限だけを確認する）
+    const auto* main_fn = find_function(*mir, "main");
+    ASSERT_NE(main_fn, nullptr);
+    EXPECT_GE(count_calls(*main_fn, "Res__dtor"), 1);
+    EXPECT_GE(count_calls(*main_fn, "GBox__int__dtor"), 1);
+}

@@ -1,0 +1,22 @@
+// ポインタのキャプチャ（明示的な借用）とメソッド内のselfのキャプチャはコピーではないため警告されない
+struct Res {
+    int* p;
+}
+
+impl Res {
+    ~self() {
+        self.p = 0 as int*;
+    }
+
+    int is_empty() {
+        int*() g = () => { return self.p == 0 as int* ? 1 : 0; };
+        return g();
+    }
+}
+
+int main() {
+    Res a;
+    Res* pa = &a;
+    int*() f = () => { return pa->p == 0 as int* ? 1 : 0; };
+    return f() + a.is_empty();
+}

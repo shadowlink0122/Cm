@@ -379,6 +379,9 @@ struct HirParam {
     // デフォルト引数の式（nullなら必須引数）。
     // 呼び出し側で引数が省略された場合にMIR loweringが補完に使用する
     std::shared_ptr<HirExpr> default_value;
+    // ラムダのキャプチャ変数から生成したパラメータか。
+    // キャプチャは外側の変数の読み取り専用の借用で所有者は外側のスコープのため、MIR loweringはcallee所有のdtor登録から外す
+    bool is_capture = false;
 };
 
 // ジェネリック型パラメータ

@@ -1,0 +1,28 @@
+// キャプチャした変数のクロージャ内moveは、外側のスコープが所有し破棄する値を呼び出しごとに奪う（dtor持ちなら二重解放）ため診断付き拒否
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.id}");
+    }
+}
+
+void consume(Res x) {
+    println("consume {x.id}");
+}
+
+int main() {
+    Res r = Res{id: 1};
+    const int*() f = () => {
+        consume(move r);
+        return 7;
+    };
+    int a = f();
+    int b = f();
+    println("a={a} b={b}");
+    return 0;
+}
