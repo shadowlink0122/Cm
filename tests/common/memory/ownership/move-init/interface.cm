@@ -1,0 +1,59 @@
+// move初期化（I a = move x;）でインターフェース値へupcastした値が、具象型ごとのvtableで正しくディスパッチされることを検証する
+// 初期化元の具象型のまま宣言名へエイリアスされるとfat pointerが構築されず、jsではvtable未定義でクラッシュしていた
+import std::io::println;
+
+interface Shape {
+    int area();
+    string name();
+}
+
+struct Sq {
+    int s;
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+
+    string name() {
+        return "sq";
+    }
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+
+    string name() {
+        return "rect";
+    }
+}
+
+int describe(Shape sh) {
+    println("describe {sh.name()} {sh.area()}");
+    return sh.area();
+}
+
+int main() {
+    Sq q = Sq{s: 3};
+    Rect r = Rect{w: 2, h: 5};
+    Shape a = move q;
+    Shape b = move r;
+    println("{a.name()} {a.area()}");
+    println("{b.name()} {b.area()}");
+    int total = describe(a) + describe(b);
+    println("total={total}");
+    {
+        Sq inner = Sq{s: 4};
+        Shape c = move inner;
+        println("{c.name()} {c.area()}");
+    }
+    return 0;
+}
