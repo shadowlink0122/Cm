@@ -2,6 +2,7 @@
 // Cmの構造体代入は浅いコピーで、デストラクタ持ち構造体を値としてコピーすると両方のインスタンスでdtorが走り二重解放になる
 // （HashSetコンストラクタで実際に発生: docs/archive/v0.17.2/bugfix-hashset-double-free.md）。
 // 受理サイト（let初期化・代入・return・構造体リテラルのフィールド初期化）で場所式のコピーを検出し、moveによる所有権移動を提案する。
+// ラムダの値キャプチャも同じ暗黙コピーとして診断し、ポインタのキャプチャを提案する。
 // Z5（数値縮小変換）と同じ段階導入方式: 通常は警告、--strict（check/lint）ではエラーへ昇格する
 
 #include "internal/base/i18n.hpp"
@@ -68,6 +69,22 @@ void TypeChecker::check_dtor_copy_policy(const ast::TypePtr& source_type,
     }
     auto t = resolve_typedef(source_type);
     const std::string msg = i18n::msgf(i18n::MsgId::TcImplicitDtorCopy, ast::type_to_string(*t));
+    if (enable_naming_check_) {
+        error(span, msg);
+    } else {
+        warning(span, msg);
+    }
+}
+
+void TypeChecker::check_dtor_capture_policy(const std::string& name, const ast::TypePtr& type,
+                                            Span span) {
+    // クロージャはキャプチャを呼び出しごとの浅いコピーとして受け取る借用で破棄しないが、元の資源を共有するコピーである点は他の暗黙コピーと同じ
+    if (name == "self" || !type_has_destructor(type)) {
+        return;
+    }
+    auto t = resolve_typedef(type);
+    const std::string msg =
+        i18n::msgf(i18n::MsgId::TcImplicitDtorCapture, name, ast::type_to_string(*t));
     if (enable_naming_check_) {
         error(span, msg);
     } else {

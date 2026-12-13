@@ -235,6 +235,9 @@ class TypeChecker {
     // 場所式（変数・フィールド・要素参照）のコピーのみ対象で、move式・一時値は対象外。通常は警告、--strict（check/lint）ではエラーへ昇格する
     void check_dtor_copy_policy(const ast::TypePtr& source_type, const ast::Expr* value_expr,
                                 Span span);
+    // ラムダのキャプチャによるdtor持ち構造体の暗黙コピー診断（受理サイトの暗黙コピーと同じく通常は警告、--strictではエラー）。
+    // selfはレシーバへのポインタの借用でコピーではないため対象外
+    void check_dtor_capture_policy(const std::string& name, const ast::TypePtr& type, Span span);
     std::vector<std::string> extract_format_variables(const std::string& format_str);
 
     // 文字列リテラルの補間プレースホルダを一度だけ実ASTへ脱糖する（第4段b）。

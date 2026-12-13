@@ -233,8 +233,9 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         // 呼び出し側はmove引数で登録解除するため、calleeが破棄しないと誰も破棄せずリークしていた。
         // 本体がmove paramで格納・返却すれば既存のis_moved_from経路で解除され1回破棄が保たれる。
         // selfはポインタ渡し（enum値selfも呼び出し側所有）のため対象外。
+        // ラムダのキャプチャ由来のパラメータは外側の変数の借用で所有者は外側のスコープのため対象外（登録するとクロージャ呼び出しごとに生存中の資源のdtorが走る）。
         // 総称パラメータ（T）はlowering時点でdtor有無が確定しないため従来どおり未登録（既知の残課題）
-        if (param.name != "self" && resolved_param_type &&
+        if (!param.is_capture && param.name != "self" && resolved_param_type &&
             resolved_param_type->kind == hir::TypeKind::Struct) {
             std::string param_type_name = resolved_param_type->name;
             if (!resolved_param_type->type_args.empty()) {

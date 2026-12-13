@@ -1381,6 +1381,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotAssignCapturedVar
     {"Cannot assign to captured variable '{0}' inside a closure: closures capture by value, so the write would not affect the original variable (capture a pointer and write through it if mutation is needed)",
      "クロージャ内でキャプチャした変数 '{0}' へ代入できません: クロージャは値キャプチャのため書き込みは元の変数に反映されません（変更が必要な場合はポインタをキャプチャして間接的に書き込んでください）"},
+    // TcCannotMoveCapturedVar
+    {"Cannot move captured variable '{0}' inside a closure: the enclosing scope still owns the captured value and the closure may be called more than once (move it in the enclosing scope instead)",
+     "クロージャ内でキャプチャした変数 '{0}' をmoveできません: キャプチャした値の所有者は外側のスコープのままで、クロージャは複数回呼び出され得ます（moveは外側のスコープで行ってください）"},
     // TcCannotInferTypeMatchScrutinee
     {"Cannot infer type of match scrutinee",
      "matchの対象式の型を推論できません"},
@@ -1688,6 +1691,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcImplicitDtorCopy
     {"implicit copy of '{0}' which has a destructor; the destructor runs for both copies and causes a double free. Use 'move' to transfer ownership",
      "デストラクタを持つ '{0}' の暗黙コピーです。両方のコピーでデストラクタが実行され二重解放になります。所有権の移動には 'move' を使用してください"},
+    // TcImplicitDtorCapture
+    {"implicit copy of '{1}' which has a destructor: the closure captures '{0}' by value as a shallow copy sharing the original's resources (the closure never runs the destructor). Capture a pointer instead (e.g. '{1}* p = &{0};')",
+     "デストラクタを持つ '{1}' の暗黙コピーです: クロージャは '{0}' を元の資源を共有する浅いコピーとして値キャプチャします（クロージャ側ではデストラクタを実行しません）。代わりにポインタをキャプチャしてください（例: '{1}* p = &{0};'）"},
     // TcCannotReassignClosureVar
     {"Cannot reassign variable '{0}' that holds a capturing closure: the closure binding is fixed at its declaration (declare a new variable for a different closure)",
      "キャプチャ付きクロージャを保持する変数 '{0}' へは再代入できません: クロージャの束縛は宣言時に固定されます（別のクロージャには新しい変数を宣言してください）"},

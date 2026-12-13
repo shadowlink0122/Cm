@@ -192,11 +192,12 @@ HirExprPtr HirLowering::lower_lambda(ast::LambdaExpr& lambda, TypePtr expected_t
     auto hir_func = std::make_unique<HirFunction>();
     hir_func->name = lambda_name;
 
-    // キャプチャされた変数を最初のパラメータとして追加
+    // キャプチャされた変数を最初のパラメータとして追加（借用として扱い、ラムダ関数側では破棄しない）
     for (const auto& cap : lambda.captures) {
         HirParam cap_param;
         cap_param.name = cap.name;
         cap_param.type = cap.type;
+        cap_param.is_capture = true;
         hir_func->params.push_back(std::move(cap_param));
 
         debug::hir::log(debug::hir::Id::ExprLower, "Lambda capture param: " + cap.name,
