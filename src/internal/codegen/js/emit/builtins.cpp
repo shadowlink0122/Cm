@@ -456,11 +456,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_str_concat(" + argStrs[0] + ", " + argStrs[1] + ")";
     }
     if (name == "__builtin_string_first" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(0) : 0)";
+        // first()はcharAt(0)と同じ規則（先頭コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        return "((cp) => (cp === undefined || cp > 0x7F ? 0 : cp))((" + argStrs[0] +
+               ").codePointAt(0))";
     }
     if (name == "__builtin_string_last" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(" + argStrs[0] +
-               ".length - 1) : 0)";
+        // last()はcharAt(len() - 1)と同じ規則（末尾コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        // 末尾のUTF-16単位がASCIIならそれ自体が末尾コードポイントで、下位サロゲートや非ASCIIは0になる（空文字列はcharCodeAtのNaNで0）
+        return "((s) => { const c = s.charCodeAt(s.length - 1); return c <= 0x7F ? c : 0; })(" +
+               argStrs[0] + ")";
     }
 
     // 配列メソッド

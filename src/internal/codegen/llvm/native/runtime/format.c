@@ -973,6 +973,7 @@ size_t __builtin_string_codepoint_len(const char* str) {
 }
 
 uint32_t __builtin_string_codepoint_at(const char* str, int64_t index);
+static uint32_t cm_decode_codepoint(const unsigned char* p);
 
 // R2: charAt/atはlen()と同じコードポイント添字の要素アクセス。charで忠実に表現できるASCII（<=0x7F）のみ値を返し、それ以外のコードポイント・範囲外は'\0'（値が必要な場合はcodepoint_at、生バイトはbyte_at）
 char __builtin_string_charAt(const char* str, int64_t index) {
@@ -989,17 +990,24 @@ int32_t __builtin_string_byte_at(const char* str, int64_t index) {
     return (int32_t)(unsigned char)str[index];
 }
 
+// first()はcharAt(0)と同じ規則（先頭コードポイントがASCIIならその値、非ASCII・空文字列は'\0'）
 char __builtin_string_first(const char* str) {
-    if (!str || str[0] == '\0')
-        return '\0';
-    return str[0];
+    return __builtin_string_charAt(str, 0);
 }
 
+// last()はcharAt(len() - 1)と同じ規則（末尾コードポイントがASCIIならその値、非ASCII・空文字列は'\0'）
 char __builtin_string_last(const char* str) {
-    if (!str || str[0] == '\0')
+    if (!str)
         return '\0';
-    size_t len = cm_strlen_impl(str);
-    return str[len - 1];
+    // 末尾コードポイントの開始位置は、ヘッダのバイト長（埋め込みNULで打ち切らない）から継続バイトを遡って求める
+    const unsigned char* p = (const unsigned char*)str;
+    size_t i = cm_string_byte_len(str);
+    while (i > 0 && (p[i - 1] & 0xC0) == 0x80)
+        i--;
+    if (i == 0)
+        return '\0';
+    uint32_t cp = cm_decode_codepoint(p + i - 1);
+    return (cp <= 0x7F) ? (char)cp : '\0';
 }
 
 // コードポイント添字に対応するバイトオフセットを返す（cp_index個のコードポイント開始をスキップ）。
@@ -1061,8 +1069,11 @@ char* __builtin_string_substring(const char* str, int64_t start, int64_t end) {
 uint32_t __builtin_string_codepoint_at(const char* str, int64_t index) {
     if (!str || index < 0)
         return 0;
-    size_t off = cm_cp_index_to_byte(str, index);
-    const unsigned char* p = (const unsigned char*)str + off;
+    return cm_decode_codepoint((const unsigned char*)str + cm_cp_index_to_byte(str, index));
+}
+
+// pが指す位置から1コードポイントを復号する（終端位置・不正なUTF-8列は0）
+static uint32_t cm_decode_codepoint(const unsigned char* p) {
     if (!*p)
         return 0;
     unsigned char b0 = *p;
