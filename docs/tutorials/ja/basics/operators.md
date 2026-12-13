@@ -59,7 +59,6 @@ int main() {
 int main() {
     const int x = 10;  // constで不変に
     const int neg = -x;         // -10 (符号反転)
-    const int pos = +x;         // 10  (符号維持)
     return 0;
 }
 ```

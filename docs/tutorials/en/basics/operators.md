@@ -59,7 +59,6 @@ int main() {
 int main() {
     int x = 10;
     int neg = -x;         // -10 (Negation)
-    int pos = +x;         // 10  (Identity)
     return 0;
 }
 ```
