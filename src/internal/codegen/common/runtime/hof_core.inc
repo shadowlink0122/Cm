@@ -117,6 +117,7 @@ int32_t* __builtin_array_slice_i32(int32_t* arr, int64_t arr_len, int64_t start,
 
 // スライス対応: サイズが負の場合、データ引数はCmSlice*であり展開する
 // （HIRは可変長スライスのHOF呼び出しでサイズ-1を渡す）
+// NULLのスライスはcm_slice_lenと同じく空スライスとして扱い、データNULL・要素数0へ展開する（各HOFは!arrで空入力の値を返す）
 typedef struct {
     void* data;
     int64_t len;
@@ -124,13 +125,13 @@ typedef struct {
     int64_t elem_size;
 } CmHofSlice;
 
-#define CM_HOF_UNWRAP(a, s)                    \
-    do {                                       \
-        if ((s) < 0) {                         \
-            CmHofSlice* __cm_s = (CmHofSlice*)(a); \
-            (a) = (void*)__cm_s->data;         \
-            (s) = __cm_s->len;                 \
-        }                                      \
+#define CM_HOF_UNWRAP(a, s)                                    \
+    do {                                                       \
+        if ((s) < 0) {                                         \
+            CmHofSlice* cm_hof_hdr = (CmHofSlice*)(a);         \
+            (a) = cm_hof_hdr ? (void*)cm_hof_hdr->data : NULL; \
+            (s) = cm_hof_hdr ? cm_hof_hdr->len : 0;            \
+        }                                                      \
     } while (0)
 
 // forEach: 各要素に対して関数を実行
@@ -1462,11 +1463,12 @@ _Bool __builtin_array_includes_f64(double* arr, int64_t size, double value) {
 int32_t __builtin_array_indexOf_str(char** arr, int64_t size, const char* value) {
     int64_t stride = (int64_t)sizeof(char*);
     if (size < 0) {
-        CmHofSlice* __cm_s = (CmHofSlice*)arr;
-        arr = (char**)__cm_s->data;
-        size = __cm_s->len;
-        if (__cm_s->elem_size > 0) {
-            stride = __cm_s->elem_size;
+        // NULLのスライスは空スライスとして扱う（CM_HOF_UNWRAPと同じ規約）
+        CmHofSlice* hdr = (CmHofSlice*)arr;
+        arr = hdr ? (char**)hdr->data : NULL;
+        size = hdr ? hdr->len : 0;
+        if (hdr && hdr->elem_size > 0) {
+            stride = hdr->elem_size;
         }
     }
     if (!arr)
