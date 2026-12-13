@@ -160,6 +160,57 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
             return ast::make_void();
         }
 
+        // 標準エラー出力の組み込み（std::ioが公開するeprint/eprintln）
+        // モジュールグラフはstd::io経由のimportでCm定義を取り込まないため、呼び出しの実体をここで与える
+        // 利用者の同名定義（変数・関数・名前空間内の関数）がある場合はそちらを優先し、組み込みとして扱った呼び出しはランタイム関数名へ書き換えてHIR以降へ渡す
+        {
+            const bool is_stderr_name = ident->name == "eprint" || ident->name == "eprintln";
+            const bool is_stderr_symbol =
+                ident->name == "cm_eprint_string" || ident->name == "cm_eprintln_string";
+            bool user_defined = false;
+            if (is_stderr_name || is_stderr_symbol) {
+                user_defined = scopes_.current().lookup(ident->name).has_value() ||
+                               generic_functions_.count(ident->name) > 0;
+                for (std::string ns = current_namespace_; !user_defined && !ns.empty();) {
+                    const std::string qualified = ns + "::" + ident->name;
+                    auto ns_sym = scopes_.current().lookup(qualified);
+                    user_defined =
+                        (ns_sym && ns_sym->is_function) || generic_functions_.count(qualified) > 0;
+                    const auto pos = ns.rfind("::");
+                    ns = (pos == std::string::npos) ? std::string() : ns.substr(0, pos);
+                }
+            }
+            if ((is_stderr_name || is_stderr_symbol) && !user_defined) {
+                const bool newline =
+                    ident->name == "eprintln" || ident->name == "cm_eprintln_string";
+                // eprintln() は引数なしでも許可する（printlnと同じく改行のみ出力）
+                if (!newline && call.args.empty()) {
+                    error(current_span_,
+                          i18n::msgf(i18n::MsgId::TcRequiresAtLeast1Argument, ident->name));
+                    return ast::make_error();
+                }
+                if (call.args.size() > 1) {
+                    error(current_span_, i18n::msgf(i18n::MsgId::TcTakesOnly1Argument, ident->name,
+                                                    std::to_string(call.args.size())));
+                    return ast::make_error();
+                }
+                // 引数はstd::ioの宣言（eprint(string)・eprintln(string)）どおりstringに限る
+                for (auto& arg : call.args) {
+                    auto string_type = ast::make_string();
+                    auto arg_type = infer_type_expecting(*arg, string_type);
+                    if (!types_compatible(string_type, arg_type)) {
+                        error(current_span_,
+                              i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
+                                         ident->name, ast::type_to_string(*string_type),
+                                         ast::type_to_string(*arg_type)));
+                        return ast::make_error();
+                    }
+                }
+                ident->name = newline ? "cm_eprintln_string" : "cm_eprint_string";
+                return ast::make_void();
+            }
+        }
+
         // ジェネリック関数かチェック
         auto gen_it = generic_functions_.find(ident->name);
         if (gen_it != generic_functions_.end()) {

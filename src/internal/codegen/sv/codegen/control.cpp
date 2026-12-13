@@ -1210,7 +1210,7 @@ void SVCodeGen::emitTermCall(const mir::MirTerminator::CallData& cd, const mir::
         emitBlockRecursive(func, cd.success, visited, ss, merge_block);
     } else if (func_name == "println" || func_name == "print" ||
                func_name.rfind("cm_println", 0) == 0 || func_name.rfind("cm_print", 0) == 0 ||
-               func_name.rfind("cm_format", 0) == 0) {
+               func_name.rfind("cm_eprint", 0) == 0 || func_name.rfind("cm_format", 0) == 0) {
         // M18: 合成モジュール内のprintln等のI/O組み込みは合成不能。
         // 従来は未定義関数としてそのまま出力され診断が一切なかった（黙殺）。
         // 未定義関数の無言emitをやめ、警告してスキップする（シミュレーション出力は
