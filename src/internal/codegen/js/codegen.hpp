@@ -164,6 +164,11 @@ class JSCodeGen {
     std::string emitLambdaRef(const std::string& funcName, const mir::MirFunction& func,
                               const std::vector<mir::LocalId>& capturedLocals);
     std::string emitPlace(const mir::MirPlace& place, const mir::MirFunction& func);
+    // 参照（&place）の基底式: 最後の射影の手前までを辿った式を返し、base_typeにその位置の型を設定する（最後の射影は呼び出し側がキー・添字にする）
+    std::string emitRefBase(const mir::MirPlace& place, const mir::MirFunction& func,
+                            hir::TypePtr& base_type);
+    // 添字ローカルの式（インライン化された値があればそれを使う）
+    std::string emitIndexLocal(mir::LocalId index_local, const mir::MirFunction& func);
     std::string emitConstant(const mir::MirConstant& constant);
 
     // 型解決ヘルパー
