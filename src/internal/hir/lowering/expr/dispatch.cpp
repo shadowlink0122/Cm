@@ -26,6 +26,13 @@ HirExprPtr HirLowering::lower_expr(ast::Expr& expr) {
     } else if (auto* ident = expr.as<ast::IdentExpr>()) {
         debug::hir::log(debug::hir::Id::IdentifierLower, ident->name, debug::Level::Debug);
 
+        // matchのパターン束縛（ガード・式形式アーム本体から参照される）は束縛値の複製へ置換する（内側の束縛を優先）
+        for (auto it = match_binding_scope_.rbegin(); it != match_binding_scope_.rend(); ++it) {
+            if (it->first == ident->name) {
+                return clone_hir_expr(*it->second);
+            }
+        }
+
         // enum値アクセスかチェック
         auto it = enum_values_.find(ident->name);
         if (it != enum_values_.end()) {

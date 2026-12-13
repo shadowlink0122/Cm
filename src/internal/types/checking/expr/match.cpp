@@ -55,13 +55,6 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
 
         check_match_pattern(arm.pattern.get(), scrutinee_type);
 
-        if (arm.guard) {
-            auto guard_type = infer_type(*arm.guard);
-            if (!guard_type || guard_type->kind != ast::TypeKind::Bool) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcMatchGuardMustBooleanExpression));
-            }
-        }
-
         // 内側スコープ: EnumVariantWithBindingのペイロード精密型がcheck_match_patternの粗い定義をシャドウできるようにする（同一スコープでの再定義は無効のためネストが必要）
         scopes_.push();
 
@@ -121,6 +114,14 @@ ast::TypePtr TypeChecker::infer_match(ast::MatchExpr& match) {
                 binding_type = resolve_typedef(binding_type);
                 scopes_.current().define(arm.pattern->binding_name, binding_type);
                 mark_variable_initialized(arm.pattern->binding_name);
+            }
+        }
+
+        // ガードはパターン束縛を参照できるため、ペイロードの精密型を束縛した後に検査する（Option::Some(v) if f(v) の v はペイロード型）
+        if (arm.guard) {
+            auto guard_type = infer_type(*arm.guard);
+            if (!guard_type || guard_type->kind != ast::TypeKind::Bool) {
+                error(current_span_, i18n::msg(i18n::MsgId::TcMatchGuardMustBooleanExpression));
             }
         }
 

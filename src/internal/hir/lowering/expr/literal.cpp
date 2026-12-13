@@ -227,6 +227,9 @@ HirExprPtr HirLowering::lower_lambda(ast::LambdaExpr& lambda, TypePtr expected_t
     }
 
     // ボディを変換
+    // ラムダ本体は別関数になるため、外側のmatchのパターン束縛の置換を持ち込まない（同名の引数・キャプチャ変数を誤って置換しない）
+    auto outer_match_bindings = std::move(match_binding_scope_);
+    match_binding_scope_.clear();
     if (lambda.is_expr_body()) {
         // 式本体の場合、returnに変換
         auto& body_expr = std::get<ast::ExprPtr>(lambda.body);
@@ -246,6 +249,7 @@ HirExprPtr HirLowering::lower_lambda(ast::LambdaExpr& lambda, TypePtr expected_t
             }
         }
     }
+    match_binding_scope_ = std::move(outer_match_bindings);
 
     // ラムダ関数をリストに追加（後でプログラムに追加される）
     lambda_functions_.push_back(std::move(hir_func));
