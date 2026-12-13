@@ -503,7 +503,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").filter(" + argStrs[2] + ")";
     }
     if (name == "__builtin_array_slice" && argStrs.size() >= 5) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[3] + ", " + argStrs[4] + ")";
+        // 固定配列のスライスはランタイムもArray.prototype.sliceと同じ負添字の意味論のため直結し、long由来のBigInt添字だけNumberへ正規化する
+        return "__cm_unwrap(" + argStrs[0] + ").slice(Number(" + argStrs[3] + "), Number(" +
+               argStrs[4] + "))";
     }
     if (name == "__builtin_array_reverse" && argStrs.size() >= 1) {
         return "[...__cm_unwrap(" + argStrs[0] + ")].reverse()";
@@ -651,7 +653,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").pop()";
     }
     if (name == "cm_slice_delete" && argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ").splice(" + argStrs[1] + ", 1)";
+        // 範囲外・負添字のno-opとBigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_delete(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
     }
     if (name == "cm_slice_clear" && argStrs.size() >= 1) {
         return "(__cm_unwrap(" + argStrs[0] + ").length = 0)";
@@ -663,7 +666,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").length";
     }
     if (name == "cm_slice_subslice" && argStrs.size() >= 3) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 終端省略の-1・範囲クランプ・BigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_subslice(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
     }
     if ((name == "cm_slice_set_i32" || name == "cm_slice_set_i64" || name == "cm_slice_set_f32" ||
          name == "cm_slice_set_ptr") &&
