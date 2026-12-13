@@ -424,7 +424,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             std::string operand = emitOperand(*data.operand, func);
 
             // インターフェースupcast（MIRのiface_upcast構築物）: {data, vtable}のfatオブジェクトを構築する。
-            // JSはGC参照のためboxing・ポインタ/値の区別は不要（dataは同一オブジェクト参照）
+            // ポインタupcastは既存ストレージを指すためdataは同一オブジェクト参照のまま包む。
+            // 値upcast（boxed）はネイティブがペイロードをヒープへ複製して包むため、JSも値コピーを包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全interface値が同じdataを共有する）
             if (!data.iface_concrete.empty() && data.target_type) {
                 std::string ifaceName = data.target_type->name;
                 if (data.iface_from_pointer && data.target_type->element_type) {
@@ -432,7 +433,11 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
                 std::string vtableName = sanitizeIdentifier(data.iface_concrete) + "_" +
                                          sanitizeIdentifier(ifaceName) + "_vtable";
-                return "{ data: " + operand + ", vtable: " + vtableName + " }";
+                std::string payload = operand;
+                if (!data.iface_from_pointer && data.iface_boxed) {
+                    payload = storedValueCopyExpr(getOperandType(*data.operand, func), operand);
+                }
+                return "{ data: " + payload + ", vtable: " + vtableName + " }";
             }
 
             // ユニオン型の実行時型判別 (expr is Type):
@@ -468,10 +473,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 hir::TypePtr tgtResolved = resolveUnionAlias(data.target_type);
                 if (tgtResolved && tgtResolved->kind == TypeKind::Union &&
                     (!srcType || srcType->kind != TypeKind::Union)) {
-                    // ユニオン構築: 変種タグを付けてbox化
+                    // ユニオン構築: 変種タグを付けてbox化する。
+                    // ペイロードはネイティブと同じく値として複製して包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全ユニオン値が同じペイロードを共有する）
                     int tag = computeUnionTag(tgtResolved, srcType);
                     if (tag >= 0) {
-                        return "{ field0: " + std::to_string(tag) + ", field1: " + operand + " }";
+                        return "{ field0: " + std::to_string(tag) +
+                               ", field1: " + storedValueCopyExpr(srcType, operand) + " }";
                     }
                     // タグ不明（型情報欠落）は従来どおり生値
                     return operand;
