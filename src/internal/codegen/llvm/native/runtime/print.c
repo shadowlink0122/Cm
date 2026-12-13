@@ -65,15 +65,13 @@ void cm_println_string(const char* str) {
 // 標準エラー出力（eprint/eprintln）
 // ============================================================
 // 引数の文字列値をそのまま書き出す（補間・波括弧のエスケープは呼び出し側の文字列値の生成時に処理済み）
+// 標準出力と同じくヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
 void cm_eprint_string(const char* str) {
 #ifdef CM_NO_STD
     (void)str;
 #else
     if (str) {
-        size_t len = 0;
-        const char* p = str;
-        while (*p++) len++;
-        cm_write_stderr(str, len);
+        cm_write_stderr(str, cm_string_byte_len(str));
     }
 #endif
 }

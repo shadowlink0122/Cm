@@ -73,6 +73,13 @@ int main() {
     string zero_concat = "x" + zero;
     println("concat_char={zero_concat.byte_len()}");
 
+    // 幅・整列・フィルはNULも1文字として数え、char '\0'と整数の:cで作ったNULにも同じ規則で適用する
+    string zero_pad = "[{zero:*^5}]";
+    println("pad_char={zero_pad.byte_len()} {zero_pad.byte_at(3)} {zero_pad.byte_at(4)}");
+    const int code = 0;
+    string code_pad = "[{code:3c}]";
+    println("pad_code={code_pad.byte_len()} {code_pad.byte_at(3)} {code_pad.byte_at(4)}");
+
     // StringBuilderはNULを含む文字列も全バイト追記する
     StringBuilder sb();
     sb.append(s);
