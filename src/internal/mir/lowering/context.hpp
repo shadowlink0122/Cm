@@ -191,6 +191,16 @@ class LoweringContext {
     // ジェネリック型パラメータのマッピング（T → 具体型）
     std::unordered_map<std::string, hir::TypePtr> type_param_map;
 
+    // lowering中の総称関数・総称implメソッド・総称演算子implの型パラメータ名（非総称関数では空）
+    std::unordered_set<std::string> generic_param_names;
+
+    // 型が未置換の総称型パラメータそのもの（T。T*やVector<T>は含まない）か
+    bool is_generic_param_type(const hir::TypePtr& type) const {
+        return type && type->type_args.empty() && !type->element_type &&
+               (type->kind == hir::TypeKind::Generic || type->kind == hir::TypeKind::Struct) &&
+               generic_param_names.count(type->name) > 0;
+    }
+
     // コンストラクタ
     explicit LoweringContext(MirFunction* f) : func(f) { push_scope(); }
 
@@ -273,6 +283,10 @@ class LoweringContext {
     // 解決済みのスカラ・文字列型のゼロ値を型付き定数で返す（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）。
     // 初期化子なしのlet宣言と関数末尾の暗黙returnが共有する正準表で、構造体・ユニオン・配列等の集約型と未知の型はnulloptを返す
     static std::optional<MirConstant> zero_constant_for(const hir::TypePtr& resolved_type);
+
+    // 単相化で確定した型のゼロ値を型付き定数で返す（初期化子なしのTのローカルと暗黙returnのT戻りが共有する）。
+    // 置換後の型に残るtypedef別名は実体の型へ、値enumはintへ解決してからzero_constant_forを引くため、typedef_defsとmir_enumsを設定したコンテキストで呼ぶ
+    std::optional<MirConstant> zero_constant_for_specialized(const hir::TypePtr& type);
 
     // 浮動小数が絡む数値文脈の暗黙変換Castを挿入する（B2/Z5）。整数→浮動小数（sitofp/uitofp相当）・
     // float/double幅違い（fpext/fptrunc相当）・浮動小数→整数（fptosi/fptoui相当）を宛先型へ揃える。変換不要ならvalueをそのまま返す

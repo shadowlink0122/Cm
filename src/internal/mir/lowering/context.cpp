@@ -469,6 +469,22 @@ std::optional<MirConstant> LoweringContext::zero_constant_for(const hir::TypePtr
     }
 }
 
+// 単相化で確定した型のゼロ値（型付き定数）。
+// 型引数がtypedef別名や値enumのままだと正準表に当たらずゼロ値が代入されないため、非総称関数のlet宣言と同じく実体の型へ解決してから引く。
+// 単相化はenum値の表（enum_defs）を持たないため、値enumはMIRのenum定義でペイロードの有無を見て判定する
+std::optional<MirConstant> LoweringContext::zero_constant_for_specialized(
+    const hir::TypePtr& type) {
+    hir::TypePtr resolved = resolve_typedef(type);
+    if (resolved && resolved->kind == hir::TypeKind::Struct && resolved->type_args.empty()) {
+        // ペイロード付きenumはタグ付きユニオンの構造体として、構造体と同じく各バックエンドのゼロ初期化に任せる
+        const MirEnum* e = find_tagged_enum(resolved->name);
+        if (e && !e->is_tagged_union()) {
+            resolved = hir::make_int();
+        }
+    }
+    return zero_constant_for(resolved);
+}
+
 // 浮動小数が絡む数値文脈の暗黙変換としてCastを挿入する（B2/Z5）。
 // 整数値→浮動小数宛先はsitofp/uitofp相当（B2: 整数ビットのdouble再解釈で5e-324になる誤りの修正）、
 // float/double間の幅違いはfpext/fptrunc相当、浮動小数値→整数宛先はfptosi/fptoui相当のCastで揃える

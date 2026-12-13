@@ -17,8 +17,9 @@
 namespace cm::mir {
 
 // 演算子実装のlowering
-std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorImpl& op_impl,
-                                                         const std::string& type_name) {
+std::unique_ptr<MirFunction> MirLowering::lower_operator(
+    const hir::HirOperatorImpl& op_impl, const std::string& type_name,
+    const std::vector<hir::HirGenericParam>& generic_params) {
     std::string op_name;
     switch (op_impl.op) {
         case hir::HirOperatorKind::Eq:
@@ -100,6 +101,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     ctx.tagged_union_names = &tagged_union_names;
     ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称演算子implの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // selfパラメータを登録（値型として - 呼び出し側が参照を渡す）。
     // ジェネリックimpl（type_name="Wrap<T>"等）は基底名で型付けする。型引数付きの名前のままだと
@@ -214,6 +219,10 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     ctx.tagged_union_names = &tagged_union_names;
     ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称関数・総称implメソッドの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : func.generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // デストラクタを持つ型の情報をコンテキストに渡す
     for (const auto& type_name : types_with_destructor) {
@@ -466,7 +475,7 @@ void MirLowering::lower_impl(const hir::HirImpl& impl) {
             continue;
 
         // 専用のlowering関数を使用
-        auto mir_func = lower_operator(*op_impl, type_name);
+        auto mir_func = lower_operator(*op_impl, type_name, impl.generic_params);
         if (mir_func) {
             debug_msg("MIR", "Lowered operator: " + mir_func->name);
 

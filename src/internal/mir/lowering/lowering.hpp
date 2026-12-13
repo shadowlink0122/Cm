@@ -106,8 +106,9 @@ class MirLowering : public MirLoweringBase {
     std::unique_ptr<MirFunction> lower_function(const hir::HirFunction& func);
 
     // 演算子実装のlowering
-    std::unique_ptr<MirFunction> lower_operator(const hir::HirOperatorImpl& op_impl,
-                                                const std::string& type_name);
+    std::unique_ptr<MirFunction> lower_operator(
+        const hir::HirOperatorImpl& op_impl, const std::string& type_name,
+        const std::vector<hir::HirGenericParam>& generic_params);
 
     // impl内のメソッドをlowering
     void lower_impl(const hir::HirImpl& impl);

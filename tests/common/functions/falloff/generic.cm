@@ -1,10 +1,47 @@
-// 総称関数のreturn漏れ経路も単相化後の具体型のゼロ値になる
+// 総称関数とジェネリックimplメソッドのreturn漏れ経路も単相化後の具体型のゼロ値になる
 import std::io::println;
+
+enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+typedef Meters = int;
+typedef Ratio = double;
+typedef Label = string;
+
+struct Holder<T> {
+    T value;
+    int count;
+}
+
+impl<T> Holder<T> {
+    self() {
+        self.count = 0;
+    }
+
+    // 空のときはreturnせずに末尾へ到達する
+    T peek() {
+        if (self.count > 0) {
+            return self.value;
+        }
+    }
+}
 
 <T> T pick(int x, T v) {
     if (x > 0) {
         return v;
     }
+}
+
+// 直後に呼ぶ関数のスタック領域を非ゼロ値で埋め、ゼロ値の代入漏れを検出しやすくする
+int scrub(int seed) {
+    int[64] junk;
+    for (int i = 0; i < 64; i++) {
+        junk[i] = 0x5A5A5A5A + seed + i;
+    }
+    return junk[seed % 64];
 }
 
 int main() {
@@ -22,5 +59,24 @@ int main() {
     string rs = pick(1, "ok");
     int ri = pick(1, 7);
     println("returned={rs} {ri}");
+
+    // 型引数がtypedef別名や値enumでも、実体の型のゼロ値になる
+    Holder<int> hi();
+    scrub(1);
+    const int mi = hi.peek();
+    Holder<Meters> hm();
+    scrub(2);
+    const Meters mm = hm.peek();
+    Holder<Ratio> hr();
+    scrub(3);
+    const Ratio mr = hr.peek();
+    Holder<Label> hl();
+    scrub(4);
+    const Label ml = hl.peek();
+    Holder<Color> hc();
+    scrub(5);
+    const Color mc = hc.peek();
+    const bool mc_first = mc == Color::Red;
+    println("method: int={mi} meters={mm} ratio={mr} label=[{ml}] enum_first={mc_first}");
     return 0;
 }
