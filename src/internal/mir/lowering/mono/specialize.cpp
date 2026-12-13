@@ -10,6 +10,7 @@
 #include "internal/mir/lowering/mono/utils.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -413,10 +414,13 @@ void Monomorphization::generate_generic_specializations(
             const std::string& slice_fn = std::get<std::string>(call_data.func->data);
             const bool is_slice_new = slice_fn == "cm_slice_new";
             const bool is_array_to_slice = slice_fn == "cm_array_to_slice";
-            if (!is_slice_new && !is_array_to_slice)
+            // 要素ポインタ取得の第3引数は範囲外・NULLスライス時の代替領域サイズで、宛先は要素型へのポインタ
+            const bool is_elem_ptr = slice_fn == "cm_slice_elem_ptr_for_load" ||
+                                     slice_fn == "cm_slice_elem_ptr_for_store";
+            if (!is_slice_new && !is_array_to_slice && !is_elem_ptr)
                 continue;
             // elem_size引数の位置: cm_slice_new(elem_size, cap)は第1引数、
-            // cm_array_to_slice(ptr, len, elem_size)は第3引数
+            // cm_array_to_slice(ptr, len, elem_size)とcm_slice_elem_ptr_for_*(slice, index, elem_size)は第3引数
             const size_t size_arg_idx = is_slice_new ? 0 : 2;
             if (call_data.args.size() <= size_arg_idx || !call_data.destination)
                 continue;
@@ -431,12 +435,29 @@ void Monomorphization::generate_generic_specializations(
             } else if (call_data.destination->local < specialized->locals.size()) {
                 dest_type = specialized->locals[call_data.destination->local].type;
             }
-            if (!dest_type || dest_type->kind != hir::TypeKind::Array ||
-                dest_type->array_size.has_value() || !dest_type->element_type)
+            hir::TypePtr elem_type = nullptr;
+            if (is_elem_ptr) {
+                if (dest_type && dest_type->kind == hir::TypeKind::Pointer)
+                    elem_type = dest_type->element_type;
+            } else if (dest_type && dest_type->kind == hir::TypeKind::Array &&
+                       !dest_type->array_size.has_value()) {
+                elem_type = dest_type->element_type;
+            }
+            if (!elem_type)
                 continue;
-            const int64_t stride = layout::slice_elem_stride_of(
-                dest_type->element_type,
-                [this](const hir::TypePtr& t) { return calculate_specialized_type_size(t); });
+            int64_t stride = layout::slice_elem_stride_of(elem_type, [this](const hir::TypePtr& t) {
+                return calculate_specialized_type_size(t);
+            });
+            if (is_elem_ptr) {
+                // 代替領域サイズは大きい側が常に安全なため、lowering時の定数を下回る再計算値では上書きしない
+                const auto& old_arg = call_data.args[size_arg_idx];
+                if (old_arg && old_arg->kind == MirOperand::Constant) {
+                    const auto& old_const = std::get<MirConstant>(old_arg->data);
+                    if (const auto* old_size = std::get_if<int64_t>(&old_const.value)) {
+                        stride = std::max(stride, *old_size);
+                    }
+                }
+            }
             MirConstant stride_const;
             stride_const.value = stride;
             stride_const.type = hir::make_long();

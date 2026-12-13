@@ -1,0 +1,23 @@
+//! platform: !sv
+// 固定長配列要素スライスの範囲外読み（要素全体）は全バックエンドでゼロ埋めの配列を返す
+import std::io::println;
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    int[2][] cells;
+    int[2] cell;
+    cell[0] = 70;
+    cell[1] = 80;
+    cells.push(cell);
+    int i5 = pass(5);
+    int im = pass(-1);
+    int[2] e = cells[i5];
+    int[2] f = cells[im];
+    println("oob e={e[0]},{e[1]} neg f={f[0]},{f[1]} len={cells.len()}");
+    int[2] g = cells[0];
+    println("in range g={g[0]},{g[1]}");
+    return 0;
+}

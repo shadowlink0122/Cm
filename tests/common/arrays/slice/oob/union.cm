@@ -1,0 +1,26 @@
+//! platform: !sv
+// ユニオン要素スライスの範囲外読みは全バックエンドでゼロ値（先頭変種のゼロ）を返す
+import std::io::println;
+
+typedef Value = int | string;
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    Value[] xs = [];
+    xs.push(1 as Value);
+    xs.push("two" as Value);
+    int i5 = pass(5);
+    int im = pass(-3);
+    Value v = xs[i5];
+    int a = v as int;
+    Value w = xs[im];
+    int b = w as int;
+    println("oob a={a} neg b={b} len={xs.len()}");
+    int c = xs[0] as int;
+    string d = xs[1] as string;
+    println("in range c={c} d={d}");
+    return 0;
+}

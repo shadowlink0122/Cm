@@ -544,6 +544,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             // 生ポインタのまま格納し、Deref投影を実デリファレンスへ切り替えるためにローカルを記録する
             bool keepIfaceElemPtr = false;
             if ((funcName == "cm_slice_get_element_ptr" ||
+                 funcName == "cm_slice_elem_ptr_for_load" ||
                  funcName == "cm_slice_elem_ptr_for_store") &&
                 result->getType()->isPointerTy() && currentMIRFunction &&
                 destLocal < currentMIRFunction->locals.size()) {

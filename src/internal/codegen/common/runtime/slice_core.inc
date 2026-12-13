@@ -1021,33 +1021,59 @@ void* cm_slice_get_subslice_ref(void* slice_ptr, int64_t index) {
 }
 
 // ============================================================
-// 範囲外格納の吸収先
+// 範囲外アクセスの代替領域（格納の吸収先・読みのゼロ値供給）
 // ============================================================
-// 範囲外添字への格納は要素ポインタがこのシンク領域を指すことで無害なno-opになる（従来はNULL返却で、デリファレンス格納がSIGSEGV・wasmでは番地0近傍の破壊になっていた）。
+// 範囲外・負添字・NULLスライスの要素ポインタは、NULLではなくランタイム内の代替領域を指す（従来はNULL返却で、デリファレンスがSIGSEGV・wasmでは番地0近傍の読み書きになっていた）。
 // 診断が必要な場合は--sanitize=boundsが呼び出し前のcm_bounds_errorで停止する。
+// elem_sizeはコンパイラが渡す静的な要素サイズで、ヘッダを持たないNULLスライス（ゼロ値の構造体が持つスライスフィールド等）でも領域が要素より小さくならないようにする。
 // 容量不足時は新領域を確保し、旧領域は意図的に解放しない（並行スレッドが旧領域へ書き込み中でも安全。容量は単調増加なので確保は高々対数回）
-static void* cm_slice_oob_sink = NULL;
-static int64_t cm_slice_oob_sink_cap = 0;
+static int64_t cm_slice_oob_size(void* slice_ptr, int64_t elem_size) {
+    int64_t need = elem_size;
+    if (slice_ptr && ((CmSlice*)slice_ptr)->elem_size > need)
+        need = ((CmSlice*)slice_ptr)->elem_size;
+    return need > 16 ? need : 16;
+}
 
-static void* cm_slice_oob_sink_for(int64_t elem_size) {
-    int64_t need = elem_size > 16 ? elem_size : 16;
-    if (need > cm_slice_oob_sink_cap) {
+static void* cm_slice_oob_region(void** region, int64_t* cap, int64_t need) {
+    if (need > *cap) {
         void* grown = CM_RT_ALLOC((size_t)need);
         if (!grown)
             return NULL;
-        cm_slice_oob_sink = grown;
-        cm_slice_oob_sink_cap = need;
+        *region = grown;
+        *cap = need;
     }
-    return cm_slice_oob_sink;
+    return *region;
 }
 
-// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスはシンクを返す
-void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index) {
+static void* cm_slice_oob_sink = NULL;
+static int64_t cm_slice_oob_sink_cap = 0;
+
+// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスは書き捨てのシンクを返し、格納を無害なno-opにする
+void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index, int64_t elem_size) {
     void* p = cm_slice_get_element_ptr(slice_ptr, index);
     if (p)
         return p;
-    CmSlice* slice = (CmSlice*)slice_ptr;
-    return cm_slice_oob_sink_for(slice_ptr ? slice->elem_size : 16);
+    return cm_slice_oob_region(&cm_slice_oob_sink, &cm_slice_oob_sink_cap,
+                               cm_slice_oob_size(slice_ptr, elem_size));
+}
+
+static void* cm_slice_oob_zero = NULL;
+static int64_t cm_slice_oob_zero_cap = 0;
+
+// 読み用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスは呼び出しごとにゼロ埋めした領域を返し、デリファレンスで要素型のゼロ値を読ませる（スカラ要素のcm_slice_get_*が0を返すのと同じ規約）。
+// 場所化経路（メンバ読み・メソッドレシーバ）は同じ領域へ書き込み得るため、毎回ゼロへ戻して書き込みを後続の範囲外読みへ漏らさない
+void* cm_slice_elem_ptr_for_load(void* slice_ptr, int64_t index, int64_t elem_size) {
+    void* p = cm_slice_get_element_ptr(slice_ptr, index);
+    if (p)
+        return p;
+    const int64_t need = cm_slice_oob_size(slice_ptr, elem_size);
+    unsigned char* zero =
+        (unsigned char*)cm_slice_oob_region(&cm_slice_oob_zero, &cm_slice_oob_zero_cap, need);
+    if (!zero)
+        return NULL;
+    for (int64_t i = 0; i < need; i++)
+        zero[i] = 0;
+    return zero;
 }
 
 // 格納経路の内側スライス参照: 範囲外は毎回リセットされる空のダミーヘッダを返し、後続の内側格納もシンクへ吸収させる

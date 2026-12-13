@@ -58,13 +58,29 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
-    // 範囲外格納の吸収: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any)）
+    // 範囲外格納の吸収: 範囲内は実要素を指すfat pointer、範囲外は使い捨て配列を指し実スライスを疎成長させない（TS上は (arr: any[], idx: any, mk?: () => any)）。
+    // 使い捨て配列にはゼロ値の代替要素を置き、構造体要素のメンバ格納（__cm_deref(p).x = v）も例外なく捨てられるようにする
     if (needs("__cm_slice_store_ptr")) {
-        emitter.emitLine("function __cm_slice_store_ptr(arr, idx) {");
+        emitter.emitLine("function __cm_slice_store_ptr(arr, idx, mk) {");
         emitter.increaseIndent();
         emitter.emitLine("const i = Number(idx);");
         emitter.emitLine(
-            "return (i >= 0 && i < arr.length) ? {__arr: arr, __idx: i} : {__arr: [], __idx: 0};");
+            "return (arr && i >= 0 && i < arr.length) ? {__arr: arr, __idx: i} : {__arr: [mk ? "
+            "mk() : undefined], __idx: 0};");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+    }
+
+    // 範囲外読みのゼロ値供給: 範囲内は実要素を指すfat pointer、範囲外・負添字は呼び出しごとに作るゼロ値の要素を指す（TS上は (arr: any[], idx: any, mk: () => any)）。
+    // ネイティブのcm_slice_elem_ptr_for_loadと同じく、構造体・ユニオン・固定長配列要素の範囲外読みを例外ではなくゼロ値にする
+    if (needs("__cm_slice_load_ptr")) {
+        emitter.emitLine("function __cm_slice_load_ptr(arr, idx, mk) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const i = Number(idx);");
+        emitter.emitLine(
+            "return (arr && i >= 0 && i < arr.length) ? {__arr: arr, __idx: i} : {__arr: [mk()], "
+            "__idx: 0};");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();

@@ -3,6 +3,7 @@
 #include "internal/base/debug.hpp"
 #include "internal/hir/slice_dispatch.hpp"
 #include "internal/mir/lowering/expr.hpp"
+#include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
 #include <functional>
@@ -341,8 +342,9 @@ bool ExprLowering::lower_place(const hir::HirExpr* expr, LoweringContext& ctx, M
             const bool elem_is_inline_slice =
                 is_slice && elem && elem->kind == hir::TypeKind::Array &&
                 !elem->array_size.has_value() && elem->size_param_name.empty();
-            // 構造体・ユニオンblob要素は要素ポインタ（cm_slice_get_element_ptr）＋Derefで場所化する（旧get_member_placeと同じ規約）。
-            // スライスへの生Index投影の書き込みはwasmバックエンドが未対応で変異が失われるため、blob要素はランタイム降下に統一する
+            // 構造体・ユニオンblob要素は要素ポインタ（cm_slice_elem_ptr_for_load）＋Derefで場所化する（旧get_member_placeと同じ規約）。
+            // スライスへの生Index投影の書き込みはwasmバックエンドが未対応で変異が失われるため、blob要素はランタイム降下に統一する。
+            // 範囲外・負添字はゼロ埋め領域を指すため、メンバ読み・メソッドレシーバはクラッシュせず要素のゼロ値を読む
             const bool elem_is_blob =
                 is_slice && elem &&
                 (elem->kind == hir::TypeKind::Struct || elem->kind == hir::TypeKind::Union);
@@ -357,14 +359,17 @@ bool ExprLowering::lower_place(const hir::HirExpr* expr, LoweringContext& ctx, M
                     ctx.push_statement(MirStatement::assign(
                         MirPlace{slice_local}, MirRvalue::use(MirOperand::copy(base))));
                 }
-                const char* descend_func =
-                    elem_is_inline_slice ? "cm_slice_get_subslice_ref" : "cm_slice_get_element_ptr";
+                const char* descend_func = elem_is_inline_slice ? "cm_slice_get_subslice_ref"
+                                                                : "cm_slice_elem_ptr_for_load";
                 hir::TypePtr result_type = elem_is_inline_slice ? elem : hir::make_pointer(elem);
                 LocalId inner = ctx.new_temp(result_type);
                 BlockId success_block = ctx.new_block();
                 std::vector<MirOperandPtr> args;
                 args.push_back(MirOperand::copy(MirPlace{slice_local}));
                 args.push_back(MirOperand::copy(MirPlace{iv}));
+                if (!elem_is_inline_slice) {
+                    args.push_back(layout::slice_elem_size_operand(ctx, elem));
+                }
                 auto call_term = std::make_unique<MirTerminator>();
                 call_term->kind = MirTerminator::Call;
                 call_term->data = MirTerminator::CallData{MirOperand::function_ref(descend_func),
@@ -686,18 +691,22 @@ LocalId ExprLowering::lower_index(const hir::HirIndex& index_expr, LoweringConte
                 get_func = "cm_slice_get_ptr";
             } else if (elem_kind == hir::TypeKind::Union || elem_kind == hir::TypeKind::Struct ||
                        elem_is_fixed_array) {
-                // ユニオン・構造体・固定長配列要素: blob格納のため要素先頭へのポインタを取得する
-                get_func = "cm_slice_get_element_ptr";
+                // ユニオン・構造体・固定長配列要素: blob格納のため要素先頭へのポインタを取得する。
+                // 範囲外・負添字はゼロ埋め領域を指すため、スカラ要素のcm_slice_get_*と同じく要素のゼロ値を読む
+                get_func = "cm_slice_elem_ptr_for_load";
             }
         }
+
+        // blob要素は要素ポインタを受けてからデリファレンスでロードする
+        const bool deref_result = (get_func == "cm_slice_elem_ptr_for_load");
 
         BlockId success_block = ctx.new_block();
         std::vector<MirOperandPtr> args;
         args.push_back(MirOperand::copy(MirPlace{array}));
         args.push_back(MirOperand::copy(MirPlace{index_locals[0]}));
-
-        // ユニオン型要素は要素ポインタを受けてからデリファレンスでロードする
-        bool deref_result = (get_func == "cm_slice_get_element_ptr");
+        if (deref_result) {
+            args.push_back(layout::slice_elem_size_operand(ctx, elem_type));
+        }
         LocalId call_dest = result;
         if (deref_result) {
             call_dest = ctx.new_temp(hir::make_pointer(elem_type));

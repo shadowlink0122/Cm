@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/expr.hpp"
+#include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
 #include <memory>
@@ -253,6 +254,10 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             std::vector<MirOperandPtr> ep_args;
             ep_args.push_back(MirOperand::copy(MirPlace{slice_local}));
             ep_args.push_back(MirOperand::copy(MirPlace{proj.index_local}));
+            if (!elem_is_slice) {
+                // NULLスライスでもシンクが要素より小さくならないよう静的な要素サイズを渡す
+                ep_args.push_back(layout::slice_elem_size_operand(ctx, elem_type));
+            }
             auto ep_term = std::make_unique<MirTerminator>();
             ep_term->kind = MirTerminator::Call;
             ep_term->data = MirTerminator::CallData{MirOperand::function_ref(get_func),
