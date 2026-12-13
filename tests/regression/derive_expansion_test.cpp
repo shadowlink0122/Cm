@@ -1,8 +1,14 @@
 #include "../../src/internal/macro/derive.hpp"
 #include "../../src/internal/syntax/lexer/lexer.hpp"
 #include "../../src/internal/syntax/parser/parser.hpp"
+#include "../../src/internal/types/checking/checker.hpp"
 
+#include <fstream>
 #include <gtest/gtest.h>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
 
 using namespace cm;
 
@@ -125,6 +131,32 @@ struct Buf with Eq {
     EXPECT_EQ(macro_expand::synthesize_derive_impls(program), expected);
 }
 
+TEST(DeriveExpansionTest, EqSnapshotForSliceField) {
+    // 動的スライスフィールドは長さと要素ごとの比較のループを先に並べ、残りのフィールドを&&で連結して返す
+    auto program = parse_source(R"(
+struct Bag with Eq {
+    int id;
+    int[] items;
+}
+)");
+    const std::string expected =
+        "#[__derived]\n"
+        "impl Bag for Eq {\n"
+        "    operator bool ==(Bag other) {\n"
+        "        if (self.items.len() != other.items.len()) {\n"
+        "            return false;\n"
+        "        }\n"
+        "        for (usize i_ = 0; i_ < self.items.len(); i_++) {\n"
+        "            if (self.items[i_] != other.items[i_]) {\n"
+        "                return false;\n"
+        "            }\n"
+        "        }\n"
+        "        return self.id == other.id;\n"
+        "    }\n"
+        "}\n";
+    EXPECT_EQ(macro_expand::synthesize_derive_impls(program), expected);
+}
+
 TEST(DeriveExpansionTest, OrdSnapshot) {
     auto program = parse_source(R"(
 struct Point with Ord {
@@ -204,4 +236,116 @@ struct Style with Css {
     EXPECT_NE(synthesized.find("string to_css()"), std::string::npos);
     // bold（b...）がfont-size（f...）より先（kebab名昇順）
     EXPECT_LT(synthesized.find("bold; "), synthesized.find("font-size"));
+}
+
+// ============================================================
+// 型検査だけの経路（cm check）と展開後に型検査する経路（cm run/compile）の判定一致
+// ============================================================
+// derive規則の食い違いで型検査を通った組み込みderiveが展開されずに残ると、MIR loweringが展開漏れの内部エラーで停止する。
+// Cmソースは tests/regression/cases/derive_expansion/<トレイト名>/ の .cm ファイルに分割
+class DeriveVerdictTest : public ::testing::Test {
+   protected:
+    std::string load_case(const std::string& name) {
+        std::string path = std::string(CM_DERIVE_EXPANSION_CASE_DIR) + "/" + name + ".cm";
+        std::ifstream ifs(path);
+        EXPECT_TRUE(ifs.is_open()) << "ケースファイルを読み込めません: " << path;
+        std::stringstream ss;
+        ss << ifs.rdbuf();
+        return ss.str();
+    }
+
+    struct Verdict {
+        bool fails = false;
+        // 期待する拒否理由（Cannot derive診断の括弧内の英語の理由文）を含む診断があるか
+        bool has_reason = false;
+        // 展開されずにauto_implsへ残った組み込みderive（非ジェネリック構造体のみ）
+        std::vector<std::string> leftover;
+    };
+
+    // expand=falseはcm checkと同じく展開せずに、trueはcm run/compileと同じく展開してから型検査する
+    static Verdict run_pipeline(const std::string& code, bool expand, const std::string& reason) {
+        static const std::set<std::string> kBuiltin = {"Eq",    "Ord",     "Clone", "Hash",
+                                                       "Debug", "Display", "Css"};
+        auto program = parse_source(code);
+        if (expand) {
+            macro_expand::expand_derives(program);
+        }
+        TypeChecker checker;
+        Verdict verdict;
+        verdict.fails = !checker.check(program);
+        for (const auto& d : checker.diagnostics()) {
+            if (!reason.empty() && d.severity == Severity::Error &&
+                d.message.find(reason) != std::string::npos) {
+                verdict.has_reason = true;
+            }
+        }
+        for (auto& decl : program.declarations) {
+            auto* st = decl ? decl->as<ast::StructDecl>() : nullptr;
+            if (!st || !st->generic_params.empty()) {
+                continue;
+            }
+            for (const auto& iface : st->auto_impls) {
+                if (kBuiltin.count(iface) > 0) {
+                    verdict.leftover.push_back(st->name + ":" + iface);
+                }
+            }
+        }
+        return verdict;
+    }
+
+    // 両経路とも受理し、展開経路では組み込みderiveが全て展開済みであること
+    void expect_accepted(const std::string& name) {
+        const std::string code = load_case(name);
+        EXPECT_FALSE(run_pipeline(code, false, "").fails) << name;
+        const Verdict expanded = run_pipeline(code, true, "");
+        EXPECT_FALSE(expanded.fails) << name;
+        EXPECT_TRUE(expanded.leftover.empty())
+            << name << ": " << (expanded.leftover.empty() ? "" : expanded.leftover[0]);
+    }
+
+    // 両経路ともderive検証の診断（指定の理由文）で拒否すること
+    void expect_rejected(const std::string& name, const std::string& reason) {
+        const std::string code = load_case(name);
+        for (bool expand : {false, true}) {
+            const Verdict verdict = run_pipeline(code, expand, reason);
+            EXPECT_TRUE(verdict.fails) << name << (expand ? "（展開後）" : "（展開なし）");
+            EXPECT_TRUE(verdict.has_reason) << name << (expand ? "（展開後）" : "（展開なし）");
+        }
+    }
+};
+
+TEST_F(DeriveVerdictTest, SliceFieldEqIsExpanded) {
+    expect_accepted("eq/slice");
+}
+
+TEST_F(DeriveVerdictTest, InlineUnionFieldEqIsExpanded) {
+    expect_accepted("eq/inline-union");
+}
+
+TEST_F(DeriveVerdictTest, ConstSizeArrayFieldEqIsExpanded) {
+    expect_accepted("eq/const-size");
+}
+
+TEST_F(DeriveVerdictTest, ForwardTaggedEnumFieldEqIsRejected) {
+    expect_rejected("eq/tagged-enum", "tagged enum fields are not supported");
+}
+
+TEST_F(DeriveVerdictTest, OptionFieldEqIsRejected) {
+    expect_rejected("eq/option", "tagged enum fields are not supported");
+}
+
+TEST_F(DeriveVerdictTest, ForwardTaggedEnumFieldDebugIsRejected) {
+    expect_rejected("debug/tagged-enum", "tagged enum fields are not supported");
+}
+
+TEST_F(DeriveVerdictTest, OptionFieldDebugIsRejected) {
+    expect_rejected("debug/option", "tagged enum fields are not supported");
+}
+
+TEST_F(DeriveVerdictTest, OptionFieldOrdIsRejected) {
+    expect_rejected("ord/option", "tagged enum fields are not supported");
+}
+
+TEST_F(DeriveVerdictTest, SliceFieldOrdIsRejected) {
+    expect_rejected("ord/slice", "array fields are not supported");
 }

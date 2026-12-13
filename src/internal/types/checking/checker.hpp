@@ -14,6 +14,7 @@
 
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
+#include "internal/syntax/ast/derivable.hpp"
 
 namespace cm {
 
@@ -397,6 +398,8 @@ class TypeChecker {
 
     // enum定義のキャッシュ（Tagged Union用）
     std::unordered_map<std::string, const ast::EnumDecl*> enum_defs_;
+    // derive検証が参照するenum種別表（ソース展開器と同じ収集結果。宣言順に依存せず後方宣言のenumも含む）
+    ast::derivable::EnumKinds derive_enum_kinds_;
 
     // typedef定義のキャッシュ (エイリアス名 -> 実際の型)
     std::unordered_map<std::string, ast::TypePtr> typedef_defs_;

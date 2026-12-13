@@ -1,5 +1,6 @@
 #include "derive.hpp"
 
+#include "internal/syntax/ast/derivable.hpp"
 #include "internal/syntax/lexer/lexer.hpp"
 #include "internal/syntax/parser/parser.hpp"
 
@@ -15,7 +16,7 @@ namespace cm::macro_expand {
 namespace {
 
 // enum名 → タグ付きユニオンか（値enumはfalse）。enumフィールドの扱い分岐に使う（R21）
-using EnumTaggedMap = std::unordered_map<std::string, bool>;
+using EnumTaggedMap = ast::derivable::EnumKinds;
 
 // フィールド型が値enum（int意味論で比較・整形できる）か
 bool is_value_enum_field(const ast::TypePtr& t, const EnumTaggedMap& enums) {
@@ -26,64 +27,19 @@ bool is_value_enum_field(const ast::TypePtr& t, const EnumTaggedMap& enums) {
     return it != enums.end() && !it->second;
 }
 
-// フィールド型がタグ付きenum（ペイロード付き。derive未対応）か
-bool is_tagged_enum_field(const ast::TypePtr& t, const EnumTaggedMap& enums) {
-    if (!t || (t->kind != ast::TypeKind::Struct && t->kind != ast::TypeKind::Generic)) {
-        return false;
-    }
-    auto it = enums.find(t->name);
-    return it != enums.end() && it->second;
-}
-
 // ソース展開へ移行済みのトレイト（Eq/Ord/Clone/Hash/Debug/Display/Css。Copyはマーカーのみで生成物が無いため対象外）
 bool is_source_expanded_trait(const std::string& name) {
     return name == "Eq" || name == "Ord" || name == "Clone" || name == "Hash" || name == "Debug" ||
            name == "Display" || name == "Css";
 }
 
-// フィールド型がトレイトのderive対象として妥当か（checkerのvalidate（types/checking/auto_impl.cpp）と同一の規則）。
-// 不正な場合は展開せずauto_implsへ残し、従来のderive検証診断（Cannot derive ...）を発火させる
+// フィールド型がトレイトのderive対象として妥当か（型検査の検証と同じ共有規則 ast::derivable で判定する）。
+// 不正な場合は展開せずauto_implsへ残し、型検査のderive検証診断（Cannot derive ...）を発火させる
 bool fields_derivable(const ast::StructDecl& st, const std::string& iface,
                       const EnumTaggedMap& enums) {
-    if (iface == "Clone" || iface == "Copy" || iface == "Css") {
-        return true;
-    }
     for (const auto& field : st.fields) {
-        const auto& t = field.type;
-        if (!t) {
-            continue;
-        }
-        // タグ付きenumフィールドは未対応（展開せずchecker側のCannot derive診断へ委ねる）
-        if (is_tagged_enum_field(t, enums)) {
+        if (!ast::derivable::field_unsupported_reason(iface, field.type, enums).empty()) {
             return false;
-        }
-        if (t->kind == ast::TypeKind::Union || t->kind == ast::TypeKind::LiteralUnion) {
-            return false;
-        }
-        if (t->kind == ast::TypeKind::Array) {
-            const bool fixed_1d =
-                !t->is_multidim_array() && (t->array_size.has_value() || t->dimensions.size() == 1);
-            const auto& elem = t->element_type;
-            if (iface == "Eq") {
-                if (!fixed_1d || !elem || !elem->is_primitive() ||
-                    elem->kind == ast::TypeKind::Void) {
-                    return false;
-                }
-            } else if (iface == "Hash") {
-                if (!fixed_1d || !elem ||
-                    !(elem->is_integer() || elem->kind == ast::TypeKind::Bool ||
-                      elem->kind == ast::TypeKind::Char)) {
-                    return false;
-                }
-            } else {
-                // Ord / Debug / Display は配列フィールド非対応
-                return false;
-            }
-        } else if (iface == "Hash") {
-            if (t->kind == ast::TypeKind::String || t->kind == ast::TypeKind::CString ||
-                t->is_floating() || t->kind == ast::TypeKind::Pointer) {
-                return false;
-            }
         }
     }
     return true;
@@ -123,7 +79,22 @@ void append_field_eq(std::string& expr, const ast::TypePtr& type, const std::str
     expr += "self." + access + " == other." + access;
 }
 
-// Eq: 全フィールドの==を&&で連結する（空構造体は常にtrue。手組みMIR実装と同一の意味論）
+// 動的スライスフィールド1つ分の内容比較（長さの一致と要素ごとの!=による早期return）を本体へ追加する。
+// スライス全体の==はランタイムのバイト列比較でstring要素をポインタで比べるため使わず、要素型の==の意味論（stringは内容・浮動小数点はIEEE）にそろえる
+void append_slice_eq(std::string& body, const std::string& name) {
+    const std::string lhs = "self." + name;
+    const std::string rhs = "other." + name;
+    body += "        if (" + lhs + ".len() != " + rhs + ".len()) {\n";
+    body += "            return false;\n";
+    body += "        }\n";
+    body += "        for (usize i_ = 0; i_ < " + lhs + ".len(); i_++) {\n";
+    body += "            if (" + lhs + "[i_] != " + rhs + "[i_]) {\n";
+    body += "                return false;\n";
+    body += "            }\n";
+    body += "        }\n";
+}
+
+// Eq: 全フィールドの==を&&で連結する（動的スライスのフィールドは長さと要素ごとの比較で判定する。空構造体は常にtrue）
 // 型パラメータ名の集合（ジェネリック構造体の合成でフィールド型が型パラメータかを判定する）
 std::set<std::string> generic_param_set(const ast::StructDecl& st) {
     return std::set<std::string>(st.generic_params.begin(), st.generic_params.end());
@@ -156,12 +127,17 @@ std::string synthesize_eq_impl(const ast::StructDecl& st) {
     std::string expr;
     bool first = true;
     for (const auto& field : st.fields) {
-        append_field_eq(expr, field.type, field.name, first);
+        // 動的スライスは式1つで書けないため要素ループを先に並べ、残りのフィールドを&&で連結して最後に返す
+        if (ast::derivable::is_slice_field(field.type)) {
+            append_slice_eq(body, field.name);
+        } else {
+            append_field_eq(expr, field.type, field.name, first);
+        }
     }
     if (expr.empty()) {
-        body = "        return true;\n";
+        body += "        return true;\n";
     } else {
-        body = "        return " + expr + ";\n";
+        body += "        return " + expr + ";\n";
     }
     std::string source;
     // 非ジェネリックでも常に__derivedマーカーを付ける。型検査がネスト構造体フィールドの==（Eq未実装の生比較）をderive合成本体に限り許容するための判別に使う
@@ -417,21 +393,6 @@ std::string synthesize_css_impl(const ast::StructDecl& st, const EnumTaggedMap& 
 
 }  // namespace
 
-// プログラム中のenum宣言を収集する（enumフィールドの扱い分岐用。R21）
-EnumTaggedMap collect_enum_tagged_map(const ast::Program& program) {
-    EnumTaggedMap enums;
-    for (const auto& decl : program.declarations) {
-        if (!decl) {
-            continue;
-        }
-        const auto* en = const_cast<ast::Decl&>(*decl).as<ast::EnumDecl>();
-        if (en) {
-            enums[en->name] = en->is_tagged_union();
-        }
-    }
-    return enums;
-}
-
 // 総称derive合成が使うプリミティブへの一様メソッド実装を合成する。
 // 型パラメータのフィールドはメソッド形（self.v.hash()等）で合成されるため、
 // int等のプリミティブ型引数の特殊化ではプリミティブ自身がhash()/debug()/toString()を持つ必要がある。
@@ -486,7 +447,7 @@ std::string synthesize_primitive_uniform_impls(const ast::Program& program,
 }
 
 std::string synthesize_derive_impls(const ast::Program& program) {
-    const EnumTaggedMap enums = collect_enum_tagged_map(program);
+    const EnumTaggedMap enums = ast::derivable::collect_enum_kinds(program);
     std::string source;
     // 総称構造体のderiveが必要とするプリミティブ一様メソッドの対象トレイトを収集
     std::set<std::string> prim_ifaces;
@@ -549,7 +510,7 @@ int expand_derives(ast::Program& program) {
     if (source.empty()) {
         return 0;
     }
-    const EnumTaggedMap enums = collect_enum_tagged_map(program);
+    const EnumTaggedMap enums = ast::derivable::collect_enum_kinds(program);
 
     // 展開済みトレイトはauto_implsから除去する。合成implが唯一の実装となり、
     // 型検査の重複impl検出・インターフェース適合・MIRの手組み生成はすべて通常のimplとして扱われる

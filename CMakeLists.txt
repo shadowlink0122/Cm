@@ -246,6 +246,7 @@ set(CM_AST_SOURCES
     src/internal/syntax/ast/typekey.cpp
     src/internal/syntax/ast/convkind.cpp
     src/internal/syntax/ast/nested.cpp
+    src/internal/syntax/ast/derivable.cpp
 )
 # メッセージi18nカタログ本文テーブル（i18n::msg/msgf を使うターゲットは必ずリンクする）
 # 型検査（cm本体と回帰テストターゲットで共有。型情報に依存するMIR loweringの検証に必要）
@@ -1027,11 +1028,15 @@ if(BUILD_TESTING)
             ${CM_LEXER_SOURCES}
             ${CM_AST_SOURCES}
             ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
             ${CM_I18N_SOURCES}
         )
         set_target_properties(derive_expansion_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        # 型検査だけの経路と展開後の経路の判定一致を検証するCmソースを tests/regression/cases/derive_expansion/ から読み込む
+        target_compile_definitions(derive_expansion_test PRIVATE
+            CM_DERIVE_EXPANSION_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/derive_expansion")
         target_include_directories(derive_expansion_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
-        target_link_libraries(derive_expansion_test gtest_main)
+        target_link_libraries(derive_expansion_test gtest_main cm_frontend)
         gtest_discover_tests(derive_expansion_test PROPERTIES LABELS "regression")
 
         # Unit tests - レイアウト問い合わせAPI（layout-query-unification。スライス格納/配列実ストライドの2意味論）
