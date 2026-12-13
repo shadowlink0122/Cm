@@ -112,6 +112,10 @@ run_case conflicting-type-param-ja "$CM" check --lang=ja "$DIR/conflicting_type_
 run_case interface-compare-en "$CM" check "$DIR/interface_compare.cm"
 run_case interface-compare-ja "$CM" check --lang=ja "$DIR/interface_compare.cm"
 
+# ---------- 型パラメータへの単項演算子と演算子境界（<T: Neg>・<T: BitNot>）の診断 ----------
+run_case unary-bound-en "$CM" check "$DIR/unary-bound.cm"
+run_case unary-bound-ja "$CM" check --lang=ja "$DIR/unary-bound.cm"
+
 # ---------- for-inイテレータプロトコル検査（Q1） ----------
 run_case q1-forin-iter-en "$CM" check "$DIR/q1_forin_iterator.cm"
 run_case q1-forin-iter-ja "$CM" check --lang=ja "$DIR/q1_forin_iterator.cm"
@@ -193,6 +197,9 @@ run_case global-shadow-run-ja   "$CM" run --lang=ja "$DIR/global-shadow.cm"
 # importしたモジュールの中の診断は、モジュールの本文が2通りで検査されても1箇所につき1回だけ表示して1件と数える
 run_case module-shadow-en "$CM" check "$DIR/module-shadow/main.cm"
 run_case module-shadow-ja "$CM" check --lang=ja "$DIR/module-shadow/main.cm"
+# ---------- 同名関数の重複定義とextern宣言・Cm定義の併記の診断 ----------
+run_case redefinition-en "$CM" check "$DIR/redefinition.cm"
+run_case redefinition-ja "$CM" check --lang=ja "$DIR/redefinition.cm"
 
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd

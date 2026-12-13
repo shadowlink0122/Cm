@@ -1,10 +1,11 @@
 // ============================================================
-// TypeChecker 実装 - 関数本体の検査（check_function）と組み込みprintln/printの登録
+// TypeChecker 実装 - 関数本体の検査（check_function）・組み込みprintln/printの登録・関数の重複定義検査
 // ============================================================
 
 #include "internal/base/i18n.hpp"
 #include "internal/types/type_checker.hpp"
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +14,51 @@ namespace cm {
 
 // 文列の終端判定（実装はstmt.cpp。H6のreturn網羅解析で使用）
 bool cm_stmts_terminate(const std::vector<ast::StmtPtr>& stmts, bool for_function);
+
+std::string TypeChecker::declaration_origin(Span pos, const void* identity) const {
+    if (pos.is_empty()) {
+        // 位置を持たない合成宣言は再出現しないため、宣言ごとに別の位置として扱う
+        return "#" + std::to_string(reinterpret_cast<std::uintptr_t>(identity));
+    }
+    if (source_origin_) {
+        return source_origin_->key(pos.start);
+    }
+    return "@" + std::to_string(pos.start);
+}
+
+bool TypeChecker::record_function_definition(const std::string& name, const std::string& sig,
+                                             Span pos, const void* identity) {
+    auto& sites = function_decl_sites_[name];
+    // 元ソース上の同じ位置の定義はモジュール展開による再出現であり、重複定義ではない
+    if (!sites.definition_origins.insert(declaration_origin(pos, identity)).second) {
+        return false;
+    }
+    if (sites.definition_origins.size() == 1) {
+        sites.definition_sig = sig;
+        if (sites.extern_origins.empty()) {
+            return true;
+        }
+        error(pos, i18n::msgf(i18n::MsgId::TypeFunctionDefinedAndExtern, name));
+        return false;
+    }
+    if (sig != sites.definition_sig) {
+        error(pos, i18n::msgf(i18n::MsgId::TypeFunctionIsAlreadyDefinedWith, name));
+    } else {
+        error(pos, i18n::msgf(i18n::MsgId::TypeFunctionAlreadyDefined, name));
+    }
+    return false;
+}
+
+void TypeChecker::record_extern_function(const std::string& name, Span pos, const void* identity) {
+    auto& sites = function_decl_sites_[name];
+    // 同名のextern宣言どうし（再宣言・モジュール展開による再出現）は許容する
+    if (!sites.extern_origins.insert(declaration_origin(pos, identity)).second) {
+        return;
+    }
+    if (!sites.definition_origins.empty()) {
+        error(pos, i18n::msgf(i18n::MsgId::TypeFunctionDefinedAndExtern, name));
+    }
+}
 
 void TypeChecker::register_println() {
     // printlnは可変引数で、0個以上の引数を取る

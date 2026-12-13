@@ -1,0 +1,1 @@
+Non-exhaustive match: arms with a guard do not count toward exhaustiveness because the guard may be false (add an arm without a guard, such as '_')

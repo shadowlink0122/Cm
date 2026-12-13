@@ -1,0 +1,96 @@
+// matchのアームを記述順に評価する（先勝ち）ことの回帰テスト:
+// 旧: ガード無しの _ が記述位置に関係なく最後のelseへ巻き上げられ、文形式ではガード付きの _ がガードを失ってelseへ入り、文形式と式形式で結果が分裂していた
+import std::io::println;
+
+enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+// ガード付きの _ の後ろに素の _ を置く（文形式）
+string classify_stmt(int v) {
+    string r = "";
+    match (v) {
+        1 => { r = "one"; }
+        _ if v > 100 => { r = "big"; }
+        _ => { r = "small"; }
+    }
+    return r;
+}
+
+// 同じアーム構成の式形式
+string classify_expr(int v) {
+    return match (v) {
+        1 => "one",
+        _ if v > 100 => "big",
+        _ => "small",
+    };
+}
+
+// enum scrutinee: ガード付きの _ と素の _ の組み合わせ（文形式と式形式）
+string tone(Color c, bool warm) {
+    string r = "";
+    match (c) {
+        Color::Red => { r = "red"; }
+        _ if warm => { r = "warm"; }
+        _ => { r = "cool"; }
+    }
+    const string e = match (c) {
+        Color::Red => "red",
+        _ if warm => "warm",
+        _ => "cool",
+    };
+    return "stmt={r} expr={e}";
+}
+
+int main() {
+    // ガード付きの _ は記述位置で評価され、ガードが偽なら後続のアームへ進む
+    println("stmt 200={classify_stmt(200)} 1={classify_stmt(1)} 5={classify_stmt(5)}");
+    println("expr 200={classify_expr(200)} 1={classify_expr(1)} 5={classify_expr(5)}");
+
+    // 先頭の _ は全ての値に一致し、後ろのアームには到達しない
+    const int v = 1;
+    match (v) {
+        _ => { println("stmt first-any"); }
+        1 => { println("stmt one"); }
+    }
+    const string s = match (v) {
+        _ => "any",
+        1 => "one",
+    };
+    println("expr first-{s}");
+
+    // 重複アームは先に書いた方が選ばれる
+    match (v) {
+        1 => { println("stmt first-one"); }
+        1 => { println("stmt dup-one"); }
+        _ => { println("stmt other"); }
+    }
+    const string d = match (v) {
+        1 => "first-one",
+        1 => "dup-one",
+        _ => "other",
+    };
+    println("expr {d}");
+
+    // 文字列scrutinee: 途中の _ より後ろのアームには到達しない
+    const string name = "beta";
+    match (name) {
+        "alpha" => { println("stmt alpha"); }
+        _ => { println("stmt not-alpha"); }
+        "beta" => { println("stmt beta"); }
+    }
+    const string n2 = match (name) {
+        "alpha" => "alpha",
+        _ => "not-alpha",
+        "beta" => "beta",
+    };
+    println("expr {n2}");
+
+    // enum scrutinee
+    println("Blue/warm: {tone(Color::Blue, true)}");
+    println("Blue/cool: {tone(Color::Blue, false)}");
+    println("Red/warm: {tone(Color::Red, true)}");
+    return 0;
+}

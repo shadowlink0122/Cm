@@ -102,7 +102,9 @@ ast::DeclPtr Parser::parse_constexpr() {
 
     // constexpr変数またはconstexpr関数
     auto type = parse_type_with_union();
+    const uint32_t name_start = current().start;
     std::string name = expect_ident();
+    const uint32_t name_end = previous().end;
     reject_reserved_ident(name);
 
     if (check(TokenKind::LParen)) {
@@ -114,6 +116,7 @@ ast::DeclPtr Parser::parse_constexpr() {
 
         auto func = std::make_unique<ast::FunctionDecl>(std::move(name), std::move(params),
                                                         std::move(type), std::move(body));
+        func->name_span = Span{name_start, name_end};
         // R11: コンパイル時評価は未実装のため、フラグを立てて通常関数として受理しcheckerが警告を出す
         func->is_constexpr = true;
 
@@ -445,7 +448,9 @@ ast::DeclPtr Parser::parse_extern(std::vector<ast::AttributeNode> attributes) {
 std::unique_ptr<ast::FunctionDecl> Parser::parse_extern_func_decl() {
     // 関数プロトタイプ - C言語スタイルの型をサポート
     auto return_type = parse_extern_type();
+    const uint32_t name_start = current().start;
     std::string name = expect_ident();
+    const uint32_t name_end = previous().end;
 
     expect(TokenKind::LParen);
     auto params = parse_extern_params();
@@ -458,6 +463,7 @@ std::unique_ptr<ast::FunctionDecl> Parser::parse_extern_func_decl() {
                                                     std::move(return_type),
                                                     std::vector<ast::StmtPtr>()  // 空のボディ
     );
+    func->name_span = Span{name_start, name_end};
     func->is_extern = true;
 
     return func;

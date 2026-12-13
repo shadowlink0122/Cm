@@ -68,35 +68,38 @@ void TypeChecker::register_declaration(ast::Decl& decl) {
         scopes_.global().define_function(func->name, std::move(param_types), func->return_type,
                                          required_params);
 
-        // 本体を持つ同名関数の重複定義を検出する。
-        // 自由関数のオーバーロードは未対応であり、従来は診断なしで
-        // LLVMの検証エラー（不正なコード生成）まで到達していた。
-        // モジュールのフラット化により同一定義が複数回現れることがあるため、シグネチャ（引数型・戻り値型・本体文数）が完全一致する重複は許容し、異なるシグネチャの同名定義のみをエラーとする
-        if (!func->body.empty() && !func->is_extern && func->generic_params.empty()) {
-            auto type_sig = [](const ast::TypePtr& t) -> std::string {
-                if (!t) {
-                    return "?";
+        // 同名関数の重複定義と、extern宣言とCm定義の併記をエラーにする（自由関数のオーバーロードは未対応で、どちらの定義を実体にするかがバックエンド間で一致しないため）。
+        // モジュール展開で同じ宣言が複数回現れる場合（複数ファイルからの同一モジュールのmodule形import等）は、元ソース上の位置が同じなので重複として扱わない
+        Span name_pos = func->name_span.is_empty() ? decl.span : func->name_span;
+        if (func->is_extern) {
+            // extern関数の実体は名前空間に依らず修飾なしのCシンボルなので、名前空間内のextern宣言も修飾なしの名前で記録する
+            const auto sep = func->name.rfind("::");
+            record_extern_function(
+                sep == std::string::npos ? func->name : func->name.substr(sep + 2), name_pos, func);
+        } else {
+            std::string sig;
+            if (!func->generic_params.empty()) {
+                sig += "<";
+                for (const auto& gp : func->generic_params) {
+                    sig += gp + ",";
                 }
-                return std::to_string(static_cast<int>(t->kind)) + t->name;
-            };
-            std::string sig = type_sig(func->return_type) + "(";
+                sig += ">";
+            }
+            sig += (func->return_type ? ast::type_to_string(*func->return_type) : "?") + "(";
             for (const auto& p : func->params) {
-                sig += type_sig(p.type) + ",";
+                sig += (p.type ? ast::type_to_string(*p.type) : "?") + ",";
             }
-            sig += ")#" + std::to_string(func->body.size());
+            sig += ")";
 
-            auto [it, inserted] = defined_function_sigs_.emplace(func->name, sig);
-            if (!inserted && it->second != sig) {
-                Span name_pos = func->name_span.is_empty() ? decl.span : func->name_span;
-                error(name_pos,
-                      i18n::msgf(i18n::MsgId::TypeFunctionIsAlreadyDefinedWith, func->name));
-            }
+            const bool first_definition =
+                record_function_definition(func->name, sig, name_pos, func);
 
             // C16: 自由関数のマングル名（モジュール修飾は::→__へフラット化）を単一シンボル
-            // テーブルへ登録し、メソッド等の別由来と同名へ縮退する場合をハードエラー化する
-            Span name_pos = func->name_span.is_empty() ? decl.span : func->name_span;
-            register_mangled_symbol(mangle::flatten_qualified(func->name),
-                                    "function '" + func->name + "'", sig, name_pos);
+            // テーブルへ登録し、メソッド等の別由来と同名へ縮退する場合をハードエラー化する（重複定義として診断済みの2つ目以降は登録しない）
+            if (first_definition && !func->body.empty() && func->generic_params.empty()) {
+                register_mangled_symbol(mangle::flatten_qualified(func->name),
+                                        "function '" + func->name + "'", sig, name_pos);
+            }
         }
 
         // L100: 関数名はsnake_caseであるべき
@@ -302,6 +305,8 @@ void TypeChecker::register_declaration(ast::Decl& decl) {
                 param_types.push_back(p.type);
             }
             scopes_.global().define_function(func->name, std::move(param_types), func->return_type);
+            record_extern_function(
+                func->name, func->name_span.is_empty() ? decl.span : func->name_span, func.get());
         }
     } else if (auto* use_decl = decl.as<ast::UseDecl>()) {
         // FFI use宣言を処理
@@ -315,6 +320,9 @@ void TypeChecker::register_declaration(ast::Decl& decl) {
                 scopes_.global().define_function(ffi_func.name, std::move(param_types),
                                                  ffi_func.return_type, SIZE_MAX,
                                                  ffi_func.is_variadic);
+                record_extern_function(
+                    ffi_func.name, ffi_func.name_span.is_empty() ? decl.span : ffi_func.name_span,
+                    &ffi_func);
             }
         }
     } else if (auto* import = decl.as<ast::ImportDecl>()) {

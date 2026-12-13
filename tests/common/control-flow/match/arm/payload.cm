@@ -1,0 +1,103 @@
+// ペイロード付きenum・ユニオン型パターンの束縛をガードと式形式アーム本体から参照する回帰テスト:
+// 旧: 式形式アーム本体の関数呼び出し・文字列補間から束縛を参照すると0になり、総称enumのペイロード型が具体化されずガード比較が誤る・異常終了する、文形式のユニオン型パターンのガードが束縛を参照できない、ガード内で束縛を関数へ渡すと型エラーになる、といった不具合があった
+import std::io::println;
+
+typedef Value = int | string | bool;
+
+enum Shape {
+    Circle(int),
+    Square(int),
+    Empty
+}
+
+int twice(int x) {
+    return x * 2;
+}
+
+// ユーザー定義のペイロード付きenum（文形式と式形式で同じ結果になる）
+string shape_name(Shape sh) {
+    string r = "";
+    match (sh) {
+        Shape::Circle(rad) if rad > 10 => { r = "big circle {rad}"; }
+        Shape::Circle(rad) => { r = "circle {rad}"; }
+        _ => { r = "other"; }
+    }
+    const string e = match (sh) {
+        Shape::Circle(rad) if rad > 10 => "big circle {rad}",
+        Shape::Circle(rad) => "circle {rad}",
+        _ => "other",
+    };
+    return "stmt={r} expr={e}";
+}
+
+int main() {
+    const Option<int> o = Option::Some(5);
+    // 式形式: 本体の関数呼び出し・文字列補間から束縛を参照できる
+    const int a = match (o) {
+        Option::Some(v) => twice(v),
+        Option::None => 0,
+    };
+    println("a={a}");
+    const string b = match (o) {
+        Option::Some(v) => "some {v}",
+        Option::None => "none",
+    };
+    println("b={b}");
+    // ガード付きペイロード束縛（総称Optionのペイロード型で比較する）
+    const int c = match (o) {
+        Option::Some(v) if v > 4 => v + 100,
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+    println("c={c}");
+    // ガード内の関数呼び出しにも束縛を渡せる（文形式・式形式）
+    match (o) {
+        Option::Some(v) if twice(v) > 8 => { println("stmt big {v}"); }
+        Option::Some(v) => { println("stmt small {v}"); }
+        Option::None => { println("stmt none"); }
+    }
+    const string d = match (o) {
+        Option::Some(v) if twice(v) > 8 => "expr big {v}",
+        Option::Some(v) => "expr small {v}",
+        Option::None => "expr none",
+    };
+    println(d);
+
+    // 文字列ペイロードのガード比較
+    const Option<string> so = Option::Some("abc");
+    const string e = match (so) {
+        Option::Some(s) if s == "abc" => "expr abc",
+        Option::Some(s) => "expr other {s}",
+        Option::None => "expr none",
+    };
+    println(e);
+
+    // 総称Resultのエラーペイロード
+    const Result<int, string> res = Result::Err("boom");
+    const string f = match (res) {
+        Result::Ok(n) => "ok {n}",
+        Result::Err(msg) if msg.len() > 3 => "long err {msg}",
+        Result::Err(msg) => "short err {msg}",
+    };
+    println(f);
+
+    // ユーザー定義enum
+    println(shape_name(Shape::Circle(12)));
+    println(shape_name(Shape::Circle(3)));
+    println(shape_name(Shape::Square(4)));
+
+    // ユニオン型パターン: ガードと式形式アーム本体から束縛を参照できる
+    const Value u = 42;
+    const string g = match (u) {
+        int i if i > 40 => "int big {i}",
+        int i => "int {i}",
+        _ => "other",
+    };
+    println(g);
+    match (u) {
+        int i if i > 40 => { println("stmt int big {i}"); }
+        int i => { println("stmt int {i}"); }
+        _ => { println("stmt other"); }
+    }
+    return 0;
+}

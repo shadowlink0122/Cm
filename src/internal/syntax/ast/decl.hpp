@@ -114,7 +114,7 @@ struct GenericParam {
 // ============================================================
 struct FunctionDecl {
     std::string name;
-    Span name_span;  // 名前の位置（Lintエラー表示用）
+    Span name_span{};  // 名前の位置（診断表示・重複定義検査の位置判定用。未設定なら空）
     std::vector<Param> params;
     TypePtr return_type;
     std::vector<StmtPtr> body;

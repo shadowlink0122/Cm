@@ -293,6 +293,8 @@ int run_build(cli::Options& opts, const char* argv0) {
             TypeChecker checker;
             // 同名のグローバル変数の宣言が同じファイルにあるかを判定できるよう、ファイルごとの範囲を渡す
             checker.set_module_ranges(&preprocess_result.module_ranges);
+            // 重複定義の検査でモジュール展開による同一宣言の再出現を見分けるため、元ソース位置の写像を渡す
+            checker.set_source_origin(code, &preprocess_result.source_map);
             // SV入力ポート代入検査（R16。ターゲット指定またはソースの //! platform: sv で有効化）
             checker.set_sv_platform(opts.target == "sv" || opts.target == "verilog" ||
                                     opts.target == "systemverilog" ||

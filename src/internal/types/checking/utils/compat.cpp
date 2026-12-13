@@ -521,8 +521,21 @@ ast::TypePtr TypeChecker::common_type(ast::TypePtr a, ast::TypePtr b) {
     return a_info.size >= b_info.size ? a : b;
 }
 
+bool TypeChecker::is_builtin_unary_bound(const std::string& iface_name) const {
+    if (iface_name != "Neg" && iface_name != "BitNot") {
+        return false;
+    }
+    // 同名のインターフェースが宣言されていれば、その名前は宣言されたインターフェースを指す（単項演算子は提供しない）
+    return interface_names_.count(iface_name) == 0;
+}
+
 bool TypeChecker::type_implements_interface(const std::string& type_name,
                                             const std::string& interface_name) {
+    // 現在のジェネリック文脈の型パラメータ（ジェネリック関数の本体から別の境界付きジェネリック関数へTを渡す呼び出し）は、宣言した境界に含まれるインターフェースだけを実装しているとみなす
+    if (generic_context_.has_type_param(type_name)) {
+        return type_param_has_bound(ast::make_named(type_name), interface_name);
+    }
+
     // プリミティブ型の組み込みインターフェース
     // Ord: 比較可能な型（数値型、文字型）
     if (interface_name == "Ord") {
@@ -554,6 +567,20 @@ bool TypeChecker::type_implements_interface(const std::string& type_name,
             type_name == "string") {
             return true;
         }
+    }
+
+    // 単項演算子の組み込み境界: 符号反転（Neg）は数値型、ビット反転（BitNot）は整数型だけが満たす（非ジェネリックの単項演算子検査is_numeric/is_integerが受理する型と同じ集合）。
+    // 単項演算子は結果型が被演算子の型と同じで特殊化後に型の混在が起きないため、<T: Neg>・<T: BitNot>をプリミティブ型で満たせるようにする。
+    // 構造体は単項演算子を定義できないため、この境界を満たさない。
+    // 二項算術の演算子インターフェース（Add等）は、特殊化後に整数のTと浮動小数リテラルが混在する演算の扱いが未整備のため、プリミティブ型では満たさない
+    if (is_builtin_unary_bound(interface_name)) {
+        static const std::set<std::string> kIntegerTypes = {
+            "tiny", "utiny", "short", "ushort", "int", "uint", "long", "ulong", "isize", "usize"};
+        static const std::set<std::string> kFloatingTypes = {"float", "double", "ufloat",
+                                                             "udouble"};
+        const bool is_integer = kIntegerTypes.count(type_name) > 0;
+        const bool is_numeric = is_integer || kFloatingTypes.count(type_name) > 0;
+        return interface_name == "Neg" ? is_numeric : is_integer;
     }
 
     // 明示的なimpl実装をチェック

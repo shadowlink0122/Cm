@@ -153,6 +153,90 @@ void emit_type_param_zero(const MirStatement& stmt, LoweringContext& ctx) {
     }
 }
 
+// 混合数値比較の昇格対象（matchesとemitが共有する抽出結果）
+struct PromotionTarget {
+    bool promote_lhs;  // trueなら左オペランド、falseなら右オペランドが整数側
+    LocalId int_side;
+    hir::TypePtr float_type;
+};
+
+// 判定: 特殊化で浮動小数と整数の混在が確定した比較の二項演算（仕様10.2の昇格対象）。
+// 非ジェネリックの式は型検査が昇格Castを挿入済みのため、ジェネリック関数の本体のT op リテラル（x < 0等。Tが未確定でCastを挿入できない）が該当する。
+// 比較は結果がboolで後続の文へ浮動小数の値が流れないため、オペランドの昇格だけで意味論が閉じる。
+// 算術（+ - * / %）は結果の値の型が後続の代入先（Tの型）と食い違いうるため対象外とする
+std::optional<PromotionTarget> extract_promotion(const MirStatement& stmt,
+                                                 const MirFunction& func) {
+    if (stmt.kind != MirStatement::Assign) {
+        return std::nullopt;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    if (!ad.rvalue || ad.rvalue->kind != MirRvalue::BinaryOp) {
+        return std::nullopt;
+    }
+    const auto& bd = std::get<MirRvalue::BinaryOpData>(ad.rvalue->data);
+    switch (bd.op) {
+        case MirBinaryOp::Eq:
+        case MirBinaryOp::Ne:
+        case MirBinaryOp::Lt:
+        case MirBinaryOp::Le:
+        case MirBinaryOp::Gt:
+        case MirBinaryOp::Ge:
+            break;
+        default:
+            return std::nullopt;
+    }
+    auto ll = plain_local_of(bd.lhs, func);
+    auto rl = plain_local_of(bd.rhs, func);
+    if (!ll || !rl) {
+        return std::nullopt;
+    }
+    const hir::TypePtr& lt = func.locals[*ll].type;
+    const hir::TypePtr& rt = func.locals[*rl].type;
+    if (!lt || !rt) {
+        return std::nullopt;
+    }
+    if (lt->is_floating() && rt->is_integer()) {
+        return PromotionTarget{false, *rl, lt};
+    }
+    if (lt->is_integer() && rt->is_floating()) {
+        return PromotionTarget{true, *ll, rt};
+    }
+    return std::nullopt;
+}
+
+bool match_promotion(const MirStatement& stmt, const MirFunction& func) {
+    return extract_promotion(stmt, func).has_value();
+}
+
+// 発行: 整数側を浮動小数側の型へ変換してから元の比較を行う（非ジェネリック式で型検査が挿入する昇格Castと同じMIR形）
+void emit_promotion(const MirStatement& stmt, LoweringContext& ctx) {
+    auto t = extract_promotion(stmt, *ctx.func);
+    if (!t) {
+        return;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    const auto& bd = std::get<MirRvalue::BinaryOpData>(ad.rvalue->data);
+    LocalId promoted = ctx.new_temp(t->float_type);
+    auto cast_stmt = MirStatement::assign(
+        MirPlace{promoted}, MirRvalue::cast(MirOperand::copy(MirPlace{t->int_side}), t->float_type),
+        stmt.span);
+    cast_stmt->no_opt = stmt.no_opt;
+    ctx.push_statement(std::move(cast_stmt));
+    // 浮動小数側のオペランドは元の受け渡し（copy/move）をそのまま保つ
+    auto keep = [&](const MirOperandPtr& op) {
+        const auto& pl = std::get<MirPlace>(op->data);
+        return op->kind == MirOperand::Move ? MirOperand::move(MirPlace{pl.local}, op->type)
+                                            : MirOperand::copy(MirPlace{pl.local}, op->type);
+    };
+    MirOperandPtr lhs = t->promote_lhs ? MirOperand::copy(MirPlace{promoted}) : keep(bd.lhs);
+    MirOperandPtr rhs = t->promote_lhs ? keep(bd.rhs) : MirOperand::copy(MirPlace{promoted});
+    auto op_stmt = MirStatement::assign(
+        ad.place, MirRvalue::binary(bd.op, std::move(lhs), std::move(rhs), bd.result_type),
+        stmt.span);
+    op_stmt->no_opt = stmt.no_opt;
+    ctx.push_statement(std::move(op_stmt));
+}
+
 // 書き換え規則（判定と発行の組）。特殊化後に正準化が必要な生命令の族はここへ追加する
 struct CanonicalizeRule {
     const char* name;
@@ -163,6 +247,7 @@ struct CanonicalizeRule {
 constexpr CanonicalizeRule kRules[] = {
     {"equality", match_equality, emit_equality},
     {"type_param_zero", match_type_param_zero, emit_type_param_zero},
+    {"numeric-compare-promotion", match_promotion, emit_promotion},
 };
 
 }  // namespace

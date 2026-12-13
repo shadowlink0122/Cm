@@ -845,7 +845,13 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
      "exit は exit(終了コード) の形式で使用します"},
     // TypeFunctionIsAlreadyDefinedWith
     {"function '{0}' is already defined with a different signature (free-function overloading is not supported; use a different name)",
-     "関数 '{0}' is already defined with a different signature (free-function overloading is not supported; use a different name)"},
+     "関数 '{0}' は既に異なるシグネチャで定義されています（自由関数のオーバーロードは未対応のため、別の名前を使ってください）"},
+    // TypeFunctionAlreadyDefined
+    {"function '{0}' is already defined (duplicate definition; remove one of them or rename it)",
+     "関数 '{0}' は既に定義されています（重複定義です。どちらかを削除するか、別の名前を使ってください）"},
+    // TypeFunctionDefinedAndExtern
+    {"function '{0}' is defined with a body but is also declared as an external function (extern or FFI use block, possibly in an imported module); an external function cannot be redefined, so rename the Cm function",
+     "関数 '{0}' は本体付きで定義されていますが、同名の外部関数の宣言（externまたはuseのFFI宣言。import先の宣言を含む）もあります。外部関数は再定義できないため、Cm側の関数名を変えてください"},
     // TypeInvalidBitSliceRangeHi
     {"invalid bit-slice range (hi >= lo >= 0, width <= 64)",
      "ビットスライス範囲が不正です（hi >= lo >= 0、幅は64以下）"},
@@ -1438,6 +1444,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcNonExhaustiveMatchIntegerPatterns
     {"Non-exhaustive match: integer patterns require a '_' wildcard pattern",
      "網羅的でないmatch: 整数パターンには '_' ワイルドカードパターンが必要です"},
+    // TcNonExhaustiveMatchGuardedArms
+    {"Non-exhaustive match: arms with a guard do not count toward exhaustiveness because the guard may be false (add an arm without a guard, such as '_')",
+     "網羅的でないmatch: ガード付きのアームはガードが偽になり得るため網羅性に数えません（'_' などガードの無いアームを追加してください）"},
     // TcPatternTypeDoesNotMatch
     {"Pattern type does not match scrutinee type",
      "パターンの型が対象式の型と一致しません"},
@@ -1507,6 +1516,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcBitwiseNotRequiresIntegerOperand
     {"Bitwise not requires integer operand",
      "ビット否定には整数オペランドが必要です"},
+    // TcTypeParamOperatorRequiresBound
+    {"type parameter '{0}' uses operator '{1}' but no declared bound provides it (declare <{0}: {2}>)",
+     "型パラメータ '{0}' に演算子 '{1}' を使用していますが、宣言された境界がこの演算子を提供していません（<{0}: {2}> と宣言してください）"},
     // TcCannotDereferenceNonPointer
     {"Cannot dereference non-pointer",
      "ポインタでない値をデリファレンスできません"},
