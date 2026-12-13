@@ -267,6 +267,25 @@ bool TypeChecker::types_compatible(ast::TypePtr a, ast::TypePtr b) {
         }
         // ポインタ型の互換性チェック（借用安全性）
         if (a->kind == ast::TypeKind::Pointer) {
+            // インターフェースへのポインタ（*I）は {data, vtable} のfat pointerで表現されるため、void*との暗黙変換はどちら向きもfat pointerのビット再解釈になる（asキャストと同じく拒否する）
+            {
+                auto points_to_iface = [this](const ast::TypePtr& p) {
+                    if (!p || !p->element_type) {
+                        return false;
+                    }
+                    auto elem = resolve_typedef(p->element_type);
+                    return elem && (elem->kind == ast::TypeKind::Interface ||
+                                    (elem->kind == ast::TypeKind::Struct &&
+                                     interface_names_.count(elem->name) > 0));
+                };
+                auto points_to_void = [](const ast::TypePtr& p) {
+                    return p && p->element_type && p->element_type->kind == ast::TypeKind::Void;
+                };
+                if ((points_to_void(b) && points_to_iface(a)) ||
+                    (points_to_void(a) && points_to_iface(b))) {
+                    return false;
+                }
+            }
             // void* → T* の暗黙変換を許可（FFI用）
             if (b->element_type && b->element_type->kind == ast::TypeKind::Void) {
                 return true;

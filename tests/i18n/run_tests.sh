@@ -128,6 +128,10 @@ run_case q4-undeclared-iface-ja "$CM" check --lang=ja "$DIR/q4_undeclared_interf
 run_case impl-conformance-en "$CM" check "$DIR/conformance.cm"
 run_case impl-conformance-ja "$CM" check --lang=ja "$DIR/conformance.cm"
 
+# ---------- インターフェース型が関わるasキャストの診断 ----------
+run_case iface-cast-en "$CM" check "$DIR/iface-cast.cm"
+run_case iface-cast-ja "$CM" check --lang=ja "$DIR/iface-cast.cm"
+
 # ---------- プリプロセッサの閉じ忘れ診断（R6） ----------
 run_case r6-unclosed-en "$CM" check "$DIR/r6_unclosed_ifdef.cm"
 run_case r6-unclosed-ja "$CM" check --lang=ja "$DIR/r6_unclosed_ifdef.cm"

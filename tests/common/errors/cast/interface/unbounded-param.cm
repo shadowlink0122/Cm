@@ -1,0 +1,28 @@
+// 境界にインターフェースを持たない型パラメータの値からインターフェースへのasキャストは型検査で拒否する
+// 特殊化した型がインターフェースを実装している保証が無いため（従来は無診断で通り、vtableを持たないfat pointerが作られていた）
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+}
+
+<T> int wrap(T t) {
+    const Shape s = t as Shape;
+    return 1;
+}
+
+int main() {
+    println(wrap(Rect{w: 2, h: 3}));
+    return 0;
+}

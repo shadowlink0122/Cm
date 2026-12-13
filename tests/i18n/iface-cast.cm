@@ -1,0 +1,27 @@
+// インターフェース型が関わるasキャストの診断（インターフェースからのダウンキャストと、未実装型からのupcast）
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+struct B {
+    int y;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    const A a = A{x: 1};
+    const I i = a;
+    const A back = i as A;
+    const B b = B{y: 2};
+    const I j = b as I;
+    return back.x + j.f();
+}

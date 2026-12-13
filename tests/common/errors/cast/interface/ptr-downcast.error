@@ -1,0 +1,1 @@
+Cannot cast '*I' to '*A' with 'as': downcasting an interface value

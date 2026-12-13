@@ -266,6 +266,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/expr/operator.cpp
     src/internal/types/checking/expr/match.cpp
     src/internal/types/checking/expr/lambda.cpp
+    src/internal/types/checking/expr/cast.cpp
     src/internal/types/checking/call/function.cpp
     src/internal/types/checking/call/method.cpp
     src/internal/types/checking/generic/infer.cpp

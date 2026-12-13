@@ -1,0 +1,2 @@
+Cannot cast 'I' to 'A' with 'as': downcasting an interface value (or a pointer to one) to a concrete type
+Cannot cast 'B' to interface type 'I' with 'as': only a struct value

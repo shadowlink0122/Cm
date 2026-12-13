@@ -616,6 +616,8 @@ enum class MsgId : int {
     TypeMoveOfOuterVariableInLoop,
     TcCannotCallCapturingClosureExpr,
     TypeMoveOfVariableUsedByDefer,
+    TcInterfaceDowncastUnsupported,
+    TcCastToInterfaceUnsupported,
     Count,
 };
 

@@ -1,0 +1,86 @@
+// asによるインターフェースへの明示upcast（値・ポインタ・関数引数・ジェネリック関数の本体・typedef別名）と同一インターフェース間のキャストが、暗黙変換と同じディスパッチ結果になることを検証する
+// 従来は明示upcastが生のキャストとして具象値をfat pointerと誤読し、全バックエンドで実行時クラッシュしていた
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+struct Square {
+    int side;
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+}
+
+impl Square for Shape {
+    int area() {
+        return self.side * self.side;
+    }
+}
+
+struct Holder<T> {
+    T item;
+}
+
+impl<T: Shape> Holder<T> {
+    int area() {
+        const Shape s = self.item as Shape;
+        return s.area();
+    }
+}
+
+typedef AnyShape = Shape;
+
+int measure(Shape s) {
+    return s.area();
+}
+
+<T: Shape> int area_of(T t) {
+    const Shape s = t as Shape;
+    return s.area();
+}
+
+<T: Shape> int area_via_ptr(*T p) {
+    *Shape s = p as *Shape;
+    return s->area();
+}
+
+int main() {
+    Rect r = Rect{w: 2, h: 3};
+    Square q = Square{side: 4};
+    // 値のupcast
+    const Shape sr = r as Shape;
+    const Shape sq = q as Shape;
+    println(sr.area());
+    println(sq.area());
+    // 関数引数への明示upcast
+    println(measure(q as Shape));
+    // ポインタのupcast
+    *Rect pr = &r;
+    *Shape ps = pr as *Shape;
+    println(ps->area());
+    // 同一インターフェースの恒等キャストと、値・ポインタ間のキャスト
+    const Shape same = sq as Shape;
+    println(same.area());
+    const Shape from_ptr = ps as Shape;
+    println(from_ptr.area());
+    // typedef別名のインターフェース型へのupcast
+    const AnyShape alias = r as AnyShape;
+    println(alias.area());
+    // ジェネリック関数とジェネリック構造体のメソッドの本体の明示upcast（特殊化で具象型が確定した時点でfat pointerを構築する）
+    println(area_of(r));
+    println(area_of(q));
+    println(area_via_ptr(&q));
+    const Holder<Square> h = Holder<Square>{item: q};
+    println(h.area());
+    return 0;
+}
