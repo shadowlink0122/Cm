@@ -1345,6 +1345,18 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcDuplicateMethodOnType
     {"Duplicate method: '{0}' already has method '{1}'",
      "メソッドが重複しています: '{0}' には既にメソッド '{1}' が定義されています"},
+    // TcImplMissingInterfaceMethod
+    {"Type '{0}' does not implement method '{1}' required by interface '{2}'",
+     "型 '{0}' はインターフェース '{2}' が要求するメソッド '{1}' を実装していません"},
+    // TcImplMissingInterfaceOperator
+    {"Type '{0}' does not implement operator '{1}' required by interface '{2}'",
+     "型 '{0}' はインターフェース '{2}' が要求する演算子 '{1}' を実装していません"},
+    // TcImplMethodSignatureMismatch
+    {"Method '{1}' of type '{0}' does not match the signature declared in interface '{2}': expected '{3}', found '{4}'",
+     "型 '{0}' のメソッド '{1}' のシグネチャがインターフェース '{2}' の宣言と一致しません（期待: '{3}'、実際: '{4}'）"},
+    // TcImplOperatorSignatureMismatch
+    {"Operator '{1}' of type '{0}' does not match the signature declared in interface '{2}': expected '{3}', found '{4}'",
+     "型 '{0}' の演算子 '{1}' のシグネチャがインターフェース '{2}' の宣言と一致しません（期待: '{3}'、実際: '{4}'）"},
     // TcUndefinedTypeGlobalVariable
     {"Undefined type: '{0}' for global variable '{1}'",
      "未定義の型: グローバル変数 '{1}' の '{0}'"},
@@ -1360,6 +1372,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcEnumVariantHasMultiplePayload
     {"Enum variant '{0}::{1}' has multiple payload values; enum payloads are limited to a single value, wrap them in a struct (e.g. {2}({3}Data))",
      "enumバリアント '{0}::{1}' に複数のペイロード値があります。enumペイロードは単一値に限定されるため、構造体で包んでください（例: {2}({3}Data)）"},
+    // TcEnumVariantRequiresPayload
+    {"Enum variant '{0}' has a payload and cannot be used without arguments (construct it as '{0}(...)')",
+     "enumバリアント '{0}' はペイロードを持つため、引数なしでは使えません（'{0}(...)' の形で値を構築してください）"},
     // TcUndefinedTypeFieldEnumVariant
     {"Undefined type: '{0}' for field '{1}' in enum variant '{2}::{3}'",
      "未定義の型: enumバリアント '{2}::{3}' のフィールド '{1}' の '{0}'"},

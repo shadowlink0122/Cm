@@ -107,6 +107,8 @@ class JSCodeGen {
     void emitFunction(const mir::MirFunction& func, const mir::MirProgram& program);
     void emitFunctionSignature(const mir::MirFunction& func);
     void emitFunctionBody(const mir::MirFunction& func, const mir::MirProgram& program);
+    // 固定長配列の仮引数を関数入口で値コピーへ差し替える（呼び出し元の配列と共有しない値渡しの保証）
+    void emitFixedArrayParamCopies(const mir::MirFunction& func);
     void expandRuntimeHelperDependencies(std::unordered_set<std::string>& used) const;
     void collectUsedLocals(const mir::MirFunction& func,
                            std::unordered_set<mir::LocalId>& used) const;
@@ -228,7 +230,13 @@ class JSCodeGen {
     // 構造体型からMirStruct定義を解決する（名前直引き→ジェネリックは$正準キーで再検索）
     const mir::MirStruct* findStructDef(const hir::Type& type) const;
 
-    // 構造体コピーの型駆動ヘルパー: スライスは参照共有・固定長配列は深複製・ネスト構造体は専用ヘルパーへ再帰
+    // インターフェース値（{data, vtable}のfatオブジェクト）の型か。HIRはinterface型をStructとして報告することがあるため名前でも判定する
+    bool isInterfaceValueType(const hir::TypePtr& type) const;
+    // 値として（ポインタ・スライスを介さずに）インターフェース値を含む型か（固定長配列の要素・構造体フィールドを再帰で辿る）
+    bool typeHoldsInterfaceValue(const hir::TypePtr& type,
+                                 std::unordered_set<std::string>& visiting) const;
+
+    // 構造体コピーの型駆動ヘルパー: スライスは参照共有・固定長配列は深複製・ネスト構造体は専用ヘルパーへ再帰・インターフェース値はdataを共有する浅いコピー
     std::string structCopyHelperName(const mir::MirStruct& st) const;
     std::string structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
                                   std::vector<const mir::MirStruct*>* discover = nullptr,

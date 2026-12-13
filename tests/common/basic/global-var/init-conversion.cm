@@ -1,0 +1,33 @@
+// 定数畳み込みできないグローバル変数の初期化子（mainエントリの初期化列）に、宣言型への暗黙変換が挿入されることを検証する
+// 従来はユニオンのタグが未設定のまま格納されis判定が偽になり、浮動小数は整数ビットの再解釈で誤値になっていた
+import std::io::println;
+
+typedef IntOrStr = int | string;
+
+int seven() {
+    return 7;
+}
+
+string greeting() {
+    return "hi";
+}
+
+IntOrStr gu = seven();
+IntOrStr gs = greeting();
+double gd = seven();
+
+int main() {
+    if (gu is int) {
+        println("gu is int {gu as int}");
+    } else {
+        println("gu is not int");
+    }
+    if (gs is string) {
+        println("gs is string {gs as string}");
+    } else {
+        println("gs is not string");
+    }
+    double half = gd / 2.0;
+    println("half={half}");
+    return 0;
+}

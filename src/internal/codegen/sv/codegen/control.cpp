@@ -770,12 +770,11 @@ std::string SVCodeGen::resolveCallArg(const mir::MirOperand& op, const CallArgMa
         if (const_it != maps.const_map.end()) {
             return emitConstant(const_it->second.first, const_it->second.second);
         }
-        // ツリー化済みテンポラリはスプライスする（Phase 2:
-        // 定義行が出力されないため、名前参照のままだと未定義になる）
+        // ツリー化済みテンポラリはスプライスする（定義行が出力されないため、名前参照のままだと未定義になる）。
+        // 連接・リダクション等の被演算子はSVで自己確定幅になるため、通常のオペランドと同じく宣言幅で自己確定して型の幅を保つ
         if (place.projections.empty()) {
-            auto tree_it = temp_trees_.find(place.local);
-            if (tree_it != temp_trees_.end()) {
-                return tree_it->second->to_string();
+            if (SVExprPtr tree = spliceTempTree(place.local, func)) {
+                return tree->to_string();
             }
         }
         return emitPlace(place, func);

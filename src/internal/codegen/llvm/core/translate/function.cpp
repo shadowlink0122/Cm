@@ -232,9 +232,13 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
             }
         }
 
-        // パラメータlocalsの再代入を事前スキャン
+        // allocaへ退避するパラメータlocalsを事前スキャン
         // MIRで再代入されるパラメータはallocaが必要（cross-block domination回避）
-        std::unordered_set<unsigned int> reassignedArgLocals;
+        std::unordered_set<unsigned int> spilledArgLocals;
+        auto isArgLocal = [&](mir::LocalId local) {
+            return std::find(func.arg_locals.begin(), func.arg_locals.end(), local) !=
+                   func.arg_locals.end();
+        };
         for (size_t bbIdx = 0; bbIdx < func.basic_blocks.size(); ++bbIdx) {
             const auto& bb = func.basic_blocks[bbIdx];
             if (!bb)
@@ -245,10 +249,22 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     auto targetLocal = assignData.place.local;
                     // プロジェクションなし（直接代入）の場合のみ再代入と判定
                     // _1.*.0 = ... はフィールド書込みであり、_1自体の再代入ではない
-                    if (assignData.place.projections.empty() &&
-                        std::find(func.arg_locals.begin(), func.arg_locals.end(), targetLocal) !=
-                            func.arg_locals.end()) {
-                        reassignedArgLocals.insert(static_cast<unsigned int>(targetLocal));
+                    if (assignData.place.projections.empty() && isArgLocal(targetLocal)) {
+                        spilledArgLocals.insert(static_cast<unsigned int>(targetLocal));
+                    }
+                    // スライス引数そのもののアドレス（&a）は、ローカルのスライス変数と同じく「CmSlice*を格納するスロットのアドレス」でなければならない。
+                    // SSA値のまま束縛するとRefがヘッダポインタ値そのものを返し、ポインタ経由の(*p)[i]や(*p).len()がヘッダをスロットとして読み誤る
+                    if (assignData.rvalue && assignData.rvalue->kind == mir::MirRvalue::Ref) {
+                        const auto& refPlace =
+                            std::get<mir::MirRvalue::RefData>(assignData.rvalue->data).place;
+                        if (refPlace.projections.empty() && isArgLocal(refPlace.local) &&
+                            refPlace.local < func.locals.size()) {
+                            const auto& refType = func.locals[refPlace.local].type;
+                            if (refType && refType->kind == hir::TypeKind::Array &&
+                                !refType->array_size.has_value()) {
+                                spilledArgLocals.insert(static_cast<unsigned int>(refPlace.local));
+                            }
+                        }
                     }
                 }
             }
@@ -376,8 +392,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         builder->CreateStore(loadedVal, alloca);
                         locals[localIdx] = alloca;
                         allocatedLocals.insert(localIdx);
-                    } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                        // 再代入されるポインタ引数のみallocaに格納
+                    } else if (spilledArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
+                        // 再代入される（またはスライス自体のアドレスを取られる）ポインタ引数のみallocaに格納
                         auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                             "arg_" + std::to_string(argIdx));
                         builder->CreateStore(&arg, alloca);
@@ -386,8 +402,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     } else {
                         locals[localIdx] = &arg;
                     }
-                } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                    // 再代入される引数のみallocaに格納
+                } else if (spilledArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
+                    // 再代入される（またはスライス自体のアドレスを取られる）引数のみallocaに格納
                     // cross-block参照時のdomination error回避
                     auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                         "arg_" + std::to_string(argIdx));

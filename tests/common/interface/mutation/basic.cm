@@ -1,0 +1,83 @@
+// インターフェース値経由のselfへの変異が保持されることを検証する。
+// インターフェース値は{data, vtable}のfat pointerで、コピーはdataを共有する（値upcastはペイロードを複製してから包む）。
+// 修正前のjsはインターフェース値のコピーのたびにdataまで深複製し、メソッド呼び出しごとに変異が失われていた
+import std::io::println;
+
+interface Counter {
+    void inc();
+    int get();
+}
+
+struct C {
+    int n;
+}
+
+impl C for Counter {
+    void inc() {
+        self.n = self.n + 1;
+    }
+
+    int get() {
+        return self.n;
+    }
+}
+
+// 引数として受け取ったインターフェース値への変異は呼び出し側と共有するdataに残る
+void bump(Counter x) {
+    x.inc();
+}
+
+// インターフェースへのポインタ経由の変異は指し先の具象値に届く
+void bump_via(Counter* p) {
+    (*p).inc();
+}
+
+// 戻り値のインターフェース値は関数内の変異を保持する
+Counter make(int start) {
+    C c = C{n: start};
+    Counter k = c;
+    k.inc();
+    return k;
+}
+
+int main() {
+    // 値upcast: 連続呼び出しの変異が保持され、元の具象値は変わらない
+    C c = C{n: 0};
+    Counter k = c;
+    k.inc();
+    k.inc();
+    println("value: k={k.get()} c={c.n}");
+
+    // インターフェース値同士のコピーはdataを共有する
+    Counter k2 = k;
+    k2.inc();
+    println("copy: k={k.get()} k2={k2.get()}");
+
+    // 引数と戻り値
+    bump(k);
+    println("arg: k={k.get()}");
+    Counter m = make(10);
+    m.inc();
+    println("ret: m={m.get()}");
+
+    // 再代入後も旧値のコピーは元のdataを指し続ける
+    C a = C{n: 100};
+    Counter ka = a;
+    Counter old = ka;
+    ka = k;
+    ka.inc();
+    old.inc();
+    println("reassign: ka={ka.get()} k={k.get()} old={old.get()} a={a.n}");
+
+    // ポインタupcast: 変異は元の具象値に反映される
+    C d = C{n: 0};
+    Counter* p = &d;
+    (*p).inc();
+    p->inc();
+    bump_via(p);
+    println("ptr: d={d.n}");
+    Counter kp = *p;
+    kp.inc();
+    println("ptr copy: d={d.n} kp={kp.get()}");
+    return 0;
+}

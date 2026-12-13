@@ -96,6 +96,7 @@ bool JSCodeGen::structArgNeedsClone(const mir::MirOperand& arg, size_t argIndex,
         return false;
     }
     hir::TypePtr type = getOperandType(arg, func);
+    // 固定長配列はMIRが変数実引数を先頭アドレス（*T）へdecayして渡すため実引数の型では判定できず、呼び出し先の入口コピー（emitFixedArrayParamCopies）で値渡しを保証する
     if (!type || type->kind != TypeKind::Struct) {
         return false;
     }

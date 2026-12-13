@@ -127,6 +127,7 @@ void TypeChecker::register_declaration(ast::Decl& decl) {
         }
     } else if (auto* iface = decl.as<ast::InterfaceDecl>()) {
         interface_names_.insert(iface->name);
+        interface_decls_[iface->name] = iface;
         scopes_.global().define(iface->name, ast::make_named(iface->name));
 
         for (const auto& method : iface->methods) {

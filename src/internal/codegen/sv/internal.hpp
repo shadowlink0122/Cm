@@ -9,6 +9,7 @@
 #include "internal/mir/analysis/dominators.hpp"
 #include "internal/mir/nodes.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <map>
@@ -159,6 +160,53 @@ inline bool is_integer_type(const hir::TypePtr& type) {
         default:
             return false;
     }
+}
+
+// シフトの意味論判定用に、wire<T>/reg<T>を要素型へ剥がした整数スカラ型を返す（整数スカラ型でなければnullptr）
+inline hir::TypePtr shift_integer_type(const hir::TypePtr& type) {
+    if (type && (type->kind == hir::TypeKind::Wire || type->kind == hir::TypeKind::Reg)) {
+        return shift_integer_type(type->element_type);
+    }
+    return is_integer_type(type) ? type : nullptr;
+}
+
+// 整数スカラ型のビット幅
+inline int integer_type_width(const hir::TypePtr& type) {
+    switch (type->kind) {
+        case hir::TypeKind::Tiny:
+        case hir::TypeKind::UTiny:
+            return 8;
+        case hir::TypeKind::Short:
+        case hir::TypeKind::UShort:
+            return 16;
+        case hir::TypeKind::Int:
+        case hir::TypeKind::UInt:
+            return 32;
+        default:
+            return 64;
+    }
+}
+
+// シフト量をマスクする幅を返す（マスクしない場合は0）。
+// Cmのシフトはシフト量を演算幅（両オペランドの広い側の幅）で剰余に取るが、SVのシフトは幅以上のシフト量で全ビットが押し出されるため、両オペランドが整数スカラ型ならシフト量を同じ幅でマスクする。
+// bitベクタ（bit[N]）を含むシフトはSV本来の意味論のままにする（Nは2の冪とは限らず、剰余を取ると除算回路が生まれるため）
+inline int shift_amount_mask_width(const hir::TypePtr& lhs, const hir::TypePtr& rhs) {
+    const auto lhs_int = shift_integer_type(lhs);
+    const auto rhs_int = shift_integer_type(rhs);
+    if (!lhs_int || !rhs_int) {
+        return 0;
+    }
+    return std::max(integer_type_width(lhs_int), integer_type_width(rhs_int));
+}
+
+// 右シフトを算術シフト（>>>）で出力するか。
+// 実行系バックエンドと同じく、左辺が符号付きでも右辺が符号なし整数型なら論理シフトになる（SVの>>>は左辺の符号だけで算術シフトを選ぶ）
+inline bool is_arithmetic_shift_right(const hir::TypePtr& lhs, const hir::TypePtr& rhs) {
+    if (!is_signed_type(lhs)) {
+        return false;
+    }
+    const auto rhs_int = shift_integer_type(rhs);
+    return !rhs_int || is_signed_type(rhs_int);
 }
 
 // #[sv::tri(oe: "...", out: "...")] / #[sv::sync(clk: "...", src: "...", stages: N)]の key:value 引数を取り出す簡易パーサ

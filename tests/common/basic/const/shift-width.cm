@@ -1,0 +1,37 @@
+// グローバルconstのシフトの回帰テスト:
+// コンパイル時評価もシフト量を演算幅（両オペランドの広い側の幅）で剰余に取り、同じ式を実行時に計算した値と一致する
+import std::io::println;
+
+const int K32 = 1 << 32;
+const int K33 = 1 << 33;
+const int KNEG = -16 >> 34;
+const long WIDE = 1 << 40;
+const long LONE = 1;
+const long LSHIFT = LONE << 40;
+const uint UHIGH = 4026531840;
+const uint USHR = UHIGH >> 36;
+
+int main() {
+    int one = 1;
+    int n32 = 32;
+    int n33 = 33;
+    int n40 = 40;
+    int neg = -16;
+    int n34 = 34;
+    uint uhigh = 4026531840;
+    int n36 = 36;
+    println(K32);
+    println(K33);
+    println(KNEG);
+    // int同士のシフトはint幅（32）で剰余を取ってからlongへ広がる
+    println(WIDE);
+    println(LSHIFT);
+    // 符号なしの右シフトは論理シフト
+    println(USHR);
+    println(K32 == (one << n32));
+    println(K33 == (one << n33));
+    println(KNEG == (neg >> n34));
+    println(WIDE == (one << n40) as long);
+    println(USHR == (uhigh >> n36));
+    return 0;
+}

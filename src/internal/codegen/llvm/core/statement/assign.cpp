@@ -649,10 +649,11 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                         // 構造体値の代入でソースが一時構造体のalloca（アドレス）の場合、
                         // ポインタ値をstoreせず構造体本体をmemcpyする
                         // （グローバル構造体の初期化代入で一時のアドレスが書き込まれていた）
+                        // インターフェース値もfat pointer {data, vtable} の集約として同様にコピーする（upcastはMIRのiface_upcastで構築済みのため、ソースは常にfat pointerの一時である）
+                        // 除外するとグローバル・staticのインターフェース値へ一時のアドレスが書き込まれ、ディスパッチがゴミvtableを読んでクラッシュしていた
                         bool storedAsStructCopy = false;
                         const bool target_is_aggregate =
-                            targetType && ((targetType->kind == hir::TypeKind::Struct &&
-                                            !isInterfaceType(targetType->name)) ||
+                            targetType && (targetType->kind == hir::TypeKind::Struct ||
                                            targetType->kind == hir::TypeKind::Union ||
                                            (targetType->kind == hir::TypeKind::Array &&
                                             targetType->array_size.has_value()));

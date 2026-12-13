@@ -1,0 +1,20 @@
+// 総称インターフェースの型引数で置換したシグネチャと異なる実装はコンパイルエラー（Holder<int> の int get() を string get() で実装）
+interface Holder<T> {
+    T get();
+}
+
+struct Box {
+    int v;
+}
+
+impl Box for Holder<int> {
+    string get() {
+        return "x";
+    }
+}
+
+int main() {
+    Box b = Box { v: 4 };
+    println("{b.v}");
+    return 0;
+}

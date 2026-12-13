@@ -1,0 +1,20 @@
+//! platform: sv
+//! test: din=200, u=1000 -> dout=6
+
+// パラメータ幅のbit[W]と整数の複合式がパラメータ幅で評価される回帰（param_wrap_top.cm からも幅を上書きしてインスタンス化される）。
+// スプライスしたテンポラリは既定値の8でなくパラメータ名でW'(...)と自己確定するため、インスタンスごとの上書き幅に追従する
+
+#[sv::parameter] const uint W = 8;
+
+export struct ParamWrapIo {
+    #[sv::param] uint W = 8;
+    #[input] bit[W] din;
+    #[input] uint u;
+    #[output] bit[W] dout = 0;
+};
+
+ParamWrapIo io;
+
+void calc() {
+    io.dout = (io.din + io.u) % 10;
+}

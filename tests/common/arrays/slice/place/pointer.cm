@@ -1,0 +1,39 @@
+// スライスへのポインタ（&xs・スライス引数の&a）経由の要素アクセスが実体のスライスへ届くことを検証する
+// ポインタの指す先はCmSlice*を格納するスロットであり、Deref後に必ずヘッダポインタをロードしてから要素へ降りる
+import std::io::println;
+
+void bump_via_ptr(int[]* sp) {
+    int* p = &(*sp)[0];
+    *p = *p + 1000;
+    (*sp)[1]++;
+    (*sp)[2] = 77;
+    (*sp).push(40);
+}
+
+// スライス引数そのもののアドレス（&a）もローカル変数と同じくスライス変数のスロットを指す
+void via_param_addr(int[] a) {
+    int[]* p = &a;
+    println("param addr: len={(*p).len()} first={(*p)[0]}");
+    (*p)[0] = (*p)[0] + 5;
+    (*p)[1]++;
+    int* q = &(*p)[2];
+    *q = *q * 2;
+}
+
+int main() {
+    int[] xs = [10, 20, 30];
+
+    int[]* sp = &xs;
+    int* q = &(*sp)[2];
+    println("local: *q={*q} read={(*sp)[1]} len={(*sp).len()}");
+    (*sp)[0]++;
+    (*sp)[1] = 99;
+    println("local write: {xs[0]},{xs[1]},{xs[2]}");
+
+    bump_via_ptr(&xs);
+    println("param ptr: {xs[0]},{xs[1]},{xs[2]},{xs[3]} len={xs.len()}");
+
+    via_param_addr(xs);
+    println("param addr after: {xs[0]},{xs[1]},{xs[2]}");
+    return 0;
+}
