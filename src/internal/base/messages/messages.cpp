@@ -1784,6 +1784,12 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TypeMoveOfVariableUsedByDefer
     {"Cannot move variable '{0}' while a registered defer uses it: the defer runs at scope exit, after the move, and would use the moved value (move it after the defer's block has exited, or do not reference it in the defer)",
      "登録済みのdeferが参照している変数 '{0}' はmoveできません: deferはスコープ退出時（moveの後）に実行され、move済みの値を使用します（deferのブロックを抜けてからmoveするか、deferで参照しないでください）"},
+    // TcInterfaceDowncastUnsupported
+    {"Cannot cast '{0}' to '{1}' with 'as': downcasting an interface value (or a pointer to one) to a concrete type, or converting it to another type, is not supported (call the interface's methods instead)",
+     "'{0}' は 'as' で '{1}' へキャストできません: インターフェース値（またはそのポインタ）から具象型へのダウンキャストや、別の型への変換は未対応です（インターフェースのメソッドを呼び出してください）"},
+    // TcCastToInterfaceUnsupported
+    {"Cannot cast '{0}' to interface type '{1}' with 'as': only a struct value (or a pointer to one) that implements the interface, or a type parameter bounded by the interface, can be converted",
+     "'{0}' は 'as' でインターフェース型 '{1}' へキャストできません: 変換できるのは、そのインターフェースを実装した構造体の値（またはそのポインタ）か、そのインターフェースを境界に持つ型パラメータだけです"},
 };
 // clang-format on
 

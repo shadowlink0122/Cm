@@ -121,6 +121,26 @@ LocalId ExprLowering::lower_cast(const hir::HirCast& cast, LoweringContext& ctx)
         return ctx.coerce_to_expected(operand, target_type);
     }
 
+    // インターフェース値・ポインタへのasキャスト（具象構造体値・ポインタからのupcast）も暗黙変換の統一ドライバへ委譲し、let/代入経路と同じfat pointer構築（iface_upcast）を発行する。
+    // 生のCastのままだと具象値・具象ポインタがfat pointerとして誤読され、メソッド呼び出しが実行時にクラッシュする。
+    // ジェネリック関数の本体の型パラメータ値は型パラメータ名を具象型名としたupcastになり、特殊化で確定した具象型名へ置き換わる。
+    // 恒等変換（同一インターフェースの値・ポインタ間）は変換されないため下の生Castへ進む
+    {
+        auto is_iface = [&ctx](const hir::TypePtr& t) {
+            return t && t->kind == hir::TypeKind::Struct && ctx.interface_names &&
+                   ctx.interface_names->count(t->name) > 0;
+        };
+        const bool iface_target =
+            is_iface(target_type) || (target_type && target_type->kind == hir::TypeKind::Pointer &&
+                                      is_iface(ctx.resolve_typedef(target_type->element_type)));
+        if (iface_target) {
+            LocalId upcast = ctx.coerce_to_expected(operand, target_type);
+            if (upcast != operand) {
+                return upcast;
+            }
+        }
+    }
+
     // 固定長配列→スライスのCastはヒープスライスへ実体化する（暗黙変換の統一ドライバへ委譲）。
     // asによる配列型へのキャストは型検査が拒否するため、ここへ来るのは総称呼び出しの実引数へ型検査が挿入した暗黙変換のみ
     if (target_type && target_type->kind == hir::TypeKind::Array &&

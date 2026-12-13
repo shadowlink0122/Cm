@@ -1,0 +1,39 @@
+// インターフェースを変種に持つユニオンへのasキャスト（包み込み・取り出し）と明示upcastの組み合わせを検証する
+// 従来は明示upcastが生のキャストとして具象値をfat pointerと誤読し、取り出した値のメソッド呼び出しがクラッシュしていた
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+}
+
+typedef ShapeOrInt = Shape | int;
+
+int main() {
+    const Rect r = Rect{w: 2, h: 5};
+    const Shape s = r;
+    // インターフェース値のユニオンへの包み込みと取り出し
+    const ShapeOrInt u = s as ShapeOrInt;
+    if (u is Shape) {
+        const Shape back = u as Shape;
+        println(back.area());
+    }
+    // 明示upcastした値のユニオンへの包み込みと取り出し
+    const ShapeOrInt u2 = r as Shape;
+    const Shape back2 = u2 as Shape;
+    println(back2.area());
+    // 整数変種の取り出しは従来どおり
+    const ShapeOrInt n = 42;
+    println(n as int);
+    return 0;
+}

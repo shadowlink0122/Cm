@@ -181,6 +181,12 @@ class Monomorphization : public MirLoweringBase {
     // ptr_xxxのように特殊化キーの規約と重なる名前を、型引数の正準化でポインタへ読み替えないための判定に使う
     bool is_declared_type_name(const std::string& name) const;
 
+    // ジェネリック関数の本体の明示upcast（t as I・p as *I）は初期loweringで値型が型パラメータのため、具象型名の欠けた生Castか、型パラメータ名を具象型名としたiface_upcastになる。
+    // 特殊化で値型が具象構造体（またはそのポインタ）に確定したCastを、coerce_to_expectedと同一規約のfat pointer構築（iface_upcast）へ置き換える
+    void promote_iface_upcast_cast(
+        MirRvalue::CastData& cast_data, const MirFunction& func,
+        const std::unordered_map<std::string, hir::TypePtr>& type_subst) const;
+
     // 旧実装の互換性のため
     void scan_function_calls(
         MirFunction* func, const std::string& caller_name,

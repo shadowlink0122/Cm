@@ -24,6 +24,65 @@
 
 namespace cm::mir {
 
+// 特殊化で値型が確定したジェネリック関数の本体のインターフェースへのCastをiface_upcastへ置き換える（宣言はmonomorphization.hpp）
+void Monomorphization::promote_iface_upcast_cast(
+    MirRvalue::CastData& cast_data, const MirFunction& func,
+    const std::unordered_map<std::string, hir::TypePtr>& type_subst) const {
+    if (cast_data.check_only || !cast_data.target_type || !cast_data.operand) {
+        return;
+    }
+    // 具象型名が確定済みのupcast（型パラメータを含まない値・ポインタ）はそのまま使う
+    if (!cast_data.iface_concrete.empty() && type_subst.count(cast_data.iface_concrete) == 0) {
+        return;
+    }
+    if (cast_data.operand->kind != MirOperand::Copy &&
+        cast_data.operand->kind != MirOperand::Move) {
+        return;
+    }
+    const auto* place = std::get_if<MirPlace>(&cast_data.operand->data);
+    if (!place) {
+        return;
+    }
+    hir::TypePtr src;
+    if (!place->projections.empty()) {
+        src = place->projections.back().result_type;
+    } else if (place->local < func.locals.size()) {
+        src = func.locals[place->local].type;
+    }
+    if (!src) {
+        return;
+    }
+    auto is_iface = [this](const hir::TypePtr& t) {
+        return t && t->kind == hir::TypeKind::Struct && is_interface_type(t->name);
+    };
+    auto is_concrete_struct = [this](const hir::TypePtr& t) {
+        return t && t->kind == hir::TypeKind::Struct && !t->name.empty() &&
+               !is_interface_type(t->name);
+    };
+    const hir::TypePtr& tgt = cast_data.target_type;
+    // 具象構造体値 → インターフェース値（ペイロードをboxして包む）
+    if (is_iface(tgt) && is_concrete_struct(src)) {
+        cast_data.iface_concrete = src->name;
+        cast_data.iface_from_pointer = false;
+        cast_data.iface_boxed = true;
+        return;
+    }
+    // 具象構造体ポインタ → インターフェースポインタ（boxせず既存ストレージを指す）
+    if (tgt->kind == hir::TypeKind::Pointer && is_iface(tgt->element_type) &&
+        src->kind == hir::TypeKind::Pointer && is_concrete_struct(src->element_type)) {
+        cast_data.iface_concrete = src->element_type->name;
+        cast_data.iface_from_pointer = true;
+        cast_data.iface_boxed = false;
+        return;
+    }
+    // 型パラメータが具象構造体以外（インターフェース自身等）に確定した場合は、型パラメータ名のままvtableを引かないよう恒等の生Castへ戻す
+    if (!cast_data.iface_concrete.empty()) {
+        cast_data.iface_concrete.clear();
+        cast_data.iface_from_pointer = false;
+        cast_data.iface_boxed = false;
+    }
+}
+
 // ジェネリック関数の特殊化を生成
 
 void Monomorphization::generate_generic_specializations(
@@ -359,6 +418,7 @@ void Monomorphization::generate_generic_specializations(
                                 cast_data.target_type = substitute_type_in_type(
                                     cast_data.target_type, type_subst, this);
                             }
+                            promote_iface_upcast_cast(cast_data, *specialized, type_subst);
                             break;
                         }
                         case MirRvalue::Aggregate: {

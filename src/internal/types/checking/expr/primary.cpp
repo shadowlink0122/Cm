@@ -220,6 +220,8 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
             // moveと関数型への&は値をそのまま渡すだけなので剥がして判定し（&f as void* の形）、キャプチャしないラムダと名前付き関数のキャストは従来どおり受理する。
             // クロージャ変数の追跡は名前単位のため、被演算子が関数型の値である場合に限る（同名のvoid*パラメータ等を誤って拒否しない）
             const auto cast_operand_type = resolve_typedef(operand_type);
+            // キャプチャ付きクロージャとして拒否したキャストは、後続のインターフェースのキャスト検査で重ねて診断しない
+            bool closure_cast_rejected = false;
             if (cast_expr->operand && cast_expr->target_type && cast_operand_type &&
                 cast_operand_type->kind == ast::TypeKind::Function) {
                 const ast::Expr* cast_source = cast_expr->operand.get();
@@ -239,7 +241,13 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
                     error(expr.span.is_empty() ? current_span_ : expr.span,
                           i18n::msgf(i18n::MsgId::TcCannotCastCapturingClosure,
                                      ast::type_to_string(*cast_expr->target_type)));
+                    closure_cast_rejected = true;
                 }
+            }
+            // インターフェース値・ポインタからのダウンキャストと、未実装型からインターフェースへのupcastを拒否する（fat pointerのビット再解釈でゴミ値になるため）
+            if (!closure_cast_rejected &&
+                check_interface_cast(operand_type, cast_expr->target_type, expr.span)) {
+                inferred_type = ast::make_error();
             }
             // 配列型へのasキャストは未対応として診断する（局所処理調査A3の追補）。
             // as int[N]が型として正しくパースされるようになった一方、キャスト実体（スカラ→配列・固定長→スライスのas形）はloweringに存在せず無診断のゴミ値になるため、暗黙変換（代入・呼び出しの固定長→スライス）へ誘導する。ユニオンからの変種取り出し（IS v; v as int[]等）は下のZ4検査が扱う
