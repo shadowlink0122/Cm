@@ -535,9 +535,13 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         const std::string num = "Number(" + operand + ")";
                         return to_f32 ? "Math.fround(" + num + ")" : num;
                     }
+                    // boolソースは0/1の数値へ変換する（素通しだとJSのtrue/falseのまま残り、bool as doubleの表示が1でなくtrueになる）
+                    if (fsrc && fsrc->kind == TypeKind::Bool) {
+                        return "((" + operand + ") ? 1 : 0)";
+                    }
                     // floatターゲットへの数値変換は32bit精度へ丸める（double→float縮小やint→floatが素通りしていた）
                     if (to_f32 && (!fsrc || fsrc->is_integer() || fsrc->is_floating() ||
-                                   fsrc->kind == TypeKind::Bool || fsrc->kind == TypeKind::Char)) {
+                                   fsrc->kind == TypeKind::Char)) {
                         return "Math.fround(" + operand + ")";
                     }
                 }
@@ -658,6 +662,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     }
                     return "__cm_trunc(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::Bool) {
+                    // as boolは(x != 0)として評価する（LLVM系・MIR定数畳み込みと同じ意味論）。
+                    // 浮動小数ソースはBoolean()だとNaNがfalseになりLLVM系（非順序比較でtrue）と分裂するため、Cmの!=と同じ!== 0で判定する
+                    hir::TypePtr bool_src = getOperandType(*data.operand, func);
+                    if (bool_src && bool_src->is_floating()) {
+                        return "((" + operand + ") !== 0)";
+                    }
                     return "Boolean(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::String) {
                     return "String(" + operand + ")";

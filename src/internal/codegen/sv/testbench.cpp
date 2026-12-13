@@ -721,7 +721,15 @@ std::string SVCodeGen::emitHirExpr(const hir::HirExpr& expr) {
     // キャスト
     if (auto* cast = std::get_if<std::unique_ptr<hir::HirCast>>(&expr.kind)) {
         if (*cast && (*cast)->operand) {
-            return emitHirExpr(*(*cast)->operand);
+            std::string operand = emitHirExpr(*(*cast)->operand);
+            // as boolは回路側の式出力と同じく真偽への正規化（x != 0）として出力する（キャストを捨てると1bitへの代入では最下位bitだけが残り、assert等の判定では1'b1との比較になって256 as boolが偽になる）
+            const auto& target = (*cast)->target_type;
+            const auto& source = (*cast)->operand->type;
+            if (!(*cast)->check_only && target && target->kind == hir::TypeKind::Bool &&
+                !(source && source->kind == hir::TypeKind::Bool)) {
+                return "((" + operand + ") != 0)";
+            }
+            return operand;
         }
     }
 
