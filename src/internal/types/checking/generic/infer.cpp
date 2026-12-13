@@ -80,6 +80,11 @@ ast::TypePtr TypeChecker::infer_generic_call(ast::CallExpr& call, const std::str
                                      : infer_type(*call.args[i]));
     }
 
+    // キャプチャ付きクロージャは総称関数へ値として渡すとキャプチャ環境を失うため、非総称の関数引数渡しと同じく拒否する（型パラメータで受ける仮引数も対象）
+    for (size_t i = 0; i < call.args.size(); ++i) {
+        reject_capturing_closure_arg(*call.args[i], i, func_name);
+    }
+
     // 引数の数チェック（デフォルト引数を考慮）
     size_t arg_count = call.args.size();
     size_t param_count = sym->param_types.size();

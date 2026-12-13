@@ -482,6 +482,15 @@ ast::TypePtr TypeChecker::infer_array_literal(ast::ArrayLiteralExpr& lit) {
         auto elem_type = infer_type(*lit.elements[i]);
     }
 
+    // キャプチャ付きクロージャの配列要素格納は環境喪失でゴミ値になるため拒否する（構造体リテラルへの格納・pushの拒否と同じ規則。診断はリテラルごとに1件）
+    for (const auto& elem : lit.elements) {
+        if (elem && is_capturing_closure_expr(*elem)) {
+            error(elem->span.is_empty() ? current_span_ : elem->span,
+                  i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            break;
+        }
+    }
+
     return ast::make_array(first_type, lit.elements.size());
 }
 

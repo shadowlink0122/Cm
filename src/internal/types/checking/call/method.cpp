@@ -250,6 +250,7 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                                                 ? substitute(method_info.param_types[i])
                                                 : nullptr;
                     arg_types.push_back(infer_type_expecting(*member.args[i], expected));
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
                 }
                 // 個数検査と、レシーバ型の型引数で置換したパラメータ型との整合検査（従来は無検査で、Box<int>のset("two")が文字列ポインタをintとして格納しゴミ値になっていた）。
                 // 型パラメータへ直接渡る実引数の暗黙変換は自由関数の総称呼び出しと同じ規則で変換Castを挿入する
@@ -301,6 +302,7 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                     }
                     // dtor持ち型の値渡し引数の暗黙コピー診断
                     check_dtor_copy_policy(arg_type, member.args[i].get(), member.args[i]->span);
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
                 }
             }
 
@@ -363,6 +365,7 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                                              ast::type_to_string(*field_type->param_types[i]),
                                              ast::type_to_string(*arg_type)));
                         }
+                        reject_capturing_closure_arg(*member.args[i], i, member.member);
                     }
                     return field_type->return_type ? field_type->return_type : ast::make_void();
                 }
@@ -911,6 +914,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
                                          member.member, expected, actual));
                     }
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
                 }
             }
             debug::tc::log(debug::tc::Id::Resolved,
@@ -944,6 +948,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                                   i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
                                              member.member, expected, actual));
                         }
+                        reject_capturing_closure_arg(*member.args[i], i, member.member);
                     }
                 }
                 debug::tc::log(debug::tc::Id::Resolved,

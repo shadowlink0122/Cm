@@ -458,6 +458,10 @@ class TypeChecker {
     // 式がキャプチャ付きクロージャ（ラムダ直書きまたはclosure_vars_の変数参照）か
     bool is_capturing_closure_expr(const ast::Expr& expr) const;
 
+    // ユーザー定義の関数やメソッドへの実引数がキャプチャ付きクロージャなら拒否する（非総称関数の引数渡しの拒否と同じ規則。組み込み高階メソッドは呼び出し側で対象外にする）
+    void reject_capturing_closure_arg(const ast::Expr& arg, size_t index,
+                                      const std::string& callee);
+
     // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う
     void propagate_literal_expected_type(ast::Expr& expr, const ast::TypePtr& expected);

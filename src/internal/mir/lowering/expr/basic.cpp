@@ -353,6 +353,18 @@ LocalId ExprLowering::lower_var_ref(const hir::HirVarRef& var, const hir::TypePt
         drop::release_moved_local(ctx, local);
     }
 
+    // キャプチャ付きクロージャ変数のコピーはクロージャ情報も引き継ぐ。
+    // 引き継がないと int*(int) g = f; の g が環境なしの関数ポインタとして登録され、g(1) がキャプチャ実引数なしで呼ばれてゴミ値になる。
+    // lowering後のpropagate_closure_infoで情報を付けても呼び出しのloweringには間に合わず、キャプチャ元変数への代入もDCEで消えるため、ここで引き継ぐ必要がある
+    if (local < ctx.func->locals.size() && ctx.func->locals[local].is_closure &&
+        !ctx.func->locals[local].captured_locals.empty()) {
+        const auto& src_decl = ctx.func->locals[local];
+        auto& temp_decl = ctx.func->locals[temp];
+        temp_decl.is_closure = true;
+        temp_decl.closure_func_name = src_decl.closure_func_name;
+        temp_decl.captured_locals = src_decl.captured_locals;
+    }
+
     return temp;
 }
 
