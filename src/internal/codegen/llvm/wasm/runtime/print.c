@@ -27,9 +27,6 @@ static void wasm_write_stdout(const char* str, size_t len) {
 
 // wasm_strlen, wasm_int_to_str, wasm_uint_to_str are defined in format.c
 
-// Forward declarations
-char* cm_unescape_braces(const char* str);
-
 // ============================================================
 // String Output
 // ============================================================
@@ -40,16 +37,12 @@ void cm_print_string(const char* str) {
     }
 }
 
+// {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
+// （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
 void cm_println_string(const char* str) {
     if (str) {
-        char* unescaped = cm_unescape_braces(str);
-        if (unescaped) {
-            size_t len = wasm_strlen(unescaped);
-            wasm_write_stdout(unescaped, len);
-        } else {
-            size_t len = wasm_strlen(str);
-            wasm_write_stdout(str, len);
-        }
+        size_t len = wasm_strlen(str);
+        wasm_write_stdout(str, len);
     }
     wasm_write_stdout("\n", 1);
 }

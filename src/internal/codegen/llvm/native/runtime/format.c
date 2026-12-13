@@ -1489,112 +1489,12 @@ char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
 
 // ============================================================
 // 数値書式指定子の一元適用（R20: 従来は幅・整列・:06ゼロ埋めがnative/jitで無視されjs/tsと分裂していた）
+// 指定子の解析・幅と整列・:cの文字変換はwasmと共通のコアに一本化し、jsランタイムの__cm_formatと同一規則にする
 // ============================================================
-
-// spec末尾の型文字（x/X/b/o/e/E/f）を返す（無ければ0）
-static char cm_spec_type_char(const char* specifier) {
-    if (!specifier || specifier[0] != ':')
-        return 0;
-    size_t len = 0;
-    while (specifier[len])
-        len++;
-    char c = specifier[len - 1];
-    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f' ||
-        c == 'c')
-        return c;
-    return 0;
-}
-
-// specの精度（".N"）を返す（無ければ-1）
-static int cm_spec_precision(const char* specifier) {
-    if (!specifier)
-        return -1;
-    const char* p = specifier;
-    while (*p && *p != '.')
-        p++;
-    if (*p != '.')
-        return -1;
-    p++;
-    int prec = 0;
-    while (*p >= '0' && *p <= '9') {
-        prec = prec * 10 + (*p - '0');
-        p++;
-    }
-    return prec;
-}
 
 void cm_string_free(char* str);  // 前方宣言（定義は後方）
 
-// 幅・整列・ゼロ埋め（":6"・":<6"・":^6"・":06"・":0>6"）を変換済み値文字列へ適用する。
-// base_valueの所有権を受け取り、パディングが必要なら差し替えて返す。数値の既定整列は右詰め。
-// ゼロ埋め右詰めの負数は符号を先頭に保つ（-3 幅4 → -003）
-static char* cm_apply_numeric_spec(const char* specifier, char* base_value) {
-    if (!base_value || !specifier || specifier[0] != ':')
-        return base_value;
-    const char* p = specifier + 1;
-    char align = 0;
-    char fill = ' ';
-    int width = 0;
-    if (*p == '<' || *p == '>' || *p == '^') {
-        align = *p;
-        p++;
-    } else if (*p && (p[1] == '<' || p[1] == '>' || p[1] == '^')) {
-        fill = *p;
-        align = p[1];
-        p += 2;
-    }
-    if (*p == '0' && p[1] >= '0' && p[1] <= '9') {
-        fill = '0';
-        if (!align)
-            align = '>';
-        p++;
-    }
-    while (*p >= '0' && *p <= '9') {
-        width = width * 10 + (*p - '0');
-        p++;
-    }
-    if (width <= 0)
-        return base_value;
-    size_t len = 0;
-    while (base_value[len])
-        len++;
-    if ((size_t)width <= len)
-        return base_value;
-    if (!align)
-        align = '>';
-    char* padded = cm_str_alloc(width);
-    if (!padded)
-        return base_value;
-    size_t pad = (size_t)width - len;
-    if (align == '<') {
-        for (size_t i = 0; i < len; i++)
-            padded[i] = base_value[i];
-        for (size_t i = len; i < (size_t)width; i++)
-            padded[i] = fill;
-    } else if (align == '^') {
-        size_t lp = pad / 2;
-        for (size_t i = 0; i < lp; i++)
-            padded[i] = fill;
-        for (size_t i = 0; i < len; i++)
-            padded[lp + i] = base_value[i];
-        for (size_t i = lp + len; i < (size_t)width; i++)
-            padded[i] = fill;
-    } else if (fill == '0' && base_value[0] == '-') {
-        padded[0] = '-';
-        for (size_t i = 1; i <= pad; i++)
-            padded[i] = '0';
-        for (size_t i = 1; i < len; i++)
-            padded[pad + i] = base_value[i];
-    } else {
-        for (size_t i = 0; i < pad; i++)
-            padded[i] = fill;
-        for (size_t i = 0; i < len; i++)
-            padded[pad + i] = base_value[i];
-    }
-    padded[width] = '\0';
-    cm_string_free(base_value);
-    return padded;
-}
+#include "../../../common/runtime/format/spec.inc"
 
 char* cm_format_double_scientific(double value, int uppercase) {
     if (uppercase) {
@@ -1935,8 +1835,8 @@ char* cm_format_replace_int(const char* format, int value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)(unsigned int)value);
     } else if (type == 'c') {
-        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
-        formatted_value = cm_format_char((char)value);
+        // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+        formatted_value = cm_format_codepoint((long long)value);
     } else {
         formatted_value = cm_format_int(value);
     }
@@ -1973,8 +1873,8 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
     } else if (type == 'c') {
-        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
-        formatted_value = cm_format_char((char)value);
+        // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+        formatted_value = cm_format_codepoint((long long)value);
     } else {
         formatted_value = cm_format_uint(value);
     }
@@ -2095,8 +1995,8 @@ char* cm_format_replace_long(const char* format, long long value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal(value);
     } else if (type == 'c') {
-        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
-        formatted_value = cm_format_char((char)value);
+        // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+        formatted_value = cm_format_codepoint(value);
     } else {
         formatted_value = cm_format_long(value);
     }
@@ -2134,8 +2034,8 @@ char* cm_format_replace_ulong(const char* format, unsigned long long value) {
     } else if (type == 'o') {
         formatted_value = cm_format_int_octal((long long)value);
     } else if (type == 'c') {
-        // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
-        formatted_value = cm_format_char((char)value);
+        // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+        formatted_value = cm_format_codepoint(value > 0x10FFFFULL ? -1LL : (long long)value);
     } else {
         formatted_value = cm_format_ulong(value);
     }
@@ -2289,45 +2189,9 @@ char* cm_format_replace_string(const char* format, const char* value) {
         strncpy(specifier, start + 1, spec_len);
     }
 
-    char* formatted_value = NULL;
-    if (strncmp(specifier, ":<", 2) == 0 || strncmp(specifier, ":>", 2) == 0 ||
-        strncmp(specifier, ":^", 2) == 0) {
-        char align = specifier[1];
-        int width = atoi(specifier + 2);
-        int val_len = strlen(value);
-
-        if (width <= val_len) {
-            formatted_value = cm_str_alloc(val_len);
-            if (formatted_value)
-                strcpy(formatted_value, value);
-        } else {
-            formatted_value = cm_str_alloc(width);
-            if (formatted_value) {
-                int padding = width - val_len;
-                if (align == '<') {
-                    strcpy(formatted_value, value);
-                    for (int i = val_len; i < width; i++)
-                        formatted_value[i] = ' ';
-                } else if (align == '>') {
-                    for (int i = 0; i < padding; i++)
-                        formatted_value[i] = ' ';
-                    strcpy(formatted_value + padding, value);
-                } else if (align == '^') {
-                    int left_pad = padding / 2;
-                    for (int i = 0; i < left_pad; i++)
-                        formatted_value[i] = ' ';
-                    strcpy(formatted_value + left_pad, value);
-                    for (int i = left_pad + val_len; i < width; i++)
-                        formatted_value[i] = ' ';
-                }
-                formatted_value[width] = '\0';
-            }
-        }
-    } else {
-        formatted_value = (char*)cm_alloc(strlen(value) + 1);
-        if (formatted_value)
-            strcpy(formatted_value, value);
-    }
+    // 幅・整列・フィルは文字列（char・boolの表示文字列を含む）にも適用し、幅はコードポイント数で数える（既定は左詰め）。
+    // 精度・型文字は文字列に適用できないため無視する（jsランタイムと同一規則）
+    char* formatted_value = cm_apply_text_spec(specifier, value);
 
     if (!formatted_value)
         return NULL;

@@ -302,82 +302,172 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
-    // フォーマット関数
+    // フォーマット関数（書式指定子の解釈はnative/wasmの共通コア common/runtime/format/spec.inc と同一規則）
     if (need_format) {
+        // doubleを正確な仮数×2の冪（m×2^e）へ分解する
+        emitter.emitLine("function __cm_fmt_bits(v) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const dv = new DataView(new ArrayBuffer(8));");
+        emitter.emitLine("dv.setFloat64(0, v);");
+        emitter.emitLine("const hi = dv.getUint32(0);");
+        emitter.emitLine("const be = (hi >>> 20) & 0x7ff;");
+        emitter.emitLine("let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(dv.getUint32(4));");
+        emitter.emitLine("let e = -1074;");
+        emitter.emitLine("if (be !== 0) { m = m | (1n << 52n); e = be - 1075; }");
+        emitter.emitLine("return { m: m, e: e };");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+        // 有理数num/den（BigInt）を半偶数丸めした整数を返す（TypeScript出力でも型が通るようBigIntで包む）
+        emitter.emitLine("function __cm_fmt_round(num, den) {");
+        emitter.increaseIndent();
+        emitter.emitLine("let q = BigInt(num / den);");
+        emitter.emitLine("const r2 = BigInt(num % den) * 2n;");
+        emitter.emitLine("if (r2 > den || (r2 === den && (q & 1n) === 1n)) q += 1n;");
+        emitter.emitLine("return q;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+        // 小数点以下n桁の固定表記（printfの%.nfと同じ正確な半偶数丸め）。
+        // toFixedは丁度半分を切り上げ、100桁超で例外、1e21以上で指数表記になるため使わない
+        emitter.emitLine("function __cm_fmt_fixed(v, n) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (n > 330) n = 330;");
+        emitter.emitLine("if (v !== v) return 'nan';");
+        emitter.emitLine("if (v === Infinity) return 'inf';");
+        emitter.emitLine("if (v === -Infinity) return '-inf';");
+        emitter.emitLine("const neg = v < 0;");
+        emitter.emitLine("const p = __cm_fmt_bits(neg ? -v : v);");
+        emitter.emitLine("let num = p.m * 10n ** BigInt(n);");
+        emitter.emitLine("let den = 1n;");
+        emitter.emitLine("if (p.e >= 0) num = num << BigInt(p.e); else den = den << BigInt(-p.e);");
+        emitter.emitLine("let s = __cm_fmt_round(num, den).toString();");
+        emitter.emitLine("if (n > 0) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (s.length <= n) s = '0'.repeat(n - s.length + 1) + s;");
+        emitter.emitLine("s = s.slice(0, s.length - n) + '.' + s.slice(s.length - n);");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("return (neg ? '-' : '') + s;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+        // 仮数部の小数n桁の指数表記（printfの%.neと同じ正確な半偶数丸め。指数は最低2桁）
+        emitter.emitLine("function __cm_fmt_exp(v, n, upper) {");
+        emitter.increaseIndent();
+        emitter.emitLine("if (n > 60) n = 60;");
+        emitter.emitLine("if (v !== v) return 'nan';");
+        emitter.emitLine("if (v === Infinity) return 'inf';");
+        emitter.emitLine("if (v === -Infinity) return '-inf';");
+        emitter.emitLine("const neg = v < 0;");
+        emitter.emitLine("if (neg) v = -v;");
+        emitter.emitLine("let digits = '0'.repeat(n + 1);");
+        emitter.emitLine("let ex = 0;");
+        emitter.emitLine("if (v !== 0) {");
+        emitter.increaseIndent();
+        emitter.emitLine("const p = __cm_fmt_bits(v);");
+        emitter.emitLine("const scaled = (k) => {");
+        emitter.increaseIndent();
+        emitter.emitLine("let num = p.m;");
+        emitter.emitLine("let den = 1n;");
+        emitter.emitLine("if (p.e >= 0) num = num << BigInt(p.e); else den = den << BigInt(-p.e);");
+        emitter.emitLine(
+            "if (k >= 0) num = num * 10n ** BigInt(k); else den = den * 10n ** BigInt(-k);");
+        emitter.emitLine("return { num: num, den: den };");
+        emitter.decreaseIndent();
+        emitter.emitLine("};");
+        // 10^ex <= v < 10^(ex+1) となる先頭桁の指数を正確に求める
+        emitter.emitLine("ex = Math.floor(Math.log10(v));");
+        emitter.emitLine("let r = scaled(-ex);");
+        emitter.emitLine("while (r.num < r.den) { ex--; r = scaled(-ex); }");
+        emitter.emitLine("r = scaled(-ex - 1);");
+        emitter.emitLine("while (r.num >= r.den) { ex++; r = scaled(-ex - 1); }");
+        emitter.emitLine("r = scaled(n - ex);");
+        emitter.emitLine("digits = __cm_fmt_round(r.num, r.den).toString();");
+        emitter.emitLine("if (digits.length > n + 1) { ex++; digits = digits.slice(0, n + 1); }");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine("const ae = Math.abs(ex);");
+        emitter.emitLine(
+            "return (neg ? '-' : '') + digits[0] + (n > 0 ? '.' + digits.slice(1) : '') + (upper "
+            "? 'E' : 'e') + (ex < 0 ? '-' : '+') + (ae < 10 ? '0' : '') + ae;");
+        emitter.decreaseIndent();
+        emitter.emitLine("}");
+        emitter.emitLine();
+
         emitter.emitLine("function __cm_format(val, spec) {");
         emitter.increaseIndent();
-        emitter.emitLine("// float（f32）引数は{__f32: v}でタグ付けされて届く（#57）。");
+        // float/double引数は{__f32: v}/{__f64: v}でタグ付けされて届く（整数値のdoubleにも精度・指数指定を適用するため型で区別する）
+        emitter.emitLine("let kind = 'text';");
         emitter.emitLine(
-            "// "
-            "spec無しはf32最短表現で表示し、spec付きはf32正確値のまま数値経路（toFixed等はdouble="
-            "f32値で一致）へ流す");
-        emitter.emitLine("let isF32 = false;");
+            "if (val !== null && typeof val === 'object' && val.__f32 !== undefined) { kind = "
+            "'f32'; val = val.__f32; }");
         emitter.emitLine(
-            "if (val !== null && typeof val === 'object' && val.__f32 !== undefined) { isF32 = "
-            "true; val = val.__f32; }");
+            "else if (val !== null && typeof val === 'object' && val.__f64 !== undefined) { kind "
+            "= 'f64'; val = val.__f64; }");
+        emitter.emitLine("else if (typeof val === 'bigint') kind = 'int';");
         emitter.emitLine(
-            "if (!spec) return (typeof val === 'number') ? (isF32 ? __cm_fmt_float(val) : "
-            "__cm_fmt_double(val)) : String(val);");
-        emitter.emitLine("// char型変換");
+            "else if (typeof val === 'number') kind = Number.isInteger(val) ? 'int' : 'f64';");
+        // 書式指定子の正準文法 [[fill]align][0][width][.precision][type]。
+        // 型に適用できない部分は無視し、文法に合わない指定子は全体を無視して既定表示にする
         emitter.emitLine(
-            "// long/ulong引数はBigIntで届くためNumberへ明示変換する（#73: "
-            "fromCharCode(BigInt)はTypeError）");
-        emitter.emitLine("if (spec === 'c') return String.fromCharCode(Number(val));");
+            "const m = /^(?:(.)?([<>^]))?(0(?=\\d))?(\\d*)(?:\\.(\\d+))?([xXboeEcf]?)$/su.exec("
+            "spec || '');");
+        emitter.emitLine("const type = m ? m[6] : '';");
         emitter.emitLine(
-            "// 基数指定（負数は型幅の2の補数へ正規化: "
-            "bigint=64bit、number整数=32bit。nativeと一致させる）");
-        emitter.emitLine(
-            "const __radix = (v) => (typeof v === 'bigint') ? BigInt.asUintN(64, v) : "
-            "(Number.isInteger(v) ? (v >>> 0) : v);");
-        emitter.emitLine("if (spec === 'x') return __radix(val).toString(16);");
-        emitter.emitLine("if (spec === 'X') return __radix(val).toString(16).toUpperCase();");
-        emitter.emitLine("if (spec === 'b') return __radix(val).toString(2);");
-        emitter.emitLine("if (spec === 'o') return __radix(val).toString(8);");
-        emitter.emitLine(
-            "// "
-            "科学記法（指数はC/printf互換の2桁ゼロ埋めが正準仕様。native/jitと一致させる。R20）");
-        emitter.emitLine("const __exp2 = (s) => s.replace(/([eE][+-])(\\d)$/, '$10$2');");
-        emitter.emitLine("if (spec === 'e') return __exp2(val.toExponential(6));");
-        emitter.emitLine("if (spec === 'E') return __exp2(val.toExponential(6)).toUpperCase();");
-        emitter.emitLine("// 小数点精度 .N");
-        emitter.emitLine("let precMatch = spec.match(/^\\.(\\d+)$/);");
-        emitter.emitLine("if (precMatch) return val.toFixed(parseInt(precMatch[1]));");
-        emitter.emitLine("// 科学記法+精度 .Ne, .NE");
-        emitter.emitLine("precMatch = spec.match(/^\\.(\\d+)([eE])$/);");
-        emitter.emitLine("if (precMatch) {");
-        emitter.increaseIndent();
-        emitter.emitLine("let result = __exp2(val.toExponential(parseInt(precMatch[1])));");
-        emitter.emitLine("return precMatch[2] === 'E' ? result.toUpperCase() : result;");
-        emitter.decreaseIndent();
-        emitter.emitLine("}");
-        emitter.emitLine(
-            "// 幅・整列・ゼロ埋め・基数の複合（[fill][<>^]・0埋め・幅N・基数x/X/b/o。"
-            "native/jitのcm_apply_numeric_specと同一規則。R20）");
-        emitter.emitLine("let gm = spec.match(/^(?:(.)?([<>^]))?(0?)(\\d+)([xXbo]?)$/);");
-        emitter.emitLine("if (gm) {");
-        emitter.increaseIndent();
-        emitter.emitLine("let fill = gm[1] || (gm[3] ? '0' : ' ');");
-        emitter.emitLine("let align = gm[2] || '>';");
-        emitter.emitLine("let width = parseInt(gm[4]);");
-        emitter.emitLine("let t = gm[5];");
+            "const prec = (m && m[5] !== undefined) ? Math.min(Number(m[5]), 1048576) : -1;");
         emitter.emitLine("let s;");
-        emitter.emitLine("if (t === 'x') s = __radix(val).toString(16);");
-        emitter.emitLine("else if (t === 'X') s = __radix(val).toString(16).toUpperCase();");
-        emitter.emitLine("else if (t === 'b') s = __radix(val).toString(2);");
-        emitter.emitLine("else if (t === 'o') s = __radix(val).toString(8);");
-        emitter.emitLine("else s = String(val);");
-        emitter.emitLine("if (s.length >= width) return s;");
+        emitter.emitLine("if (kind === 'int') {");
+        emitter.increaseIndent();
+        // 基数指定は型幅の2の補数で表記する（bigint=64bit、number=32bit。nativeと一致させる）
         emitter.emitLine(
-            "if (fill === '0' && align === '>' && s[0] === '-') return '-' + "
-            "s.slice(1).padStart(width - 1, '0');");
-        emitter.emitLine("let pad = fill.repeat(width - s.length);");
-        emitter.emitLine("if (align === '<') return s + pad;");
-        emitter.emitLine("if (align === '>') return pad + s;");
-        emitter.emitLine("let half = Math.floor(pad.length / 2);");
-        emitter.emitLine("return pad.slice(0, half) + s + pad.slice(half);");
+            "const r = (typeof val === 'bigint') ? BigInt.asUintN(64, val) : (val >>> 0);");
+        emitter.emitLine("if (type === 'x') s = r.toString(16);");
+        emitter.emitLine("else if (type === 'X') s = r.toString(16).toUpperCase();");
+        emitter.emitLine("else if (type === 'b') s = r.toString(2);");
+        emitter.emitLine("else if (type === 'o') s = r.toString(8);");
+        emitter.emitLine("else if (type === 'c') {");
+        emitter.increaseIndent();
+        // :cは文字コードをUnicodeの1文字へ変換する（範囲外・サロゲートはU+FFFD）
+        emitter.emitLine("const cp = Number(val);");
+        emitter.emitLine(
+            "s = (cp >= 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)) ? "
+            "String.fromCodePoint(cp) : '\\ufffd';");
+        emitter.decreaseIndent();
+        emitter.emitLine("} else s = String(val);");
+        emitter.decreaseIndent();
+        emitter.emitLine("} else if (kind === 'f32' || kind === 'f64') {");
+        emitter.increaseIndent();
+        emitter.emitLine(
+            "if (type === 'e' || type === 'E') s = __cm_fmt_exp(val, prec < 0 ? 6 : prec, type "
+            "=== 'E');");
+        emitter.emitLine("else if (prec >= 0) s = __cm_fmt_fixed(val, prec);");
+        emitter.emitLine("else s = (kind === 'f32') ? __cm_fmt_float(val) : __cm_fmt_double(val);");
+        emitter.decreaseIndent();
+        emitter.emitLine("} else {");
+        emitter.increaseIndent();
+        emitter.emitLine("s = String(val);");
         emitter.decreaseIndent();
         emitter.emitLine("}");
-        emitter.emitLine("return String(val);");
+        emitter.emitLine("if (!m || !m[4]) return s;");
+        // 幅・整列・フィル（幅はコードポイント数）。
+        // 数値は既定右詰めで0フラグが符号を保つゼロ埋めになり、文字列・char・boolは既定左詰めで0フラグを無視する
+        emitter.emitLine("const width = Math.min(Number(m[4]), 1048576);");
+        emitter.emitLine("const count = [...s].length;");
+        emitter.emitLine("if (width <= count) return s;");
+        emitter.emitLine("const numeric = kind !== 'text';");
+        emitter.emitLine("let fill = (m[1] !== undefined) ? m[1] : ' ';");
+        emitter.emitLine("let align = m[2] || '';");
+        emitter.emitLine("if (numeric && m[3]) { fill = '0'; if (!align) align = '>'; }");
+        emitter.emitLine("if (!align) align = numeric ? '>' : '<';");
+        emitter.emitLine("const pad = width - count;");
+        emitter.emitLine(
+            "const left = (align === '<') ? 0 : ((align === '^') ? Math.floor(pad / 2) : pad);");
+        emitter.emitLine(
+            "const sign = (numeric && align === '>' && fill === '0' && s[0] === '-') ? 1 : 0;");
+        emitter.emitLine(
+            "return (sign ? '-' : '') + fill.repeat(left) + s.slice(sign) + fill.repeat(pad - "
+            "left);");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
@@ -387,29 +477,22 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
     if (needs("__cm_format_string")) {
         emitter.emitLine("function __cm_format_string(format, values) {");
         emitter.increaseIndent();
-        emitter.emitLine("let result = format;");
         emitter.emitLine("let idx = 0;");
-        emitter.emitLine("// エスケープされた波括弧を一時的に置換");
-        emitter.emitLine("result = result.replace(/\\{\\{/g, '\\x00LBRACE\\x00');");
-        emitter.emitLine("// フォーマット指定子付きプレースホルダを置換 {name:spec} or {:spec}");
-        emitter.emitLine("result = result.replace(/\\{[^}]*\\}/g, (match) => {");
+        // {{/}}のエスケープ解除とプレースホルダ置換を1回の走査で行い、挿入した値に含まれる波括弧は縮約しない
+        emitter.emitLine("return format.replace(/\\{\\{|\\}\\}|\\{[^}]*\\}/g, (match) => {");
         emitter.increaseIndent();
-        emitter.emitLine("let inner = match.slice(1, -1);");
-        emitter.emitLine("let spec = '';");
-        emitter.emitLine("let colonIdx = inner.indexOf(':');");
-        emitter.emitLine("if (colonIdx >= 0) spec = inner.slice(colonIdx + 1);");
+        emitter.emitLine("if (match === '{{') return '{';");
+        emitter.emitLine("if (match === '}}') return '}';");
         emitter.emitLine(
             "// 値が尽きたプレースホルダはリテラル保持する（R20: パース不能な内容の位置ずれで"
             "後続まで巻き込みundefined置換するデータ破壊をやめ、native/jitの安全側と揃える）");
         emitter.emitLine("if (idx >= values.length) return match;");
-        emitter.emitLine("return __cm_format(values[idx++], spec);");
+        emitter.emitLine("const inner = match.slice(1, -1);");
+        emitter.emitLine("const colonIdx = inner.indexOf(':');");
+        emitter.emitLine(
+            "return __cm_format(values[idx++], colonIdx >= 0 ? inner.slice(colonIdx + 1) : '');");
         emitter.decreaseIndent();
         emitter.emitLine("});");
-        emitter.emitLine("result = result.replace(/\\}\\}/g, '\\x00RBRACE\\x00');");
-        emitter.emitLine("// エスケープを復元");
-        emitter.emitLine("result = result.replace(/\\x00LBRACE\\x00/g, '{');");
-        emitter.emitLine("result = result.replace(/\\x00RBRACE\\x00/g, '}');");
-        emitter.emitLine("return result;");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
