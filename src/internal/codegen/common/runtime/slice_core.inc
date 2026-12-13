@@ -538,15 +538,24 @@ void cm_slice_clear(void* slice_ptr) {
     slice->len = 0;
 }
 
-// map: i32配列に関数を適用し、新しいスライスを返す
-void* __builtin_array_map(void* arr_ptr, int64_t size, void* fn_ptr) {
+// map/filter入口の引数正規化: 処理する要素数を返し、データ引数がCmSlice*ならdataへ書き換える。
+// サイズが負ならデータ引数はCmSlice*である（HIRは可変長スライスのHOF呼び出しでサイズ-1を渡す）。
+// NULLのスライスはcm_slice_lenと同じく空スライスとして扱い、データ無し・コールバック無しも要素数0にする。
+// 呼び出し側は要素数0でもcm_slice_newで有効な空スライスを返す（NULLを返すと次段のHOFがNULLヘッダを展開してSIGSEGVしていた）
+static int64_t cm_slice_hof_prepare(void** arr_ptr, int64_t size, void* fn_ptr) {
     if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
+        CmSlice* slice = (CmSlice*)*arr_ptr;
+        *arr_ptr = slice ? slice->data : NULL;
+        size = slice ? slice->len : 0;
     }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    if (!*arr_ptr || !fn_ptr || size < 0)
+        return 0;
+    return size;
+}
+
+// map: i32配列に関数を適用し、新しいスライスを返す（空入力は空スライス）
+void* __builtin_array_map(void* arr_ptr, int64_t size, void* fn_ptr) {
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     MapFnI32 fn = (MapFnI32)fn_ptr;
     int32_t* arr = (int32_t*)arr_ptr;
@@ -568,13 +577,7 @@ void* __builtin_array_map(void* arr_ptr, int64_t size, void* fn_ptr) {
 
 // map (クロージャ版): キャプチャ値付きで関数を適用
 void* __builtin_array_map_closure(void* arr_ptr, int64_t size, void* fn_ptr, void* env) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     MapFnI32Closure fn = (MapFnI32Closure)fn_ptr;
     int32_t* arr = (int32_t*)arr_ptr;
@@ -594,13 +597,7 @@ void* __builtin_array_map_closure(void* arr_ptr, int64_t size, void* fn_ptr, voi
 
 // map: i64配列に関数を適用
 void* __builtin_array_map_i64(void* arr_ptr, int64_t size, void* fn_ptr) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     MapFnI64 fn = (MapFnI64)fn_ptr;
     int64_t* arr = (int64_t*)arr_ptr;
@@ -620,13 +617,7 @@ void* __builtin_array_map_i64(void* arr_ptr, int64_t size, void* fn_ptr) {
 
 // map_i64 (クロージャ版)
 void* __builtin_array_map_i64_closure(void* arr_ptr, int64_t size, void* fn_ptr, void* env) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     MapFnI64Closure fn = (MapFnI64Closure)fn_ptr;
     int64_t* arr = (int64_t*)arr_ptr;
@@ -647,13 +638,7 @@ void* __builtin_array_map_i64_closure(void* arr_ptr, int64_t size, void* fn_ptr,
 // スカラ全幅対応（局所処理調査E系）: mapのi8/i16/f32/f64変種（要素サイズはsizeof(T)、cm_slice_newで確保）
 #define CM_DEFINE_ARRAY_MAP(suffix, ctype, fn_type, closure_fn_type)                          \
     void* __builtin_array_map_##suffix(void* arr_ptr, int64_t size, void* fn_ptr) {           \
-        if (size < 0) {                                                                       \
-            CmSlice* __cm_s = (CmSlice*)arr_ptr;                                              \
-            arr_ptr = __cm_s->data;                                                           \
-            size = __cm_s->len;                                                               \
-        }                                                                                     \
-        if (!arr_ptr || !fn_ptr || size <= 0)                                                 \
-            return NULL;                                                                      \
+        size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);                                  \
         fn_type fn = (fn_type)fn_ptr;                                                         \
         ctype* arr = (ctype*)arr_ptr;                                                         \
         CmSlice* result = (CmSlice*)cm_slice_new(sizeof(ctype), size);                        \
@@ -668,13 +653,7 @@ void* __builtin_array_map_i64_closure(void* arr_ptr, int64_t size, void* fn_ptr,
     }                                                                                         \
     void* __builtin_array_map_##suffix##_closure(void* arr_ptr, int64_t size, void* fn_ptr,   \
                                                  void* env) {                                 \
-        if (size < 0) {                                                                       \
-            CmSlice* __cm_s = (CmSlice*)arr_ptr;                                              \
-            arr_ptr = __cm_s->data;                                                           \
-            size = __cm_s->len;                                                               \
-        }                                                                                     \
-        if (!arr_ptr || !fn_ptr || size <= 0)                                                 \
-            return NULL;                                                                      \
+        size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);                                  \
         closure_fn_type fn = (closure_fn_type)fn_ptr;                                         \
         ctype* arr = (ctype*)arr_ptr;                                                         \
         CmSlice* result = (CmSlice*)cm_slice_new(sizeof(ctype), size);                        \
@@ -694,15 +673,9 @@ CM_DEFINE_ARRAY_MAP(f32, float, MapFnF32, MapFnF32Closure)
 CM_DEFINE_ARRAY_MAP(f64, double, MapFnF64, MapFnF64Closure)
 #undef CM_DEFINE_ARRAY_MAP
 
-// filter: i32配列から条件を満たす要素を抽出
+// filter: i32配列から条件を満たす要素を抽出（空入力は空スライス）
 void* __builtin_array_filter(void* arr_ptr, int64_t size, void* fn_ptr) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     FilterFnI32 fn = (FilterFnI32)fn_ptr;
     int32_t* arr = (int32_t*)arr_ptr;
@@ -727,13 +700,7 @@ void* __builtin_array_filter(void* arr_ptr, int64_t size, void* fn_ptr) {
 
 // filter (クロージャ版)
 void* __builtin_array_filter_closure(void* arr_ptr, int64_t size, void* fn_ptr, void* env) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     FilterFnI32Closure fn = (FilterFnI32Closure)fn_ptr;
     int32_t* arr = (int32_t*)arr_ptr;
@@ -756,13 +723,7 @@ void* __builtin_array_filter_closure(void* arr_ptr, int64_t size, void* fn_ptr, 
 
 // filter: i64配列から条件を満たす要素を抽出
 void* __builtin_array_filter_i64(void* arr_ptr, int64_t size, void* fn_ptr) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     FilterFnI64 fn = (FilterFnI64)fn_ptr;
     int64_t* arr = (int64_t*)arr_ptr;
@@ -785,13 +746,7 @@ void* __builtin_array_filter_i64(void* arr_ptr, int64_t size, void* fn_ptr) {
 
 // filter_i64 (クロージャ版)
 void* __builtin_array_filter_i64_closure(void* arr_ptr, int64_t size, void* fn_ptr, void* env) {
-    if (size < 0) {
-        CmSlice* __cm_s = (CmSlice*)arr_ptr;
-        arr_ptr = __cm_s->data;
-        size = __cm_s->len;
-    }
-    if (!arr_ptr || !fn_ptr || size <= 0)
-        return NULL;
+    size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);
 
     FilterFnI64Closure fn = (FilterFnI64Closure)fn_ptr;
     int64_t* arr = (int64_t*)arr_ptr;
@@ -815,13 +770,7 @@ void* __builtin_array_filter_i64_closure(void* arr_ptr, int64_t size, void* fn_p
 // スカラ全幅対応（局所処理調査E系）: filterのi8/i16/f32/f64変種（要素サイズはsizeof(T)、cm_slice_newで確保）
 #define CM_DEFINE_ARRAY_FILTER(suffix, ctype, fn_type, closure_fn_type)                        \
     void* __builtin_array_filter_##suffix(void* arr_ptr, int64_t size, void* fn_ptr) {         \
-        if (size < 0) {                                                                        \
-            CmSlice* __cm_s = (CmSlice*)arr_ptr;                                               \
-            arr_ptr = __cm_s->data;                                                            \
-            size = __cm_s->len;                                                                \
-        }                                                                                      \
-        if (!arr_ptr || !fn_ptr || size <= 0)                                                  \
-            return NULL;                                                                       \
+        size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);                                   \
         fn_type fn = (fn_type)fn_ptr;                                                          \
         ctype* arr = (ctype*)arr_ptr;                                                          \
         CmSlice* result = (CmSlice*)cm_slice_new(sizeof(ctype), size);                         \
@@ -839,13 +788,7 @@ void* __builtin_array_filter_i64_closure(void* arr_ptr, int64_t size, void* fn_p
     }                                                                                          \
     void* __builtin_array_filter_##suffix##_closure(void* arr_ptr, int64_t size, void* fn_ptr, \
                                                     void* env) {                               \
-        if (size < 0) {                                                                        \
-            CmSlice* __cm_s = (CmSlice*)arr_ptr;                                               \
-            arr_ptr = __cm_s->data;                                                            \
-            size = __cm_s->len;                                                                \
-        }                                                                                      \
-        if (!arr_ptr || !fn_ptr || size <= 0)                                                  \
-            return NULL;                                                                       \
+        size = cm_slice_hof_prepare(&arr_ptr, size, fn_ptr);                                   \
         closure_fn_type fn = (closure_fn_type)fn_ptr;                                          \
         ctype* arr = (ctype*)arr_ptr;                                                          \
         CmSlice* result = (CmSlice*)cm_slice_new(sizeof(ctype), size);                         \
@@ -1021,33 +964,59 @@ void* cm_slice_get_subslice_ref(void* slice_ptr, int64_t index) {
 }
 
 // ============================================================
-// 範囲外格納の吸収先
+// 範囲外アクセスの代替領域（格納の吸収先・読みのゼロ値供給）
 // ============================================================
-// 範囲外添字への格納は要素ポインタがこのシンク領域を指すことで無害なno-opになる（従来はNULL返却で、デリファレンス格納がSIGSEGV・wasmでは番地0近傍の破壊になっていた）。
+// 範囲外・負添字・NULLスライスの要素ポインタは、NULLではなくランタイム内の代替領域を指す（従来はNULL返却で、デリファレンスがSIGSEGV・wasmでは番地0近傍の読み書きになっていた）。
 // 診断が必要な場合は--sanitize=boundsが呼び出し前のcm_bounds_errorで停止する。
+// elem_sizeはコンパイラが渡す静的な要素サイズで、ヘッダを持たないNULLスライス（ゼロ値の構造体が持つスライスフィールド等）でも領域が要素より小さくならないようにする。
 // 容量不足時は新領域を確保し、旧領域は意図的に解放しない（並行スレッドが旧領域へ書き込み中でも安全。容量は単調増加なので確保は高々対数回）
-static void* cm_slice_oob_sink = NULL;
-static int64_t cm_slice_oob_sink_cap = 0;
+static int64_t cm_slice_oob_size(void* slice_ptr, int64_t elem_size) {
+    int64_t need = elem_size;
+    if (slice_ptr && ((CmSlice*)slice_ptr)->elem_size > need)
+        need = ((CmSlice*)slice_ptr)->elem_size;
+    return need > 16 ? need : 16;
+}
 
-static void* cm_slice_oob_sink_for(int64_t elem_size) {
-    int64_t need = elem_size > 16 ? elem_size : 16;
-    if (need > cm_slice_oob_sink_cap) {
+static void* cm_slice_oob_region(void** region, int64_t* cap, int64_t need) {
+    if (need > *cap) {
         void* grown = CM_RT_ALLOC((size_t)need);
         if (!grown)
             return NULL;
-        cm_slice_oob_sink = grown;
-        cm_slice_oob_sink_cap = need;
+        *region = grown;
+        *cap = need;
     }
-    return cm_slice_oob_sink;
+    return *region;
 }
 
-// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスはシンクを返す
-void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index) {
+static void* cm_slice_oob_sink = NULL;
+static int64_t cm_slice_oob_sink_cap = 0;
+
+// 格納用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスは書き捨てのシンクを返し、格納を無害なno-opにする
+void* cm_slice_elem_ptr_for_store(void* slice_ptr, int64_t index, int64_t elem_size) {
     void* p = cm_slice_get_element_ptr(slice_ptr, index);
     if (p)
         return p;
-    CmSlice* slice = (CmSlice*)slice_ptr;
-    return cm_slice_oob_sink_for(slice_ptr ? slice->elem_size : 16);
+    return cm_slice_oob_region(&cm_slice_oob_sink, &cm_slice_oob_sink_cap,
+                               cm_slice_oob_size(slice_ptr, elem_size));
+}
+
+static void* cm_slice_oob_zero = NULL;
+static int64_t cm_slice_oob_zero_cap = 0;
+
+// 読み用の要素ポインタ取得: 範囲内は実要素、範囲外・NULLスライスは呼び出しごとにゼロ埋めした領域を返し、デリファレンスで要素型のゼロ値を読ませる（スカラ要素のcm_slice_get_*が0を返すのと同じ規約）。
+// 場所化経路（メンバ読み・メソッドレシーバ）は同じ領域へ書き込み得るため、毎回ゼロへ戻して書き込みを後続の範囲外読みへ漏らさない
+void* cm_slice_elem_ptr_for_load(void* slice_ptr, int64_t index, int64_t elem_size) {
+    void* p = cm_slice_get_element_ptr(slice_ptr, index);
+    if (p)
+        return p;
+    const int64_t need = cm_slice_oob_size(slice_ptr, elem_size);
+    unsigned char* zero =
+        (unsigned char*)cm_slice_oob_region(&cm_slice_oob_zero, &cm_slice_oob_zero_cap, need);
+    if (!zero)
+        return NULL;
+    for (int64_t i = 0; i < need; i++)
+        zero[i] = 0;
+    return zero;
 }
 
 // 格納経路の内側スライス参照: 範囲外は毎回リセットされる空のダミーヘッダを返し、後続の内側格納もシンクへ吸収させる
@@ -1415,16 +1384,19 @@ bool cm_array_equal(void* lhs, void* rhs, int64_t lhs_len, int64_t rhs_len, int6
     return memcmp(lhs, rhs, lhs_len * elem_size) == 0;
 }
 
-// 動的スライスの等値比較
+// 動的スライスの等値比較（内容比較: 長さ＋要素）
+// NULLのスライスはcm_slice_lenと同じく空スライスとして扱う。
+// 空同士はdataの確保有無（空リテラルはcap確保済み・reverse/sortの空結果はdata=NULL）に依らず等しい
 bool cm_slice_equal(void* lhs_ptr, void* rhs_ptr) {
-    if (!lhs_ptr || !rhs_ptr)
-        return lhs_ptr == rhs_ptr;
-
     CmSlice* lhs = (CmSlice*)lhs_ptr;
     CmSlice* rhs = (CmSlice*)rhs_ptr;
+    int64_t lhs_len = lhs ? lhs->len : 0;
+    int64_t rhs_len = rhs ? rhs->len : 0;
 
-    if (lhs->len != rhs->len)
+    if (lhs_len != rhs_len)
         return false;
+    if (lhs_len == 0)
+        return true;
     if (lhs->elem_size != rhs->elem_size)
         return false;
     if (!lhs->data || !rhs->data)

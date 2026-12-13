@@ -26,6 +26,22 @@ bool Monomorphization::is_interface_type(const std::string& type_name) const {
     return interface_names.count(type_name) > 0;
 }
 
+// ユーザーが宣言した型名か（構造体・enum・typedef・インターフェース）
+bool Monomorphization::is_declared_type_name(const std::string& name) const {
+    if ((hir_struct_defs && hir_struct_defs->count(name) > 0) ||
+        (typedef_defs_ && typedef_defs_->count(name) > 0) || is_interface_type(name)) {
+        return true;
+    }
+    if (mir_enums_) {
+        for (const auto& e : *mir_enums_) {
+            if (e && e->name == name) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // 型引数1個分のシンボルキーを生成（既存の__フラット規約を維持する）。
 // 入口で引数ツリーを正準化する（ユニオンtypedefの実体解決を含む。キー産生の全サイトがここで収束する）
 std::string Monomorphization::arg_symbol_key(const hir::TypePtr& raw_arg) const {
@@ -100,6 +116,31 @@ hir::TypePtr Monomorphization::normalize_spec_arg_tree(const hir::TypePtr& t) co
             if (resolved && resolved->kind == hir::TypeKind::Union) {
                 return resolved;
             }
+        }
+    }
+    // arg_symbol_key規約で名前へ畳まれた派生型のリーフ（ptr_接頭辞のポインタ・$A接頭辞の配列とスライス）は構造化ツリーへ戻す。
+    // $エンコード名や呼び出し名から復号した型引数ではこれらが名前のみの型として残り、そのまま置換に使うと特殊化のフィールドや戻り値がcodegenのフォールバック形状（{i32, [8 x i8]}）になって実体とサイズが食い違う
+    if (t->kind == hir::TypeKind::Struct && !t->element_type && !t->name.empty()) {
+        hir::TypePtr derived;
+        if (t->type_args.empty() && t->name.compare(0, 2, "$A") == 0) {
+            derived = ast::typekey::decode_type_key(t->name);
+        } else if (t->name.size() > 4 && t->name.compare(0, 4, "ptr_") == 0 &&
+                   !is_declared_type_name(t->name)) {
+            // typekeyの復号はジェネリック構造体へのポインタptr_Box$1$3$intを基底名ptr_Boxの型として読むため、その型引数は要素側へ移す
+            hir::TypePtr elem;
+            if (t->type_args.empty()) {
+                elem = ast::typekey::decode_type_key(t->name.substr(4));
+            } else {
+                elem = std::make_shared<hir::Type>(*t);
+                elem->name = t->name.substr(4);
+            }
+            if (elem) {
+                derived = hir::make_pointer(elem);
+                derived->name = "ptr_" + arg_symbol_key(elem);
+            }
+        }
+        if (derived) {
+            return normalize_spec_arg_tree(derived);
         }
     }
     if ((t->kind == hir::TypeKind::Struct || t->kind == hir::TypeKind::TypeAlias) &&

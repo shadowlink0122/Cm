@@ -1,0 +1,9 @@
+// ラムダ式の即時呼び出しの本体も型検査され、未定義変数の参照を拒否する
+// 従来は即時呼び出しのラムダ本体が型検査されず、未定義変数がゼロ値のまま実行されていた
+import std::io::println;
+
+int main() {
+    int v = ((int x) => x + undefined_name)(1);
+    println("v={v}");
+    return 0;
+}

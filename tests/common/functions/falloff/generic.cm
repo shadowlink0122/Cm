@@ -1,0 +1,26 @@
+// 総称関数のreturn漏れ経路も単相化後の具体型のゼロ値になる
+import std::io::println;
+
+<T> T pick(int x, T v) {
+    if (x > 0) {
+        return v;
+    }
+}
+
+int main() {
+    string s = pick(-1, "gen");
+    println("string len={s.length()} [{s}]");
+    if (s == "") {
+        println("string is empty");
+    }
+    int i = pick(-1, 42);
+    println("int={i}");
+    bool b = pick(-1, true);
+    println("bool={b}");
+    double d = pick(-1, 2.5);
+    println("double={d}");
+    string rs = pick(1, "ok");
+    int ri = pick(1, 7);
+    println("returned={rs} {ri}");
+    return 0;
+}

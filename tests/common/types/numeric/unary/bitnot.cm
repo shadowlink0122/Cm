@@ -1,0 +1,37 @@
+// ビットNOTが被演算子の型幅でラップすることを検証する（符号なしは2^Nを法とする補数、64bitは上位32bitも含めた全ビット反転）
+import std::io::println;
+
+// 関数境界越しの実行時経路（定数畳み込みが効かない形）で全ての整数幅を確認する
+void runtime(int i, uint u, uint zero, long l, ulong ul, long big, isize s, usize us) {
+    const int bi = ~i;
+    const uint bu = ~u;
+    const uint bz = ~zero;
+    println("{bi} {bu} {bu > 4294967289} {bz}");
+    const long bl = ~l;
+    const ulong bul = ~ul;
+    println("{bl} {bul}");
+    // 2^32を超える64bit値でも32bitへの切り詰めが混入しないこと
+    const long bb = ~big;
+    println("{bb} {bb as double}");
+    const isize bs = ~s;
+    const usize bus = ~us;
+    println("{bs} {bus}");
+}
+
+// 8/16bit整数も被演算子の型幅で折り返す
+void narrow(tiny t, short s, utiny ut, ushort us) {
+    const tiny bt = ~t;
+    const short bs = ~s;
+    const utiny but = ~ut;
+    const ushort bus = ~us;
+    println("{bt} {bs} {but} {bus}");
+}
+
+int main() {
+    runtime(5, 5 as uint, 0 as uint, 5, 5 as ulong, 5000000000, 5 as isize, 5 as usize);
+    narrow(5 as tiny, 5 as short, 5 as utiny, 5 as ushort);
+    // リテラル・ローカル変数経路
+    const uint w = ~(5 as uint);
+    println("{w}");
+    return 0;
+}

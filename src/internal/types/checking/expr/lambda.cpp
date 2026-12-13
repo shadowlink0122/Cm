@@ -19,6 +19,9 @@
 namespace cm {
 
 ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
+    // 本体の型検査でcurrent_span_が本体内の式へ移るため、ラムダ式自身の位置を保存しておく（キャプチャ由来の診断位置）
+    const Span lambda_span = current_span_;
+
     // ラムダ式の型チェック
     // パラメータの型が明示されていない場合はエラー
     std::vector<ast::TypePtr> param_types;
@@ -51,6 +54,8 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
 
     // キャプチャ検出用：使用時点で束縛されていない自由識別子を収集
     std::unordered_set<std::string> used_identifiers;
+    // うちネストしたラムダの外（このラムダ自身の本体）で直接使われた名前（ネスト経由だけの推移的なキャプチャと区別する）
+    std::unordered_set<std::string> direct_identifiers;
 
     // 束縛名のスコープスタック（最外殻はパラメータ）。
     // LetStmt等の束縛は走査が宣言に到達した時点から有効になり、ブロックを抜けると消える
@@ -102,6 +107,19 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         }
     };
 
+    // move検出用：move式のオペランドの基底となる自由変数名（出現順）。
+    // キャプチャは外側の変数の借用のため、本体でのmoveは呼び出しごとに外側が所有する値の所有権を奪う
+    std::vector<std::string> moved_names;
+    std::unordered_set<std::string> moved_seen;
+    auto record_move = [&](const ast::Expr& operand) {
+        if (const auto* base = mutation_base(operand)) {
+            if (!in_nested_lambda && !is_bound(base->name) &&
+                moved_seen.insert(base->name).second) {
+                moved_names.push_back(base->name);
+            }
+        }
+    };
+
     // 式からすべての自由識別子を収集するヘルパーラムダ。
     // match・ネストラムダは式の中に文を含むため、文走査（collect_from_stmt）と相互再帰する
     std::function<void(ast::Stmt&)> collect_from_stmt;
@@ -111,6 +129,9 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             // "::" を含む修飾パス（enum値や静的パス）はコンパイル時に解決される実体でありキャプチャ対象外
             if (!is_bound(ident->name) && ident->name.find("::") == std::string::npos) {
                 used_identifiers.insert(ident->name);
+                if (!in_nested_lambda) {
+                    direct_identifiers.insert(ident->name);
+                }
             }
         } else if (auto* lit = expr.as<ast::LiteralExpr>()) {
             // 文字列補間プレースホルダの部分式（従来は未走査で、補間内でだけ参照される外側変数がキャプチャ漏れでゼロ値になっていた）。
@@ -172,6 +193,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             collect_identifiers(*cast->operand);
         } else if (auto* move_expr = expr.as<ast::MoveExpr>()) {
             if (move_expr->operand) {
+                record_move(*move_expr->operand);
                 collect_identifiers(*move_expr->operand);
             }
         } else if (auto* await_expr = expr.as<ast::AwaitExpr>()) {
@@ -404,6 +426,10 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         auto& expr = std::get<ast::ExprPtr>(lambda.body);
         collect_identifiers(*expr);
         return_type = infer_type(*expr);
+        // 式形式ボディの値は暗黙のreturnであり、キャプチャ付きクロージャを返すと環境を失うためreturn文と同じく拒否する
+        if (is_capturing_closure_expr(*expr)) {
+            error(expr->span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+        }
     } else {
         // 文ボディ: (int x) => { return x * 2; }
         auto& stmts = std::get<std::vector<ast::StmtPtr>>(lambda.body);
@@ -451,8 +477,9 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
     }
 
     // キャプチャ付きクロージャ変数を別のラムダがキャプチャすると、ラムダリフティング後は環境メタデータを持たない裸の関数ポインタに退化しキャプチャ引数へ呼び出し引数が差し替わるため拒否する
+    // ネストしたラムダ経由でだけ使う推移的なキャプチャは、それを直接使うネスト側のラムダが同じ診断を出すため二重に報告しない
     for (const auto& cap : lambda.captures) {
-        if (closure_vars_.count(cap.name) > 0) {
+        if (closure_vars_.count(cap.name) > 0 && direct_identifiers.count(cap.name) > 0) {
             error(current_span_,
                   i18n::msgf(i18n::MsgId::TcCannotCaptureCapturingClosure, cap.name));
         }
@@ -469,6 +496,18 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
                 error(current_span_, i18n::msgf(i18n::MsgId::TcCannotAssignCapturedVar, name));
             }
         }
+        // キャプチャは外側の変数の借用（ラムダ関数側では破棄しない）でクロージャは複数回呼び出され得るため、本体からのmoveは外側が所有する値を呼び出しごとに奪う（dtor持ちなら二重解放）。
+        // ループ内moveの制限と同じ理由で拒否する
+        for (const auto& name : moved_names) {
+            if (captured_names.count(name) > 0) {
+                error(lambda_span, i18n::msgf(i18n::MsgId::TcCannotMoveCapturedVar, name));
+            }
+        }
+    }
+
+    // dtor持ち構造体の値キャプチャは元の資源を共有する暗黙コピーのため、let・代入・return・引数の暗黙コピーと同じく診断する
+    for (const auto& cap : lambda.captures) {
+        check_dtor_capture_policy(cap.name, cap.type, lambda_span);
     }
 
     // 関数ポインタ型を構築: ReturnType*(ParamTypes...)

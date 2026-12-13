@@ -6,10 +6,10 @@
 #include "internal/types/type_checker.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <regex>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -160,6 +160,57 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
             return ast::make_void();
         }
 
+        // 標準エラー出力の組み込み（std::ioが公開するeprint/eprintln）
+        // モジュールグラフはstd::io経由のimportでCm定義を取り込まないため、呼び出しの実体をここで与える
+        // 利用者の同名定義（変数・関数・名前空間内の関数）がある場合はそちらを優先し、組み込みとして扱った呼び出しはランタイム関数名へ書き換えてHIR以降へ渡す
+        {
+            const bool is_stderr_name = ident->name == "eprint" || ident->name == "eprintln";
+            const bool is_stderr_symbol =
+                ident->name == "cm_eprint_string" || ident->name == "cm_eprintln_string";
+            bool user_defined = false;
+            if (is_stderr_name || is_stderr_symbol) {
+                user_defined = scopes_.current().lookup(ident->name).has_value() ||
+                               generic_functions_.count(ident->name) > 0;
+                for (std::string ns = current_namespace_; !user_defined && !ns.empty();) {
+                    const std::string qualified = ns + "::" + ident->name;
+                    auto ns_sym = scopes_.current().lookup(qualified);
+                    user_defined =
+                        (ns_sym && ns_sym->is_function) || generic_functions_.count(qualified) > 0;
+                    const auto pos = ns.rfind("::");
+                    ns = (pos == std::string::npos) ? std::string() : ns.substr(0, pos);
+                }
+            }
+            if ((is_stderr_name || is_stderr_symbol) && !user_defined) {
+                const bool newline =
+                    ident->name == "eprintln" || ident->name == "cm_eprintln_string";
+                // eprintln() は引数なしでも許可する（printlnと同じく改行のみ出力）
+                if (!newline && call.args.empty()) {
+                    error(current_span_,
+                          i18n::msgf(i18n::MsgId::TcRequiresAtLeast1Argument, ident->name));
+                    return ast::make_error();
+                }
+                if (call.args.size() > 1) {
+                    error(current_span_, i18n::msgf(i18n::MsgId::TcTakesOnly1Argument, ident->name,
+                                                    std::to_string(call.args.size())));
+                    return ast::make_error();
+                }
+                // 引数はstd::ioの宣言（eprint(string)・eprintln(string)）どおりstringに限る
+                for (auto& arg : call.args) {
+                    auto string_type = ast::make_string();
+                    auto arg_type = infer_type_expecting(*arg, string_type);
+                    if (!types_compatible(string_type, arg_type)) {
+                        error(current_span_,
+                              i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected,
+                                         ident->name, ast::type_to_string(*string_type),
+                                         ast::type_to_string(*arg_type)));
+                        return ast::make_error();
+                    }
+                }
+                ident->name = newline ? "cm_eprintln_string" : "cm_eprint_string";
+                return ast::make_void();
+            }
+        }
+
         // ジェネリック関数かチェック
         auto gen_it = generic_functions_.find(ident->name);
         if (gen_it != generic_functions_.end()) {
@@ -173,24 +224,10 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
             std::string base_name = ident->name.substr(0, lt_pos);
             auto base_gen_it = generic_functions_.find(base_name);
             if (base_gen_it != generic_functions_.end()) {
-                // 型引数文字列を抽出: "WorkerArg" from "size_of<WorkerArg>"
-                std::string type_args_str = ident->name.substr(lt_pos + 1);
-                type_args_str =
-                    type_args_str.substr(0, type_args_str.size() - 1);  // 末尾の > を削除
-
-                // 型引数をパースしてcallに設定
-                std::vector<ast::TypePtr> explicit_type_args;
-                std::istringstream iss(type_args_str);
-                std::string type_arg_name;
-                while (std::getline(iss, type_arg_name, ',')) {
-                    // 空白をトリム
-                    size_t start = type_arg_name.find_first_not_of(" ");
-                    size_t end = type_arg_name.find_last_not_of(" ");
-                    if (start != std::string::npos && end != std::string::npos) {
-                        type_arg_name = type_arg_name.substr(start, end - start + 1);
-                    }
-                    explicit_type_args.push_back(ast::make_named(type_arg_name));
-                }
+                // 型引数をパースしてcallに設定する（"size_of<WorkerArg>"・"mapv<int, double>"の山括弧内）。
+                // 静的メソッドの受け手型と同じ再帰パースで構造化し、プリミティブ葉は正しいTypeKindで作る（従来はカンマ単純分割のmake_namedでint・double等が同名の構造体型になり、「expected double, got double」の誤診断になっていた）
+                std::vector<ast::TypePtr> explicit_type_args =
+                    parse_static_recv_type(ident->name)->type_args;
 
                 // H15: 明示的型引数の個数がジェネリックパラメータ数と一致するか検証する
                 if (explicit_type_args.size() != base_gen_it->second.size()) {
@@ -764,9 +801,34 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
         return sym->return_type;
     }
 
-    // 識別子以外の式を呼び出し先にする間接呼び出し（fs[0](args)・getf()(args) 等。局所処理調査G4）。
-    // メンバフィールドの関数ポインタ呼び出し（h.f(args)）は別経路で扱われ全ターゲットで動くため、ここでは添字式・呼び出し結果の被呼び出しのみを対象にする
-    if (call.callee && (call.callee->as<ast::IndexExpr>() || call.callee->as<ast::CallExpr>())) {
+    // 識別子以外の式を呼び出し先にする呼び出し（ラムダ式の即時呼び出し・fs[0](args)・getf()(args)・(h.f)(args)・(c ? f : g)(args) 等）。
+    // calleeの式と実引数を型検査する（従来は添字式・呼び出し結果以外のcalleeを未検査のままerror型へ落としており、即時呼び出しのラムダはキャプチャ解析・戻り値型推論・実引数検査が全て欠落して誤値になっていた）
+    if (call.callee) {
+        // 診断位置は呼び出し式のspanを使い、後置呼び出しで位置が未設定（オフセット0で別ファイルの先頭を指してしまう）の場合は被呼び出し式（三項演算子は条件式）・実引数の位置で代用する
+        Span call_span = current_span_;
+        auto fallback_span = [&](const ast::Expr* candidate) {
+            if (call_span.is_empty() && candidate && !candidate->span.is_empty()) {
+                call_span = candidate->span;
+            }
+        };
+        fallback_span(call.callee.get());
+        if (const auto* ternary_callee = call.callee->as<ast::TernaryExpr>()) {
+            fallback_span(ternary_callee->condition.get());
+        }
+        for (const auto& arg : call.args) {
+            fallback_span(arg.get());
+        }
+        // 実引数ごとの診断は実引数の位置を優先する
+        auto arg_span = [&](size_t i) {
+            return call.args[i]->span.is_empty() ? call_span : call.args[i]->span;
+        };
+        // ラムダ式の即時呼び出しはラムダが名前付き関数へ持ち上げられ、キャプチャ値を先頭引数として直接呼び出すため全ターゲットで動く
+        const bool is_lambda_callee = call.callee->as<ast::LambdaExpr>() != nullptr;
+        // 添字式・呼び出し結果（メソッド呼び出しを含む）が生む関数ポインタの呼び出しは式値経由の間接呼び出し（局所処理調査G4）
+        const auto* member_callee = call.callee->as<ast::MemberExpr>();
+        const bool is_value_callee = call.callee->as<ast::IndexExpr>() ||
+                                     call.callee->as<ast::CallExpr>() ||
+                                     (member_callee && member_callee->is_method_call);
         auto callee_type = infer_type(*call.callee);
         auto fn_type = resolve_typedef(callee_type);
         // 関数ポインタ型（Function、または Pointer→Function）を取り出す
@@ -775,27 +837,72 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
             fn_type = fn_type->element_type;
         }
         if (fn_type && fn_type->kind == ast::TypeKind::Function) {
-            // 引数を型検査する（パラメータ型を期待型として渡す）
-            for (size_t i = 0; i < call.args.size(); ++i) {
-                ast::TypePtr pt =
-                    (i < fn_type->param_types.size()) ? fn_type->param_types[i] : nullptr;
+            const std::string callee_label = is_lambda_callee ? "<lambda>" : "<indirect>";
+            const size_t arg_count = call.args.size();
+            const size_t param_count = fn_type->param_types.size();
+            if (arg_count != param_count) {
+                error(call_span,
+                      i18n::msgf(i18n::MsgId::TcFunctionPointerExpectsArguments, callee_label,
+                                 std::to_string(param_count), std::to_string(arg_count)));
+            }
+            // 引数を型検査する（パラメータ型を期待型として渡し、通常の関数呼び出しと同じ受理規則を適用する）
+            for (size_t i = 0; i < arg_count; ++i) {
+                ast::TypePtr pt = (i < param_count) ? fn_type->param_types[i] : nullptr;
                 auto at = pt ? infer_type_expecting(*call.args[i], pt) : infer_type(*call.args[i]);
-                if (pt && at && !types_compatible(pt, at)) {
-                    error(current_span_,
-                          i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected, "<indirect>",
+                if (!pt || !at) {
+                    continue;
+                }
+                if (!types_compatible(pt, at)) {
+                    error(arg_span(i),
+                          i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchCallExpected, callee_label,
                                      ast::type_to_string(*pt), ast::type_to_string(*at)));
                 }
+                check_dtor_copy_policy(at, call.args[i].get(), call.args[i]->span);
+                check_numeric_conversion_policy(pt, at, call.args[i].get(), call.args[i]->span);
+                // キャプチャ付きクロージャの関数引数渡しは環境喪失でゴミ値になるため拒否（V5）
+                const auto resolved_pt = resolve_typedef(pt);
+                if (resolved_pt && resolved_pt->kind == ast::TypeKind::Function &&
+                    is_capturing_closure_expr(*call.args[i])) {
+                    error(arg_span(i), i18n::msgf(i18n::MsgId::TcCannotPassCapturingClosureFunction,
+                                                  std::to_string(i + 1), callee_label));
+                }
+            }
+            // 三項演算子・match・キャストを経由して生まれたキャプチャ付きクロージャは、値としては環境を持たない関数ポインタしか残らずキャプチャ引数を供給できないため拒否する（ラムダ式そのものの即時呼び出しは除く）
+            std::function<bool(const ast::Expr&)> yields_capturing_closure =
+                [&](const ast::Expr& expr) -> bool {
+                if (is_capturing_closure_expr(expr)) {
+                    return true;
+                }
+                if (const auto* ternary = expr.as<ast::TernaryExpr>()) {
+                    return (ternary->then_expr && yields_capturing_closure(*ternary->then_expr)) ||
+                           (ternary->else_expr && yields_capturing_closure(*ternary->else_expr));
+                }
+                if (const auto* match_expr = expr.as<ast::MatchExpr>()) {
+                    for (const auto& arm : match_expr->arms) {
+                        if (arm.expr_body && yields_capturing_closure(*arm.expr_body)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                if (const auto* cast = expr.as<ast::CastExpr>()) {
+                    return cast->operand && yields_capturing_closure(*cast->operand);
+                }
+                return false;
+            };
+            if (!is_lambda_callee && yields_capturing_closure(*call.callee)) {
+                error(call_span, i18n::msg(i18n::MsgId::TcCannotCallCapturingClosureExpr));
             }
             // 式値経由の間接呼び出しのコード生成は現状js/ts（構造的lowering）のみ対応。
             // native/jit/wasmは変数へ束ねれば動くため、クラッシュではなく明確な診断で誘導する
-            if (!structural_array_lowering_) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcIndirectCallExprUnsupported));
+            if (is_value_callee && !structural_array_lowering_) {
+                error(call_span, i18n::msg(i18n::MsgId::TcIndirectCallExprUnsupported));
             }
             return fn_type->return_type ? fn_type->return_type : ast::make_void();
         }
         // 関数ポインタでない式の呼び出しは診断する（従来は無診断でerror型に落ちていた）
         if (callee_type && callee_type->kind != ast::TypeKind::Error) {
-            error(current_span_,
+            error(call_span,
                   i18n::msgf(i18n::MsgId::TcNotFunction, ast::type_to_string(*callee_type)));
         }
     }

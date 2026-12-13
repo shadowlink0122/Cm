@@ -1,0 +1,12 @@
+// 回帰: 同じ型パラメータTへ別々の型（int・string）を渡す呼び出しはコンパイルエラーになる（旧: 先勝ちのT=intで単相化され、intの受け手へ文字列ポインタ由来のゴミ値が入っていた）
+import std::io::println;
+
+<T> T second(T a, T b) {
+    return b;
+}
+
+int main() {
+    int x = second(1, "two");
+    println("x={x}");
+    return 0;
+}

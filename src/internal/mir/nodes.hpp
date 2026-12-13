@@ -472,6 +472,9 @@ struct MirFunction {
     LocalId return_local;             // 戻り値用のローカル（_0）
     std::vector<BasicBlockPtr> basic_blocks;
     BlockId entry_block = ENTRY_BLOCK;
+    // 暗黙return（関数末尾への到達）でゼロ値の代入を確定できなかったブロック（戻り型が総称型パラメータ・集約型の場合に設定）。
+    // 単相化は具体化した戻り型がスカラ・文字列になったとき、このブロックの末尾へゼロ値の代入を補う
+    std::optional<BlockId> falloff_block;
 
     // ローカル変数の追加（実装は nodes.cpp）
     LocalId add_local(std::string name, hir::TypePtr type, bool is_mutable = true,

@@ -283,8 +283,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
         case mir::MirRvalue::UnaryOp: {
             const auto& data = std::get<mir::MirRvalue::UnaryOpData>(rvalue.data);
             std::string operand = emitOperand(*data.operand, func);
-            std::string op = emitUnaryOp(data.op);
-            return op + operand;
+            // Neg/BitNotの結果型は被演算子の型と同じため、ラップ幅は被演算子の型で決める
+            return emitUnaryExpr(data.op, operand, getOperandType(*data.operand, func));
         }
 
         case mir::MirRvalue::Aggregate: {
@@ -535,9 +535,13 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         const std::string num = "Number(" + operand + ")";
                         return to_f32 ? "Math.fround(" + num + ")" : num;
                     }
+                    // boolソースは0/1の数値へ変換する（素通しだとJSのtrue/falseのまま残り、bool as doubleの表示が1でなくtrueになる）
+                    if (fsrc && fsrc->kind == TypeKind::Bool) {
+                        return "((" + operand + ") ? 1 : 0)";
+                    }
                     // floatターゲットへの数値変換は32bit精度へ丸める（double→float縮小やint→floatが素通りしていた）
                     if (to_f32 && (!fsrc || fsrc->is_integer() || fsrc->is_floating() ||
-                                   fsrc->kind == TypeKind::Bool || fsrc->kind == TypeKind::Char)) {
+                                   fsrc->kind == TypeKind::Char)) {
                         return "Math.fround(" + operand + ")";
                     }
                 }
@@ -658,6 +662,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     }
                     return "__cm_trunc(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::Bool) {
+                    // as boolは(x != 0)として評価する（LLVM系・MIR定数畳み込みと同じ意味論）。
+                    // 浮動小数ソースはBoolean()だとNaNがfalseになりLLVM系（非順序比較でtrue）と分裂するため、Cmの!=と同じ!== 0で判定する
+                    hir::TypePtr bool_src = getOperandType(*data.operand, func);
+                    if (bool_src && bool_src->is_floating()) {
+                        return "((" + operand + ") !== 0)";
+                    }
                     return "Boolean(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::String) {
                     return "String(" + operand + ")";
@@ -700,20 +710,9 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
-            // float（f32）値はタグ付けして渡し、spec無し表示をf32最短表現にする
-            {
-                hir::TypePtr conv_type = data.operand ? data.operand->type : nullptr;
-                if (!conv_type && data.operand &&
-                    (data.operand->kind == mir::MirOperand::Copy ||
-                     data.operand->kind == mir::MirOperand::Move)) {
-                    const auto& fplace = std::get<mir::MirPlace>(data.operand->data);
-                    if (fplace.projections.empty() && fplace.local < func.locals.size()) {
-                        conv_type = func.locals[fplace.local].type;
-                    }
-                }
-                if (conv_type && conv_type->kind == ast::TypeKind::Float) {
-                    operand = "{__f32: " + operand + "}";
-                }
+            // 浮動小数の値は静的型でタグ付けして渡す（float系はspec無し表示をf32最短表現にし、double系は整数値でも精度指定を適用する）
+            if (data.operand) {
+                operand = tagFormatFloatArg(*data.operand, func, operand);
             }
             return "__cm_format(" + operand + ", \"" + spec + "\")";
         }
@@ -1081,6 +1080,40 @@ std::string JSCodeGen::emitUnaryOp(mir::MirUnaryOp op) {
     return "?";
 }
 
+std::string JSCodeGen::emitUnaryExpr(mir::MirUnaryOp op, const std::string& operand,
+                                     const hir::TypePtr& operand_type) {
+    const std::string sym = emitUnaryOp(op);
+    // 論理否定はboolの!のままで正しい
+    if (op == mir::MirUnaryOp::Not) {
+        return sym + operand;
+    }
+    // 被演算子は括弧で包む（負の定数や負号で始まる式が直後に続くと--xの前置デクリメントとして解釈されるため）
+    const std::string plain = sym + "(" + operand + ")";
+    if (!operand_type) {
+        return plain;
+    }
+    // 整数のNeg/BitNotは被演算子の型幅で2の補数ラップする（MIR定数畳み込みのeval_unary_op→normalize_intと同じ意味論）。
+    // JSのNumber/BigIntの単項演算はラップしないため、正規化しないと-INT_MIN・-LONG_MINが正値へ漏れ、-uint・~uintが負値のまま残る
+    switch (operand_type->kind) {
+        case TypeKind::Long:
+        case TypeKind::ISize:
+            // 64bitはBigIntで演算してから64bit幅へ再解釈する（2^53以内の値はNumberのまま流れてくるため__cm_bigで吸収し、素の~によるToInt32の32bit切り詰めも避ける）
+            return "BigInt.asIntN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::ULong:
+        case TypeKind::USize:
+            return "BigInt.asUintN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::Int:
+            // ~はJSのToInt32で既に32bitへ収まるが、-は-INT_MINが2147483648になるため|0で32bitへ戻す
+            return op == mir::MirUnaryOp::Neg ? "(" + plain + " | 0)" : plain;
+        case TypeKind::UInt:
+            // uintは符号なし32bitへ再解釈する（-5は4294967291、~5は4294967290）
+            return "(" + plain + " >>> 0)";
+        default:
+            // 8/16bit整数は代入先スロットのwrapNarrowIntで型幅へ正規化され、浮動小数の符号反転はラップを伴わない
+            return plain;
+    }
+}
+
 cm::hir::TypePtr JSCodeGen::getPlaceType(const mir::MirPlace& place, const mir::MirFunction& func) {
     cm::hir::TypePtr currentType = nullptr;
     if (place.local < func.locals.size()) {
@@ -1138,6 +1171,24 @@ cm::hir::TypePtr JSCodeGen::getOperandType(const mir::MirOperand& operand,
     }
 
     return nullptr;
+}
+
+std::string JSCodeGen::tagFormatFloatArg(const mir::MirOperand& arg, const mir::MirFunction& func,
+                                         const std::string& argStr) {
+    // __cm_formatは整数値のdouble（3.0等）を整数と区別して精度・指数指定を適用するため、浮動小数は静的型をタグで渡す。
+    // float系のタグは指定子なしの表示をf32精度の最短表現にするためにも使う
+    hir::TypePtr t = arg.type;
+    if (!t || !t->is_floating()) {
+        auto placeType = getOperandType(arg, func);
+        if (placeType && placeType->is_floating()) {
+            t = placeType;
+        }
+    }
+    if (!t || !t->is_floating()) {
+        return argStr;
+    }
+    const bool isF32 = t->kind == ast::TypeKind::Float || t->kind == ast::TypeKind::UFloat;
+    return std::string(isF32 ? "{__f32: " : "{__f64: ") + argStr + "}";
 }
 
 }  // namespace cm::codegen::js

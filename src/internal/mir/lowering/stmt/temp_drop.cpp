@@ -26,9 +26,9 @@ bool is_non_retaining_callee(const std::string& name) {
     // スライスの読み取り系と高階関数（map/filter/len等）は引数スライスを保持しない。
     // 格納系（cm_slice_push_*等）はホワイトリストに含めない
     if (name.rfind("cm_slice_get", 0) == 0 || name.rfind("__builtin_array_", 0) == 0 ||
-        name == "cm_slice_len" || name == "cm_slice_cap" || name == "cm_slice_first_i32" ||
-        name == "cm_slice_first_i64" || name == "cm_slice_last_i32" ||
-        name == "cm_slice_last_i64" || name == "cm_slice_free") {
+        name == "cm_slice_elem_ptr_for_load" || name == "cm_slice_len" || name == "cm_slice_cap" ||
+        name == "cm_slice_first_i32" || name == "cm_slice_first_i64" ||
+        name == "cm_slice_last_i32" || name == "cm_slice_last_i64" || name == "cm_slice_free") {
         return true;
     }
     return name == "cm_string_concat" || name == "cm_string_concat3" ||

@@ -1,0 +1,8 @@
+// ラムダ式の即時呼び出しで実引数の型がパラメータ型と一致しない呼び出しを拒否する
+import std::io::println;
+
+int main() {
+    int v = ((int x) => x + 1)("str");
+    println("v={v}");
+    return 0;
+}

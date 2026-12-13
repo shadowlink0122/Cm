@@ -177,13 +177,14 @@ void Monomorphization::generate_specialized_struct(MirProgram& program,
     // 再帰的なネスト生成での無限ループを防ぐため先に登録する
     generated_struct_specializations.insert(spec_name);
 
-    // 型パラメータ→具体的な型のマッピングを作成（ツリーを直接使用）
+    // 型パラメータ→具体的な型のマッピングを作成する
+    // $エンコード名から復号した型引数には名前のみのptr_int等が残り得るため、置換に使う前に正準化して構造へ戻す
     std::unordered_map<std::string, hir::TypePtr> type_subst;
     for (size_t i = 0; i < base_struct->generic_params.size() && i < type_args.size(); ++i) {
         const auto& param_name = base_struct->generic_params[i].name;
-        type_subst[param_name] = type_args[i];
+        type_subst[param_name] = normalize_spec_arg_tree(type_args[i]);
         debug_msg("MONO", "Struct type substitution: " + param_name + " -> " +
-                              ast::typekey::display_name(type_args[i]));
+                              ast::typekey::display_name(type_subst[param_name]));
     }
 
     // 特殊化構造体を生成

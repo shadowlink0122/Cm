@@ -1381,6 +1381,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotAssignCapturedVar
     {"Cannot assign to captured variable '{0}' inside a closure: closures capture by value, so the write would not affect the original variable (capture a pointer and write through it if mutation is needed)",
      "クロージャ内でキャプチャした変数 '{0}' へ代入できません: クロージャは値キャプチャのため書き込みは元の変数に反映されません（変更が必要な場合はポインタをキャプチャして間接的に書き込んでください）"},
+    // TcCannotMoveCapturedVar
+    {"Cannot move captured variable '{0}' inside a closure: the enclosing scope still owns the captured value and the closure may be called more than once (move it in the enclosing scope instead)",
+     "クロージャ内でキャプチャした変数 '{0}' をmoveできません: キャプチャした値の所有者は外側のスコープのままで、クロージャは複数回呼び出され得ます（moveは外側のスコープで行ってください）"},
     // TcCannotInferTypeMatchScrutinee
     {"Cannot infer type of match scrutinee",
      "matchの対象式の型を推論できません"},
@@ -1688,6 +1691,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcImplicitDtorCopy
     {"implicit copy of '{0}' which has a destructor; the destructor runs for both copies and causes a double free. Use 'move' to transfer ownership",
      "デストラクタを持つ '{0}' の暗黙コピーです。両方のコピーでデストラクタが実行され二重解放になります。所有権の移動には 'move' を使用してください"},
+    // TcImplicitDtorCapture
+    {"implicit copy of '{1}' which has a destructor: the closure captures '{0}' by value as a shallow copy sharing the original's resources (the closure never runs the destructor). Capture a pointer instead (e.g. '{1}* p = &{0};')",
+     "デストラクタを持つ '{1}' の暗黙コピーです: クロージャは '{0}' を元の資源を共有する浅いコピーとして値キャプチャします（クロージャ側ではデストラクタを実行しません）。代わりにポインタをキャプチャしてください（例: '{1}* p = &{0};'）"},
     // TcCannotReassignClosureVar
     {"Cannot reassign variable '{0}' that holds a capturing closure: the closure binding is fixed at its declaration (declare a new variable for a different closure)",
      "キャプチャ付きクロージャを保持する変数 '{0}' へは再代入できません: クロージャの束縛は宣言時に固定されます（別のクロージャには新しい変数を宣言してください）"},
@@ -1700,6 +1706,12 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcCannotInferTypeParameter
     {"Cannot infer type parameter '{0}' in call to generic function '{1}' from its arguments; specify the type arguments explicitly like '{1}<...>'",
      "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' を引数から推論できません。'{1}<...>' の形式で型引数を明示してください"},
+    // TcGenericTypeParamConflict
+    {"Conflicting types for type parameter '{0}' in call to generic function '{1}': '{3}' from argument {2}, but '{5}' from argument {4}",
+     "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' の型が矛盾しています: 引数{2}からは '{3}'、引数{4}からは '{5}' と推論されます"},
+    // TcGenericTypeParamConflictExplicit
+    {"Conflicting types for type parameter '{0}' in call to generic function '{1}': explicitly specified as '{2}', but '{4}' from argument {3}",
+     "ジェネリック関数 '{1}' の呼び出しで型パラメータ '{0}' の型が矛盾しています: '{2}' と明示指定されていますが、引数{3}からは '{4}' と推論されます"},
     // TcCannotReturnCapturingClosure
     {"Cannot return a capturing closure: closures lose their captured environment when returned as values (call it within the defining scope, or use builtin higher-order methods like map/filter)",
      "キャプチャ付きクロージャをreturnで返せません: クロージャは値として返すとキャプチャ環境を失います（定義スコープ内で直接呼び出すか、map/filter等の組み込み高階メソッドを使用してください）"},
@@ -1712,6 +1724,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TypeMoveOfOuterVariableInLoop
     {"Cannot move variable '{0}' declared outside the loop inside the loop: the next iteration would use it after move (move it outside the loop, or declare it inside the loop body)",
      "ループ外で宣言された変数 '{0}' をループ内でmoveできません: 次の反復でmove済み変数の使用になります（ループ外でmoveするか、ループ本体内で宣言してください）"},
+    // TcCannotCallCapturingClosureExpr
+    {"Cannot call a capturing closure produced by an expression such as a conditional operator: closures lose their captured environment when passed through expressions as values (call each closure directly instead, e.g. 'cond ? f(x) : g(x)')",
+     "三項演算子等の式が生むキャプチャ付きクロージャは呼び出せません: クロージャは式を経由して値として受け渡すとキャプチャ環境を失います（各クロージャを直接呼び出してください。例: 'cond ? f(x) : g(x)'）"},
 };
 // clang-format on
 

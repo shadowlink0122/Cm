@@ -25,10 +25,17 @@ static void wasm_write_stdout(const char* str, size_t len) {
     __wasi_fd_write(1, &iov, 1, &nwritten);
 }
 
-// wasm_strlen, wasm_int_to_str, wasm_uint_to_str are defined in format.c
+// 標準エラー出力への書き込み
+static void wasm_write_stderr(const char* str, size_t len) {
+    ciovec_t iov = {
+        .buf = (const uint8_t*)str,
+        .buf_len = len
+    };
+    size_t nwritten;
+    __wasi_fd_write(2, &iov, 1, &nwritten);
+}
 
-// Forward declarations
-char* cm_unescape_braces(const char* str);
+// wasm_strlen, wasm_int_to_str, wasm_uint_to_str are defined in format.c
 
 // ============================================================
 // String Output
@@ -40,18 +47,30 @@ void cm_print_string(const char* str) {
     }
 }
 
+// {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
+// （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
 void cm_println_string(const char* str) {
     if (str) {
-        char* unescaped = cm_unescape_braces(str);
-        if (unescaped) {
-            size_t len = wasm_strlen(unescaped);
-            wasm_write_stdout(unescaped, len);
-        } else {
-            size_t len = wasm_strlen(str);
-            wasm_write_stdout(str, len);
-        }
+        size_t len = wasm_strlen(str);
+        wasm_write_stdout(str, len);
     }
     wasm_write_stdout("\n", 1);
+}
+
+// ============================================================
+// 標準エラー出力（eprint/eprintln）
+// ============================================================
+// 引数の文字列値をそのまま書き出す（補間・波括弧のエスケープは呼び出し側の文字列値の生成時に処理済み）
+void cm_eprint_string(const char* str) {
+    if (str) {
+        size_t len = wasm_strlen(str);
+        wasm_write_stderr(str, len);
+    }
+}
+
+void cm_eprintln_string(const char* str) {
+    cm_eprint_string(str);
+    wasm_write_stderr("\n", 1);
 }
 
 // ============================================================

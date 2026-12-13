@@ -36,6 +36,32 @@ bool is_generic_param_of(const hir::TypePtr& t, const hir::HirFunction* callee) 
     return false;
 }
 
+// 型ツリーが置換表の型パラメータを含むか（ast::substitute_type_paramsと同じく名前一致のノードを置換対象とみなす）
+bool tree_mentions_subst_param(const hir::TypePtr& t,
+                               const std::unordered_map<std::string, hir::TypePtr>& subst) {
+    if (!t) {
+        return false;
+    }
+    if (!t->name.empty() && subst.count(t->name) > 0) {
+        return true;
+    }
+    if (tree_mentions_subst_param(t->element_type, subst) ||
+        tree_mentions_subst_param(t->return_type, subst)) {
+        return true;
+    }
+    for (const auto& a : t->type_args) {
+        if (tree_mentions_subst_param(a, subst)) {
+            return true;
+        }
+    }
+    for (const auto& p : t->param_types) {
+        if (tree_mentions_subst_param(p, subst)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 // パラメータ型と実引数型の構造的単一化。
@@ -173,6 +199,110 @@ std::string Monomorphization::make_specialized_name(
         return base_name.substr(0, pos) + args_str + base_name.substr(end_pos + 1);
     }
     return base_name + args_str;
+}
+
+// 特殊化クローン内の呼び出し名に埋め込まれた型パラメータ（クローン元の総称本体の型パラメータ）を型ツリーとして置換する。
+// 名前の部分文字列置換では山括弧内のネスト引数（Box<Box<T>>）や長さ接頭辞付きの$エンコード名（Box$1$1$T）を書き換えられない。
+// そのため引数部分を型ツリーへ復元し、substitute_type_treeで置換してから名前生成の終端（make_specialized_name・arg_symbol_key）で組み直す。
+// 復元したツリーは名前の組み直しにだけ使い、特殊化の型引数は従来どおり次パスのスキャンがdecode_type_nameで書き換え後の名前から復元する
+std::string Monomorphization::substitute_callee_type_params(
+    const std::string& callee,
+    const std::unordered_map<std::string, hir::TypePtr>& type_subst) const {
+    if (callee.empty() || type_subst.empty()) {
+        return callee;
+    }
+
+    // 表示形 Base<args>__suffix（静的メソッド呼び出しBox<T>::make等。Baseはフラット区切り__を含まない素の基底名）
+    const size_t lt = callee.find('<');
+    if (lt != std::string::npos && lt > 0 && callee.substr(0, lt).find("__") == std::string::npos) {
+        // 先頭の'<'に対応する'>'を山括弧の深さで探す
+        size_t gt = std::string::npos;
+        int depth = 0;
+        for (size_t i = lt; i < callee.size(); ++i) {
+            if (callee[i] == '<') {
+                ++depth;
+            } else if (callee[i] == '>' && --depth == 0) {
+                gt = i;
+                break;
+            }
+        }
+        // make_specialized_nameは最初の">__"を型引数部の終端とみなすため、対応する'>'と一致する場合のみ組み直す
+        if (gt == std::string::npos || callee.compare(gt + 1, 2, "__") != 0 ||
+            callee.find(">__") != gt) {
+            return callee;
+        }
+        std::vector<hir::TypePtr> args;
+        bool changed = false;
+        for (const auto& s : split_type_args(callee.substr(lt + 1, gt - lt - 1))) {
+            auto arg = decode_type_name(s);
+            if (!arg) {
+                return callee;
+            }
+            if (tree_mentions_subst_param(arg, type_subst)) {
+                arg = substitute_type_tree(arg, type_subst);
+                changed = true;
+            }
+            args.push_back(std::move(arg));
+        }
+        if (!changed) {
+            return callee;
+        }
+        // 特殊化シンボル名（Box<T>__make → Box__int__make、Box<Box<T>>__make → Box__Box$1$3$int__make）
+        return make_specialized_name(callee, args);
+    }
+
+    // フラット形 Base__k1__k2__method / T__method: __区切りの各セグメント（末尾のメソッド名を除く）を置換する
+    std::vector<std::string> segs;
+    size_t pos = 0;
+    while (true) {
+        const size_t next = callee.find("__", pos);
+        if (next == std::string::npos) {
+            segs.push_back(callee.substr(pos));
+            break;
+        }
+        segs.push_back(callee.substr(pos, next - pos));
+        pos = next + 2;
+    }
+    if (segs.size() < 2) {
+        return callee;
+    }
+    bool changed = false;
+    for (size_t i = 0; i + 1 < segs.size(); ++i) {
+        auto& seg = segs[i];
+        if (seg.empty()) {
+            continue;
+        }
+        // 型パラメータそのもののセグメント（Box__T__get・T__method）
+        // 先頭セグメントは受け手型の関数名接頭辞なので、総称構造体への束縛は関数名ドメインへ変換する（MBox$1$3$int → MBox__int）
+        auto it = type_subst.find(seg);
+        if (it != type_subst.end()) {
+            const std::string key = arg_symbol_key(it->second);
+            seg = i == 0 ? ast::typekey::spec_fn_prefix(key) : key;
+            changed = true;
+            continue;
+        }
+        // 型パラメータを内側に持ち得る符号化セグメント（$エンコード名・$派生型・ptr_・表示形）だけを復号して置換する
+        const bool display_form = seg.find('<') != std::string::npos;
+        if (!display_form && seg.find('$') == std::string::npos && seg.rfind("ptr_", 0) != 0) {
+            continue;
+        }
+        // arg_symbol_key規約のキーはtypekeyで復号し（$A配列・$R参照・$Uユニオン・$エンコード名）、名前のみで残るptr_のリーフは正準化でポインタへ戻す
+        auto t = display_form ? decode_type_name(seg)
+                              : normalize_spec_arg_tree(ast::typekey::decode_type_key(seg));
+        if (!t || !tree_mentions_subst_param(t, type_subst)) {
+            continue;
+        }
+        seg = arg_symbol_key(substitute_type_tree(t, type_subst));
+        changed = true;
+    }
+    if (!changed) {
+        return callee;
+    }
+    std::string out = segs[0];
+    for (size_t i = 1; i < segs.size(); ++i) {
+        out += "__" + segs[i];
+    }
+    return out;
 }
 
 // ジェネリック関数呼び出しをスキャンし、特殊化要求（型引数ツリー+呼び出しサイト）を収集する

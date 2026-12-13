@@ -1,0 +1,13 @@
+// キャプチャ付きクロージャを保持する変数を三項演算子で選んで呼び出すことを拒否する（分岐ごとに直接呼び出せば動く）
+import std::io::println;
+
+int main() {
+    int a = 7;
+    bool c = true;
+    const int*(int) add = (int x) => { return x + a; };
+    const int*(int) sub = (int x) => { return x - a; };
+    int direct = c ? add(10) : sub(10);
+    int v = (c ? add : sub)(10);
+    println("direct={direct} v={v}");
+    return 0;
+}

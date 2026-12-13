@@ -138,6 +138,35 @@ class TypeChecker {
     bool check_constraint(const std::string& type_param, const ast::TypePtr& arg_type,
                           const ast::GenericParam& constraint);
 
+    // 総称呼び出しの型パラメータ束縛（generic/binding.cpp）。
+    // typesは型パラメータ名→束縛型、sourcesは束縛元の実引数添字（明示型引数・レシーバ型由来は-1）
+    struct GenericBinding {
+        std::unordered_map<std::string, ast::TypePtr> types;
+        std::unordered_map<std::string, int> sources;
+    };
+    // 総称呼び出しの実引数から型パラメータを構造的単一化で推論する（束縛済みの型パラメータは照合のみ）。
+    // 型が文脈で決まる数値リテラル・nullの実引数は、他の実引数で束縛が決まらない型パラメータにだけ使う。
+    // 期待型で決まる複合リテラル（無名構造体リテラル・リテラルだけの配列リテラル）は、仮引数型の型パラメータが束縛済みなら置換した仮引数型で推論し直してarg_typesを更新する。
+    // ネスト位置（T*・T[]・Box<T>・関数ポインタのシグネチャ）の束縛矛盾はここで診断し、診断した実引数をdiagnosedへ記録する（診断したらtrueを返す）
+    bool infer_generic_bindings(const std::string& callee, bool is_method,
+                                const std::vector<std::string>& type_params,
+                                const std::vector<ast::TypePtr>& param_types,
+                                const std::vector<ast::ExprPtr>& args,
+                                std::vector<ast::TypePtr>& arg_types, GenericBinding& binding,
+                                std::vector<bool>& diagnosed);
+    // 束縛で置換した仮引数型と実引数型の整合を検査する。
+    // 型パラメータへ直接渡る実引数は暗黙変換（数値・ユニオン構築・固定長配列からスライス・nullからポインタ）の変換Castで束縛型へ揃え、単相化の推論とコード生成が同じ型を見るようにする（型エラーを診断したらtrueを返す）
+    bool check_generic_call_args(const std::string& callee, bool is_method,
+                                 const std::vector<std::string>& type_params,
+                                 const std::vector<ast::TypePtr>& param_types,
+                                 std::vector<ast::ExprPtr>& args,
+                                 const std::vector<ast::TypePtr>& arg_types,
+                                 const GenericBinding& binding, const std::vector<bool>& diagnosed);
+    // 型パラメータ束縛としての同一型か（typedef解決後の構造一致。プリミティブはkind一致で値enum等の名前違いを同一視する）
+    bool same_binding_type(const ast::TypePtr& a, const ast::TypePtr& b);
+    // 型が外側の総称文脈（総称関数本体・implブロック）の型パラメータを含むか
+    bool mentions_context_type_param(const ast::TypePtr& type) const;
+
     // ============================================================
     // 自動実装 (auto_impl.cpp)
     // ============================================================
@@ -206,6 +235,9 @@ class TypeChecker {
     // 場所式（変数・フィールド・要素参照）のコピーのみ対象で、move式・一時値は対象外。通常は警告、--strict（check/lint）ではエラーへ昇格する
     void check_dtor_copy_policy(const ast::TypePtr& source_type, const ast::Expr* value_expr,
                                 Span span);
+    // ラムダのキャプチャによるdtor持ち構造体の暗黙コピー診断（受理サイトの暗黙コピーと同じく通常は警告、--strictではエラー）。
+    // selfはレシーバへのポインタの借用でコピーではないため対象外
+    void check_dtor_capture_policy(const std::string& name, const ast::TypePtr& type, Span span);
     std::vector<std::string> extract_format_variables(const std::string& format_str);
 
     // 文字列リテラルの補間プレースホルダを一度だけ実ASTへ脱糖する（第4段b）。

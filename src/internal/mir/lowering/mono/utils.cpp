@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -123,10 +124,10 @@ MirStatementPtr clone_statement(const MirStatementPtr& stmt) {
     return result;
 }
 
-// ヘルパー関数：型置換マップを使ってMirTerminatorをクローンし、メソッド呼び出しを書き換え
+// ヘルパー関数：MirTerminatorをクローンし、呼び出し先の関数名をrename_calleeで書き換える
 MirTerminatorPtr clone_terminator_with_subst(
     const MirTerminatorPtr& term,
-    const std::unordered_map<std::string, std::string>& type_name_subst) {
+    const std::function<std::string(const std::string&)>& rename_callee) {
     if (!term)
         return nullptr;
 
@@ -154,31 +155,14 @@ MirTerminatorPtr clone_terminator_with_subst(
                 cloned_args.push_back(clone_operand(arg));
             }
 
-            // 関数名を書き換え（T__method -> ConcreteType__method, Base__T__method ->
-            // Base__int__method）
+            // 呼び出し先の関数名を書き換える（Box<T>__make -> Box__int__make、Box__T__get -> Box__int__get 等）
             auto cloned_func = clone_operand(call_data.func);
-            if (cloned_func && cloned_func->kind == MirOperand::FunctionRef) {
+            if (cloned_func && cloned_func->kind == MirOperand::FunctionRef && rename_callee) {
                 auto& func_name = std::get<std::string>(cloned_func->data);
-                // 関数名内のすべての型パラメータを置換
-                for (const auto& [type_param, concrete_type] : type_name_subst) {
-                    // パターン1: 先頭の "TypeParam__method" -> "ConcreteType__method"
-                    std::string prefix = type_param + "__";
-                    if (func_name.find(prefix) == 0) {
-                        func_name = concrete_type + func_name.substr(type_param.length());
-                        debug_msg("MONO", "Rewriting method call (prefix): " + type_param +
-                                              "__* -> " + func_name);
-                        continue;
-                    }
-                    // パターン2: 途中の "__TypeParam__" -> "__ConcreteType__"
-                    std::string mid_pattern = "__" + type_param + "__";
-                    size_t pos = func_name.find(mid_pattern);
-                    while (pos != std::string::npos) {
-                        func_name = func_name.substr(0, pos) + "__" + concrete_type + "__" +
-                                    func_name.substr(pos + mid_pattern.length());
-                        debug_msg("MONO", "Rewriting method call (mid): __" + type_param +
-                                              "__ -> __" + concrete_type + "__");
-                        pos = func_name.find(mid_pattern, pos + concrete_type.length() + 4);
-                    }
+                std::string renamed = rename_callee(func_name);
+                if (renamed != func_name) {
+                    debug_msg("MONO", "Rewriting call name: " + func_name + " -> " + renamed);
+                    func_name = std::move(renamed);
                 }
             }
 

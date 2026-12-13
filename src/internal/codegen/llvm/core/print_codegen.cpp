@@ -248,8 +248,9 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
                 "cm_format_bool",
                 llvm::FunctionType::get(ctx.getPtrType(), {ctx.getI8Type()}, false));
             auto boolStr = builder->CreateCall(formatFunc, {boolVal});
+            // 表示文字列（true/false）は文字列と同じく幅・整列・フィルを適用する（既定は左詰め）
             auto replaceFunc = module->getOrInsertFunction(
-                "cm_format_replace",
+                "cm_format_replace_string",
                 llvm::FunctionType::get(ctx.getPtrType(), {ctx.getPtrType(), ctx.getPtrType()},
                                         false));
             return builder->CreateCall(replaceFunc, {currentStr, boolStr});
@@ -264,8 +265,9 @@ llvm::Value* MIRToLLVM::generateFormatReplace(llvm::Value* currentStr, llvm::Val
                 "cm_format_char",
                 llvm::FunctionType::get(ctx.getPtrType(), {ctx.getI8Type()}, false));
             auto charStr = builder->CreateCall(formatFunc, {charVal});
+            // charは1文字の文字列として幅・整列・フィルを適用する（既定は左詰め、:cは値そのものなので変化なし）
             auto replaceFunc = module->getOrInsertFunction(
-                "cm_format_replace",
+                "cm_format_replace_string",
                 llvm::FunctionType::get(ctx.getPtrType(), {ctx.getPtrType(), ctx.getPtrType()},
                                         false));
             return builder->CreateCall(replaceFunc, {currentStr, charStr});

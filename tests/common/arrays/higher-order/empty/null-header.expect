@@ -1,0 +1,4 @@
+len=0 map=0 filter=0 reduce=9
+some=false every=true findIndex=-1 indexOf=-1
+sortBy=0 eq=true
+str indexOf=-1 includes=false len=0

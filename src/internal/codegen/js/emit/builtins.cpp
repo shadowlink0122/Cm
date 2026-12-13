@@ -218,6 +218,17 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "console.log(String.fromCharCode(" + argStrs[0] + "))";
     }
 
+    // 標準エラー出力（eprint/eprintln）: 改行付きはconsole.error、改行なしはprintと同じくprocess.stderrへ書き込む
+    if (name == "cm_eprintln_string") {
+        if (argStrs.empty()) {
+            return "console.error()";
+        }
+        return "console.error(" + argStrs[0] + ")";
+    }
+    if (name == "cm_eprint_string" && argStrs.size() >= 1) {
+        return "process.stderr.write(String(" + argStrs[0] + "))";
+    }
+
     if (name == "cm_println_format" || name == "cm_print_format") {
         if (argStrs.size() >= 2) {
             std::string format = argStrs[0];
@@ -260,14 +271,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "void 0";
     }
 
-    // StringBuilder（H9第1段）: ハンドルを{parts: [], n: 長さ}オブジェクトへ写像する。
+    // StringBuilder: ハンドルを{parts: [], n: UTF-8バイト長}オブジェクトへ写像する。
     // partsへのpush + 最後のjoinで償却O(1)追記になる。destroyはGC管理のためno-op
     if (name == "cm_sb_create") {
         return "({ parts: [], n: 0 })";
     }
     if (name == "cm_sb_append" && argStrs.size() >= 2) {
-        return "((h, s) => { h.parts.push(s); h.n += String(s).length; })(" + argStrs[0] + ", " +
-               argStrs[1] + ")";
+        // len()の契約はnative/wasmランタイムやbyte_len()と同じUTF-8バイト長なので、UTF-16コード単位数を返すString.lengthではなく__cm_utf8_lenで加算する
+        return "((h, s) => { h.parts.push(s); h.n += __cm_utf8_len(String(s)); })(" + argStrs[0] +
+               ", " + argStrs[1] + ")";
     }
     if (name == "cm_sb_to_string" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + ").parts.join(\"\")";
@@ -503,7 +515,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").filter(" + argStrs[2] + ")";
     }
     if (name == "__builtin_array_slice" && argStrs.size() >= 5) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[3] + ", " + argStrs[4] + ")";
+        // 固定配列のスライスはランタイムもArray.prototype.sliceと同じ負添字の意味論のため直結し、long由来のBigInt添字だけNumberへ正規化する
+        return "__cm_unwrap(" + argStrs[0] + ").slice(Number(" + argStrs[3] + "), Number(" +
+               argStrs[4] + "))";
     }
     if (name == "__builtin_array_reverse" && argStrs.size() >= 1) {
         return "[...__cm_unwrap(" + argStrs[0] + ")].reverse()";
@@ -627,9 +641,16 @@ static std::string emitBuiltinCallExact(const std::string& name,
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
         return "({__arr: __cm_unwrap(" + argStrs[0] + "), __idx: " + argStrs[1] + "})";
     }
+    if (name == "cm_slice_elem_ptr_for_load" && argStrs.size() >= 3) {
+        // 読み用要素ポインタ: 範囲外・負添字は第3引数のサンクで作ったゼロ値の要素を指し、構造体等のblob要素もゼロ値を読む
+        return "__cm_slice_load_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
+    }
     if (name == "cm_slice_elem_ptr_for_store" && argStrs.size() >= 2) {
-        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない
-        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
+        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない。
+        // 第3引数のゼロ値サンクで代替要素を用意し、構造体要素のメンバ格納も無害なno-opにする
+        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] +
+               (argStrs.size() >= 3 ? ", " + argStrs[2] : std::string()) + ")";
     }
     if (name == "cm_slice_subslice_ref_for_store" && argStrs.size() >= 2) {
         // 格納経路の内側スライス参照: 範囲外は使い捨ての空配列へ吸収する
@@ -651,7 +672,8 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").pop()";
     }
     if (name == "cm_slice_delete" && argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ").splice(" + argStrs[1] + ", 1)";
+        // 範囲外・負添字のno-opとBigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_delete(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
     }
     if (name == "cm_slice_clear" && argStrs.size() >= 1) {
         return "(__cm_unwrap(" + argStrs[0] + ").length = 0)";
@@ -663,7 +685,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").length";
     }
     if (name == "cm_slice_subslice" && argStrs.size() >= 3) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 終端省略の-1・範囲クランプ・BigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_subslice(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
     }
     if ((name == "cm_slice_set_i32" || name == "cm_slice_set_i64" || name == "cm_slice_set_f32" ||
          name == "cm_slice_set_ptr") &&

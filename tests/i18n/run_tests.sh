@@ -94,11 +94,19 @@ run_case non-export-helper-ok     "$CM" check "$DIR/non_export_helper/main_ok.cm
 run_case h6-check-warn-en   "$CM" check "$DIR/h6_strict_promotion.cm"
 run_case h6-strict-error-en "$CM" check --strict "$DIR/h6_strict_promotion.cm"
 run_case h6-strict-error-ja "$CM" check --strict --lang=ja "$DIR/h6_strict_promotion.cm"
+# return網羅の警告はcheck/lintに限らずrun/compileでも表示する（エラーにはしない）
+run_case h6-run-warn-en     "$CM" run "$DIR/h6_strict_promotion.cm"
+run_case h6-run-warn-ja     "$CM" run --lang=ja "$DIR/h6_strict_promotion.cm"
+run_case h6-compile-warn-en "$CM" compile --target=js "$DIR/h6_strict_promotion.cm" -o /dev/null
 
 # ---------- 縮小/符号変化の暗黙変換診断と--strictエラー昇格（Z5） ----------
 run_case z5-check-warn-en   "$CM" check "$DIR/z5_narrowing.cm"
 run_case z5-strict-error-en "$CM" check --strict "$DIR/z5_narrowing.cm"
 run_case z5-strict-error-ja "$CM" check --strict --lang=ja "$DIR/z5_narrowing.cm"
+
+# ---------- 総称呼び出しの型パラメータ束縛の矛盾診断 ----------
+run_case conflicting-type-param-en "$CM" check "$DIR/conflicting_type_param.cm"
+run_case conflicting-type-param-ja "$CM" check --lang=ja "$DIR/conflicting_type_param.cm"
 
 # ---------- for-inイテレータプロトコル検査（Q1） ----------
 run_case q1-forin-iter-en "$CM" check "$DIR/q1_forin_iterator.cm"
@@ -153,6 +161,14 @@ run_case r14-platform-typo "$CM" run "$DIR/r14_platform_typo.cm"
 # ---------- SV構文のnative流入への専用診断（R14） ----------
 run_case r14-sv-construct-en "$CM" check "$DIR/r14_sv_construct.cm"
 run_case r14-sv-construct-ja "$CM" check --lang=ja "$DIR/r14_sv_construct.cm"
+
+# ---------- 標準エラー出力の組み込み（eprint/eprintln）の引数型診断 ----------
+run_case eprintln-type-mismatch-en "$CM" check "$DIR/eprintln_type_mismatch.cm"
+run_case eprintln-type-mismatch-ja "$CM" check --lang=ja "$DIR/eprintln_type_mismatch.cm"
+
+# ---------- 呼び出し式の診断位置（import先ファイルの先頭でなく呼び出し箇所を指す） ----------
+run_case call-not-function-en "$CM" check "$DIR/call_not_function.cm"
+run_case call-not-function-ja "$CM" check --lang=ja "$DIR/call_not_function.cm"
 
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd

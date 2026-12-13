@@ -1,0 +1,59 @@
+// return漏れ経路のスカラ戻り値は全バックエンドで型のゼロ値（boolはfalse、数値は0）になる
+import std::io::println;
+
+bool positive(int x) {
+    if (x > 0) {
+        return true;
+    }
+}
+
+int count(int x) {
+    if (x > 0) {
+        return 5;
+    }
+}
+
+long wide(int x) {
+    if (x > 0) {
+        return 5;
+    }
+}
+
+double ratio(int x) {
+    if (x > 0) {
+        return 1.5;
+    }
+}
+
+struct Pt {
+    int x;
+}
+
+// 演算子実装のreturn漏れも同じゼロ値になる
+impl Pt for Eq {
+    operator bool ==(Pt other) {
+        if (self.x == other.x) {
+            return true;
+        }
+    }
+}
+
+int main() {
+    bool b = positive(-1);
+    println("b={b}");
+    println("not b={!b}");
+    int c = count(-1);
+    println("c={c}");
+    long w = wide(-1);
+    long w2 = w + 1;
+    println("w={w} w2={w2}");
+    double r = ratio(-1);
+    println("r={r}");
+    Pt p = Pt{x: 1};
+    Pt q = Pt{x: 2};
+    bool eq = p == q;
+    println("eq={eq}");
+    bool same = p == p;
+    println("same={same}");
+    return 0;
+}

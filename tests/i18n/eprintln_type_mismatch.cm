@@ -1,0 +1,6 @@
+import std::io::eprintln;
+
+int main() {
+    eprintln(42);
+    return 0;
+}

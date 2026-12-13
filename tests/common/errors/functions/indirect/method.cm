@@ -1,0 +1,20 @@
+//! platform: !js|ts|sv
+// メソッド呼び出しが返す関数ポインタの直接呼び出しは native/jit/wasm では未対応の診断になる（変数へ束ねれば動く）
+// 従来は被呼び出し式が型検査されず、未解決シンボル（<error>__getf）のリンクエラーになっていた
+import std::io::println;
+
+int dbl(int x) { return x * 2; }
+
+struct Maker {
+    int k;
+}
+
+impl Maker {
+    int*(int) getf() { return dbl; }
+}
+
+int main() {
+    Maker m = Maker{k: 1};
+    println(m.getf()(10));
+    return 0;
+}

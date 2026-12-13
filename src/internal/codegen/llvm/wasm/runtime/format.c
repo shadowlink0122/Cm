@@ -1519,8 +1519,8 @@ char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
     // printfの%.Neと同じ半偶数丸めの指数表記を正確な10進展開から生成する（
     // 従来は反復スケーリング+0.5加算の近似丸めで、指数は2桁固定のため|exp|>=100が壊れていた）
     int frac_digits = (precision < 0) ? 6 : precision;
-    if (frac_digits > 40)
-        frac_digits = 40;  // バッファ保護（実用域を十分覆う）
+    if (frac_digits > 60)
+        frac_digits = 60;  // バッファ保護（native・jsと同じ上限にして出力を揃える）
     char* buffer = (char*)wasm_alloc(64 + (size_t)frac_digits);
     if (value != value) {
         buffer[0] = 'n'; buffer[1] = 'a'; buffer[2] = 'n'; buffer[3] = 0;
@@ -1539,7 +1539,7 @@ char* cm_format_double_exp_prec(double value, int precision, int uppercase) {
         buffer[ilen] = 0;
         return buffer;
     }
-    static char digits[48];
+    static char digits[64];
     int exp10 = 0;
     if (value == 0.0) {
         for (int i = 0; i <= frac_digits; ++i)
@@ -1595,109 +1595,11 @@ char* cm_format_double_EXP(double value) {
 
 // ============================================================
 // 数値書式指定子の一元適用（R20: nativeのcm_apply_numeric_specと同一規則）
+// 指定子の解析・幅と整列・:cの文字変換はnativeと共通のコアに一本化し、jsランタイムの__cm_formatと同一規則にする
 // ============================================================
 void cm_string_free(char* str);
 
-// spec文字列（\"{...}\"内のコロン以降・コロン含む）から末尾の型文字を返す
-static char wasm_spec_type_char(const char* specifier) {
-    if (!specifier || specifier[0] != ':')
-        return 0;
-    size_t len = 0;
-    while (specifier[len])
-        len++;
-    char c = specifier[len - 1];
-    if (c == 'x' || c == 'X' || c == 'b' || c == 'o' || c == 'e' || c == 'E' || c == 'f' ||
-        c == 'c')
-        return c;
-    return 0;
-}
-
-// specの精度（\".N\"）を返す（無ければ-1）
-static int wasm_spec_precision(const char* specifier) {
-    if (!specifier)
-        return -1;
-    const char* p = specifier;
-    while (*p && *p != '.')
-        p++;
-    if (*p != '.')
-        return -1;
-    p++;
-    int prec = 0;
-    while (*p >= '0' && *p <= '9') {
-        prec = prec * 10 + (*p - '0');
-        p++;
-    }
-    return prec;
-}
-
-// 幅・整列・ゼロ埋めを変換済み値文字列へ適用する（数値の既定整列は右詰め・ゼロ埋め負数は符号保持）
-static char* wasm_apply_numeric_spec(const char* specifier, char* base_value) {
-    if (!base_value || !specifier || specifier[0] != ':')
-        return base_value;
-    const char* p = specifier + 1;
-    char align = 0;
-    char fill = ' ';
-    int width = 0;
-    if (*p == '<' || *p == '>' || *p == '^') {
-        align = *p;
-        p++;
-    } else if (*p && (p[1] == '<' || p[1] == '>' || p[1] == '^')) {
-        fill = *p;
-        align = p[1];
-        p += 2;
-    }
-    if (*p == '0' && p[1] >= '0' && p[1] <= '9') {
-        fill = '0';
-        if (!align)
-            align = '>';
-        p++;
-    }
-    while (*p >= '0' && *p <= '9') {
-        width = width * 10 + (*p - '0');
-        p++;
-    }
-    if (width <= 0)
-        return base_value;
-    size_t len = 0;
-    while (base_value[len])
-        len++;
-    if ((size_t)width <= len)
-        return base_value;
-    if (!align)
-        align = '>';
-    char* padded = cm_str_alloc(width);
-    if (!padded)
-        return base_value;
-    size_t pad = (size_t)width - len;
-    if (align == '<') {
-        for (size_t i = 0; i < len; i++)
-            padded[i] = base_value[i];
-        for (size_t i = len; i < (size_t)width; i++)
-            padded[i] = fill;
-    } else if (align == '^') {
-        size_t lp = pad / 2;
-        for (size_t i = 0; i < lp; i++)
-            padded[i] = fill;
-        for (size_t i = 0; i < len; i++)
-            padded[lp + i] = base_value[i];
-        for (size_t i = lp + len; i < (size_t)width; i++)
-            padded[i] = fill;
-    } else if (fill == '0' && base_value[0] == '-') {
-        padded[0] = '-';
-        for (size_t i = 1; i <= pad; i++)
-            padded[i] = '0';
-        for (size_t i = 1; i < len; i++)
-            padded[pad + i] = base_value[i];
-    } else {
-        for (size_t i = 0; i < pad; i++)
-            padded[i] = fill;
-        for (size_t i = 0; i < len; i++)
-            padded[pad + i] = base_value[i];
-    }
-    padded[width] = '\0';
-    cm_string_free(base_value);
-    return padded;
-}
+#include "../../../common/runtime/format/spec.inc"
 
 // \"{...}\"のコロン以降（コロン含む）をbufへ抽出する
 static void wasm_extract_specifier(const char* format, size_t start, size_t end, char* buf,
@@ -2048,18 +1950,10 @@ char* cm_format_replace_int(const char* format, int value) {
         }
     }
 
-    // フォーマット指定子を抽出
-    char spec = extract_format_spec(format, start, end);
-    
-    // 指定子に応じた値の文字列化（幅・整列・ゼロ埋めはwasm_apply_numeric_specで一元適用。R20）
+    // 指定子に応じた値の文字列化（型文字は正準解析で取り出し、幅・整列・ゼロ埋めはcm_apply_numeric_specで一元適用する。R20）
     char specifier[32];
     wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
-    // 型文字は末尾から取り直す（":8x"等の幅+基数複合はextract_format_specでは拾えない）
-    {
-        char tc = wasm_spec_type_char(specifier);
-        if (tc)
-            spec = tc;
-    }
+    char spec = cm_spec_type_char(specifier);
 
     char* value_str;
     switch (spec) {
@@ -2076,15 +1970,15 @@ char* cm_format_replace_int(const char* format, int value) {
             value_str = cm_format_int_octal((long long)(unsigned int)value);
             break;
         case 'c':
-            // 文字変換（:cはjsのみ対応だった。ASCII域を想定）
-            value_str = cm_format_char((char)value);
+            // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+            value_str = cm_format_codepoint((long long)value);
             break;
         default:
             value_str = cm_format_int(value);
             break;
     }
 
-    char* formatted_value = wasm_apply_numeric_spec(specifier, value_str);
+    char* formatted_value = cm_apply_numeric_spec(specifier, value_str);
 
     // 置換は共通のcm_format_replaceへ委譲する（R24の波括弧エスケープを共有）
     return cm_format_replace(format, formatted_value);
@@ -2128,10 +2022,12 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
         }
     }
 
-    // フォーマット指定子を抽出
-    char spec = extract_format_spec(format, start, end);
-    
-    // 指定子に応じた値の文字列化
+    // 指定子に応じた値の文字列化（型文字は正準解析で取り出し、幅・整列・ゼロ埋めはcm_apply_numeric_specで一元適用する。R20）
+    // 従来は':'直後の1文字だけで分岐していたため、":8x"等の幅+基数複合と幅指定がuintで無視されていた
+    char specifier[32];
+    wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
+    char spec = cm_spec_type_char(specifier);
+
     char* value_str;
     switch (spec) {
         case 'x':
@@ -2147,15 +2043,18 @@ char* cm_format_replace_uint(const char* format, unsigned int value) {
             value_str = cm_format_int_octal((long long)value);
             break;
         case 'c':
-            // 文字変換（ASCII域を想定）
-            value_str = cm_format_char((char)value);
+            // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+            value_str = cm_format_codepoint((long long)value);
             break;
         default:
             value_str = cm_format_uint(value);
             break;
     }
-    
-    return cm_format_replace(format, value_str);
+    value_str = cm_apply_numeric_spec(specifier, value_str);
+
+    char* result = cm_format_replace(format, value_str);
+    cm_string_free(value_str);
+    return result;
 }
 
 // ポインタ専用のフォーマット関数（デフォルトで10進数表示）
@@ -2272,18 +2171,10 @@ char* cm_format_replace_long(const char* format, long long value) {
         }
     }
 
-    // フォーマット指定子を抽出
-    char spec = extract_format_spec(format, start, end);
-
-    // 指定子に応じた値の文字列化（幅・整列・ゼロ埋めも適用。R20）
+    // 指定子に応じた値の文字列化（型文字は正準解析で取り出し、幅・整列・ゼロ埋めも適用する。R20）
     char specifier[32];
     wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
-    // 型文字は末尾から取り直す（":8x"等の幅+基数複合対応）
-    {
-        char tc = wasm_spec_type_char(specifier);
-        if (tc)
-            spec = tc;
-    }
+    char spec = cm_spec_type_char(specifier);
 
     char* value_str;
     switch (spec) {
@@ -2301,14 +2192,14 @@ char* cm_format_replace_long(const char* format, long long value) {
             value_str = cm_format_int_octal(value);
             break;
         case 'c':
-            // 文字変換（ASCII域を想定）
-            value_str = cm_format_char((char)value);
+            // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+            value_str = cm_format_codepoint(value);
             break;
         default:
             value_str = cm_format_long(value);
             break;
     }
-    value_str = wasm_apply_numeric_spec(specifier, value_str);
+    value_str = cm_apply_numeric_spec(specifier, value_str);
 
     return cm_format_replace(format, value_str);
 }
@@ -2352,16 +2243,10 @@ char* cm_format_replace_ulong(const char* format, unsigned long long value) {
         }
     }
 
-    char spec = extract_format_spec(format, start, end);
-
+    // 型文字は正準解析で取り出す（":8x"等の幅+基数複合対応）
     char specifier[32];
     wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
-    // 型文字は末尾から取り直す（":8x"等の幅+基数複合対応）
-    {
-        char tc = wasm_spec_type_char(specifier);
-        if (tc)
-            spec = tc;
-    }
+    char spec = cm_spec_type_char(specifier);
 
     char* value_str;
     switch (spec) {
@@ -2379,14 +2264,14 @@ char* cm_format_replace_ulong(const char* format, unsigned long long value) {
             value_str = cm_format_int_octal((long long)value);
             break;
         case 'c':
-            // 文字変換（ASCII域を想定）
-            value_str = cm_format_char((char)value);
+            // 文字コードをUTF-8の1文字へ変換する（範囲外はU+FFFD）
+            value_str = cm_format_codepoint(value > 0x10FFFFULL ? -1LL : (long long)value);
             break;
         default:
             value_str = cm_format_ulong(value);
             break;
     }
-    value_str = wasm_apply_numeric_spec(specifier, value_str);
+    value_str = cm_apply_numeric_spec(specifier, value_str);
 
     return cm_format_replace(format, value_str);
 }
@@ -2429,35 +2314,12 @@ char* cm_format_replace_double(const char* format, double value) {
         }
     }
 
-    // フォーマット指定子を抽出（精度も含む）
-    // 例: ":e", ":E", ":.2" など
-    char spec = '\0';
-    int precision = -1;
-    
-    for (size_t i = start + 1; i < end; i++) {
-        if (format[i] == ':') {
-            // ':' の後を解析
-            size_t j = i + 1;
-            // 精度指定があるか確認 (例: .2)
-            if (j < end && format[j] == '.') {
-                j++;
-                precision = 0;
-                while (j < end && format[j] >= '0' && format[j] <= '9') {
-                    precision = precision * 10 + (format[j] - '0');
-                    j++;
-                }
-            }
-            // 型指定子があるか確認
-            if (j < end) {
-                spec = format[j];
-            }
-            break;
-        }
-    }
-    
     // 指定子に応じた値の文字列化（{pi:.2e}の精度つき指数・幅整列に対応。R20）
+    // 型文字と精度は正準解析で取り出す（':'直後の精度だけを見ると"{d:10.2}"の精度が無視される）
     char specifier[32];
     wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
+    char spec = cm_spec_type_char(specifier);
+    int precision = cm_spec_precision(specifier);
 
     char* value_str;
     switch (spec) {
@@ -2475,7 +2337,7 @@ char* cm_format_replace_double(const char* format, double value) {
             }
             break;
     }
-    value_str = wasm_apply_numeric_spec(specifier, value_str);
+    value_str = cm_apply_numeric_spec(specifier, value_str);
 
     return cm_format_replace(format, value_str);
 }
@@ -2483,7 +2345,8 @@ char* cm_format_replace_double(const char* format, double value) {
 char* cm_format_replace_float(const char* format, float value) {
     if (!format) return 0;
 
-    // 既定整形（指定子なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する
+    // 既定整形（型指定子・精度なし）のみfloat精度で整形し、指定子付きは桁数が明示されるためdouble整形へ委譲する（nativeと同一規則）。
+    // 幅・整列だけの指定（"{f:8}"）もfloat精度で整形してから幅を適用する
     size_t fmt_len = wasm_strlen(format);
     for (size_t i = 0; i < fmt_len; i++) {
         if (format[i] == '{') {
@@ -2492,12 +2355,22 @@ char* cm_format_replace_float(const char* format, float value) {
                 i++;
                 continue;
             }
-            for (size_t j = i + 1; j < fmt_len && format[j] != '}'; j++) {
-                if (format[j] == ':') {
-                    return cm_format_replace_double(format, (double)value);
+            size_t end = i;
+            for (size_t j = i + 1; j < fmt_len; j++) {
+                if (format[j] == '}') {
+                    end = j;
+                    break;
                 }
             }
-            break;
+            if (end == i)
+                break;
+            char specifier[32];
+            wasm_extract_specifier(format, i, end, specifier, sizeof(specifier));
+            char spec = cm_spec_type_char(specifier);
+            if (spec == 'e' || spec == 'E' || cm_spec_precision(specifier) >= 0)
+                return cm_format_replace_double(format, (double)value);
+            char* value_str = cm_apply_numeric_spec(specifier, cm_format_float(value));
+            return cm_format_replace(format, value_str);
         }
     }
 
@@ -2539,70 +2412,12 @@ char* cm_format_replace_string(const char* format, const char* value) {
         }
     }
     
-    // フォーマット指定子を解析 {:align width}
-    size_t placeholder_len = end - start + 1;
-    char align = '\0';
-    int width = 0;
-    char fill_char = ' ';
-    
-    // 指定子を解析
-    if (end > start + 1 && format[start + 1] == ':') {
-        size_t spec_start = start + 2;
-        
-        // アライメントとフィル文字をチェック
-        if (spec_start < end) {
-            // {:<width}, {:>width}, {:^width} または {:0>width}
-            char c = format[spec_start];
-            if (c == '<' || c == '>' || c == '^') {
-                align = c;
-                spec_start++;
-            } else if (spec_start + 1 < end && 
-                       (format[spec_start + 1] == '<' || 
-                        format[spec_start + 1] == '>' || 
-                        format[spec_start + 1] == '^')) {
-                fill_char = c;
-                align = format[spec_start + 1];
-                spec_start += 2;
-            }
-        }
-        
-        // 幅を解析
-        while (spec_start < end && format[spec_start] >= '0' && format[spec_start] <= '9') {
-            width = width * 10 + (format[spec_start] - '0');
-            spec_start++;
-        }
-    }
-    
-    // 幅指定がある場合
-    size_t val_len = wasm_strlen(value);
-    char* formatted_value;
-    
-    if (width > 0 && (size_t)width > val_len && align != '\0') {
-        formatted_value = cm_str_alloc(width);
-        size_t padding = width - val_len;
-        
-        if (align == '<') {
-            // 左揃え
-            for (size_t i = 0; i < val_len; i++) formatted_value[i] = value[i];
-            for (size_t i = val_len; i < (size_t)width; i++) formatted_value[i] = fill_char;
-        } else if (align == '>') {
-            // 右揃え
-            for (size_t i = 0; i < padding; i++) formatted_value[i] = fill_char;
-            for (size_t i = 0; i < val_len; i++) formatted_value[padding + i] = value[i];
-        } else if (align == '^') {
-            // 中央揃え
-            size_t left_pad = padding / 2;
-            for (size_t i = 0; i < left_pad; i++) formatted_value[i] = fill_char;
-            for (size_t i = 0; i < val_len; i++) formatted_value[left_pad + i] = value[i];
-            for (size_t i = left_pad + val_len; i < (size_t)width; i++) formatted_value[i] = fill_char;
-        }
-        formatted_value[width] = '\0';
-    } else {
-        formatted_value = cm_str_alloc(val_len);
-        for (size_t i = 0; i < val_len; i++) formatted_value[i] = value[i];
-        formatted_value[val_len] = '\0';
-    }
-    
+    // 幅・整列・フィルは文字列（char・boolの表示文字列を含む）にも適用し、幅はコードポイント数で数える（既定は左詰め）。
+    // 精度・型文字は文字列に適用できないため無視する（native・jsランタイムと同一規則）
+    char specifier[32];
+    wasm_extract_specifier(format, start, end, specifier, sizeof(specifier));
+    char* formatted_value = cm_apply_text_spec(specifier, value);
+
     // 置換は共通のcm_format_replaceへ委譲する（R24の波括弧エスケープを共有）
     return cm_format_replace(format, formatted_value);
 }

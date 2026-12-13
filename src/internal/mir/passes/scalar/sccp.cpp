@@ -728,7 +728,8 @@ std::optional<MirConstant> SparseConditionalConstantPropagation::eval_unary_op(
     if (auto* int_val = std::get_if<int64_t>(&operand.value)) {
         switch (op) {
             case MirUnaryOp::Neg:
-                result.value = const_eval::normalize_int(-*int_val, result.type);
+                result.value =
+                    const_eval::normalize_int(const_eval::wrapping_neg(*int_val), result.type);
                 return result;
             case MirUnaryOp::BitNot:
                 result.value = const_eval::normalize_int(~*int_val, result.type);

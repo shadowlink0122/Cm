@@ -1,0 +1,67 @@
+// 回帰: 型パラメータの束縛型へ実引数を暗黙変換して渡す（ユニオン構築・固定長配列からスライス・nullからポインタ・期待型で決まるリテラル）。旧: 変換されずにLLVM検証失敗やゴミ値になっていた
+import std::io::println;
+
+typedef IntOrStr = int | string;
+
+struct P {
+    int x;
+    int y;
+}
+
+<T> T second(T a, T b) {
+    return b;
+}
+
+<T> T* pick(T* a, T* b, bool first) {
+    if (first) {
+        return a;
+    }
+    return b;
+}
+
+<T> T pick2(T[] a, T[] b) {
+    return b[1];
+}
+
+<T> T tag(T a, P p) {
+    println("p={p.x},{p.y}");
+    return a;
+}
+
+int main() {
+    // ユニオンの束縛へintを変種として構築する
+    IntOrStr u = "s";
+    IntOrStr w = second(u, 42);
+    if (w is int) {
+        int iv = w as int;
+        println("union int={iv}");
+    }
+
+    // スライスの束縛へ固定長配列を実体化して渡す
+    int[] s = [1, 2];
+    int[3] fixed = [7, 8, 9];
+    int[] r = second(s, fixed);
+    println("slice len={r.len()} r0={r[0]} r2={r[2]}");
+
+    // ポインタの束縛へnullを渡す
+    int v = 5;
+    int* p = &v;
+    int* q = second(p, null);
+    int* q2 = second(null, p);
+    int* q3 = pick(p, null, false);
+    if (q == null && *q2 == 5 && q3 == null) {
+        println("null ok");
+    }
+
+    // リテラルだけの配列リテラルと無名構造体リテラルは、他の実引数で決まった型を期待型として推論する
+    long[] ls = [3000000000, 1];
+    long l2 = pick2(ls, [1, 3000000000]);
+    P pp = P{x: 5, y: 6};
+    P p2 = second(pp, {x: 1, y: 2});
+    println("l2={l2} p2={p2.x},{p2.y}");
+
+    // 型パラメータを含まない仮引数は仮引数型を期待型として実引数を推論する
+    int t = tag(3, {x: 1, y: 2});
+    println("t={t}");
+    return 0;
+}

@@ -12,8 +12,8 @@ run_single_test() {
     local backend_expect_file="${test_file%.cm}.expect.${BACKEND}"
     local error_expect_file="${test_file%.cm}.error"
     local backend_error_file="${test_file%.cm}.error.${BACKEND}"
-    local output_file="$TEMP_DIR/${category//\//_}_${test_name}.out"
-    local error_file="$TEMP_DIR/${category//\//_}_${test_name}.err"
+    local output_file="$TEMP_DIR/${category//\//+}+${test_name}.out"
+    local error_file="$TEMP_DIR/${category//\//+}+${test_name}.err"
     local is_error_test=false
 
     # テスト別タイムアウト: .timeoutファイルがあれば値を上書き
@@ -361,7 +361,7 @@ PY
         js)
             # JavaScriptバックエンドでコンパイルして実行
             # （カテゴリ・PID修飾: 同名テストや同時に走る別のrunner実行との衝突を防ぐ）
-            local js_file="$TEMP_DIR/js_${category//\//_}_${test_name}_$$.js"
+            local js_file="$TEMP_DIR/js_${category//\//+}+${test_name}_$$.js"
             rm -f "$js_file"
 
             # テストファイルのディレクトリに移動してコンパイル
