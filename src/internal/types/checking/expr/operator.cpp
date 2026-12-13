@@ -353,10 +353,48 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
         }
     }
 
-    auto ltype = infer_type(*binary.left);
+    // ==/!=の直接のオペランドに書いたペイロード付きバリアントの裸名は、enum値とのタグ比較として受理する（s == Opt::Some）
+    // 推論中のオペランドが識別子そのものである間だけ裸名の診断を外し、相手側が同じenumの値でなければ下で拒否する
+    const bool is_equality = binary.op == ast::BinaryOp::Eq || binary.op == ast::BinaryOp::Ne;
+    auto infer_operand = [&](ast::Expr& operand) {
+        const ast::IdentExpr* saved = tag_comparison_operand_;
+        tag_comparison_operand_ = is_equality ? operand.as<ast::IdentExpr>() : nullptr;
+        auto type = infer_type(operand);
+        tag_comparison_operand_ = saved;
+        return type;
+    };
+    auto ltype = infer_operand(*binary.left);
     // 単純代入は左辺型を期待型として右辺へ渡す（無名リテラル代入の型決定を一元化）
     auto rtype = (binary.op == ast::BinaryOp::Assign) ? infer_type_expecting(*binary.right, ltype)
-                                                      : infer_type(*binary.right);
+                                                      : infer_operand(*binary.right);
+    if (is_equality) {
+        // 裸名のバリアントと比べる相手が、そのバリアントのenum（ジェネリックenumの特殊化を含む）の値かどうか
+        auto compares_own_enum = [&](const ast::Expr& variant, const ast::TypePtr& other) {
+            const auto* ident = variant.as<ast::IdentExpr>();
+            if (!ident || enum_values_.count(ident->name) == 0) {
+                return true;
+            }
+            const auto sym = scopes_.current().lookup(ident->name);
+            if (!sym || !sym->is_function) {
+                return true;
+            }
+            const auto sep = ident->name.rfind("::");
+            const std::string enum_name =
+                sep == std::string::npos ? ident->name : ident->name.substr(0, sep);
+            const auto resolved = other ? resolve_typedef(other) : nullptr;
+            if (resolved &&
+                (resolved->name == enum_name || get_enum_base_name(resolved->name) == enum_name)) {
+                return true;
+            }
+            error(variant.span.start != 0 ? variant.span : current_span_,
+                  i18n::msgf(i18n::MsgId::TcEnumVariantRequiresPayload, ident->name));
+            return false;
+        };
+        if (!compares_own_enum(*binary.left, rtype) || !compares_own_enum(*binary.right, ltype)) {
+            // 比較の結果型はboolに決まっているため、ifの条件などへ診断を連鎖させない
+            return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+        }
+    }
 
     // キャプチャ付きクロージャは宣言時のLocalDeclメタデータで静的束縛されるため、再代入してもMIRが最初のクロージャを呼び続けるサイレント誤動作になる。
     // クロージャを保持する変数への再代入と、宣言後の変数へのキャプチャ付きクロージャ代入をどちらも型検査段で拒否し、束縛は宣言初期化のみ許可する

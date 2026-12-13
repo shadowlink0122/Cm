@@ -1357,6 +1357,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcEnumVariantHasMultiplePayload
     {"Enum variant '{0}::{1}' has multiple payload values; enum payloads are limited to a single value, wrap them in a struct (e.g. {2}({3}Data))",
      "enumバリアント '{0}::{1}' に複数のペイロード値があります。enumペイロードは単一値に限定されるため、構造体で包んでください（例: {2}({3}Data)）"},
+    // TcEnumVariantRequiresPayload
+    {"Enum variant '{0}' has a payload and cannot be used without arguments (construct it as '{0}(...)')",
+     "enumバリアント '{0}' はペイロードを持つため、引数なしでは使えません（'{0}(...)' の形で値を構築してください）"},
     // TcUndefinedTypeFieldEnumVariant
     {"Undefined type: '{0}' for field '{1}' in enum variant '{2}::{3}'",
      "未定義の型: enumバリアント '{2}::{3}' のフィールド '{1}' の '{0}'"},
