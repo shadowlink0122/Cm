@@ -807,7 +807,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
         opt->type_args.push_back(obj_type->element_type ? obj_type->element_type : ast::make_int());
         return opt;
     }
-    // first/lastは多次元（配列要素）が添字アクセスへ脱糖され、スライスのポインタ・文字列要素は_ptr変種があるため、それらは全ターゲットで許可する
+    // first/lastは多次元（配列要素）が添字アクセスへ脱糖され、スライスのポインタ・文字列要素は値返却の_ptrval変種があるため、それらは全ターゲットで許可する
     auto first_last_elem_supported = [&]() -> bool {
         auto elem = obj_type->element_type ? resolve_typedef(obj_type->element_type) : nullptr;
         if (elem && elem->kind == ast::TypeKind::Array) {
