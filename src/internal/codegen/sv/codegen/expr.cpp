@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -253,8 +254,11 @@ static bool is_compiler_temp_name(const std::string& name) {
 void SVCodeGen::collectSingleDefTemps(const mir::MirFunction& func) {
     single_def_temps_.clear();
     temp_trees_.clear();
+    temp_const_values_.clear();
 
     std::unordered_map<mir::LocalId, int> def_counts;
+    // 整数定数を代入する文の値（単一定義と確定したテンポラリだけを後でtemp_const_values_へ残す）
+    std::unordered_map<mir::LocalId, int64_t> const_defs;
     for (const auto& block : func.basic_blocks) {
         if (!block) {
             continue;
@@ -266,6 +270,15 @@ void SVCodeGen::collectSingleDefTemps(const mir::MirFunction& func) {
             const auto& ad = std::get<mir::MirStatement::AssignData>(stmt->data);
             if (ad.place.projections.empty()) {
                 def_counts[ad.place.local]++;
+                if (ad.rvalue && ad.rvalue->kind == mir::MirRvalue::Use) {
+                    const auto& use_data = std::get<mir::MirRvalue::UseData>(ad.rvalue->data);
+                    if (use_data.operand && use_data.operand->kind == mir::MirOperand::Constant) {
+                        const auto& constant = std::get<mir::MirConstant>(use_data.operand->data);
+                        if (const auto* value = std::get_if<int64_t>(&constant.value)) {
+                            const_defs[ad.place.local] = *value;
+                        }
+                    }
+                }
             }
         }
         // Callの戻り先も定義としてカウント（ツリー化対象からは自然に外れる）
@@ -284,8 +297,28 @@ void SVCodeGen::collectSingleDefTemps(const mir::MirFunction& func) {
         }
         if (is_compiler_temp_name(func.locals[local].name)) {
             single_def_temps_.insert(local);
+            if (auto it = const_defs.find(local); it != const_defs.end()) {
+                temp_const_values_.emplace(local, it->second);
+            }
         }
     }
+}
+
+bool SVCodeGen::isIntConstantBelow(const mir::MirOperand& op, int width) const {
+    std::optional<int64_t> value;
+    if (op.kind == mir::MirOperand::Constant) {
+        if (const auto* v = std::get_if<int64_t>(&std::get<mir::MirConstant>(op.data).value)) {
+            value = *v;
+        }
+    } else if (op.kind == mir::MirOperand::Copy || op.kind == mir::MirOperand::Move) {
+        const auto& place = std::get<mir::MirPlace>(op.data);
+        if (place.projections.empty()) {
+            if (auto it = temp_const_values_.find(place.local); it != temp_const_values_.end()) {
+                value = it->second;
+            }
+        }
+    }
+    return value && *value >= 0 && *value < width;
 }
 
 // オペランドを式ツリーに変換する。
@@ -432,8 +465,12 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
                     op = "<<";
                     break;
                 case mir::MirBinaryOp::Shr:
-                    op = (bin.lhs && is_signed_type(resolve_operand_type(*bin.lhs, func))) ? ">>>"
-                                                                                           : ">>";
+                    // 符号付き左辺は算術シフト（符号なし整数型のシフト量を含むと実行系と同じく論理シフト）
+                    op = (bin.lhs && is_arithmetic_shift_right(
+                                         resolve_operand_type(*bin.lhs, func),
+                                         bin.rhs ? resolve_operand_type(*bin.rhs, func) : nullptr))
+                             ? ">>>"
+                             : ">>";
                     break;
                 case mir::MirBinaryOp::Eq:
                     op = "==";
@@ -461,6 +498,18 @@ SVExprPtr SVCodeGen::buildRvalueTree(const mir::MirRvalue& rvalue, const mir::Mi
                     break;
                 default:
                     return SVExpr::atom(emitRvalue(rvalue, func, target_width));
+            }
+            // シフト量を演算幅で剰余に取る（SVのシフトは幅以上のシフト量で全ビットを押し出すため、実行系と同じ幅でマスクする）。
+            // [0, 幅)に収まる定数のシフト量はマスクしても値が変わらないためそのまま出力する
+            if ((bin.op == mir::MirBinaryOp::Shl || bin.op == mir::MirBinaryOp::Shr) && bin.lhs &&
+                bin.rhs) {
+                const int mask_width = shift_amount_mask_width(
+                    resolve_operand_type(*bin.lhs, func), resolve_operand_type(*bin.rhs, func));
+                if (mask_width > 0 && !isIntConstantBelow(*bin.rhs, mask_width)) {
+                    rhs = SVExpr::binary("&", std::move(rhs),
+                                         SVExpr::atom(std::to_string(mask_width) + "'d" +
+                                                      std::to_string(mask_width - 1)));
+                }
             }
             return SVExpr::binary(op, std::move(lhs), std::move(rhs));
         }

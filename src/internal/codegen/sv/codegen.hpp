@@ -139,6 +139,8 @@ class SVCodeGen : public BufferedCodeGenerator {
     // typedef enum として出力される値enum名の集合（type'(expr) キャスト出力の判定に使用。SV-N8）
     std::unordered_set<std::string> enum_typedef_names_;
     std::unordered_set<mir::LocalId> single_def_temps_;
+    // 整数定数だけを代入した単一定義テンポラリの値（シフト量のマスク要否の判定に使う）
+    std::unordered_map<mir::LocalId, int64_t> temp_const_values_;
 
     // 現在出力中の関数のループヘッダ→ラッチ一覧（DominatorTree構築は高コストのため関数ごとに1回だけ計算してキャッシュ）
     std::unordered_map<size_t, std::vector<size_t>> current_loop_latches_;
@@ -217,6 +219,8 @@ class SVCodeGen : public BufferedCodeGenerator {
     // 単一定義テンポラリの記録済みツリーをスプライス用に返す（ツリー化済みテンポラリでなければnullptr）。
     // 非Atomツリーは宣言型の幅でサイズキャストし、MIRの評価幅境界を保存する（全てのスプライス箇所が共有する）
     SVExprPtr spliceTempTree(mir::LocalId local, const mir::MirFunction& func) const;
+    // オペランドが[0, width)に収まる整数定数か（直接の定数、または定数だけを代入した単一定義テンポラリ）
+    bool isIntConstantBelow(const mir::MirOperand& op, int width) const;
 
     // 関数内で1回だけ代入されるコンパイラ生成テンポラリ（_tNNN）を収集する
     void collectSingleDefTemps(const mir::MirFunction& func);

@@ -4,6 +4,7 @@
 // ============================================================
 
 #include "codegen.hpp"
+#include "internal.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 
 #include <fstream>
@@ -629,11 +630,29 @@ std::string SVCodeGen::emitHirExpr(const hir::HirExpr& expr) {
                     op = "^";
                     break;
                 case hir::HirBinaryOp::Shl:
-                    op = "<<";
+                case hir::HirBinaryOp::Shr: {
+                    // モジュール本体の式と同じくCmのシフト意味論に合わせる（符号なしを含む右シフトは論理シフト、シフト量は演算幅で剰余）
+                    const auto& lhs_type = (*binary)->lhs->type;
+                    const auto& rhs_type = (*binary)->rhs->type;
+                    if ((*binary)->op == hir::HirBinaryOp::Shl) {
+                        op = "<<";
+                    } else {
+                        op = is_arithmetic_shift_right(lhs_type, rhs_type) ? ">>>" : ">>";
+                    }
+                    const int mask_width = shift_amount_mask_width(lhs_type, rhs_type);
+                    bool amount_in_range = false;
+                    if (auto* amount_lit =
+                            std::get_if<std::unique_ptr<hir::HirLiteral>>(&(*binary)->rhs->kind)) {
+                        const auto* amount =
+                            *amount_lit ? std::get_if<int64_t>(&(*amount_lit)->value) : nullptr;
+                        amount_in_range = amount && *amount >= 0 && *amount < mask_width;
+                    }
+                    if (mask_width > 0 && !amount_in_range) {
+                        rhs = "(" + rhs + " & " + std::to_string(mask_width) + "'d" +
+                              std::to_string(mask_width - 1) + ")";
+                    }
                     break;
-                case hir::HirBinaryOp::Shr:
-                    op = ">>";
-                    break;
+                }
                 case hir::HirBinaryOp::And:
                     op = "&&";
                     break;
