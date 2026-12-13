@@ -770,7 +770,10 @@ void TypeChecker::mark_variable_moved(const std::string& name) {
     }
     // 登録済みで実行待ちのdeferが参照する変数のmoveは、スコープ退出時に走るdeferがmove済み変数を使用するため拒否する。
     // 同名でも宣言スコープの異なる変数（内側ブロックでのシャドーイング）や、既に退出したブロックのdeferは対象外
-    if (scopes_.current().has_deferred_use(name, var_level)) {
+    // ラムダ本体でのキャプチャ（本体の外で宣言された変数）のmoveは、infer_lambdaがキャプチャのmove禁止として報告するため重ねて診断しない
+    const bool moves_capture =
+        !lambda_body_scope_levels_.empty() && var_level < lambda_body_scope_levels_.back();
+    if (!moves_capture && scopes_.current().has_deferred_use(name, var_level)) {
         error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfVariableUsedByDefer, name));
     }
     // Scopeベースの移動状態管理

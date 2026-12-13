@@ -348,6 +348,8 @@ class TypeChecker {
         std::set<std::pair<std::string, int>> uses;
     };
     std::vector<DeferredUseFrame> deferred_use_frames_;
+    // 型検査中のラムダ本体のスコープレベルのスタック（本体の外で宣言された変数はキャプチャで、本体でのmoveはinfer_lambdaがキャプチャのmove禁止として報告する）
+    std::vector<int> lambda_body_scope_levels_;
     std::vector<Diagnostic> diagnostics_;
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
 
