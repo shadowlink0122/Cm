@@ -426,3 +426,40 @@ TEST_F(MirLoweringTest, SliceStringFirstLastCallsPtrvalRuntime) {
     EXPECT_EQ(count_calls(func, "cm_slice_first_ptr"), 0);
     EXPECT_EQ(count_calls(func, "cm_slice_last_ptr"), 0);
 }
+
+// ============================================================
+// 総称構造体dtor特殊化の要素dtorループ挿入ゲート
+// ============================================================
+namespace {
+// 名前が一致するMIR関数を検索する
+const mir::MirFunction* find_function(const mir::MirProgram& program, const std::string& name) {
+    for (const auto& func : program.functions) {
+        if (func && func->name == name) {
+            return func.get();
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+TEST_F(MirLoweringTest, GenericDtorNoVectorLoopForNonVectorLayout) {
+    // Vectorレイアウトを持たない総称構造体のdtor特殊化には要素dtorループを挿入しない
+    // （挿入すると1フィールド構造体は存在しないフィールドへの不正GEP、
+    //   2フィールド構造体はフィールド値をサイズ/データポインタと誤読してSIGSEGVになる）
+    auto mir = check_and_lower_case("generic_dtor_no_vector_loop");
+    const auto* box_dtor = find_function(*mir, "GBox__Tracer__dtor");
+    ASSERT_NE(box_dtor, nullptr);
+    EXPECT_EQ(count_calls(*box_dtor, "Tracer__dtor"), 0);
+    const auto* pair_dtor = find_function(*mir, "GPair__Tracer__dtor");
+    ASSERT_NE(pair_dtor, nullptr);
+    EXPECT_EQ(count_calls(*pair_dtor, "Tracer__dtor"), 0);
+}
+
+TEST_F(MirLoweringTest, GenericDtorVectorLayoutKeepsElementLoop) {
+    // data(T*)/size(int)のVector実レイアウトを持つ総称構造体のdtor特殊化には
+    // 要素dtorループが挿入され、要素型のdtorが呼ばれる
+    auto mir = check_and_lower_case("generic_dtor_vector_layout_loop");
+    const auto* vec_dtor = find_function(*mir, "MyVec__Tracer__dtor");
+    ASSERT_NE(vec_dtor, nullptr);
+    EXPECT_EQ(count_calls(*vec_dtor, "Tracer__dtor"), 1);
+}

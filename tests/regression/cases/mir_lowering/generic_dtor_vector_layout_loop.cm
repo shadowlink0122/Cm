@@ -1,0 +1,28 @@
+// Vector実レイアウト（data: T* / size: int）の総称構造体dtor特殊化（要素dtorループ挿入の検証用）
+struct Tracer {
+    int id;
+}
+
+impl Tracer {
+    ~self() {
+        self.id = 0;
+    }
+}
+
+struct MyVec<T> {
+    T* data;
+    int size;
+    int cap;
+}
+
+impl<T> MyVec<T> {
+    ~self() {
+        self.size = 0;
+    }
+}
+
+int main() {
+    MyVec<Tracer> v;
+    v.size = 0;
+    return 0;
+}
