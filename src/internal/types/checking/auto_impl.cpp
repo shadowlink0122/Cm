@@ -3,6 +3,7 @@
 // ============================================================
 
 #include "internal/base/i18n.hpp"
+#include "internal/syntax/ast/derivable.hpp"
 #include "internal/types/type_checker.hpp"
 
 #include <memory>
@@ -80,76 +81,11 @@ void TypeChecker::register_auto_impl(const ast::StructDecl& st, const std::strin
 
 // 導出対象フィールド型の検証。未対応の組み合わせは不正なコード生成の代わりに明示エラーを出す
 // 1フィールド型のderive可否判定（未対応なら理由・対応済みなら空文字列）。
-// 宣言時（validate_derive_field_types）と特殊化時（validate_derive_instantiation）の両方から共有する
+// 宣言時（validate_derive_field_types）と特殊化時（validate_derive_instantiation）の両方から共有する。
+// 規則とenum種別表はソース展開器（macro/derive.cpp）と共有し、検査を通った構造体が展開されない食い違いを作らない
 std::string TypeChecker::derive_field_unsupported_reason(const std::string& iface_name,
                                                          const ast::TypePtr& t) {
-    // Clone/Copy は集約コピー、Css は専用生成のためフィールド型の制限なし
-    if (iface_name == "Clone" || iface_name == "Copy" || iface_name == "Css") {
-        return "";
-    }
-    if (!t) {
-        return "";
-    }
-
-    if (t->kind == ast::TypeKind::Union || t->kind == ast::TypeKind::LiteralUnion) {
-        // Eqはユニオン==（タグ一致+アクティブ変種のペイロード比較）が是正済みのため許容する
-        if (iface_name == "Eq" && t->kind == ast::TypeKind::Union) {
-            return "";
-        }
-        return "union-typed fields are not supported";
-    }
-    if (t->kind == ast::TypeKind::Array) {
-        bool fixed_1d =
-            !t->is_multidim_array() && (t->array_size.has_value() || t->dimensions.size() == 1);
-        const auto& elem = t->element_type;
-        if (iface_name == "Eq") {
-            // 動的スライス（1次元）はスライス==が内容比較のため許容する
-            if (!t->array_size.has_value() && !t->is_multidim_array() && elem &&
-                elem->is_primitive() && elem->kind != ast::TypeKind::Void) {
-                return "";
-            }
-            bool elem_ok = elem && elem->is_primitive() && elem->kind != ast::TypeKind::Void;
-            if (!fixed_1d) {
-                return "only fixed-size one-dimensional arrays can be compared";
-            }
-            if (!elem_ok) {
-                return "array elements must be primitive types";
-            }
-        } else if (iface_name == "Hash") {
-            bool elem_ok = elem && (elem->is_integer() || elem->kind == ast::TypeKind::Bool ||
-                                    elem->kind == ast::TypeKind::Char);
-            if (!fixed_1d) {
-                return "only fixed-size one-dimensional arrays can be hashed";
-            }
-            if (!elem_ok) {
-                return "array elements must be integer, bool, or char";
-            }
-        } else {
-            // Ord / Debug / Display
-            return "array fields are not supported";
-        }
-        return "";
-    }
-    // ペイロード付きenumフィールドは全比較・整形系トレイトで未対応（値enumはint意味論で対応済み）
-    if ((t->kind == ast::TypeKind::Struct || t->kind == ast::TypeKind::Generic) &&
-        !t->name.empty()) {
-        auto en_it = enum_defs_.find(t->name);
-        if (en_it != enum_defs_.end() && en_it->second && en_it->second->is_tagged_union()) {
-            return "tagged enum fields are not supported";
-        }
-    }
-    if (iface_name == "Hash") {
-        if (t->kind == ast::TypeKind::String || t->kind == ast::TypeKind::CString) {
-            return "string fields are not supported";
-        }
-        if (t->is_floating()) {
-            return "floating-point fields are not supported";
-        }
-        if (t->kind == ast::TypeKind::Pointer) {
-            return "pointer fields are not supported";
-        }
-    }
-    return "";
+    return ast::derivable::field_unsupported_reason(iface_name, t, derive_enum_kinds_);
 }
 
 bool TypeChecker::validate_derive_field_types(const ast::StructDecl& st,

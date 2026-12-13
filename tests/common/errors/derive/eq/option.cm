@@ -1,0 +1,15 @@
+// 組み込みOptionのフィールドを持つ構造体のEq導出は、cm checkと同じくderive検証の診断で拒否される
+// 従来はcm checkが拒否する一方で、cm runとcm compileは展開して受理しており、判定が食い違っていた
+import std::io::println;
+
+struct Item with Eq {
+    int id;
+    Option<int> label;
+}
+
+int main() {
+    Item a = { id: 1, label: Option::Some(2) };
+    Item b = { id: 1, label: Option::Some(2) };
+    println("{a == b}");
+    return 0;
+}
