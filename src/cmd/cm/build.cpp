@@ -291,6 +291,8 @@ int run_build(cli::Options& opts, const char* argv0) {
                 std::cout << "=== Type Checker ===\n";
             auto phase_typecheck_start = std::chrono::steady_clock::now();
             TypeChecker checker;
+            // 重複定義の検査でモジュール展開による同一宣言の再出現を見分けるため、元ソース位置の写像を渡す
+            checker.set_source_origin(code, &preprocess_result.source_map);
             // SV入力ポート代入検査（R16。ターゲット指定またはソースの //! platform: sv で有効化）
             checker.set_sv_platform(opts.target == "sv" || opts.target == "verilog" ||
                                     opts.target == "systemverilog" ||

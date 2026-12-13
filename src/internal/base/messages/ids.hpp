@@ -304,6 +304,8 @@ enum class MsgId : int {
     TypeCanOnlyBeUsedOn,
     TypeExitMustBeUsedAs,
     TypeFunctionIsAlreadyDefinedWith,
+    TypeFunctionAlreadyDefined,
+    TypeFunctionDefinedAndExtern,
     TypeInvalidBitSliceRangeHi,
     TypeIsCanOnlyBeUsed,
     TypeLabelNone,

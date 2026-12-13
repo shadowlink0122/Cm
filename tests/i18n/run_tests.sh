@@ -182,6 +182,10 @@ run_case eprintln-type-mismatch-ja "$CM" check --lang=ja "$DIR/eprintln_type_mis
 run_case call-not-function-en "$CM" check "$DIR/call_not_function.cm"
 run_case call-not-function-ja "$CM" check --lang=ja "$DIR/call_not_function.cm"
 
+# ---------- 同名関数の重複定義とextern宣言・Cm定義の併記の診断 ----------
+run_case redefinition-en "$CM" check "$DIR/redefinition.cm"
+run_case redefinition-ja "$CM" check --lang=ja "$DIR/redefinition.cm"
+
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd
 run_case lang-cli-over-env env CM_LANG=ja "$CM" nosuchcmd --lang=en
