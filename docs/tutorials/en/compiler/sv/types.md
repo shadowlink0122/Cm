@@ -57,6 +57,28 @@ bool full = counter == 25;    // comparison (==/!=/</<= etc.)
 - An operation between two `bit[N]` values takes the wider width; between `bit[N]` and an integer, the result type is `bit[N]`
 - `bit[N]` is an SV-target-only type (other backends reject it as an undefined type)
 
+The result type rule also applies to shifts, and a compound expression wraps at the result type's width even in the middle of the expression (v0.18.0).
+
+```cm
+// a8 is bit[8], u is uint, sel is bit[3], n is int
+mdu = (a8 + u) % 10;     // with a8 = 200, u = 1000, a8 + u is the 8-bit 176 and the result is 6
+ltu = (a8 + u) < a8;     // 176 < 200 is true
+sh = a8 << n;            // result type is bit[8]
+low = 1 << sel;          // result type is bit[3]
+```
+
+```systemverilog
+mdu = 8'(32'(8'(32'(a8) + u)) % 32'sd10);
+ltu = 8'(32'(a8) + u) < a8;
+sh = 8'(32'(a8) << n);
+low = 3'(32'sd1 << 32'(sel));
+```
+
+- The inner `a8 + u` is truncated to 8 bits by the size cast `8'(...)` before it reaches the modulo or the comparison
+- `1 << sel`, which shifts an integer literal by a `bit[N]`, takes the shift amount's `bit[3]` as its result type
+- When you need a wider result, as in one-hot generation, make the left operand a `bit[N]` variable of the required width (`bit[8] one = 1;`) and write `one << sel`
+- The shift amount of a shift that involves `bit[N]` is not masked (see [Semantic Guarantees](semantics.html) for how this differs from shifts between integers)
+
 ### Non-Synthesizable Types (Compile Errors)
 
 Pointer types (`*T`) cause a **compile error** (`error[SV002]`) in the SV backend. `float`/`double` also cause a **compile error** (`error[SV004]`, changed from a warning in v0.16.0; an IP core is required for synthesis). `string` is only practical as a const constant (non-const strings longer than 3 characters raise `error[SV005]`; see [Data Structures](data.html#strings)).

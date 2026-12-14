@@ -5,23 +5,23 @@ parent: Advanced
 
 [日本語](../../ja/advanced/ffi.html)
 
-# FFI（Foreign Function Interface）
+# FFI (Foreign Function Interface)
 
-**学習目標:** CライブラリやOS APIをCm言語から呼び出す方法を学びます。  
-**所要時間:** 25分  
-**難易度:** 🔴 上級
-
----
-
-## 概要
-
-FFI（Foreign Function Interface）を使うと、CライブラリやOS APIをCm言語から直接呼び出せます。
+**Goal:** learn how to call C libraries and OS APIs from Cm.
+**Time:** 25 min
+**Level:** 🔴 Advanced
 
 ---
 
-## use宣言
+## Overview
 
-### libcの使用
+The FFI (Foreign Function Interface) lets you call C libraries and OS APIs directly from Cm.
+
+---
+
+## The use declaration
+
+### Using libc
 
 ```cm
 use libc {
@@ -32,14 +32,14 @@ use libc {
 }
 
 int main() {
-    // malloc で 1024 バイト確保
+    // Allocate 1024 bytes with malloc
     void* ptr = malloc(1024);
 
     if (ptr != null) {
-        // メモリを 0 で初期化
+        // Fill the memory with zeros
         memset(ptr, 0, 1024);
 
-        // 使い終わったら解放
+        // Free it when done
         free(ptr);
     }
 
@@ -47,23 +47,53 @@ int main() {
 }
 ```
 
----
+### Variadic functions
 
-## std::memモジュール
-
-安全なメモリ操作用のラッパー：
+A C function whose prototype contains `...` (such as `open` or `printf`) must also be declared with `...` after its fixed parameters in Cm.
 
 ```cm
-int main() {
-    // アロケータ経由でメモリ確保
-    int* arr = alloc(10);
+use libc {
+    int open(string path, int flags, ...);
+    long write(int fd, string buf, long count);
+    int close(int fd);
+}
 
-    // 使用
+int main() {
+    // O_WRONLY | O_CREAT | O_TRUNC (0x601 on macOS, 0x241 on Linux)
+    const int fd = open("out.txt", 0x601, 0x1A4);   // 0x1A4 = 0644 (rw-r--r--)
+    if (fd < 0) {
+        return 1;
+    }
+    write(fd, "hello\n", 6);
+    close(fd);
+    return 0;
+}
+```
+
+- If you declare such a function with fixed parameters only (without `...`), the variadic arguments are not passed correctly on arm64 macOS, and the function reads indeterminate values.
+- For example, declaring `int dprintf(int fd, string format, int value);` and calling `dprintf(1, "value=%d\n", 42)` prints an indeterminate value instead of `42`.
+- `...` can only be written in a `use` block declaration (writing it in an `extern "C"` declaration is a syntax error).
+- The compiler treats `open` as a variadic function following its C prototype, so `mode` is passed correctly regardless of how it is declared (v0.18.0 and later).
+
+---
+
+## The std::mem module
+
+Wrappers for safer memory handling:
+
+```cm
+import std::mem::{alloc, dealloc};
+
+int main() {
+    // Allocate memory through the allocator (room for 10 ints)
+    int* arr = alloc(10 * sizeof(int));
+
+    // Use it
     for (int i = 0; i < 10; i++) {
         arr[i] = i * i;
     }
 
-    // 解放
+    // Free it
     dealloc(arr);
 
     return 0;
@@ -72,12 +102,12 @@ int main() {
 
 ---
 
-## カスタム外部関数
+## Custom external functions
 
-### 宣言
+### Declaration
 
 ```cm
-// C関数の宣言
+// Declare C functions
 extern "C" {
     double sin(double x);
     double cos(double x);
@@ -90,24 +120,47 @@ int main() {
 }
 ```
 
----
+### A Cm function cannot share a name with an external function
 
-## ターゲット別対応
-
-| 機能 | LLVM | WASM |
-|------|------|------|
-| libc | ✅ | ✅（WASI経由） |
-| システムコール | ✅ | ❌ |
-| ポインタ | ✅ | ✅ |
-
----
-
-## 安全なFFI利用
-
-### ラッパー作成
+Defining a Cm function with a body under the same name as an external function (declared with `extern "C"` or in a `use` block) is a compile error (v0.18.0 and later; previously no diagnostic was issued, and which one was called varied by backend and optimization level).
 
 ```cm
-// 安全なラッパー
+extern "C" {
+    double sin(double x);
+}
+
+// Compile error: a function cannot share a name with an external function
+double sin(double x) {
+    return 1.25;
+}
+```
+
+```
+error: function 'sin' is defined with a body but is also declared as an external function (extern or FFI use block, possibly in an imported module); an external function cannot be redefined, so rename the Cm function
+```
+
+- The error is the same whichever comes first, the declaration or the definition.
+- Renaming the Cm function (for example to `my_sin`) resolves it.
+- Declaring the same external function more than once is not an error.
+
+---
+
+## Support by target
+
+| Feature | LLVM | WASM |
+|------|------|------|
+| libc | ✅ | ✅ (through WASI) |
+| System calls | ✅ | ❌ |
+| Pointers | ✅ | ✅ |
+
+---
+
+## Using the FFI safely
+
+### Writing a wrapper
+
+```cm
+// A safe wrapper
 struct SafeBuffer {
     void* ptr;
     int size;
@@ -121,12 +174,12 @@ SafeBuffer create_buffer(int size) {
 void destroy_buffer(SafeBuffer* buf) {
     if (buf->ptr != null) {
         free(buf->ptr);
-        buf->ptr = null;
+        buf->ptr = null as void*;
     }
 }
 ```
 
-## 構造体の受け渡し
+## Passing structs
 
 ```cm
 struct Point {
@@ -139,14 +192,14 @@ extern "C" {
 }
 ```
 
-> **v0.11.0の重要アップデート**: C ABI互換性が修正されました。小さな構造体はポインタではなく、標準のC ABIに従って値として正しくレジスタまたはスタックで渡されるようになりました。これにより、既存のCライブラリとの連携がより安全かつ確実になります。
+> **Important update in v0.11.0**: C ABI compatibility was fixed. Small structs are now passed by value in registers or on the stack, following the standard C ABI, instead of by pointer. This makes interoperating with existing C libraries safer and more reliable.
 
 ---
 
-## 次のステップ
+## Next Steps
 
-- [ポインタ](../basics/pointers.html) - ポインタ操作の基礎
-- [WASMバックエンド](../compiler/wasm/index.html) - WASI FFI
+- [Pointers](../basics/pointers.html) - the basics of pointer operations
+- [WASM Backend](../compiler/wasm/index.html) - WASI FFI
 
 ---
 
@@ -155,4 +208,4 @@ extern "C" {
 ---
 
 <!-- nav -->
-← Prev: [スライス型](slices.html) | [Contents](index.html) | Next: [Threads (native::thread)](thread.html) →
+← Prev: [Slices](slices.html) | [Contents](index.html) | Next: [Threads (native::thread)](thread.html) →

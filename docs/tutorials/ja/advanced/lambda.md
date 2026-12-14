@@ -22,13 +22,13 @@ parent: Advanced
 ## 基本構文
 
 ```cm
-// 基本形: (型付き引数リスト) => { 文... } または (型付き引数リスト) => 式
-int*(int) double_it = (int x) => { return x * 2; };
-
-// 例: ブロックを省略した式形式（returnを書かない）
-int*(int) triple = (int x) => x * 3;
-
 int main() {
+    // 基本形: (型付き引数リスト) => { 文... } または (型付き引数リスト) => 式
+    int*(int) double_it = (int x) => { return x * 2; };
+
+    // 例: ブロックを省略した式形式（returnを書かない）
+    int*(int) triple = (int x) => x * 3;
+
     println("{double_it(5)}");  // 10
     println("{triple(5)}");     // 15
     return 0;
@@ -146,6 +146,73 @@ f();
 println("{x}");  // 42
 ```
 
+### キャプチャになる変数（v0.18.0）
+
+キャプチャになるかどうかは、ラムダ本体でその名前を使った時点で外側の変数を指しているかで決まります。
+
+- 外側の関数のローカル変数や仮引数、グローバル変数を本体で使うと、キャプチャになります
+- 文字列補間（`"{x}"`）、`match`、メソッド呼び出しの引数、スライスの範囲指定、ネストしたラムダの中など、本体のどこで使っても同じです
+- ラムダ自身の仮引数と、本体の中で宣言したローカル変数は、キャプチャになりません
+- キャプチャした値は、クロージャを呼び出すたびに、その時点の外側の変数からコピーされます
+
+```cm
+int base = 10;
+const int*(int) calc = (int v) => {
+    int t = v * 2;            // v と t はラムダ自身の変数（キャプチャではない）
+    println("base={base}");  // 文字列補間の中の base もキャプチャされる
+    return t + base;
+};
+println("{calc(3)}");  // base=10 に続けて 16
+base = 20;
+println("{calc(3)}");  // base=20 に続けて 26（呼び出した時点の値が使われる）
+```
+
+同じ関数の中では、ラムダの仮引数や本体のローカル変数に、外側で既に見えている変数と同じ名前を付けることはできません（コンパイルエラー）。
+
+```cm
+int x = 1;
+const int*(int) f = (int x) => x * 2;  // エラー: Variable 'x' is already declared in an enclosing scope
+```
+
+### デストラクタを持つ構造体のキャプチャ（v0.18.0）
+
+デストラクタを持つ構造体を値でキャプチャすると、元の資源を共有する浅いコピーになるため、[暗黙コピー](../types/ownership.html)として警告されます（`cm check --strict` / `cm lint --strict` ではエラー）。
+
+- クロージャは、キャプチャした値のデストラクタを実行しません（デストラクタは、値を所有する外側のスコープの終了時に1回だけ実行されます）
+- 警告を避けるには、構造体へのポインタをキャプチャします
+
+```cm
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.id}");
+    }
+}
+
+int main() {
+    Res r = Res{id: 1};
+    const int*() f = () => r.id + 100;   // 警告: implicit copy of 'Res' which has a destructor
+    Res* p = &r;
+    const int*() g = () => p->id + 100;  // OK: ポインタをキャプチャする
+    println("{f()} {g()}");              // 101 101
+    println("end");
+    return 0;                            // ここで dtor 1 が1回だけ出力される
+}
+```
+
+キャプチャした変数をクロージャの中で `move` することもできません（型を問わずコンパイルエラーになります。値の所有者は外側のスコープのままで、クロージャは何度も呼び出せるためです）。
+
+```cm
+int n = 3;
+const int*() f = () => {
+    int m = move n;  // エラー: Cannot move captured variable 'n' inside a closure
+    return m;
+};
+```
+
 ---
 
 ## キャプチャ付きクロージャの束縛は宣言時に固定
@@ -171,7 +238,34 @@ const int*(int) g = (int x) => { return x + base; };
 const int*(int) h = (int x) => { return g(x); };  // エラー: Cannot capture the capturing closure 'g' in another lambda
 ```
 
-キャプチャ付きクロージャは、宣言した変数からの直接呼び出し、または `map`/`filter` 等の組み込み高階メソッドへのラムダ直接渡しで使用してください。
+ラムダの中にラムダを書くネストで、内側のラムダだけがキャプチャ付きクロージャを保持する変数（上の例の `g`）を使う場合も、同じエラーになります。
+内側のラムダだけが使うのが外側の関数の通常の変数であれば、外側のラムダもその変数を推移的にキャプチャするため、正しく動作します（v0.18.0）。
+
+```cm
+int a = 5;
+const int*() outer = () => {
+    const int*() inner = () => a + 1;  // 内側のラムダだけが a を使う
+    return inner();
+};
+println("{outer()}");  // 6
+```
+
+キャプチャ付きクロージャは、次のいずれかの形で使用してください。
+
+- 宣言した変数からの直接呼び出し
+- `map`/`filter` 等の組み込み高階メソッドへの直接渡し
+- ラムダ式の即時呼び出し（v0.18.0。`((int x) => x + n)(1)` の形）
+- 宣言の初期化でコピーした変数からの直接呼び出し（v0.18.0。`auto g = f;` のコピー先も、コピー元と同じクロージャとして扱われます）
+
+```cm
+int n = 7;
+int v = ((int x) => x + n)(1);  // 即時呼び出し
+const int*(int) f = (int x) => x + n;
+auto g = f;                     // 宣言の初期化によるコピー
+println("{v} {g(1)}");          // 8 8
+int[3] arr = [1, 2, 3];
+int[] added = arr.map(g);       // [8, 9, 10]
+```
 
 キャプチャ付きクロージャを**関数から返す**こともできません（v0.18.0。値として返すとキャプチャ環境が失われるため、型検査エラーで拒否されます）。
 
@@ -181,7 +275,38 @@ int*(int) make_adder(int n) {
 }
 ```
 
+式形式ボディのラムダがキャプチャ付きクロージャを値として返す形（`() => (int x) => x + n`）も、同じエラーになります。
 キャプチャしないラムダのreturnは従来どおり可能です。
+
+`return` のほかにも、キャプチャ付きクロージャを値として別の場所へ持ち出す使い方は、キャプチャ環境が失われるため全てコンパイルエラーになります（v0.18.0）。
+
+- 関数、メソッド、コンストラクタ、ジェネリック関数への引数渡し
+- 構造体フィールドや配列要素への格納（代入、構造体リテラル、配列リテラル、スライスへの `push`）
+- 三項演算子や `match` 式の分岐の値にすること（`(c ? f : g)(x)` のように式を経由して呼び出す形も含みます）
+- `static` 変数への束縛
+- `as` によるキャスト（`f as void*` や `f as int*(int)`）
+
+クロージャを保持する変数に `&` を付けた形（`&f`）や、`move` で移した変数も同じ規則で扱われるため、これらの経路や `return` で持ち出すことはできません。
+
+```cm
+int apply(int*(int) fn, int v) {
+    return fn(v);
+}
+
+int main() {
+    int k = 5;
+    bool c = true;
+    const int*(int) f = (int x) => x + k;
+    const int*(int) g = (int x) => x - k;
+    int a = apply(&f, 1);       // エラー: Cannot pass a capturing closure to function parameter 1 of 'apply'
+    int b = (c ? f : g)(10);    // エラー: Cannot use a capturing closure as a branch of a conditional or match expression
+    void* p = f as void*;       // エラー: Cannot cast a capturing closure to '*void'
+    int d = c ? f(10) : g(10);  // OK: 分岐ごとに直接呼び出す
+    return 0;
+}
+```
+
+キャプチャしないラムダはただの関数ポインタなので、引数渡し、構造体フィールドへの格納、`return`、キャストに使えます。
 
 ## 文形式ボディのローカル変数（v0.18.0）
 

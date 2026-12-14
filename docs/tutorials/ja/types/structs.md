@@ -79,14 +79,60 @@ struct Config {
 
 int main() {
     Config cfg;
-    // 未初期化フィールドは不定値
+    // 初期化子なしの宣言では、各フィールドは型ごとのゼロ値（0、falseなど）になる
     cfg.timeout = 30;
     cfg.debug = false;
     return 0;
 }
 ```
 
-**注意:** 現在、構造体リテラル初期化（`Rectangle{100, 50, "blue"}`）は未実装です。
+### 構造体リテラル（名前付き初期化）
+
+`フィールド名: 値` を波括弧の中に並べると、宣言と同時にフィールドを初期化できます。
+型名を書く形（`Point{x: 1, y: 2}`）と、型名を省略する形（`{x: 1, y: 2}`）があります。
+
+```cm
+struct Point {
+    int x;
+    int y;
+}
+
+struct Line {
+    Point start;
+    Point end;
+}
+
+int sum(Point p) {
+    return p.x + p.y;
+}
+
+int main() {
+    Point a = Point{x: 1, y: 2};  // 型名を書いたリテラル
+    Point b = {x: 3, y: 4};       // 型名を省略（宣言した型から決まる）
+    auto c = Point{y: 6, x: 5};   // フィールドの順序は自由
+
+    // 入れ子のリテラル
+    Line l = Line{start: {x: 0, y: 0}, end: {x: 10, y: 20}};
+
+    println("{a.x} {a.y}");          // 1 2
+    println("{b.x} {b.y}");          // 3 4
+    println("{c.x} {c.y}");          // 5 6
+    println("{l.end.x} {l.end.y}");  // 10 20
+    println("{sum({x: 1, y: 2})}");  // 3（関数の引数にも書ける）
+    return 0;
+}
+```
+
+型名を省略したリテラルは、変数の宣言型、関数の引数、`return`、代入のように、構造体の型が決まる位置で使えます。
+
+次の書き方はコンパイルエラーになります（v0.18.0）。
+
+- 定義に無いフィールド名（`Point{x: 1, z: 2}`）は `Unknown field 'z' in struct 'Point'` になります。
+- 同じフィールドの重複指定（`Point{x: 1, x: 2, y: 3}`）は `Field 'x' is specified more than once in the literal of struct 'Point'` になります。
+- 型を決められない無名リテラル（`auto p = {x: 1, y: 2};`）は `Cannot infer the struct type of an anonymous struct literal (write the type name as in 'Name{...}', or declare the type of the variable)` になります。
+  - メソッド呼び出しの引数に書いた無名リテラル（`acc.sum({x: 1, y: 2})`）も、引数へ型が伝わらないため同じエラーになります。
+  - メソッドの引数には `acc.sum(Point{x: 1, y: 2})` のように型名を書いてください。
+- フィールド名を書かない位置指定の初期化（`Point{1, 2}`）は `Expected field name in struct literal (named initialization required)` の構文エラーになります。
 
 ---
 
@@ -184,12 +230,12 @@ struct Point {
 impl Point {
     // コンストラクタ
     self(int x, int y) {
-        this.x = x;
-        this.y = y;
+        self.x = x;
+        self.y = y;
     }
 
     // メソッド（selfは自動的に *Point 型になる）
-    void move(int dx, int dy) {
+    void translate(int dx, int dy) {
         // self.x は (*self).x と同等（自動デリファレンス）
         self.x += dx;
         self.y += dy;
@@ -204,7 +250,7 @@ int main() {
     Point p(10, 20);
     p.print();      // Point(10, 20)
     
-    p.move(5, 5);   // 状態を変更
+    p.translate(5, 5);   // 状態を変更
     p.print();      // Point(15, 25)
     
     return 0;

@@ -26,8 +26,8 @@ interface Comparable<T> {
 
 ```cm
 <T: Eq + Ord> T clamp(T value, T min_val, T max_val) {
-    if (value < min_val) return min_val;
-    if (value > max_val) return max_val;
+    if (value < min_val) { return min_val; }
+    if (value > max_val) { return max_val; }
     return value;
 }
 ```
@@ -70,6 +70,32 @@ interface Clone {
     Self clone();
 }
 ```
+
+単項演算子のための組み込みの境界もあります（v0.18.0）。
+境界としてだけ使える名前で、`impl`で構造体へ実装することはできません。
+
+| 境界 | 使えるようになる演算子 | 満たす型 |
+|------|----------------------|----------|
+| `Neg` | 単項の`-x` | 数値型（整数型と浮動小数点数型） |
+| `BitNot` | 単項の`~x` | 整数型 |
+
+```cm
+<T: Neg> T negate(T x) {
+    return -x;
+}
+
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+int main() {
+    println("{negate(5)} {negate(2.5)}");  // -5 -2.5
+    println("{invert(5)}");                // -6
+    return 0;
+}
+```
+
+境界を宣言しなかった場合の診断などは[演算子オーバーロード](../advanced/operators.html)を参照してください。
 
 ---
 

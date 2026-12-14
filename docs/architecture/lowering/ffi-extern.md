@@ -8,11 +8,11 @@ CmのFFI（外部関数インターフェイス）は、`use libc { <Cシグネ�
 FFI宣言はどちらの形式でもC言語スタイルのシグネチャ（戻り値型が先頭、後置 `*` ポインタ）で書き、Cm側からは通常の関数と同じ構文で呼び出せる。
 
 ```cm
-// 形式1: use ブロック（libs/native/io/file.cm:9-18）
+// 形式1: use ブロック（libs/native/io/file.cm:9-19）
 use libc {
     long read(int fd, void* buf, long count);
     long write(int fd, void* buf, long count);
-    int open(string path, int flags, int mode);
+    int open(string path, int flags, ...);
     int close(int fd);
     long strlen(string s);
 }
@@ -93,6 +93,19 @@ if (func.is_extern) {
 また、到達可能性ベースの関数削減ではextern関数がエントリポイント扱いでルート集合に入り（`src/internal/codegen/llvm/core/translate/program.cpp:396-402`）、宣言が誤って刈られることはない。
 `printf` のような可変長引数関数の呼び出しは `use` ブロックの `...` 宣言経由でC可変長引数ABIのままcallされ、コンパイラ側でのva_list構築や引数昇格の追加処理は行わない。
 
+### コンパイラが事前宣言するlibc関数との関係
+
+標準モードのLLVMモジュールには、コンパイラ自身がCのプロトタイプどおりに事前宣言するlibc関数がある（`src/internal/codegen/llvm/core/context.cpp` の `LLVMContext::setupStd` と `declareRuntimeFunctions`）。
+
+- メモリ系: `malloc`、`free`、`calloc`、`realloc`、`memcpy`、`memmove`、`memset`
+- POSIX I/O系: `read`、`write`、`open`、`close`、`lseek`、`fsync`
+- 出力系: `printf`（可変長引数）、`puts`
+
+extern関数のシグネチャ変換は同名の既存宣言があればそれを再利用するため、これらの関数ではFFI宣言の書き方よりも事前宣言のシグネチャが優先される。
+`open` はPOSIXのプロトタイプ `int open(const char*, int, ...)` に合わせて `i32 (ptr, i32, ...)` の可変長引数で事前宣言されている。
+そのため、FFI側を固定3引数（`int open(string path, int flags, int mode);`）や2引数（`int open(string path, int flags);`）で宣言しても、呼び出しは可変長引数の関数型で行われ、`mode` はCの可変長引数の規約で渡される。
+事前宣言の無い関数は、FFI宣言の `...` の有無（`is_variadic`）がそのままLLVMの関数型になる。
+
 ### リンク解決: nativeとjitの2経路
 
 nativeバックエンドはオブジェクトファイル生成後にシステムのCコンパイラドライバ（macOSは `/usr/bin/clang++`、Linuxは `clang`）でリンクし、libcはドライバの既定リンクで、Cmランタイムは `findRuntimeLibrary()` の同梱静的ライブラリで解決する（`src/internal/codegen/llvm/native/codegen.cpp:527-609`）。
@@ -115,6 +128,7 @@ cmバイナリ自体がlibcとCmランタイムをリンク済みであるため
 | `src/internal/types/checking/call/function.cpp:563-575` | 可変長引数呼び出しの下限個数・固定部分型検査 |
 | `src/internal/mir/lowering/auto_impl.cpp:890-937`、`src/internal/mir/lowering/impl.cpp:150-202` | externブロック展開と本体なし `MirFunction` 生成 |
 | `src/internal/codegen/llvm/core/translate/signature.cpp:41-44,316-328` | マングリング除外と宣言のみの `llvm::Function` 発行（variadic対応） |
+| `src/internal/codegen/llvm/core/context.cpp` | 標準モードでのlibc関数の事前宣言（`setupStd`。`open` は可変長引数） |
 | `src/internal/codegen/llvm/jit/jit_engine.cpp:83-97` | `DynamicLibrarySearchGenerator` によるホストプロセスからのシンボル解決 |
 | `src/internal/codegen/llvm/native/codegen.cpp:477-609` | システムリンカ起動とランタイム・pthread等の自動リンク |
 
@@ -122,6 +136,8 @@ cmバイナリ自体がlibcとCmランタイムをリンク済みであるため
 
 - 宣言シグネチャの正しさは検査されない: Cヘッダとの照合は行われないため、型幅の誤り（`int` と `long` の取り違え等）はコンパイルを通過し実行時に壊れる。特にLP64環境の `size_t`/`ssize_t` はCm側で `long`/`ulong` と書く必要がある。
 - 可変長引数 `...` は `use` ブロック形式でのみ書ける: `extern "C"` 単一宣言のパラメータパース（`toplevel.cpp:474-500`）は `...` を受け付けないため、`printf` 系は `use libc { int printf(string fmt, ...); }` の形で宣言する。
+- 可変長引数のC関数は `...` で宣言する: 固定引数で宣言すると、可変長引数をスタックで渡すarm64 macOSでは、呼び出し側がレジスタに置いた実引数を呼び出し先が受け取れず、スタック上の不定値を読む。`open` は事前宣言が優先されるため宣言の書き方によらず `mode` が正しく渡るが、事前宣言の無い可変長引数関数は宣言どおりの関数型で呼び出される。
+- extern宣言やFFI宣言と同名のCm関数は定義できない: 本体付きの定義との併記は、宣言の順序によらず型検査でコンパイルエラーになる（importしたモジュールの中の宣言も対象）。同じ外部関数を複数回宣言する再宣言は受理される。
 - 構造体は原則ポインタで渡す: Cmの構造体値渡しABIとCコンパイラの集約渡しABIの一致は保証されないため、FFI境界では `void*` または `T*` を介して受け渡すのが安全である（実在コードもすべてポインタ渡しで統一されている）。
 - コールバックは `関数名 as void*` で渡す: `spawn(worker as void*)` や `set_allocator_fns(counting_alloc as void*, ...)` のように関数参照を `void*` へキャストして渡し、C側で関数ポインタとして呼び出す。シグネチャの一致は検査されないためユーザー責任である。
 - プラットフォーム依存の不透明型サイズに注意: `pthread_rwlock_t` はmacOSで200バイト（Linuxは56バイト）あり、`long[8]`（64バイト）で確保すると初期化がバッファ外へ書き込みスタックを破壊してSIGILLになる。`libs/native/sync/mod.cm:89-94` の `RawRwLock` は全プラットフォームの最大に余裕を持たせた `long[32]`（256バイト）を確保しており、C側の不透明型をCm構造体で持つ場合は最大サイズ側に合わせるのが原則である。

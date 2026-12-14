@@ -59,7 +59,19 @@ int main() {
 int main() {
     const int x = 10;  // constで不変に
     const int neg = -x;         // -10 (符号反転)
-    const int pos = +x;         // 10  (符号維持)
+    return 0;
+}
+```
+
+整数の単項マイナス `-` とビット反転 `~` の結果は、被演算子の型の幅で2の補数としてラップします（全バックエンド・全最適化レベルで共通。v0.18.0）。
+
+```cm
+int main() {
+    int int_min = -2147483648;
+    int a = -int_min;  // -2147483648（int の幅でラップ）
+    uint five = 5;
+    uint b = -five;    // 4294967291
+    uint c = ~five;    // 4294967290
     return 0;
 }
 ```

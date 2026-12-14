@@ -106,6 +106,52 @@ int x__y = 1;    // ❌ error: identifiers containing '__' are reserved for the 
 int _count = 5;  // ✅ OK
 ```
 
+### Redeclaring a Variable with the Same Name (v0.18.0)
+
+Within one function, you cannot declare a variable with the same name as a variable or parameter that is already visible.
+Both a redeclaration in the same scope and a declaration in a nested scope are compile errors.
+
+- Nested declarations that are rejected
+  - Declarations inside a `{}` block or the body of `if`, `while`, or `switch`
+  - The init declaration of a `for` statement and the loop variable of a for-in
+  - Bindings of a `match` arm
+  - Lambda parameters and declarations inside a lambda body
+- Declarations that are accepted
+  - The same name in sibling scopes that cannot see each other
+  - The same name after the nested scope has ended
+
+```cm
+int main() {
+    int count = 1;
+    {
+        int count = 2;  // ❌ error: Variable 'count' is already declared in an enclosing scope
+    }
+
+    {
+        int tmp = 10;   // ✅ OK
+    }
+    {
+        int tmp = 20;   // ✅ OK: sibling scopes hold separate variables
+    }
+    int tmp = 30;       // ✅ OK: declared after the nested scopes have ended
+    return 0;
+}
+```
+
+A local variable may share its name with a global variable, but it hides the global, so the compiler emits a warning (shown by `cm run` and `cm compile` as well as `cm check`).
+Inside the initializer of the declaration and outside the scope of the declaration, the name refers to the global variable.
+Declaring two global variables with the same name at the top level of one file is a compile error.
+
+```cm
+int total = 42;
+
+int main() {
+    int total = total + 1;  // ⚠️ warning: Variable 'total' has the same name as a global variable and hides it in this scope
+    println("{total}");     // 43 (total in the initializer is the global, 42)
+    return 0;
+}
+```
+
 ---
 
 ## const Modifier (Required in v0.11.0+)
@@ -196,6 +242,19 @@ double pi = 3.14159;
 int truncated = pi as int;  // 3
 ```
 
+Conversions to and from `bool` follow these rules, with the same result on every backend and at every optimization level (v0.18.0).
+
+- `as bool` is a comparison with `0` (`x != 0`), so every value other than `0` becomes `true`
+- Converting `bool` to a number yields `0` for `false` and `1` for `true`
+
+```cm
+int n = 256;
+bool nonzero = n as bool;           // true (same as n != 0)
+bool from_half = 0.5 as bool;       // true (same as 0.5 != 0.0)
+int one = nonzero as int;           // 1
+int also_one = (5 as bool) as int;  // 1
+```
+
 ---
 
 ## Type Sizes
@@ -216,6 +275,31 @@ int truncated = pi as int;  // 3
 | `udouble` | 64bit | Non-negative Double |
 | `bool` | 8bit | true/false |
 | `char` | 8bit | ASCII Character (unsigned, range 0..255; conversion to integers is zero-extension, comparison is unsigned) |
+
+`__sizeof__(Type)` returns the size of a type in bytes, and `__alignof__(Type)` returns its alignment.
+For [enums](../types/enums.html) and [typedef unions](../types/typedef.html) without type parameters, the size and alignment follow these rules and are the same on every backend (v0.18.0).
+
+- An enum without payloads is 4 bytes, the same as `int`
+- An enum with payloads and a typedef union consist of a 4-byte tag followed by a payload area whose size is the largest payload rounded up to at least 8 bytes
+- The alignment is 4 in both cases
+
+```cm
+struct Pair { long a; long b; }
+
+enum Color { Red, Green, Blue }
+enum Shape { Circle(int), Rect(long) }
+enum Slot { Empty, Full(Pair) }
+typedef IntOrChar = int | char;
+
+int main() {
+    println("{__sizeof__(Color)}");      // 4
+    println("{__sizeof__(Shape)}");      // 12 (tag 4 + payload 8)
+    println("{__sizeof__(Slot)}");       // 20 (tag 4 + payload 16)
+    println("{__sizeof__(IntOrChar)}");  // 12 (tag 4 + payload rounded up to 8)
+    println("{__alignof__(Shape)}");     // 4
+    return 0;
+}
+```
 
 ---
 

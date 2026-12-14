@@ -269,6 +269,8 @@ int main() {
 }
 ```
 
+As a function argument, a fixed-size array parameter (`int[5] xs`) receives a copy of the whole array (pass by value), while a pointer parameter (`int* p`) receives the address of the first element (see "Fixed-Size Array Arguments" in [Functions](functions.html)).
+
 ## for-in Loops
 
 ```cm
