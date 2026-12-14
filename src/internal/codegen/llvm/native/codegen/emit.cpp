@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <llvm/Transforms/IPO/Internalize.h>
 #include <string>
 
 namespace cm::codegen::llvm_backend {
@@ -69,8 +70,30 @@ void LLVMCodeGen::emitBitcode() {
     llvm::WriteBitcodeToFile(context->getModule(), out);
 }
 
+// Cmで定義した関数とグローバル変数を、実行可能ファイルの中だけで見えるローカルシンボルにする
+// Cmの関数は書かれた名前のままシンボルになるため、外部シンボルのままリンクすると、Cライブラリと同じ名前の関数がランタイムやCライブラリ自身の参照を横取りする
+// 例: fwriteという名前の関数を定義するとランタイムの出力処理がその関数を呼び、Linuxではstdoutという名前の関数のコードが標準出力のFILE*として読まれて異常終了する
+// プログラム全体が単一のオブジェクトになる実行可能ファイルでは、エントリポイント以外を外部から名前で参照する必要が無い
+void LLVMCodeGen::internalizeProgramSymbols() {
+    llvm::internalizeModule(context->getModule(), [](const llvm::GlobalValue& gv) {
+        const llvm::StringRef name = gv.getName();
+        // エントリポイントはリンカとCランタイムの起動処理が名前で参照する
+        if (name == "main" || name == "_start") {
+            return true;
+        }
+        // アンダースコア2個で始まる名前は処理系の予約名で、サニタイザのランタイム等が名前で参照しうるため外部シンボルのまま残す
+        return name.size() >= 2 && name[0] == '_' && name[1] == '_';
+    });
+}
+
 // 実行可能ファイル生成（リンク）
 void LLVMCodeGen::emitExecutable() {
+    // ホスト環境の実行可能ファイルは、Cmのシンボルをローカルにしてからオブジェクトを生成する
+    // （ベアメタル、UEFI、wasmは、リンカスクリプトやホスト側が関数を名前で参照しうるため対象外）
+    if (context->getTargetConfig().target == BuildTarget::Native) {
+        internalizeProgramSymbols();
+    }
+
     // まずオブジェクトファイル生成
     std::string objFile = options.outputFile + ".o";
     targetManager->emitObjectFile(context->getModule(), objFile);
