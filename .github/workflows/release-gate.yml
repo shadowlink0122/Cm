@@ -1,6 +1,6 @@
-# リリースPR（feature/vX.Y.Z → main）のマージゲート
+# リリースPR（feature/vX.Y.Z → main）で、そのリリースで解決するissueが全て解決したかを確かめる必須チェック
 # PR本文「## 関連Issue」節に記載したissue（そのリリースで解決するissue）が全てクローズされるまで失敗する（優先度ラベルは判定に使わない）
-# rulesetでこのジョブ（関連Issueゲート）をmainの必須チェックに指定し、未解決のままのマージを止める
+# rulesetでこのジョブ（関連issueの解決チェック）をmainの必須チェックに指定し、未解決のままのマージを止める（ジョブ名を変えるときは、ruleset release-gate の必須チェック名も同時に変える）
 # issue側の変化（クローズ・再オープン・移動・削除）とissue自動クローズの完了時は、release-gate-refresh.yml がこのワークフローの最新の実行を再実行する
 # 判定の実処理は scripts/ci/release-gate.sh（ローカルでも PR_NUMBER=<番号> で同じ判定を再現できる）
 name: Release Gate
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   gate:
-    name: 関連Issueゲート
+    name: 関連issueの解決チェック
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
