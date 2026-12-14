@@ -1,6 +1,6 @@
-# 判定に影響するissueの変化（クローズ・再オープン・移動・削除）と、issue自動クローズ（close-linked-issues.yml）の完了のたびに、オープン中のリリースPRで「関連Issueゲート」を再実行する
-# ゲートは本文に記載したissueの開閉と存在だけを見るため、起票・編集・ラベルやマイルストーンの変更では再実行しない
-# ゲートはpull_requestイベントでしか走らないため、これが無いとissue側の変化が判定に反映されず古い結果が残る
+# 判定に影響するissueの変化（クローズ・再オープン・移動・削除）と、issue自動クローズ（close-linked-issues.yml）の完了のたびに、オープン中のリリースPRで「関連issueの解決チェック」を再実行する
+# 解決チェックは本文に記載したissueの開閉と存在だけを見るため、起票・編集・ラベルやマイルストーンの変更では再実行しない
+# 解決チェックはpull_requestイベントでしか走らないため、これが無いとissue側の変化が判定に反映されず古い結果が残る
 # 自動クローズはGITHUB_TOKENでissueを閉じるためissuesイベントを発生させない。その反映は自動クローズのワークフローの完了（workflow_run）で受ける
 # issuesイベントとworkflow_runイベントは既定ブランチ（main）上のワークフロー定義でのみ発火する
 # 判定の実処理は scripts/ci/release-gate-refresh.sh
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   refresh:
-    name: 関連Issueゲートの再実行
+    name: 関連issueの解決チェックの再実行
     # 自動クローズの対象外（マージされずに閉じたPRなど）でジョブが飛ばされた回はissueが変わらないため再実行しない
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped'
     runs-on: ubuntu-24.04
@@ -35,7 +35,7 @@ jobs:
         with:
           sparse-checkout: scripts/ci
 
-      - name: リリースPRのゲートを再実行
+      - name: リリースPRの解決チェックを再実行
         run: scripts/ci/release-gate-refresh.sh
         env:
           GH_TOKEN: ${{ github.token }}
