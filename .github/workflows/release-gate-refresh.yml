@@ -1,4 +1,5 @@
-# issueの起票・クローズ・ラベルやマイルストーンの変更と、issue自動クローズ（close-linked-issues.yml）の完了のたびに、オープン中のリリースPRで「関連Issueゲート」を再実行する
+# 判定に影響するissueの変化（クローズ・再オープン・移動・削除）と、issue自動クローズ（close-linked-issues.yml）の完了のたびに、オープン中のリリースPRで「関連Issueゲート」を再実行する
+# ゲートは本文に記載したissueの開閉と存在だけを見るため、起票・編集・ラベルやマイルストーンの変更では再実行しない
 # ゲートはpull_requestイベントでしか走らないため、これが無いとissue側の変化が判定に反映されず古い結果が残る
 # 自動クローズはGITHUB_TOKENでissueを閉じるためissuesイベントを発生させない。その反映は自動クローズのワークフローの完了（workflow_run）で受ける
 # issuesイベントとworkflow_runイベントは既定ブランチ（main）上のワークフロー定義でのみ発火する
@@ -7,7 +8,7 @@ name: Release Gate Refresh
 
 on:
   issues:
-    types: [opened, reopened, closed, edited, labeled, unlabeled, milestoned, demilestoned, transferred, deleted]
+    types: [reopened, closed, transferred, deleted]
   workflow_run:
     workflows: [Close linked issues]
     types: [completed]
