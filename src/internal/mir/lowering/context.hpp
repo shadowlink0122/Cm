@@ -186,6 +186,10 @@ class LoweringContext {
     // const変数の値のキャッシュ
     std::unordered_map<std::string, MirConstant> const_values;
 
+    // const_values のうち、値がジェネリック関数の型引数に依存する定数の名前（__sizeof__(T) から求めた値など）。
+    // ジェネリック関数の原本での値は暫定値で、特殊化ごとの値へ置き換わるのは文の中の定数だけなので、__asm__ の即値には使えない（lower_asm が診断する）
+    std::unordered_set<std::string> type_dependent_consts;
+
     // enumペイロードキャッシュ（Tagged Union用）
     std::optional<LocalId> last_enum_payload_local;
 

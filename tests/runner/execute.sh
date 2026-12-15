@@ -412,8 +412,9 @@ PY
             # ベアメタルターゲットでコンパイル（オブジェクト出力のみ）
             (cd "$test_dir" && run_with_timeout "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-x86 -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
 
-            # x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため。エラーテストはx86失敗時点で判定される）
-            if [ $exit_code -eq 0 ]; then
+            # x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため）
+            # エラーテストはx86の結果だけで判定する（x86で受理されたコードがarmのアセンブルで失敗しても、x86での誤った受理を合格扱いにしない）
+            if [ $exit_code -eq 0 ] && [ "$is_error_test" != true ]; then
                 (cd "$test_dir" && run_with_timeout "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-arm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
             fi
 

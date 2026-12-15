@@ -2,6 +2,7 @@
 /// @brief 関数ID生成と関数シグネチャ変換（オーバーロード対応のマングリングを含む）
 
 #include "internal/base/debug/codegen.hpp"
+#include "internal/base/inlineasm/scan.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 
@@ -368,6 +369,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         bool hasAsm = false;
         bool hasRetInAsm = false;
         bool hasNonAsmStmt = false;  // ASM以外のステートメントが存在するか
+        const auto asmTarget = inlineasm::target_from_triple(module->getTargetTriple());
         for (const auto& bb : func.basic_blocks) {
             if (!bb)
                 continue;
@@ -377,30 +379,10 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
                 if (stmt->kind == mir::MirStatement::Asm) {
                     hasAsm = true;
                     const auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
-                    // ASMコード内にret/iret命令があるか検出
-                    std::string code = asmData.code;
-                    for (size_t p = 0; p < code.size(); ++p) {
-                        bool found = false;
-                        if (p + 3 <= code.size() && code.substr(p, 3) == "ret") {
-                            size_t end = p + 3;
-                            if (end < code.size() && code[end] == 'q')
-                                end++;
-                            bool prevOk = (p == 0 || !std::isalnum(code[p - 1]));
-                            bool nextOk = (end >= code.size() || !std::isalnum(code[end]));
-                            if (prevOk && nextOk)
-                                found = true;
-                        }
-                        if (p + 4 <= code.size() && code.substr(p, 4) == "iret") {
-                            size_t end = p + 4;
-                            if (end < code.size() && code[end] == 'q')
-                                end++;
-                            bool prevOk = (p == 0 || !std::isalnum(code[p - 1]));
-                            bool nextOk = (end >= code.size() || !std::isalnum(code[end]));
-                            if (prevOk && nextOk)
-                                found = true;
-                        }
-                        if (found)
-                            hasRetInAsm = true;
+                    // 命令の位置に戻り命令（x86_64: ret・iret 系、AArch64: ret・eret 系）があるか。
+                    // 従来は文字列に ret という並びがあるだけで判定しており、ラベル名（ret_skip）や注釈の ret で戻り命令の無い関数として出力していた
+                    if (inlineasm::has_return_instruction(asmData.code, asmTarget)) {
+                        hasRetInAsm = true;
                     }
                 } else {
                     // ASM以外のステートメント（関数呼び出し、変数宣言等）
@@ -410,7 +392,7 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         }
         if (hasAsm) {
             llvmFunc->addFnAttr(llvm::Attribute::NoInline);
-            // ret/iretを含む純ASM関数にのみNaked属性を付与
+            // 戻り命令を含む純ASM関数にのみNaked属性を付与
             // Naked属性でprologue/epilogue除去（operandの有無に関わらず）
             // 注意: ASMとCmコードが混在する関数（例: syscall_entry）には
             // Naked属性を付与しない。Naked関数ではASM文のみ出力されるため、混在関数の通常コード（関数呼び出し等）が省略されてGPFを引き起こす

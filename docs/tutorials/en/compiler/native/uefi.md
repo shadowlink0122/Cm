@@ -194,7 +194,44 @@ __asm__(`
 
 ### Automatic clobber detection
 
-Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and adds them to LLVM's clobber list automatically, preventing incorrect register reuse during inlining.
+Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and adds them to LLVM's clobber list automatically.
+This keeps values that are live across the ASM (such as arguments) out of those registers, so they are not overwritten.
+
+- It also applies to `__asm__` without operands
+- 32-, 16- and 8-bit names such as `%ecx`, `%r8d`, `%r9w`, `%dl` and `%sil` are detected as their 64-bit register
+- Registers that an instruction writes implicitly (`cpuid`, `rdmsr`, `callq` and so on) are not detected, so save them yourself, for example with `pushq`/`popq`
+
+### Functions whose body is only `__asm__`
+
+A function whose body is only `__asm__` containing `ret` or `iretq` is emitted without a prologue.
+Each operand is replaced with the Win64 argument register of the parameter that the variable name refers to (`rcx`, `rdx`, `r8`, `r9` from the first parameter).
+
+```cm
+// val becomes rdx and dst becomes rcx (the order of the operands does not matter)
+export void store(ulong* dst, ulong val) {
+    __asm__("movq ${r:val}, (${r:dst}); ret");
+}
+```
+
+- A 32-bit parameter is written as `%ecx`, `%edx` and so on
+- The fifth and later parameters are passed on the stack, so writing them as operands is a compile error
+- Variables that are not parameters (locals and globals) cannot be operands either
+- Only the `r`, `=r`, `+r` and `g` constraints can be used (others such as `m` are a compile error)
+- A function that only mentions `ret` in a label name or a comment is emitted as an ordinary function
+
+Operand names must be variable names: a name that does not exist is a compile error, and fields, elements and expressions must be assigned to a local variable first.
+In an ordinary function with a prologue as well, a pointer parameter written as an operand passes the pointer value (the address), not the value it points to.
+Operand names follow the scoping rules of ordinary identifiers.
+
+- Inside a namespace, constants and variables of the same namespace can be written without qualification
+- Inside a lambda, variables of the enclosing function are captured as with ordinary identifiers
+  - A capture is a copy, so writing to it with `=` or `+` is a compile error
+  - Constants of the enclosing function cannot be used as immediates
+  - A global variable used only in the instruction text is not captured and can be written directly
+  - A global variable that the lambda body also reads in an expression is captured, so writing to it with `=` or `+` is a compile error, as with an assignment
+- Inside a generic function, constants that depend on a type parameter (such as `__sizeof__(T)`) cannot be used as immediates, so pass them in a register operand such as `${r:SZ}`
+
+See [Inline assembly](../../../ja/advanced/inline-asm.html) (Japanese) for the full rules.
 
 ---
 

@@ -11,6 +11,7 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 - `translate/program.cpp` — プログラム全体/モジュール単位の変換エントリ（型登録・関数宣言・DFE・関数変換の順序制御）
 - `translate/signature.cpp` — 関数ID生成と関数シグネチャ変換（マングリング・sret・呼出規約）
 - `translate/function.cpp` — 関数本体（alloca配置・到達可能ブロック解析・基本ブロック変換）
+- `translate/naked.cpp` — プロローグ無しで出力する関数（本体がASM文だけで戻り命令を含む関数）の変換
 - `statement.cpp` → `statement/assign.cpp`・`statement/asm.cpp` — 文の変換
 - `terminator.cpp` → `terminator/call.cpp`・`terminator/dispatch.cpp`・`terminator/invoke.cpp` — 終端命令の変換
 - `operand.cpp`・`rvalue.cpp` — オペランド/右辺値の変換とPlaceのアドレス計算
@@ -60,7 +61,7 @@ if (func.is_extern) {
 - インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:262-266`）
 - 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:269-279`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
 - 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:293-299`・`337-343`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
-- ASM文を含む関数は `NoInline`、ret/iretのみの純ASM関数は `Naked` を付与する（`signature.cpp:353-410`）
+- ASM文を含む関数は `NoInline`、本体がASM文だけで命令の位置に戻り命令（`ret`・`iret` 系など）を含む関数は `Naked` を付与する（`signature.cpp:353-410`。ラベル名や注釈の `ret` は数えない）。`Naked` の関数は `translate/naked.cpp` の `convertNakedFunction` が変換し、オペランドを仮引数の引数レジスタの名前へ置き換える（[インラインアセンブリのlowering](../lowering/inline-asm.md)）
 
 ### エントリポイントの特別扱い
 

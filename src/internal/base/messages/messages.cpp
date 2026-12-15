@@ -1118,6 +1118,42 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcArgumentMustStringLiteral
     {"{0} argument must be a string literal",
      "{0} の引数は文字列リテラルでなければなりません"},
+    // TcAsmOperandNotVariableName
+    {"Inline asm operand '{0}' must name a variable: fields, elements and expressions cannot be written in an operand (assign the value to a local variable first)",
+     "インラインアセンブリのオペランド '{0}' には変数名を書いてください: フィールド・要素・式はオペランドに書けません（先にローカル変数へ代入してください）"},
+    // TcAsmOperandEmptyConstraint
+    {"Inline asm operand '{0}' has an empty constraint (write a constraint such as 'r' before ':')",
+     "インラインアセンブリのオペランド '{0}' の制約が空です（':' の前に 'r' などの制約を書いてください）"},
+    // TcAsmOperandNotVariable
+    {"'{0}' in inline asm operand '{1}' is not a variable",
+     "インラインアセンブリのオペランド '{1}' の '{0}' は変数ではありません"},
+    // TcAsmConstantNotConstant
+    {"'{0}' in '{1}' is not a constant: '${NAME}' embeds the value of a constant or macro (write '${r:{0}}' to pass a variable)",
+     "'{1}' の '{0}' は定数ではありません: '${名前}' は定数・マクロの値を埋め込む書き方です（変数を渡すには '${r:{0}}' と書いてください）"},
+    // TcAsmImmediateOutsideLambda
+    {"'{0}' in '{1}' is declared outside the lambda: __asm__ in a lambda can embed or pass as an immediate only constants declared inside the lambda or at global scope (declare the constant inside the lambda, or pass the value in a register operand such as '${r:{0}}')",
+     "'{1}' の '{0}' はラムダの外側で宣言されています: ラムダの中の __asm__ が埋め込み・即値に使えるのは、ラムダの中かグローバルで宣言した定数だけです（定数をラムダの中で宣言するか、'${r:{0}}' のようなレジスタのオペランドで値を渡してください）"},
+    // MirAsmOperandUnresolved
+    {"Inline asm operand '{0}' does not refer to a variable or constant",
+     "インラインアセンブリのオペランド '{0}' は変数にも定数にも解決できません"},
+    // MirAsmConstantUnresolved
+    {"'{0}' in inline asm is not an integer constant whose value is known at compile time",
+     "インラインアセンブリの '{0}' は、コンパイル時に値の決まる整数の定数ではありません"},
+    // MirAsmTypeDependentConstant
+    {"'{0}' in inline asm cannot embed '{1}' as an immediate: its value depends on a type parameter of the generic function, and the immediate would not follow each specialization (keep the value in a local variable and pass it in a register operand such as '${r:{1}}')",
+     "インラインアセンブリの '{0}' には '{1}' を即値として埋め込めません: 値がジェネリック関数の型引数に依存し、即値は特殊化ごとの値になりません（値をローカル変数に入れて、'${r:{1}}' のようなレジスタのオペランドで渡してください）"},
+    // CodegenNakedAsmOperandNotParam
+    {"Inline asm operand '{0}' in function '{1}' must be a parameter: a function whose body is only __asm__ containing a return instruction is emitted without a prologue, and its operands are replaced with the argument registers",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は仮引数ではありません: 本体が __asm__ だけで戻り命令を含む関数はプロローグ無しで出力され、オペランドは引数レジスタの名前へ置き換えられるため、仮引数か定数だけを書けます"},
+    // CodegenNakedAsmOperandOnStack
+    {"Inline asm operand '{0}' in function '{1}' is passed on the stack by the calling convention, so it cannot be used in a function emitted without a prologue (a function whose body is only __asm__ containing a return instruction)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は呼び出し規約でスタックに置かれる仮引数のため、プロローグ無しで出力される関数（本体が __asm__ だけで戻り命令を含む関数）では使えません"},
+    // CodegenNakedAsmOperandNotGpr
+    {"Inline asm operand '{0}' in function '{1}' is not passed in a general-purpose register, so it cannot be used in a function emitted without a prologue (only integer and pointer parameters before any struct parameter can be used)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は汎用レジスタで渡されないため、プロローグ無しで出力される関数では使えません（構造体の仮引数より前にある整数型・ポインタ型の仮引数だけを書けます）"},
+    // CodegenNakedAsmOperandConstraint
+    {"Inline asm operand '{0}' in function '{1}' uses the constraint '{2}', which cannot be used in a function emitted without a prologue (use r, =r or +r)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' の制約 '{2}' は、プロローグ無しで出力される関数では使えません（r、=r、+r を使ってください）"},
     // TcRequiresAtLeast1Argument
     {"'{0}' requires at least 1 argument",
      "'{0}' には少なくとも1つの引数が必要です"},
