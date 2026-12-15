@@ -213,6 +213,44 @@ int main() {
 }
 ```
 
+複数のコンストラクタは引数の数で区別します。
+引数の数が同じで型だけが違うコンストラクタ（`overload self(long n)` と `overload self(string s)` の併記等）はまだ書けません（#422）。
+LLVMでコードを生成する出力先（`jit`、`native`、`wasm`、`baremetal-*`、`uefi`）では `functions named 'Value__ctor_1' have different parameter or return types: ...` のエラーでコンパイルが止まり、`js` では誤った値になるか実行時に失敗します。
+型ごとに値を作り分けたい場合は、別の名前の静的メソッドを使います。
+
+```cm
+struct Value {
+    long number;
+    string text;
+}
+
+impl Value {
+    self() {
+        self.number = 0;
+        self.text = "";
+    }
+
+    overload self(long n) {
+        self.number = n;
+        self.text = "";
+    }
+
+    // overload self(string s) { ... }  // 引数の数が self(long n) と同じため書けない
+
+    // 型ごとに別の名前の静的メソッドで値を作る
+    static Value from_text(string s) {
+        return Value{number: 0, text: s};
+    }
+}
+
+int main() {
+    Value a(5);
+    Value b = Value::from_text("hello");
+    println("{a.number} {b.text}");  // 5 hello
+    return 0;
+}
+```
+
 ---
 
 ## メソッドの実装

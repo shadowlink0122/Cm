@@ -1,6 +1,6 @@
 # MIR→LLVM IR変換の構造
 
-MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一の入口であり、プログラム全体変換とモジュール分割変換の2系統のエントリポイントを持ち、関数ID生成（オーバーロードマングリング）・型マッピング・エントリポイント特別扱い・sret変換までを一貫して担当する。
+MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一の入口であり、プログラム全体変換とモジュール分割変換の2系統のエントリポイントを持ち、関数の宣言と呼び出し先の解決・型マッピング・エントリポイント特別扱い・sret変換までを一貫して担当する。
 
 ## 概要
 
@@ -8,8 +8,9 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 
 実装は責務ごとにファイル分割されている。
 
-- `translate/program.cpp` — プログラム全体/モジュール単位の変換エントリ（型登録・関数宣言・DFE・関数変換の順序制御）
-- `translate/signature.cpp` — 関数ID生成と関数シグネチャ変換（マングリング・sret・呼出規約）
+- `translate/program.cpp` — プログラム全体/モジュールごとの変換エントリ（型登録・関数宣言・DFE・関数変換の順序制御）
+- `translate/signature.cpp` — 関数シグネチャ変換（sret・呼出規約・C ABIの整数の拡張属性）と、同じ名前の関数のシグネチャの照合
+- `abi/extension.cpp` — int未満の整数をC ABIの境界で拡張する属性の規則
 - `translate/function.cpp` — 関数本体（alloca配置・到達可能ブロック解析・基本ブロック変換）
 - `statement.cpp` → `statement/assign.cpp`・`statement/asm.cpp` — 文の変換
 - `terminator.cpp` → `terminator/call.cpp`・`terminator/dispatch.cpp`・`terminator/invoke.cpp` — 終端命令の変換
@@ -27,44 +28,44 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 3. 構造体型の2パス登録（パス1で全構造体をopaque型として作成し、パス2でフィールド型をsetBodyする。相互参照構造体を成立させるため、`program.cpp:64-90`）
 4. インポートモジュール由来で定義が欠落したstruct型を、メソッド関数（`StructName__method`）本体のフィールドプロジェクションから推論して登録（`program.cpp:92-213`）
 5. enum登録（タグ付きユニオンは `{i32 tag, [N x i8] payload}` 構造体を生成、`program.cpp:222-240`）とインターフェースfat pointer型・グローバル変数の生成
-6. 全関数のシグネチャ宣言（`generateFunctionId` で重複排除、`program.cpp:315-326`）とvtable生成
+6. 全関数のシグネチャ宣言（MIRの関数名で重複排除、`program.cpp:510-519`）とvtable生成
 7. Dead Function Elimination: main・export・extern・`__lambda_*`・`#[test]` 関数とvtableエントリを起点にBFSで到達可能関数を求め、到達不能関数は宣言のみ残して本体変換をスキップする（`program.cpp:332-483`）
 
 モジュール分割変換 `convert(const mir::ModuleProgram&)` は `program.cpp:498` で、自モジュール関数を完全変換し、extern関数は宣言のみを生成する。このとき他モジュール関数も正しいMIRシグネチャで事前宣言しておく（`program.cpp:710-725`）。宣言収集が漏れると呼び出し時の `declareExternalFunction` フォールバックが `ptr` 等の誤ったシグネチャを推測し、構造体値渡しABIが崩れるためである。本体付きのimport先export関数は `linkonce_odr` で定義し、モジュール間の重複定義をリンク時にマージする（`program.cpp:744-758`）。
 
-### 関数ID生成とextern/cm_*/ラムダの扱い（translate/signature.cpp）
+### 関数表と呼び出し先の解決（translate/signature.cpp・terminator/invoke.cpp）
 
-Cmは引数型オーバーロードを許すため、LLVMシンボル名は `generateFunctionId`（`src/internal/codegen/llvm/core/translate/signature.cpp:25`）で引数型サフィックスを付けてユニーク化する。ただし次の4カテゴリはマングリングせず名前をそのまま使う。
+Cmは自由関数とメソッドのオーバーロードを持たないため、MIRの関数名はプログラム内で一意であり、そのままLLVMのシンボル名になる。
+関数表 `functions`（`mir_to_llvm.hpp`）のキーもMIRの関数名で、宣言・本体生成・vtable生成・呼び出しの全てが同じ名前で関数を引く。
 
-```cpp
-// translate/signature.cpp:27-44
-if (func.name == "main" || func.name == "efi_main") {
-    return func.name;
-}
-if (func.name.find("__lambda_") == 0) {
-    return func.name;
-}
-if (func.name.find("cm_") == 0) {
-    return func.name;
-}
-if (func.is_extern) {
-    return func.name;
-}
-```
+- 例外として、コンストラクタのMIRの名前（`Type__ctor_N`）は引数の数だけで決まるため、引数の数が同じで型だけが違うコンストラクタの多重定義は同じ名前になる（#422）
+- 宣言のループは同じ名前の関数を最初の1つだけ宣言し、後の関数のシグネチャを `registerFunctionName`（`translate/signature.cpp`）が最初の関数と照合する
+  - 仮引数か戻り値の型が食い違えば、後の関数を黙って捨てずに、関数名と両方のシグネチャを示す内部エラー（`std::logic_error`）で止める（プログラム全体の変換とモジュールごとの変換の両方）
+  - `extern` 宣言どうしは本体を持たず同じCの関数を指すため、型が食い違っても最初の宣言を使う
 
-サフィックスは引数型kindごとの短縮名（`i`/`u`/`i64`/`d`/`s`/`p`/`S構造体名` 等）をアンダースコアで連結する（`signature.cpp:52-118`）。typedefは `resolveTypeAlias`（`mir_to_llvm.cpp:28-54`）で基底型へ解決してからマングリングするため、`typedef MemAddr = ulong` を挟んでも同一IDになる。呼び出し側は `generateCallFunctionId`（`signature.cpp:122-241`）が同じ規則でIDを構成し、見つからない場合はベース名→インターフェース型サフィックスのパターンマッチへフォールバックする。
+- 直接呼び出しの呼び出し先は `resolveDirectCallee`（`terminator/invoke.cpp:217`）が名前の完全一致で決める
+  - 実引数の型と仮引数の型の違い（整数の幅や符号、整数から浮動小数点数）は、呼び出し先を探し直さずに実引数を仮引数の型へ変換して吸収する
+  - 名前が一致する関数があるのに実引数の数が合わない場合は、別の関数へ差し替えずに内部エラー（`std::logic_error`）で止める
+  - プログラムに無い名前は、ランタイム関数（`cm_*`・`__builtin_*`）なら既知のシグネチャで、それ以外（`exit` 等）は実引数の型から宣言してリンク時に解決する
+- vtableの枠も、実装関数を名前の完全一致で引く（`interface.cpp` の `generateVTables`）
+  - 同じ名前の関数が無い枠はnullにし、名前の似た別のメソッドでは埋めない（ジェネリック型の特殊化前のvtable等）
+- 名前の前方一致で関数を探す処理は持たない（かつては引数型サフィックス付きの関数IDをキーにしていたため、IDが一致しない呼び出しが「関数名 + `_`」で始まる別の関数へ結び付いていた。経緯は[設計文書](../../design/v0.18.0/callee-resolution-narrow-int-abi.md)を参照）
 
-`convertFunctionSignature`（`signature.cpp:243`）でのシグネチャ確定には次の規則がある。
+`convertFunctionSignature`（`signature.cpp:74`）でのシグネチャ確定には次の規則がある。
 
-- `cm_*` ランタイム関数は既存宣言を再利用し、なければ `declareExternalFunction` に委譲する（`signature.cpp:245-252`）
-- インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:262-266`）
-- 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:269-279`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
-- 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:293-299`・`337-343`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
-- ASM文を含む関数は `NoInline`、ret/iretのみの純ASM関数は `Naked` を付与する（`signature.cpp:353-410`）
+- `cm_*` ランタイム関数は既存宣言を再利用し、なければ `declareExternalFunction` に委譲する（`signature.cpp:76-83`）
+- インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:99-102`）
+- 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:106-113`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
+- 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:130-136`・`176-181`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
+- ASM文を含む関数は `NoInline`、ret/iretのみの純ASM関数は `Naked` を付与する（`signature.cpp:196-253`）
+- intより狭い整数（`tiny`・`short`・`utiny`・`ushort`・`char`・`bool`）は、C ABIの境界で渡す側が拡張し、受け取る側は拡張済みを仮定しない（`applyNarrowIntAbi`、`signature.cpp:33`）
+  - `extern "C"` の関数の仮引数と、本体を持つCmの関数の戻り値に `signext`（`tiny`・`short`）か `zeroext`（それ以外）を付ける
+  - 直接呼び出しの命令には呼び出し先と同じ属性を写し（`abi::copyExtensionAttrs`）、関数ポインタ経由の呼び出しには関数ポインタの型の仮引数から属性を付ける
+  - アセンブリのret命令で直接戻る関数の戻り値には付けない
 
 ### エントリポイントの特別扱い
 
-`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:295-297`）・retval allocaのi32強制と0初期化（`translate/function.cpp:588-595`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:415-429`）。
+`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:132-133`）・retval allocaのi32強制と0初期化（`translate/function.cpp:588-595`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:259-273`）。
 
 ### 型マッピング（types.cpp）
 
@@ -89,7 +90,7 @@ if (func.is_extern) {
 
 文の変換は `convertStatement`（`statement.cpp:24`）がAssign/Asmを `statement/assign.cpp`・`statement/asm.cpp` へ委譲し、終端は `convertTerminator`（`terminator.cpp:13`）がGoto/SwitchInt/Return/Unreachable/Callを処理する。sret関数のReturnはretval allocaの内容を第1引数の呼び出し元バッファへmemcpyして `ret void` する（`terminator.cpp:38-52`）。Call終端は `terminator/call.cpp` を入口に、インターフェース/プリミティブimplのメソッドディスパッチを `terminator/dispatch.cpp`、通常の直接/間接呼び出しと高階クロージャの環境化を `terminator/invoke.cpp` が担当する（宣言は `mir_to_llvm.hpp:128-144`）。
 
-未解決の関数名は `declareExternalFunction`（`utils.cpp:14`）が、functionsテーブル完全一致→ベース名前方一致（一意な場合のみ）→組み込みランタイム宣言（`runtime/builtins.cpp:13`）→システムランタイム宣言（`runtime/system.cpp:13`）→MIRプログラム/allModuleFunctionsからのシグネチャ復元、の順で解決する。
+未解決の関数名は `declareExternalFunction`（`utils.cpp:14`）が、functionsテーブル完全一致→組み込みランタイム宣言（`runtime/builtins.cpp:13`）→システムランタイム宣言（`runtime/system.cpp:13`）→MIRプログラム/allModuleFunctionsの同名の関数からのシグネチャ復元、の順で解決する（どの段階も名前の完全一致で引き、前方一致では探さない）。
 
 ## 実装箇所
 
@@ -98,7 +99,8 @@ if (func.is_extern) {
 | `src/internal/codegen/llvm/core/mir_to_llvm.hpp` | MIRToLLVMクラス定義（状態テーブル・メソッド宣言の全体像） |
 | `src/internal/codegen/llvm/core/mir_to_llvm.cpp` | typedef解決・小型構造体判定・sret判定・アドレス取得関数の収集 |
 | `src/internal/codegen/llvm/core/translate/program.cpp` | プログラム/モジュール変換エントリ、型登録2パス、DFE |
-| `src/internal/codegen/llvm/core/translate/signature.cpp` | 関数ID生成（マングリング）とシグネチャ変換、属性付与 |
+| `src/internal/codegen/llvm/core/translate/signature.cpp` | シグネチャ変換、属性付与（C ABIの整数の拡張属性を含む）、同じ名前の関数のシグネチャの照合 |
+| `src/internal/codegen/llvm/core/abi/extension.cpp` | int未満の整数の拡張属性の規則と、呼び出し命令への属性の写し |
 | `src/internal/codegen/llvm/core/translate/function.cpp` | 関数本体変換（alloca・ゼロ初期化・到達可能ブロック解析） |
 | `src/internal/codegen/llvm/core/statement.cpp` / `statement/` | 文のディスパッチとAssign/Asm変換 |
 | `src/internal/codegen/llvm/core/terminator.cpp` / `terminator/` | 終端のディスパッチとCall変換（dispatch/invoke分離） |

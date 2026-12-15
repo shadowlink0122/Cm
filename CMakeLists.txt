@@ -484,7 +484,8 @@ list(APPEND CM_SOURCES
 
 # Add LLVM sources if enabled
 if(CM_USE_LLVM)
-    list(APPEND CM_SOURCES
+    # LLVMコード生成（MIR→LLVM IR→オブジェクト）。cm本体とLLVMコード生成の回帰テストで共有する
+    set(CM_LLVM_CODEGEN_SOURCES
         # Common codegen
         src/internal/codegen/common/type_converter.cpp
         src/internal/codegen/common/runtime/functions.cpp
@@ -511,6 +512,7 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/core/runtime/builtins.cpp
         src/internal/codegen/llvm/core/runtime/system.cpp
         src/internal/codegen/llvm/core/intrinsics.cpp
+        src/internal/codegen/llvm/core/abi/extension.cpp
         # LLVM optimizations
         src/internal/codegen/llvm/optimizations/optimization_manager.cpp
         src/internal/codegen/llvm/optimizations/peephole/peephole_optimizer.cpp
@@ -524,6 +526,9 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/native/codegen/link.cpp
         src/internal/codegen/llvm/native/target.cpp
         src/internal/codegen/llvm/native/loop_detector.cpp
+    )
+    list(APPEND CM_SOURCES
+        ${CM_LLVM_CODEGEN_SOURCES}
         # JIT backend
         src/internal/codegen/llvm/jit/jit_engine.cpp
         # std バッキング実装（C/C++/Obj-C++）
@@ -931,6 +936,35 @@ if(BUILD_TESTING)
         target_link_libraries(mir_optimization_test gtest_main cm_frontend)
         gtest_discover_tests(mir_optimization_test PROPERTIES LABELS "regression")
 
+        # Regression tests - LLVMコード生成の関数呼び出し（呼び出し先の解決とC ABIの整数の拡張属性）
+        # （Cmプログラムを tests/regression/cases/llvm/ から読み込み、LLVM IRまで変換して検査する）
+        if(CM_USE_LLVM)
+            add_executable(llvm_call_test
+                tests/regression/llvm/call_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(llvm_call_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(llvm_call_test PRIVATE
+                CM_LLVM_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/llvm")
+            target_include_directories(llvm_call_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(llvm_call_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(llvm_call_test PROPERTIES LABELS "regression")
+        endif()
+
         # Integration tests - SV Codegen
         add_executable(sv_codegen_test
             tests/regression/sv_codegen_test.cpp
@@ -1103,6 +1137,18 @@ if(BUILD_TESTING)
         target_include_directories(mir_pass_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(mir_pass_test gtest_main cm_frontend)
         gtest_discover_tests(mir_pass_test PROPERTIES LABELS "unit")
+
+        # Unit tests - C ABIの境界でint未満の整数を拡張する属性の規則（abi/extension.cpp）
+        if(CM_USE_LLVM)
+            add_executable(llvm_abi_extension_test
+                tests/unit/codegen/llvm/abi/extension_test.cpp
+                src/internal/codegen/llvm/core/abi/extension.cpp
+            )
+            set_target_properties(llvm_abi_extension_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_include_directories(llvm_abi_extension_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+            target_link_libraries(llvm_abi_extension_test gtest_main cm_llvm_backend)
+            gtest_discover_tests(llvm_abi_extension_test PROPERTIES LABELS "unit")
+        endif()
 
         # Unit tests - JSコード生成の出力器JSEmitter（ヘッダーのみのため、テスト本体だけをビルドする）
         add_executable(js_emitter_test

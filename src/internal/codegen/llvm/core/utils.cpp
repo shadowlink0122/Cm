@@ -12,28 +12,10 @@ namespace cm::codegen::llvm_backend {
 
 // 外部関数宣言
 llvm::Function* MIRToLLVM::declareExternalFunction(const std::string& name) {
-    // functionsテーブルに完全一致で登録されている場合を優先
+    // プログラムの関数（関数表のキーはMIRの関数名）を優先する
+    // 名前の前方一致では探さない（「関数名_」で始まる別の関数を黙って返してしまうため）
     if (auto it = functions.find(name); it != functions.end() && it->second) {
         return it->second;
-    }
-    // functionsテーブルからベース名の前方一致で検索
-    // impl for内から外部関数を呼ぶ場合、マングリング名の不一致により
-    // functionsテーブルに登録済みの正しいシグネチャの関数が見つからない。
-    // 前方一致候補が複数ある場合は不定動作防止のためスキップ
-    {
-        llvm::Function* candidate = nullptr;
-        int matchCount = 0;
-        for (const auto& [fName, fFunc] : functions) {
-            if (fFunc && fName.find(name + "_") == 0) {
-                candidate = fFunc;
-                matchCount++;
-                if (matchCount > 1)
-                    break;  // 複数候補は使用しない
-            }
-        }
-        if (matchCount == 1 && candidate) {
-            return candidate;
-        }
     }
 
     // print/型変換/文字列/スライス/配列系の組み込みランタイム宣言（runtime/builtins.cpp）
@@ -103,43 +85,6 @@ llvm::Function* MIRToLLVM::declareExternalFunction(const std::string& name) {
                 }
 
                 // 関数型（可変長引数を考慮）
-                auto funcType = llvm::FunctionType::get(returnType, paramTypes, func->is_variadic);
-                auto result = module->getOrInsertFunction(name, funcType);
-                return llvm::cast<llvm::Function>(result.getCallee());
-            }
-        }
-    }
-
-    // ベース名の前方一致検索（マングリング名の不一致を解決）
-    // impl for ブロック内から外部関数を呼ぶ場合、呼び出し側はベース名（例: heap_size_to_class）を使用するが、currentProgram内の関数名はマングリング済み（例: heap_size_to_class_u64）。
-    // 完全一致で見つからなかった場合、name + "_" で始まる関数を検索して正しいシグネチャを取得する。
-    if (currentProgram) {
-        for (const auto& func : currentProgram->functions) {
-            if (!func)
-                continue;
-            // ベース名 + "_" で始まるマングリング済み関数を検索
-            if (func->name.find(name + "_") == 0) {
-                // 戻り値型
-                llvm::Type* returnType = ctx.getVoidType();
-                if (func->return_local < func->locals.size()) {
-                    auto& returnLocal = func->locals[func->return_local];
-                    if (returnLocal.type && returnLocal.type->kind != hir::TypeKind::Void) {
-                        returnType = convertType(returnLocal.type);
-                    }
-                }
-
-                // パラメータ型
-                std::vector<llvm::Type*> paramTypes;
-                for (const auto& arg_local : func->arg_locals) {
-                    if (arg_local < func->locals.size()) {
-                        auto& local = func->locals[arg_local];
-                        if (local.type) {
-                            paramTypes.push_back(convertType(local.type));
-                        }
-                    }
-                }
-
-                // 関数型
                 auto funcType = llvm::FunctionType::get(returnType, paramTypes, func->is_variadic);
                 auto result = module->getOrInsertFunction(name, funcType);
                 return llvm::cast<llvm::Function>(result.getCallee());

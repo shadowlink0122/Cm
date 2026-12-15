@@ -1,0 +1,47 @@
+// 実引数の型が仮引数の型と違う呼び出しの呼び出し先の確認用（#785）
+// 名前が「関数名_」で始まる関数を対にして定義し、どちらも呼んでおく
+void item(ulong a) {}
+void item_array(ulong n) {}
+
+struct Dev {
+    int id;
+}
+
+impl Dev {
+    long put(long a) { return a + self.id as long; }
+    long put_hex(long a) { return a * 2; }
+}
+
+<T> long pick(T v, long n) { return n; }
+<T> long pick_all(T v, long n) { return n * 2; }
+
+interface Sized {
+    int size();
+}
+
+struct Box {
+    int n;
+}
+
+impl Box {
+    int size_all() { return self.n * 100; }
+}
+
+impl Box for Sized {
+    int size() { return self.n; }
+}
+
+int main() {
+    ulong u = 3;
+    item_array(u);
+    item(5);
+
+    Dev d = Dev{id: 1};
+    long l = 2;
+    long k = d.put_hex(l) + d.put(7);
+    k = k + pick_all(1, l) + pick(1, 7);
+
+    Box b = Box{n: 3};
+    Sized s = b;
+    return s.size() + b.size_all() + k as int;
+}

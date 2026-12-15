@@ -1,7 +1,8 @@
 /// @file signature.cpp
-/// @brief 関数ID生成と関数シグネチャ変換（オーバーロード対応のマングリングを含む）
+/// @brief 関数シグネチャ変換（LLVMの関数の宣言、C ABIの境界での整数の拡張属性、同じ名前の関数のシグネチャの照合）
 
 #include "internal/base/debug/codegen.hpp"
+#include "internal/codegen/llvm/core/abi/extension.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 
@@ -13,6 +14,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -21,223 +23,52 @@
 
 namespace cm::codegen::llvm_backend {
 
-// 関数の一意なIDを生成（オーバーロードを区別するため）
-std::string MIRToLLVM::generateFunctionId(const mir::MirFunction& func) {
-    // main/efi_main関数は特別扱い（エントリポイント）
-    if (func.name == "main" || func.name == "efi_main") {
-        return func.name;
-    }
-
-    // ラムダ関数はそのまま
-    if (func.name.find("__lambda_") == 0) {
-        return func.name;
-    }
-
-    // ランタイム関数（cm_で始まる）はそのまま
-    if (func.name.find("cm_") == 0) {
-        return func.name;
-    }
-
-    // 外部関数（extern）はそのまま
-    if (func.is_extern) {
-        return func.name;
-    }
-
-    // 引数がない場合はそのまま
-    if (func.arg_locals.empty()) {
-        return func.name;
-    }
-
-    // 引数の型からサフィックスを生成
-    std::string suffix;
-    for (const auto& arg_local : func.arg_locals) {
-        if (arg_local < func.locals.size()) {
-            auto& local = func.locals[arg_local];
-            if (local.type) {
-                if (!suffix.empty())
-                    suffix += "_";
-                // TypeAlias（typedef）を基底型に解決してからマングリング
-                auto resolvedType = resolveTypeAlias(local.type);
-                switch (resolvedType->kind) {
-                    case hir::TypeKind::Void:
-                        suffix += "v";
-                        break;
-                    case hir::TypeKind::Bool:
-                        suffix += "b";
-                        break;
-                    case hir::TypeKind::Char:
-                        suffix += "c";
-                        break;
-                    case hir::TypeKind::Tiny:
-                        suffix += "i8";
-                        break;
-                    case hir::TypeKind::UTiny:
-                        suffix += "u8";
-                        break;
-                    case hir::TypeKind::Short:
-                        suffix += "i16";
-                        break;
-                    case hir::TypeKind::UShort:
-                        suffix += "u16";
-                        break;
-                    case hir::TypeKind::Int:
-                        suffix += "i";
-                        break;
-                    case hir::TypeKind::UInt:
-                        suffix += "u";
-                        break;
-                    case hir::TypeKind::Long:
-                        suffix += "i64";
-                        break;
-                    case hir::TypeKind::ULong:
-                        suffix += "u64";
-                        break;
-                    case hir::TypeKind::Float:
-                        suffix += "f";
-                        break;
-                    case hir::TypeKind::Double:
-                        suffix += "d";
-                        break;
-                    case hir::TypeKind::String:
-                        suffix += "s";
-                        break;
-                    case hir::TypeKind::Pointer:
-                        suffix += "p";
-                        break;
-                    case hir::TypeKind::Struct:
-                        suffix += "S" + local.type->name;
-                        break;
-                    default:
-                        suffix += "x";
-                        break;
-                }
-            }
-        }
-    }
-
-    return suffix.empty() ? func.name : func.name + "_" + suffix;
+// 型（typedefは解決する）に対応するC ABIの拡張属性
+llvm::Attribute::AttrKind MIRToLLVM::narrowIntExtensionOf(const hir::TypePtr& type) const {
+    auto resolved = resolveTypeAlias(type);
+    return resolved ? abi::narrowIntExtension(resolved->kind) : llvm::Attribute::None;
 }
 
-// 呼び出し時の引数型から関数IDを生成
-std::string MIRToLLVM::generateCallFunctionId(const std::string& baseName,
-                                              const std::vector<mir::MirOperandPtr>& args) {
-    // main/efi_main関数は特別扱い（エントリポイント）
-    if (baseName == "main" || baseName == "efi_main") {
-        return baseName;
+// C ABIの境界でint未満の整数を拡張する属性を付ける（方針は abi/extension.cpp の冒頭を参照）
+void MIRToLLVM::applyNarrowIntAbi(llvm::Function* llvmFunc, const mir::MirFunction& func,
+                                  bool returnsFromAsm) {
+    if (!llvmFunc) {
+        return;
     }
+    // i8とi16以外へ付けるとLLVMの検証で不正な属性になるため、型が合う位置にだけ付ける
+    auto narrow = [](llvm::Type* type) { return type->isIntegerTy(8) || type->isIntegerTy(16); };
 
-    // ラムダ関数はそのまま
-    if (baseName.find("__lambda_") == 0) {
-        return baseName;
-    }
-
-    // ランタイム関数（cm_で始まる）はそのまま
-    if (baseName.find("cm_") == 0) {
-        return baseName;
-    }
-
-    // ビルトイン関数（__builtin_で始まる）はそのまま（無限ループ回避）
-    if (baseName.find("__builtin_") == 0) {
-        return baseName;
-    }
-
-    // 引数がない場合はそのまま
-    if (args.empty()) {
-        return baseName;
-    }
-
-    // 引数の型からサフィックスを生成
-    std::string suffix;
-    for (const auto& arg : args) {
-        auto type = getOperandType(*arg);
-        if (type) {
-            if (!suffix.empty())
-                suffix += "_";
-            // TypeAlias（typedef）を基底型に解決してからマングリング
-            auto resolvedType = resolveTypeAlias(type);
-            switch (resolvedType->kind) {
-                case hir::TypeKind::Void:
-                    suffix += "v";
-                    break;
-                case hir::TypeKind::Bool:
-                    suffix += "b";
-                    break;
-                case hir::TypeKind::Char:
-                    suffix += "c";
-                    break;
-                case hir::TypeKind::Tiny:
-                    suffix += "i8";
-                    break;
-                case hir::TypeKind::UTiny:
-                    suffix += "u8";
-                    break;
-                case hir::TypeKind::Short:
-                    suffix += "i16";
-                    break;
-                case hir::TypeKind::UShort:
-                    suffix += "u16";
-                    break;
-                case hir::TypeKind::Int:
-                    suffix += "i";
-                    break;
-                case hir::TypeKind::UInt:
-                    suffix += "u";
-                    break;
-                case hir::TypeKind::Long:
-                    suffix += "i64";
-                    break;
-                case hir::TypeKind::ULong:
-                    suffix += "u64";
-                    break;
-                case hir::TypeKind::Float:
-                    suffix += "f";
-                    break;
-                case hir::TypeKind::Double:
-                    suffix += "d";
-                    break;
-                case hir::TypeKind::String:
-                    suffix += "s";
-                    break;
-                case hir::TypeKind::Pointer:
-                    suffix += "p";
-                    break;
-                case hir::TypeKind::Struct:
-                    suffix += "S" + type->name;
-                    break;
-                default:
-                    suffix += "x";
-                    break;
+    if (func.is_extern) {
+        // extern宣言の仮引数: 呼び出す側のCmが拡張してから渡す（Cの関数は拡張済みを前提に読む）
+        if (llvmFunc->arg_size() != func.arg_locals.size()) {
+            return;  // 別のシグネチャで宣言済みの関数は位置が対応しないため触らない
+        }
+        for (unsigned i = 0; i < llvmFunc->arg_size(); ++i) {
+            const auto arg_local = func.arg_locals[i];
+            if (arg_local >= func.locals.size()) {
+                continue;
+            }
+            const auto kind = narrowIntExtensionOf(func.locals[arg_local].type);
+            if (kind != llvm::Attribute::None && narrow(llvmFunc->getArg(i)->getType())) {
+                llvmFunc->addParamAttr(i, kind);
             }
         }
+        return;
     }
 
-    auto funcId = suffix.empty() ? baseName : baseName + "_" + suffix;
-
-    // マップに存在するか確認
-    if (functions.count(funcId) > 0) {
-        return funcId;
+    // 本体を持つCmの関数の戻り値: 返す側のCmが拡張する（Cから直接呼ばれる場合と関数ポインタで渡される場合を含む）
+    // 本体の無い宣言（アセンブリやCで実装した関数の前方宣言）は拡張を保証できないため付けない
+    // アセンブリのret命令で直接戻る関数（naked関数を含む）も、戻り値はアセンブリが置いたレジスタの値そのもので拡張を保証できないため付けない
+    // 仮引数には付けない（拡張しない呼び出し元から呼ばれても値が化けないよう、受け取る側では拡張済みを仮定しない）
+    if (func.basic_blocks.empty() || returnsFromAsm ||
+        llvmFunc->hasFnAttribute(llvm::Attribute::Naked) ||
+        func.return_local >= func.locals.size()) {
+        return;
     }
-
-    // 見つからない場合、ベース名で検索（インターフェースパラメータを持つ関数の可能性）
-    if (functions.count(baseName) > 0) {
-        return baseName;
+    const auto kind = narrowIntExtensionOf(func.locals[func.return_local].type);
+    if (kind != llvm::Attribute::None && narrow(llvmFunc->getReturnType())) {
+        llvmFunc->addRetAttr(kind);
     }
-
-    // インターフェース型を含む関数名のパターンマッチング
-    // 例: print_it_SPrintable を print_it_SPoint の代わりに見つける
-    for (const auto& [funcName, func] : functions) {
-        // ベース名が一致し、かつ引数の数が同じ関数を探す
-        if (funcName.find(baseName + "_") == 0) {
-            // インターフェース名を含むサフィックスか確認
-            auto funcSuffix = funcName.substr(baseName.length() + 1);
-            // 構造体型が含まれているか確認（Sで始まる）
-            if (funcSuffix.find("S") != std::string::npos) {
-                return funcName;
-            }
-        }
-    }
-
-    return baseName;
 }
 
 llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func) {
@@ -318,18 +149,19 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
 
     // extern関数の場合は既存の関数を再利用（重複宣言を防ぐ）
     if (func.is_extern) {
-        // 既存の関数があればそれを返す
-        if (auto existingFunc = module->getFunction(func.name)) {
-            return existingFunc;
+        // 既存の関数があればそれを使い、なければ宣言のみ作成
+        llvm::Function* externFunc = module->getFunction(func.name);
+        if (!externFunc) {
+            auto callee = module->getOrInsertFunction(func.name, funcType);
+            externFunc = llvm::cast<llvm::Function>(callee.getCallee());
         }
-        // なければ宣言のみ作成
-        auto callee = module->getOrInsertFunction(func.name, funcType);
-        return llvm::cast<llvm::Function>(callee.getCallee());
+        applyNarrowIntAbi(externFunc, func);
+        return externFunc;
     }
 
     // 関数作成
-    // 同名の既存関数がvoid()で先に作成されている場合がある（MIR内にarg_locals空のエントリと非空のエントリが重複して存在するため）
-    // シグネチャ不一致の既存関数を削除してから正しいシグネチャで再作成
+    // 同名の関数が先に宣言されている場合（コンテキストが用意した補助関数の宣言等）、シグネチャ不一致なら削除して正しいシグネチャで再作成する
+    // MIRの同名の関数は宣言ループで1つにまとめるため、ここで別のCm関数の宣言を消すことはない
     if (auto existingFunc = module->getFunction(func.name)) {
         if (existingFunc->getFunctionType() != funcType) {
             existingFunc->eraseFromParent();
@@ -364,9 +196,10 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
     // ASM文を含む関数にnoinline属性を追加
     // MIRレベルではshould_inlineで抑制済みだが、LLVMの最適化パスによる
     // インライン展開も防止する必要がある（レジスタ割当変更・ret先不在を防ぐ）
+    // ASMのret/iret命令で直接戻るかどうかは、戻り値の拡張属性の判定（applyNarrowIntAbi）にも使う
+    bool hasRetInAsm = false;
     {
         bool hasAsm = false;
-        bool hasRetInAsm = false;
         bool hasNonAsmStmt = false;  // ASM以外のステートメントが存在するか
         for (const auto& bb : func.basic_blocks) {
             if (!bb)
@@ -439,6 +272,9 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
         }
     }
 
+    // C ABIの境界でのint未満の整数の拡張（naked判定の後に行う）
+    applyNarrowIntAbi(llvmFunc, func, hasRetInAsm);
+
     // パラメータ名設定
     size_t idx = 0;
     for (auto& arg : llvmFunc->args()) {
@@ -449,6 +285,78 @@ llvm::Function* MIRToLLVM::convertFunctionSignature(const mir::MirFunction& func
     }
 
     return llvmFunc;
+}
+
+// MIRの関数のシグネチャの表記（同じ名前の関数の比較と診断に使う）
+std::string MIRToLLVM::signatureText(const mir::MirFunction& func) const {
+    // 型の表記（typedefはポインタと参照の指す先まで解決する）
+    auto typeText = [this](const hir::TypePtr& type) {
+        std::string prefix;
+        auto resolved = resolveTypeAlias(type);
+        while (resolved && (resolved->kind == hir::TypeKind::Pointer ||
+                            resolved->kind == hir::TypeKind::Reference)) {
+            prefix += resolved->kind == hir::TypeKind::Pointer ? "*" : "&";
+            resolved = resolveTypeAlias(resolved->element_type);
+        }
+        return prefix + (resolved ? hir::type_to_string(*resolved) : std::string("?"));
+    };
+
+    std::string text = "(";
+    for (size_t i = 0; i < func.arg_locals.size(); ++i) {
+        if (i > 0) {
+            text += ", ";
+        }
+        const auto local = func.arg_locals[i];
+        text += local < func.locals.size() ? typeText(func.locals[local].type) : std::string("?");
+    }
+    if (func.is_variadic) {
+        text += func.arg_locals.empty() ? "..." : ", ...";
+    }
+    // 戻り値の型が無い関数はvoidとして扱う（convertFunctionSignatureと同じ）
+    const bool hasReturnType =
+        func.return_local < func.locals.size() && func.locals[func.return_local].type;
+    text += ") -> ";
+    text += hasReturnType ? typeText(func.locals[func.return_local].type) : std::string("void");
+    return text;
+}
+
+// 関数を宣言するループで関数名を登録する（同じ名前の関数は最初の1つだけを宣言し、本体も最初の1つだけを生成する）
+bool MIRToLLVM::registerFunctionName(
+    std::unordered_map<std::string, const mir::MirFunction*>& firstByName,
+    const mir::MirFunction& func) const {
+    auto [it, inserted] = firstByName.emplace(func.name, &func);
+    if (inserted || it->second == &func) {
+        return inserted;
+    }
+    const mir::MirFunction& first = *it->second;
+    // 同じ外部関数を複数のモジュールが宣言した場合は、最初の宣言を使う（実引数は最初の宣言の仮引数の型へ変換する）
+    if (first.is_extern && func.is_extern) {
+        return false;
+    }
+    const std::string firstSignature = signatureText(first);
+    const std::string signature = signatureText(func);
+    if (firstSignature == signature) {
+        return false;
+    }
+
+    // 型の違う2つ目の関数を読み飛ばすと、その呼び出しが最初の関数へ向き、実引数を別の型の値として渡すかLLVMの検証で失敗する。
+    // 呼び出し先を決められないため、resolveDirectCalleeと同じく内部の不整合としてlogic_errorで止める
+    std::string message = "functions named '" + func.name +
+                          "' have different parameter or return types: " + firstSignature +
+                          " and " + signature + "; the callee cannot be determined";
+    // コンストラクタの名前（Type__ctor_N）は引数の数だけで決まるため、引数の数が同じ多重定義は同じ名前になる
+    const auto ctorPos = func.name.rfind("__ctor_");
+    if (ctorPos != std::string::npos && ctorPos > 0) {
+        const std::string count = func.name.substr(ctorPos + 7);
+        const bool isCtor =
+            !count.empty() && count.find_first_not_of("0123456789") == std::string::npos;
+        if (isCtor) {
+            message += " (constructors of '" + func.name.substr(0, ctorPos) +
+                       "' with the same number of parameters cannot yet be overloaded by "
+                       "parameter type)";
+        }
+    }
+    throw std::logic_error(message);
 }
 
 }  // namespace cm::codegen::llvm_backend
