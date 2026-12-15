@@ -365,6 +365,18 @@ TEST_F(SVCodegenTest, InlineAsmRejectedWithSV007) {
     EXPECT_THROW(compile_to_sv(code), std::runtime_error);
 }
 
+// ジェネリック関数の中のインラインアセンブリも同じくSV007で明示エラーになる
+// （従来は単相化でasm文がNopに置き換わり、asmを黙って捨てたSVが生成されていた）
+TEST_F(SVCodegenTest, InlineAsmInGenericRejectedWithSV007) {
+    const std::string code = load_case("errors/generic-inline-asm");
+    try {
+        const std::string sv = compile_to_sv_checked(code);
+        ADD_FAILURE() << "SV007で停止せずにSVが生成されました:\n" << sv;
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("SV007"), std::string::npos) << e.what();
+    }
+}
+
 // #[test] 内の未対応呼び出し（ユーザー関数）はSV007で明示エラーになる（従来はコメントとして静かに握り潰されていた）
 TEST_F(SVCodegenTest, TestbenchUnknownCallRejectedWithSV007) {
     const std::string code = load_case("errors/sv007_test_unknown_call");

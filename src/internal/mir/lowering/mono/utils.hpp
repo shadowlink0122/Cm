@@ -24,6 +24,7 @@ MirOperandPtr clone_operand(const MirOperandPtr& op);
 MirRvaluePtr clone_rvalue(const MirRvaluePtr& rv);
 
 // ヘルパー関数：MirStatementのクローン
+// 特殊化は原本の文を全てこの関数で複製するため、どの種類の文も落とさず、最適化禁止フラグ（no_opt）とasm文のデータも引き継ぐ
 MirStatementPtr clone_statement(const MirStatementPtr& stmt);
 
 // ヘルパー関数：MirTerminatorをクローンし、呼び出し先の関数名をrename_calleeで書き換える
