@@ -232,9 +232,12 @@ struct MirRvalue {
         std::string iface_concrete;
         // operandが具象構造体へのポインタ（Shape* p = &sq 経路）。falseは値upcast
         bool iface_from_pointer = false;
-        // 値upcastのペイロードをヒープへ実体化（boxing）してから包む（Q3: 戻り値経由のダングリング防止）。
-        // malloc不能なベアメタルnoStdターゲットではバックエンドがスキップしてよい
+        // 値upcastのペイロードを元の値と独立した領域へ複製してから包む（Q3: 戻り値経由のダングリング防止）。
+        // ヒープを持つ出力先はヒープへ確保し、ヒープの無い出力先（uefi・baremetal）は変換箇所ごとの専用領域へ複製する
         bool iface_boxed = false;
+        // ヒープの無い出力先で、複製先を関数のスタックフレームでなく静的領域にする（グローバル変数の初期化子の中の変換）。
+        // 初期化子は1度だけ評価されるため、変換箇所ごとの静的領域はプログラムの終了まで有効
+        bool iface_static = false;
     };
 
     struct FormatConvertData {
@@ -256,9 +259,10 @@ struct MirRvalue {
     static MirRvaluePtr cast(MirOperandPtr operand, hir::TypePtr target_type,
                              bool check_only = false);
     // インターフェースupcast構築（fat pointer）。値upcastはboxed指定可・ポインタupcastはfrom_pointer=true
+    // static_storageはグローバル変数の初期化子の中の値upcast（ヒープの無い出力先で複製先を静的領域にする）
     static MirRvaluePtr iface_upcast(MirOperandPtr operand, hir::TypePtr iface_type,
                                      const std::string& concrete_name, bool from_pointer,
-                                     bool boxed);
+                                     bool boxed, bool static_storage = false);
 };
 
 // ============================================================

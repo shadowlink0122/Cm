@@ -73,6 +73,7 @@ MirRvaluePtr clone_rvalue(const MirRvaluePtr& rv) {
             nd.iface_concrete = cast_data.iface_concrete;
             nd.iface_from_pointer = cast_data.iface_from_pointer;
             nd.iface_boxed = cast_data.iface_boxed;
+            nd.iface_static = cast_data.iface_static;
             result->data = std::move(nd);
             break;
         }

@@ -1,0 +1,25 @@
+// 関数の中で変換したインターフェース値を、引数のポインタの先へ格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 1};
+
+void fill(Holder* h, long n) {
+    Sq q = Sq{s: n};
+    (*h).sh = q;  // <- 検出位置
+}
+
+int main() {
+    Holder h = Holder{sh: Sq{s: 1}, k: 0};
+    fill(&h, 5);
+    return h.sh.area() as int;
+}

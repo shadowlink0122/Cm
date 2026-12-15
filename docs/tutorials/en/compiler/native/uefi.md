@@ -34,6 +34,85 @@ The no_std constraint is checked at compile time and violations are errors:
 
 Floating point is available on UEFI (the x86_64 ABI enables SSE) but rejected with a dedicated diagnostic on `--target=baremetal-x86` (SSE disabled).
 
+### Lifetime of Interface Values (v0.18.0)
+
+UEFI and bare metal (`--target=baremetal-x86` and `--target=baremetal-arm`) have no heap, so converting a struct value to an interface copies the value into an area reserved for that conversion site (in the function's stack frame).
+The copy is independent of the original value, so changing the original variable after the conversion is not visible through the interface value (the same as on hosts).
+
+The copy area becomes invalid when the function returns, so the following uses are rejected at compile time with a located error.
+
+- Returning a value that holds an interface value converted inside the function (a struct, an array, an enum, or a union)
+- Storing an interface value converted inside the function into a global variable or through a pointer that points outside the function (a pointer parameter, a pointer read from a global variable, or an indexed pointer `p[i]`)
+- Passing a value with a shorter lifetime to a function or method that stores its argument into a global variable or a field of `self` (the error points at the call)
+- Converting again in the next iteration of a loop while a value converted in the previous iteration is still kept in a variable or an array
+
+Methods and constructors that store their argument into a field of `self` can be used as they are when they are called on a local object of the caller (both the value and the destination are in the caller's stack frame).
+`export` functions are judged the same way at each call site when they are called from within the program.
+However, storing an argument inside an implementation of an interface method or a function whose address is taken is an error, because the callers cannot be determined.
+
+A loop that stores the converted value into an outer variable only in the iteration that finds it, and then leaves with `break` or `return`, is not an error (it never reaches the next conversion while holding the previous value).
+A loop that records the find in a flag variable and ends through its condition (`while (!done && i < n)`) cannot be told apart from a loop that converts again, so it is an error; leave the loop with `break` instead.
+In a large function with a great many loops that convert values, the loop check falls back to a simpler, conservative check, and even a loop left with `break` may be an error (splitting the function avoids it).
+A conversion in the initializer of a `static` variable inside a function is also allowed, because it is copied into static storage like a conversion in a global initializer.
+
+```cm
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+Shape g_shape = Sq{s: 1};  // OK: a conversion in a global initializer is copied into static storage
+
+long first_big() {
+    Shape found = g_shape;
+    for (long i = 1; i <= 5; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        if (t.area() > 10) {
+            found = t;
+            break;             // OK: leaving in the iteration that finds it never reaches the next conversion
+        }
+    }
+    return found.area();
+}
+
+long area_of(Shape s) {    // OK: a value passed as an argument stays valid during the call
+    return s.area();
+}
+
+Shape make(long n) {
+    Sq q = Sq{s: n};
+    return q;              // error: the copy area becomes invalid when the function returns
+}
+
+struct Console { Shape dev; }
+
+impl Console {
+    void attach(Shape d) {
+        self.dev = d;
+    }
+}
+
+Console g_console = Console{dev: Sq{s: 1}};
+
+int main() {
+    Sq q = Sq{s: 3};
+    Console local = Console{dev: g_shape};
+    local.attach(q);       // OK: stored into a local object of the caller
+    g_console.attach(q);   // error: the global object would keep pointing at the copy in this function
+    return 0;
+}
+```
+
+To take a value out of the function, return the concrete struct value and convert it in the caller, or convert it in the initializer of a global variable's declaration.
+You can also keep the object in a global variable and make an interface pointer from its address in the function that uses it (`Shape* p = &g_sq;`); changes through the pointer reach the original object.
+Assigning an interface pointer into a global variable or one of its fields to carry it around does not currently work correctly because of a known bug (#881).
+
 ## Environment setup
 
 ### Required tools

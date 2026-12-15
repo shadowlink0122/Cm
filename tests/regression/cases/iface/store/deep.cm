@@ -1,0 +1,29 @@
+// selfのポインタのフィールドの指す先（グローバル変数）へ引数を格納するメソッドへ、関数の中で変換した値を渡す（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_holder = Holder{sh: Sq{s: 1}, k: 0};
+
+struct Node { Holder* target; }
+
+impl Node {
+    void put(Shape v) {
+        self.target->sh = v;
+    }
+}
+
+int main() {
+    Node n = Node{target: &g_holder};
+    Sq q = Sq{s: 2};
+    n.put(q);  // <- 検出位置
+    return g_holder.sh.area() as int;
+}

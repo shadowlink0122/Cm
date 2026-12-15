@@ -291,6 +291,8 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         }
     }
     if (inject_global_inits) {
+        // 初期化子の中の値からインターフェースへの変換は、ヒープの無い出力先で静的領域へ複製する（初期化子は1度だけ評価される）
+        ctx.in_global_initializer = true;
         for (const auto& gv : mir_program.global_vars) {
             if (!gv || !gv->type) {
                 continue;
@@ -349,6 +351,7 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
                     MirPlace{gid}, MirRvalue::use(MirOperand::copy(MirPlace{init_val}))));
             }
         }
+        ctx.in_global_initializer = false;
     }
 
     // 文を処理（モジュラーコンポーネントを使用）

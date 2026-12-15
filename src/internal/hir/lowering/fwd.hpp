@@ -86,6 +86,7 @@ class HirLowering {
 
     // 文のlowering
     HirStmtPtr lower_stmt(ast::Stmt& stmt);
+    HirStmtPtr lower_stmt_kind(ast::Stmt& stmt);
     HirStmtPtr lower_let(ast::LetStmt& let);
     HirStmtPtr lower_return(ast::ReturnStmt& ret);
     HirStmtPtr lower_if(ast::IfStmt& if_stmt);

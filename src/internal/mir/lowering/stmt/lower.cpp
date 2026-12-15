@@ -16,6 +16,20 @@ namespace cm::mir {
 
 // 文のlowering（variant dispatch）
 void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ctx) {
+    // 文の位置をlowering中の位置にし、文の終わりで外側の文の位置へ戻す（MIRの文・終端命令の位置になる）
+    struct SpanScope {
+        LoweringContext& ctx;
+        Span saved;
+        SpanScope(LoweringContext& c, Span s) : ctx(c), saved(c.current_span) {
+            if (!s.is_empty()) {
+                ctx.current_span = s;
+            }
+        }
+        ~SpanScope() { ctx.current_span = saved; }
+        SpanScope(const SpanScope&) = delete;
+        SpanScope& operator=(const SpanScope&) = delete;
+    } span_scope(ctx, stmt.span);
+
     // variant訪問用のvisitor
     std::visit(
         [&](const auto& stmt_ptr) {

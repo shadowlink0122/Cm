@@ -87,8 +87,10 @@ llvm::Value* MIRToLLVM::convertInterfaceUpcast(const mir::MirRvalue::CastData& c
         }
     }
     if (srcAddr && !srcAddr->getType()->isPointerTy()) {
-        // SSA値はスタックへ退避して実体アドレスを得る
-        auto* tmp = builder->CreateAlloca(srcAddr->getType(), nullptr, "iface_src_tmp");
+        // SSA値はスタックへ退避して実体アドレスを得る（関数の入口に置き、ループ内の変換でもスタックを積み増さない）
+        auto* func = builder->GetInsertBlock()->getParent();
+        llvm::IRBuilder<> entryBuilder(&func->getEntryBlock(), func->getEntryBlock().begin());
+        auto* tmp = entryBuilder.CreateAlloca(srcAddr->getType(), nullptr, "iface_src_tmp");
         builder->CreateStore(srcAddr, tmp);
         srcAddr = tmp;
     }
@@ -97,29 +99,46 @@ llvm::Value* MIRToLLVM::convertInterfaceUpcast(const mir::MirRvalue::CastData& c
     }
 
     llvm::Value* dataPtr = srcAddr;
-    if (castData.iface_boxed) {
-        // ペイロードをヒープへ実体化（boxing）してから包む（malloc無しのベアメタルnoStdのみスキップし、wasmはランタイムがmallocを提供する）。
+    llvm::Type* payloadTy =
+        (castData.iface_boxed && srcHirType) ? convertType(srcHirType) : nullptr;
+    if (payloadTy && payloadTy->isSized() && interfaceBoxUsesHeap()) {
+        // ペイロードをヒープへ実体化（boxing）してから包む（wasmはランタイムがmallocを提供する）。
         // boxは所有者のインターフェース値の再代入・スコープ退出時にgenerateInterfaceBoxDropで解放する
-        if (interfaceBoxUsesHeap() && srcHirType) {
-            auto structTy = convertType(srcHirType);
-            if (structTy) {
-                const auto& dl = module->getDataLayout();
-                const uint64_t payload_size = dl.getTypeAllocSize(structTy);
-                auto sizeTy = dl.getIntPtrType(module->getContext());
-                auto mallocCallee = module->getOrInsertFunction(
-                    "malloc", llvm::FunctionType::get(ctx.getPtrType(), {sizeTy}, false));
-                auto heap = builder->CreateCall(
-                    mallocCallee, {llvm::ConstantInt::get(sizeTy, payload_size)}, "iface_box");
-                builder->CreateMemCpy(heap, llvm::MaybeAlign(), srcAddr, llvm::MaybeAlign(),
-                                      payload_size);
-                dataPtr = heap;
-            }
+        const auto& dl = module->getDataLayout();
+        const uint64_t payload_size = dl.getTypeAllocSize(payloadTy);
+        auto sizeTy = dl.getIntPtrType(module->getContext());
+        auto mallocCallee = module->getOrInsertFunction(
+            "malloc", llvm::FunctionType::get(ctx.getPtrType(), {sizeTy}, false));
+        auto heap = builder->CreateCall(
+            mallocCallee, {llvm::ConstantInt::get(sizeTy, payload_size)}, "iface_box");
+        builder->CreateMemCpy(heap, llvm::MaybeAlign(), srcAddr, llvm::MaybeAlign(), payload_size);
+        dataPtr = heap;
+    } else if (payloadTy && payloadTy->isSized()) {
+        // ヒープの無い出力先（uefi・baremetal）: ペイロードを変換箇所ごとの専用領域へ複製してから包む。
+        // 元の値を指したままにすると、変換後の元の値の変更がインターフェース値から見え、最適化で一時の複製が消えると元の変数そのものを指す（値の変換は複製する、という規則に反する）。
+        // 専用領域は関数の入口のスタック領域（グローバル変数の初期化子の中の変換は静的領域）で、寿命を超える使い方はMIR段階の検査（validation/iface/lifetime）がコンパイルエラーにする
+        const auto& dl = module->getDataLayout();
+        llvm::Value* slot = nullptr;
+        if (castData.iface_static) {
+            slot = new llvm::GlobalVariable(
+                *module, payloadTy, false, llvm::GlobalValue::InternalLinkage,
+                llvm::Constant::getNullValue(payloadTy), "iface_payload_static");
+        } else {
+            auto* func = builder->GetInsertBlock()->getParent();
+            llvm::IRBuilder<> entryBuilder(&func->getEntryBlock(), func->getEntryBlock().begin());
+            slot = entryBuilder.CreateAlloca(payloadTy, nullptr, "iface_payload");
         }
+        // 大きさが定まっているため、必ずその場で展開する複製（llvm.memcpy.inline）にする（ヒープの無い出力先はmemcpyを持たないことがある）
+        const auto sizeTy = dl.getIntPtrType(module->getContext());
+        builder->CreateMemCpyInline(slot, llvm::MaybeAlign(dl.getABITypeAlign(payloadTy)), srcAddr,
+                                    llvm::MaybeAlign(),
+                                    llvm::ConstantInt::get(sizeTy, dl.getTypeAllocSize(payloadTy)));
+        dataPtr = slot;
     }
     return createInterfaceFatPtr(dataPtr, castData.iface_concrete, ifaceName);
 }
 
-// 値upcastのペイロードをヒープへ確保するターゲットか（malloc無しのベアメタルnoStdは元の格納場所を指し、wasmはランタイムがmallocを提供する）
+// 値upcastのペイロードをヒープへ確保するターゲットか（malloc無しのベアメタルnoStdは変換箇所ごとの専用領域へ複製し、wasmはランタイムがmallocを提供する）
 bool MIRToLLVM::interfaceBoxUsesHeap() const {
     const auto& targetConfig = ctx.getTargetConfig();
     return !targetConfig.noStd || targetConfig.target == BuildTarget::Wasm;
@@ -129,7 +148,7 @@ bool MIRToLLVM::interfaceBoxUsesHeap() const {
 // vtable末尾の破棄スロット（具象型のdtorで、無ければnull）でペイロードを破棄してから、ヒープへ確保したboxを解放する
 void MIRToLLVM::generateInterfaceBoxDrop(const std::string& interfaceName, llvm::Value* dataPtr,
                                          llvm::Value* vtablePtr) {
-    // boxを作らないターゲットではdataが元の格納場所を指すだけで、インターフェース値はペイロードを所有しない
+    // boxを作らないターゲットではdataが変換箇所ごとの専用領域を指し、インターフェース値はペイロードを所有しない（解放するものが無い）
     if (!interfaceBoxUsesHeap() || !dataPtr) {
         return;
     }
