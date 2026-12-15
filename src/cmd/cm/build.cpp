@@ -80,6 +80,11 @@ int run_build(cli::Options& opts, const char* argv0) {
         return 1;
     }
 
+    // --emit-linker-script の組み合わせの誤りは、コンパイルを始める前に報告する（オブジェクトだけが書き出されて失敗するのを避ける）
+    if (resolve_linker_script_template(opts) != kExitSuccess) {
+        return 1;
+    }
+
     // ファイルを読み込む
     auto file_result = read_file(opts.input_file);
     if (!file_result.success) {
@@ -305,6 +310,10 @@ int run_build(cli::Options& opts, const char* argv0) {
                 code.find("//! platform: js") != std::string::npos ||
                 code.find("//! platform: ts") != std::string::npos ||
                 code.find("//! platform: web") != std::string::npos);
+            // baremetal-armのcompileでは、コンパイラが生成する_startがmainを引数なしで呼ぶため、仮引数を持つmainを位置つきで拒否する
+            checker.set_main_called_without_arguments(
+                opts.command == Command::Compile &&
+                (opts.target == "baremetal-arm" || opts.target == "bm"));
             // Check/Lintコマンド、または--force-check/--strict指定時にLint警告を有効化
             if (opts.force_check) {
                 checker.set_enable_lint_warnings(true);

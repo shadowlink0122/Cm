@@ -484,7 +484,8 @@ list(APPEND CM_SOURCES
 
 # Add LLVM sources if enabled
 if(CM_USE_LLVM)
-    list(APPEND CM_SOURCES
+    # LLVMコード生成（MIR→LLVM IR→オブジェクト）。cm本体とLLVMコード生成の回帰テストで共有する
+    set(CM_LLVM_CODEGEN_SOURCES
         # Common codegen
         src/internal/codegen/common/type_converter.cpp
         src/internal/codegen/common/runtime/functions.cpp
@@ -524,6 +525,9 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/native/codegen/link.cpp
         src/internal/codegen/llvm/native/target.cpp
         src/internal/codegen/llvm/native/loop_detector.cpp
+    )
+    list(APPEND CM_SOURCES
+        ${CM_LLVM_CODEGEN_SOURCES}
         # JIT backend
         src/internal/codegen/llvm/jit/jit_engine.cpp
         # std バッキング実装（C/C++/Obj-C++）
@@ -969,6 +973,35 @@ if(BUILD_TESTING)
         target_include_directories(sv_codegen_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(sv_codegen_test gtest_main cm_frontend)
         gtest_discover_tests(sv_codegen_test PROPERTIES LABELS "regression")
+
+        # Regression tests - ベアメタル向けLLVMコード生成（レッドゾーン・スタートアップコード・リンカスクリプトの雛形・mainの仮引数の検査）
+        # （Cmプログラムを tests/regression/cases/baremetal/ から読み込む）
+        if(CM_USE_LLVM)
+            add_executable(baremetal_codegen_test
+                tests/regression/baremetal/codegen_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(baremetal_codegen_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(baremetal_codegen_test PRIVATE
+                CM_BAREMETAL_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/baremetal")
+            target_include_directories(baremetal_codegen_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(baremetal_codegen_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(baremetal_codegen_test PROPERTIES LABELS "regression")
+        endif()
 
         # Integration tests - Formatter
         # （Cmプログラムを tests/regression/cases/formatter/ から読み込む）

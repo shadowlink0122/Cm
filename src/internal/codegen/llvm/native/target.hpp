@@ -49,6 +49,14 @@ inline void llvmFatalErrorHandler(void* /*user_data*/, const char* message, bool
     std::exit(1);
 }
 
+/// リンカスクリプトの雛形の書き出し結果
+enum class LinkerScriptResult {
+    NotRequested,   // 書き出しを求められていない（既定）
+    Written,        // 新しいファイルとして書き出した
+    AlreadyExists,  // 同じパスにファイル（シンボリックリンクを含む）があるため書き出さず、既存のファイルを残した
+    WriteFailed,  // 書き出せなかった（書き込めないディレクトリなど。途中まで書いたファイルは残さない）
+};
+
 /// ターゲットマネージャ
 class TargetManager {
    private:
@@ -83,11 +91,21 @@ class TargetManager {
     /// アセンブリ出力（安全版）
     void emitAssembly(llvm::Module& module, const std::string& filename);
 
-    /// リンカスクリプト生成（ベアメタル用）
-    void generateLinkerScript(const std::string& filename);
+    /// リンカスクリプトの雛形を書き出す（ベアメタルARM用）
+    /// 既存のファイルとシンボリックリンクは上書きもリンク先の書き換えもせず、AlreadyExistsを返す
+    /// 書き出せない場合はWriteFailedを返し、理由（OSのエラーの説明）をerrorに入れる（失敗の表示と出力ファイルの扱いは呼び出し元が決める）
+    LinkerScriptResult generateLinkerScript(const std::string& filename, std::string& error);
 
-    /// スタートアップコード生成（ベアメタル用）
+    /// MIRから変換し終えたモジュールへ、ターゲットが必要とする仕上げ（ベアメタルARMのスタートアップコードの合成と、全ての関数へのターゲットの関数属性の付与）を行う
+    void finalizeModule(llvm::Module& module);
+
+    /// スタートアップコード（_start）の合成（ベアメタルARM用）
+    /// mainを定義し_startを定義していないモジュールにだけ合成する（利用者が定義した_startはそのまま使う）
+    /// 合成した_startは弱いシンボルで、別のオブジェクトにある利用者の_startがリンク時に優先される
     void generateStartupCode(llvm::Module& module);
+
+    /// ターゲットが全ての関数に求める属性を付ける（baremetal-x86のnoredzone）
+    void applyFunctionAttributes(llvm::Module& module);
 
    private:
     /// データセクション初期化

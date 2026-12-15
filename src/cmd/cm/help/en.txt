@@ -44,6 +44,10 @@ Compile options:
   --sv-warn-nba         SV: warn on reads of state variables assigned in a
                         posedge function (previous-cycle values)
   --emit-constraints    SV: generate .cst/.tcl from #[sv::pin] attributes (Gowin)
+  --emit-linker-script[=PATH]
+                        baremetal-arm: write a linker script template to PATH
+                        (default: next to the output file with the .ld
+                        extension; an existing file is never overwritten)
   -D <NAME>             Add a conditional-compilation define (for #ifdef)
   --test                Compile including #[test] functions (defines TEST)
   --check               fmt: do not rewrite; exit non-zero if formatting is needed

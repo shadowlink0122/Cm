@@ -23,6 +23,115 @@
 
 namespace cm::driver {
 
+namespace {
+
+// ベアメタル（ARM・x86）で -o を省略したときの出力ファイル
+constexpr const char* kBaremetalDefaultOutput = "firmware.o";
+
+// 2つのパスが同じファイルを指すか（まだ無いファイルも比べられるよう、存在する親ディレクトリまでを実体のパスへ解決して比べる）
+bool same_file_path(const std::string& a, const std::string& b) {
+    std::error_code ec;
+    const auto absolute_a = std::filesystem::absolute(a, ec);
+    if (ec) {
+        return a == b;
+    }
+    const auto absolute_b = std::filesystem::absolute(b, ec);
+    if (ec) {
+        return a == b;
+    }
+    std::error_code ec_a;
+    std::error_code ec_b;
+    const auto canonical_a = std::filesystem::weakly_canonical(absolute_a, ec_a);
+    const auto canonical_b = std::filesystem::weakly_canonical(absolute_b, ec_b);
+    if (ec_a || ec_b) {
+        return absolute_a.lexically_normal() == absolute_b.lexically_normal();
+    }
+    return canonical_a == canonical_b;
+}
+
+#ifdef CM_LLVM_ENABLED
+// 失敗したコマンドの出力ファイルを消す
+// 消すのはパスそのものが通常のファイルのときだけで、/dev/null などの特殊なファイルとシンボリックリンクは消さない（root で実行してもデバイスファイルを消さないため）
+void remove_failed_output(const std::string& output) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(std::filesystem::symlink_status(output, ec))) {
+        std::filesystem::remove(output, ec);
+    }
+}
+
+// --emit-linker-script の書き出しの結果からコマンドを失敗にするかを決め、失敗ならエラーを表示して出力ファイルを消す
+// 対象は、書き出せなかった場合と、コンパイルの前に見分けられない同じファイル（大文字小文字を区別しないファイルシステムで、大文字小文字だけが違うパスなど）の場合
+// オブジェクトファイルは書き出した後なので、失敗したコマンドの出力ファイルを残さない（make などが、失敗したコンパイルの出力を最新のものとして扱わないため）
+bool reject_linker_script_result(cm::codegen::llvm_backend::LinkerScriptResult result,
+                                 const std::string& linker_script, const std::string& output,
+                                 const std::string& write_error) {
+    if (result == cm::codegen::llvm_backend::LinkerScriptResult::WriteFailed) {
+        remove_failed_output(output);
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptWriteFailed, linker_script,
+                                write_error);
+        return true;
+    }
+    // 既にあったファイルが、いま書いた出力ファイルそのものだった（コンパイルの前はどちらも無く、同じパスと判定できなかった）
+    std::error_code ec;
+    if (result == cm::codegen::llvm_backend::LinkerScriptResult::AlreadyExists &&
+        std::filesystem::equivalent(linker_script, output, ec)) {
+        remove_failed_output(output);
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptSameAsOutput, linker_script);
+        return true;
+    }
+    return false;
+}
+#endif
+
+}  // namespace
+
+int resolve_linker_script_template(cli::Options& opts) {
+    if (!opts.emit_linker_script) {
+        return kExitSuccess;
+    }
+    // 雛形はオブジェクトファイルと組で使うため、オブジェクトを出力する cm compile でだけ受け付ける（cm run と cm test では黙って無視されていた）
+    if (opts.command != cli::Command::Compile) {
+        std::cerr << i18n::msg(i18n::MsgId::CliEmitLinkerScriptOnlyWithCompile);
+        return kExitFailure;
+    }
+    // baremetal-arm専用（他のターゲットには書き出すリンカスクリプトの雛形が無い）
+    if (opts.target != "baremetal-arm" && opts.target != "bm") {
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptNotSupportedOnTarget,
+                                opts.target.empty() ? "native" : opts.target);
+        return kExitFailure;
+    }
+    // 書き出し先は、PATHの指定があればそのパス、無ければ出力ファイルの隣の拡張子 .ld のパス
+    const std::string output =
+        opts.output_file.empty() ? std::string(kBaremetalDefaultOutput) : opts.output_file;
+    if (opts.linker_script_path.empty()) {
+        opts.linker_script_path = std::filesystem::path(output).replace_extension(".ld").string();
+    }
+    // 出力ファイルと同じパスへは書き出さない（-o fw.ld では、オブジェクトを書いた後に雛形が既にあるファイルとして扱われ、紛らわしい警告になっていた）
+    if (same_file_path(opts.linker_script_path, output)) {
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptSameAsOutput,
+                                opts.linker_script_path);
+        return kExitFailure;
+    }
+    // 書き出し先のディレクトリが無い場合は、オブジェクトを書き出す前にエラーにする
+    std::filesystem::path directory = std::filesystem::path(opts.linker_script_path).parent_path();
+    if (directory.empty()) {
+        directory = ".";
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_directory(directory, ec)) {
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptDirectoryNotFound,
+                                opts.linker_script_path, directory.string());
+        return kExitFailure;
+    }
+    // 書き出し先が既存のディレクトリの場合もエラーにする（既にあるファイルとして扱うと、雛形を書かずに「既存のファイルを残した」と警告するだけになる）
+    if (std::filesystem::is_directory(opts.linker_script_path, ec)) {
+        std::cerr << i18n::msgf(i18n::MsgId::CliEmitLinkerScriptIsDirectory,
+                                opts.linker_script_path);
+        return kExitFailure;
+    }
+    return kExitSuccess;
+}
+
 int emit_llvm(BuildContext& ctx, mir::MirProgram& mir) {
     cli::Options& opts = ctx.opts;
     (void)opts;
@@ -73,12 +182,19 @@ int emit_llvm(BuildContext& ctx, mir::MirProgram& mir) {
             llvm_opts.outputFile = "bootx64.efi";
         } else if (llvm_opts.target == cm::codegen::llvm_backend::BuildTarget::Baremetal ||
                    llvm_opts.target == cm::codegen::llvm_backend::BuildTarget::BaremetalX86) {
-            llvm_opts.outputFile = "firmware.o";
+            llvm_opts.outputFile = kBaremetalDefaultOutput;
         } else {
             llvm_opts.outputFile = "a.out";
         }
     } else {
         llvm_opts.outputFile = opts.output_file;
+    }
+
+    // --emit-linker-script[=PATH]: リンカスクリプトの雛形を書き出す（書き出し先はコンパイルの前に resolve_linker_script_template で確定済み）
+    // 指定が無ければ書き出さない（以前はカレントディレクトリの link.ld を無条件に上書きしていた）
+    if (opts.emit_linker_script &&
+        llvm_opts.target == cm::codegen::llvm_backend::BuildTarget::Baremetal) {
+        llvm_opts.linkerScript = opts.linker_script_path;
     }
 
     // 最適化レベル
@@ -200,11 +316,28 @@ int emit_llvm(BuildContext& ctx, mir::MirProgram& mir) {
         if (cm::debug::debug_mode())
             std::cerr << "[LLVM] codegen.compile() complete" << std::endl;
 
+        // リンカスクリプトの雛形を書き出せなかった場合と、書き出し先が出力ファイルそのものだった場合は、出力ファイルを残さずに失敗にする
+        const auto linker_script_result = codegen.getLinkerScriptResult();
+        if (reject_linker_script_result(linker_script_result, llvm_opts.linkerScript,
+                                        llvm_opts.outputFile, codegen.getLinkerScriptError())) {
+            return 1;
+        }
+        // 既存のファイルがあってリンカスクリプトの雛形を書き出さなかった場合は、出力の種類によらず警告する
+        if (linker_script_result == cm::codegen::llvm_backend::LinkerScriptResult::AlreadyExists) {
+            std::cerr << i18n::msgf(i18n::MsgId::CliLinkerScriptKept, llvm_opts.linkerScript);
+        }
+
         // --lir-opt: 最適化後のLLVM IRを表示
         if (opts.show_lir_opt) {
             std::cout << i18n::msg(i18n::MsgId::CliLlvmIrAfterOptimization);
             std::cout << codegen.getIRString();
             std::cout << "========================\n";
+            // IRの表示で終わる経路でも、雛形を書き出したことは表示する
+            if (!opts.quiet &&
+                linker_script_result == cm::codegen::llvm_backend::LinkerScriptResult::Written) {
+                std::cout << i18n::msgf(i18n::MsgId::CliLinkerScriptWritten,
+                                        llvm_opts.linkerScript);
+            }
             return 0;
         }
 
@@ -215,6 +348,10 @@ int emit_llvm(BuildContext& ctx, mir::MirProgram& mir) {
                     .count();
             std::cout << i18n::msgf(i18n::MsgId::CliCompilationCompleteMs, llvm_opts.outputFile,
                                     compile_ms);
+            if (linker_script_result == cm::codegen::llvm_backend::LinkerScriptResult::Written) {
+                std::cout << i18n::msgf(i18n::MsgId::CliLinkerScriptWritten,
+                                        llvm_opts.linkerScript);
+            }
             if (opts.verbose) {
                 auto frontend_ms = phase_preprocess_ms + phase_parse_ms + phase_typecheck_ms +
                                    phase_hir_ms + phase_mir_ms + phase_opt_ms;

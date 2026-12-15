@@ -75,6 +75,9 @@
 | `module NAME;` トップモジュール名宣言 | SVのみ | 他バックエンドではnamespace相当 |
 | Boot Services（uefi::table等） | UEFIのみ | |
 | `__NO_STD__`/`__BAREMETAL__`/`__UEFI__` 定義 | UEFI/baremetal | no_std検査（println/malloc/ファイルIO/スレッド等の禁止）と対 |
+| スタートアップコード `_start` の合成 | baremetal-armのみ | `main` を定義し `_start` を定義しないプログラムに合成し、`.data` と `.bss` を初期化して `main` を引数なしで呼ぶ。このとき仮引数を持つ `main` は型検査のエラー（`_start` を定義すれば書ける）。設計は [baremetal-target-output.md](v0.18.0/baremetal-target-output.md) |
+| リンカスクリプトの雛形の書き出し（`--emit-linker-script[=PATH]`） | baremetal-armのみ | `cm compile` でだけ使える。指定したときだけ新しいファイルとして書き出し、既存のファイルは上書きしない |
+| レッドゾーンを使わない関数（`noredzone`） | baremetal-x86のみ | 割り込みと `__asm__` の `push` で局所変数が壊れないよう、全ての関数定義に付ける（UEFIはWin64 ABIでもともとレッドゾーンが無い） |
 
 ## SVバックエンドの非対応宣言（対象外）
 

@@ -38,10 +38,14 @@ void LLVMCodeGen::emit() {
 void LLVMCodeGen::emitObjectFile() {
     targetManager->emitObjectFile(context->getModule(), options.outputFile);
 
-    if (context->getTargetConfig().target == BuildTarget::Baremetal) {
-        std::string ldScript = options.linkerScript.empty() ? "link.ld" : options.linkerScript;
-        targetManager->generateLinkerScript(ldScript);
-        cm::debug::codegen::log(cm::debug::codegen::Id::LLVMLinkerScript, ldScript);
+    // ベアメタルARMのリンカスクリプトの雛形は、書き出し先を指定されたときだけ書き出す（利用者のリンカスクリプトを黙って上書きしないよう、既定ではファイルを作らない）
+    // 書き出す場合も、既存のファイルは上書きしない（generateLinkerScript）
+    // 書き出せなかった場合は例外にせず結果で返す（オブジェクトファイルは書き出し済みのため、表示と後始末は呼び出し元が行う）
+    if (context->getTargetConfig().target == BuildTarget::Baremetal &&
+        !options.linkerScript.empty()) {
+        linkerScriptResult =
+            targetManager->generateLinkerScript(options.linkerScript, linkerScriptError);
+        cm::debug::codegen::log(cm::debug::codegen::Id::LLVMLinkerScript, options.linkerScript);
     }
 }
 
