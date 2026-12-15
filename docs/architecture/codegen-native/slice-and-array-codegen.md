@@ -70,7 +70,7 @@ bb7:
   store i32 9, ptr %5, align 4                          ; xs[2] = 9
 ```
 
-固定長配列の添字はMIRの`Index`プロジェクションのまま届き、`convertPlaceToAddress`（`src/internal/codegen/llvm/core/operand.cpp:747-1060`）がGEPへ展開する。連続する`Index`プロジェクションをまとめて読み、alloca型がネスト配列なら`[0, i, j, ...]`の多次元`CreateInBoundsGEP`を1命令で発行する（`operand.cpp:1001-1016`）。i32のインデックス値は`sext`でi64へ拡張してからGEPに渡す。ベースがポインタ値（Deref後・ポインタ引数・ロード結果）の場合は要素型ストライドの単一インデックスGEP（`ptr_elem`）に切り替わる（`operand.cpp:756-853`）。
+固定長配列の添字はMIRの`Index`プロジェクションのまま届き、`src/internal/codegen/llvm/core/operand.cpp`の`convertPlaceToAddress`の`Index`の分岐がGEPへ展開する。連続する`Index`プロジェクションをまとめて読み、alloca型がネスト配列なら`[0, i, j, ...]`の多次元`CreateInBoundsGEP`を1命令で発行する（同じ分岐の「Clang準拠: 多次元GEPを生成」の箇所）。インデックス値は同じファイルの`loadIndexAsI64`が添字の型の符号に応じて、符号付きなら`sext`、符号なし（`utiny`・`ushort`・`uint`・`char`等）なら`zext`でi64へ広げてからGEPに渡す（拡張の規則は`operators.cpp`の`widenIndexToI64`）。ベースがポインタ値（Deref後・ポインタ引数・ロード結果）の場合は要素型ストライドの単一インデックスGEP（`ptr_elem`）に切り替わり、Deref直後の`Index`は`classifyDerefIndex`が`p[i]`と`(*q)[i]`を区別して刻みを決める（詳細は[ポインタ構文のLLVM IR対訳](../codegen/pointers-ffi/pointers.md)）。
 
 ```llvm
   %idx_ext = sext i32 %idx_load to i64
@@ -124,7 +124,7 @@ bb9:                                              ; 本体: 要素ロード
 | `src/internal/codegen/llvm/core/types.cpp:670-687` | ヘッダ付き文字列リテラル定数の生成（`@strh`+16オフセットGEP） |
 | `src/internal/codegen/llvm/core/runtime/builtins.cpp:230-354` | `cm_slice_*`のLLVM宣言（getOrInsertFunctionによる固定シグネチャ表） |
 | `src/internal/codegen/llvm/core/translate/function.cpp:385-444` / `:503-585` | スライスallocaと`cm_slice_new`初期化、集約memset、構造体スライスフィールド初期化 |
-| `src/internal/codegen/llvm/core/operand.cpp:747-1060` | `Index`プロジェクション→GEP展開（多次元GEP・ポインタIndexing・sext） |
+| `src/internal/codegen/llvm/core/operand.cpp` | `Index`プロジェクション→GEP展開（`convertPlaceToAddress`の多次元GEP・ポインタIndexing、`classifyDerefIndex`によるDeref直後の添字の分類、`loadIndexAsI64`による添字の符号に応じた拡張） |
 | `src/internal/codegen/llvm/core/statement/assign.cpp:441-451` | 集約コピーのmemcpy閾値切替 |
 | `src/internal/codegen/llvm/core/rvalue.cpp:584-616` | Aggregate(Array)右辺値の一時alloca構築 |
 | `src/internal/codegen/llvm/core/terminator/call.cpp:152-196` | 部分配列式`__builtin_array_slice`のcall発行 |
@@ -139,8 +139,8 @@ bb9:                                              ; 本体: 要素ロード
 
 - 要素サイズの対応表は2段階に存在する。MIR lowering側は`slice_dispatch.hpp`の`slice_scalar_info`に一元化されているが、LLVM層のalloca初期化（`translate/function.cpp:403-429`・`:545-570`）は独自のkind分岐でelem_sizeを計算しており、新しいスカラ型を追加するときは両方の整合を確認する必要がある。alloca段の既定初期化はMIR側の初期化に上書きされるため通常は露見しないが、MIR初期化を通らないローカルでは確保幅の不一致がヒープ破壊になる。
 - `cm_slice_get_element_ptr`・`cm_slice_get_subslice_ref`が返すポインタはスライスのデータバッファ内を指すため、後続のpush等の再確保で無効化される。MIR loweringは取得直後の単一store/単一操作にのみ使う構造を守ること（詳細は[ランタイム表現](../slices/runtime-representation.md)）。
-- 固定長配列GEPのインデックスは必ずi64へ`sext`してから渡す。i32のまま混ぜると型不一致のIRやネガティブインデックスの誤ゼロ拡張を生む（`operand.cpp:787-791`）。
-- 到達不能な`Index`プロジェクション（nullアドレス・インデックスローカル未解決）は診断ログを出してnullptrを返し、黙って不正なGEPを発行しない（`operand.cpp:749-754`・`:795-800`）。
+- 固定長配列GEPのインデックスは必ず`loadIndexAsI64`でi64へ広げてから渡す。狭い整数のまま混ぜると型不一致のIR（多次元配列での`mul i8 ... i64`など）を生み、符号を見ずに`sext`すると`utiny`の200が-56の添字になって手前の領域を読み書きする（`operand.cpp`の`loadIndexAsI64`と`operators.cpp`の`widenIndexToI64`）。
+- 到達不能な`Index`プロジェクション（nullアドレス・インデックスローカル未解決）は診断ログ（`Index projection on null address`・`Cannot get index value for ...`）を出してnullptrを返し、黙って不正なGEPを発行しない（`operand.cpp`の`convertPlaceToAddress`の`Index`の分岐）。
 - 大きな集約要素のコピーはmemcpy閾値を経由させること。第一級集約のload/storeで書くとO2のSROAが全要素をSSA展開し、コンパイル時間とメモリの二次爆発を起こす（`assign.cpp:441-451`）。
 - IRの確認は`CM_DUMP_IR=1 cm run <file>.cm`で行える。回帰テストは`tests/common/dynamic_array/`（要素型幅・添字書き・メンバ操作）と`tests/common/array/`（固定長・多次元）が担う。
 

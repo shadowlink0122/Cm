@@ -1,0 +1,7 @@
+int=7 long=1234567890123 double=2.5
+bool=true char=z utiny=200 short=-300
+string=abc
+pointer=42
+write_through=6
+retarget=2
+self=7

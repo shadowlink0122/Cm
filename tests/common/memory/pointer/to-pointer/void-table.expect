@@ -1,0 +1,4 @@
+vp[1] == &y: true
+*(vp + 2) == &z: true
+*(last - 2) == &x: true, last - vp=2
+pick(vp, 2)=300

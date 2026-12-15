@@ -51,6 +51,10 @@ hir::TypePtr MIRToLLVM::taggedUnionOfPayloadPlace(const mir::MirPlace& place) {
             continue;
         }
         if (proj.kind == mir::ProjectionKind::Index) {
+            // デリファレンス直後のポインタ演算の添字（p[i] = *(p + i)）は指す先の型のまま（convertPlaceToAddressと同じ分類）
+            if (classifyDerefIndex(place, i, t) == DerefIndexKind::PointerArith) {
+                continue;
+            }
             const bool indexable =
                 t->kind == hir::TypeKind::Array || t->kind == hir::TypeKind::Pointer;
             t = indexable ? t->element_type : nullptr;
@@ -282,13 +286,23 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                     auto& local = currentMIRFunction->locals[assign.place.local];
                     // プロジェクションチェーンを辿って最終的なターゲット型を取得
                     hir::TypePtr currentType = local.type;
-                    for (const auto& proj : assign.place.projections) {
+                    for (size_t projIdx = 0; projIdx < assign.place.projections.size(); ++projIdx) {
+                        const auto& proj = assign.place.projections[projIdx];
                         if (!currentType)
                             break;
                         if (proj.kind == mir::ProjectionKind::Deref) {
                             if (currentType->kind == hir::TypeKind::Pointer &&
                                 currentType->element_type) {
                                 currentType = currentType->element_type;
+                            }
+                        } else if (proj.kind == mir::ProjectionKind::Index) {
+                            // デリファレンス直後の添字は格納先の要素型へ進める（(*pp)[i]・指す先の固定長配列の要素）。
+                            // ポインタ演算の添字（p[i] = *(p + i)）は指す先の型のまま。それ以外の添字は従来どおり型を変えない
+                            const auto derefIndex =
+                                classifyDerefIndex(assign.place, projIdx, currentType);
+                            if (derefIndex == DerefIndexKind::PointeeArray ||
+                                derefIndex == DerefIndexKind::PointeePointer) {
+                                currentType = resolveTypeAlias(currentType)->element_type;
                             }
                         } else if (proj.kind == mir::ProjectionKind::Field) {
                             if (currentType->kind == hir::TypeKind::Struct) {

@@ -106,7 +106,7 @@ class MIRToLLVM {
     /// 型変換（公開：関数シグネチャ生成で使用）
     llvm::Type* convertType(const hir::TypePtr& type);
 
-    /// ポインタ演算の要素サイズをDataLayoutから計算する
+    /// ポインタ演算の要素サイズをDataLayoutから計算する（typeはポインタが指す先の型）
     int64_t getElementAllocSize(const hir::TypePtr& type);
 
    private:
@@ -167,6 +167,31 @@ class MIRToLLVM {
 
     /// Place変換（アドレス取得）
     llvm::Value* convertPlaceToAddress(const mir::MirPlace& place);
+
+    /// デリファレンス直後の添字投影（MIRの p.*[i]）の意味
+    enum class DerefIndexKind {
+        None,  ///< デリファレンス直後の添字ではない、またはこの分類の対象外（指す先がスライス・インターフェース等）
+        PointerArith,  ///< ポインタ演算 p[i] = *(p + i)。指す先の型の大きさで刻み、投影後の型は指す先の型のまま
+        PointeeArray,  ///< 指す先の固定長配列の要素 (*p)[i]。要素型の大きさで刻み、投影後の型は要素型
+        PointeePointer,  ///< 指す先のポインタを読んでからの添字 (*pp)[i]。投影後の型は指す先のポインタの要素型
+    };
+
+    /// place.projections[projIdx]（Index）の意味を分類する（operand.cpp。pointeeTypeは直前のDerefで得た指す先の型）
+    DerefIndexKind classifyDerefIndex(const mir::MirPlace& place, size_t projIdx,
+                                      const hir::TypePtr& pointeeType) const;
+
+    /// 添字投影を適用した後の型（operand.cpp。読み出し・格納の型を求める射影の型追跡で共用する）
+    hir::TypePtr indexProjectionResultType(const mir::MirPlace& place, size_t projIdx,
+                                           const hir::TypePtr& currentType) const;
+
+    /// 添字のローカルの値を読み、型の符号に合わせて64bitへ広げる（operand.cpp。読めなければnullptr）
+    llvm::Value* loadIndexAsI64(mir::LocalId indexLocal);
+
+    /// 添字・ポインタ演算の整数を64bitへ広げる（operators.cpp。typeが符号なしの整数型ならゼロ拡張、それ以外は符号拡張）
+    llvm::Value* widenIndexToI64(llvm::Value* value, const hir::TypePtr& type);
+
+    /// ポインタ演算の刻みを、候補の型のうち最初に見つかったポインタ型の指す先の大きさから求める（operators.cpp。どちらもポインタ型でなければ1）
+    int64_t pointerArithElementSize(const hir::TypePtr& primary, const hir::TypePtr& fallback);
 
     /// 定数値変換
     llvm::Constant* convertConstant(const mir::MirConstant& value);

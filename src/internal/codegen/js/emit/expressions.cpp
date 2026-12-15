@@ -61,10 +61,17 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             std::string rhs = emitOperand(*data.rhs, func);
             std::string op = emitBinaryOp(data.op);
 
+            auto lhsType = getOperandType(*data.lhs, func);
+            auto rhsType = getOperandType(*data.rhs, func);
+
             // ポインタ演算: result_typeがPointerの場合（加算・減算）
             if (data.result_type && data.result_type->kind == TypeKind::Pointer) {
-                // ポインタ加算: ptr + n → __cm_ptr_add(ptr, n)
+                // ポインタ加算: ptr + n → __cm_ptr_add(ptr, n)。
+                // 整数を左に書いた n + ptr も同じ位置にする（左辺をポインタとして扱うと、整数の値へ添字を足した壊れた値になっていた）
                 if (data.op == mir::MirBinaryOp::Add) {
+                    if (lhsType && lhsType->is_integer()) {
+                        return "__cm_ptr_add(" + rhs + ", " + lhs + ")";
+                    }
                     return "__cm_ptr_add(" + lhs + ", " + rhs + ")";
                 }
                 // ポインタ減算: ptr - n → __cm_ptr_sub(ptr, n)
@@ -73,9 +80,14 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // ポインタどうしの差: 要素数の差をlong（JSではBigInt）で返す。
+            // 64bit整数の経路へ渡すと、ポインタオブジェクトをBigIntへ変換しようとして実行時エラーになる
+            if (data.op == mir::MirBinaryOp::Sub && lhsType && lhsType->kind == TypeKind::Pointer &&
+                rhsType && rhsType->kind == TypeKind::Pointer) {
+                return "BigInt(" + lhs + ".__idx - " + rhs + ".__idx)";
+            }
+
             // ポインタ比較: 両オペランドがPointerの場合
-            auto lhsType = getOperandType(*data.lhs, func);
-            auto rhsType = getOperandType(*data.rhs, func);
             if (lhsType && lhsType->kind == TypeKind::Pointer && rhsType &&
                 rhsType->kind == TypeKind::Pointer) {
                 // Eq/Neはnull安全なヘルパーで比較する（null/undefinedポインタへの.__arrアクセスによるTypeErrorを防ぎ、fat pointerは__arr+__idxで比較して異なる配列上の同一インデックスが等しくなるバグも防止）
@@ -900,6 +912,16 @@ std::string JSCodeGen::emitPlace(const mir::MirPlace& place, const mir::MirFunct
                             indexExpr = inlineIt->second;
                         } else {
                             indexExpr = getLocalVarName(func, nextProj.index_local);
+                        }
+                        // long・ulong・isize・usizeの添字はBigIntのため、Numberの__idxへ足す前にNumberへ揃える（混在はTypeErrorになる）
+                        if (nextProj.index_local < func.locals.size()) {
+                            const auto& indexType = func.locals[nextProj.index_local].type;
+                            if (indexType && (indexType->kind == TypeKind::Long ||
+                                              indexType->kind == TypeKind::ULong ||
+                                              indexType->kind == TypeKind::ISize ||
+                                              indexType->kind == TypeKind::USize)) {
+                                indexExpr = "Number(" + indexExpr + ")";
+                            }
                         }
                         result = ptrExpr + ".__arr[" + ptrExpr + ".__idx + " + indexExpr + "]";
                         // Indexプロジェクションを消費
