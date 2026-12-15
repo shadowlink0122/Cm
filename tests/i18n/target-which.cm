@@ -1,0 +1,16 @@
+// cm run --target=js（ts、web も）は、cm compile --target=js と同じ宣言を選んでNode.jsで実行する（#828）
+// Node.jsで実行する cm run --target=web も、ブラウザ向けの #[target(web)] の宣言は選ばない
+#[target(native)]
+string which() { return "native variant"; }
+
+#[target(js)]
+#[target(!web)]
+string which() { return "js variant"; }
+
+#[target(web)]
+string which() { return "web variant"; }
+
+int main() {
+    println(which());
+    return 0;
+}

@@ -35,6 +35,7 @@ Cm言語コンパイラ v{version}
                         uefi:          UEFI Application
                         sv:            SystemVerilog (FPGA向けRTL)
                         bm:            baremetal-arm の短縮形
+                        bm-x86:        baremetal-x86 の短縮形
   --emit-llvm           LLVM IRを生成
   --emit-js             JavaScriptを生成
   --emit-memfile        SV: 配列リテラル初期値を.hexファイルとして書き出す

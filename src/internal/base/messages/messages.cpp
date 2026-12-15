@@ -348,8 +348,8 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     {"hint: use 'cm test' (//! platform: sv) for simulation\n",
      "ヒント: シミュレーション実行は cm test（//! platform: sv）を使用してください\n"},
     // CliUseTargetToSpecifyThe
-    {"hint: use --target={0} to specify the target platform\n\n",
-     "ヒント: --target={0} オプションで対象プラットフォームを指定してください\n\n"},
+    {"hint: this file can be built with {0}\n\n",
+     "ヒント: このファイルは {0} でビルドできます\n\n"},
     // CliValidTargetsNativeWasmJs
     {"valid targets: native, wasm, js, ts, web, bm, bm-x86, baremetal-arm, baremetal-x86, uefi\n",
      "valid targets: native, wasm, js, ts, web, bm, bm-x86, baremetal-arm, baremetal-x86, uefi\n"},
@@ -964,8 +964,8 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     {"attribute '#[{0}]' is not implemented yet and has no effect",
      "属性 '#[{0}]' は未実装のため効果がありません"},
     // TcUnknownTargetName
-    {"unknown target name '{0}' in #[target(...)] (known: native, js, web, wasm, sv, uefi, bm, baremetal-arm, baremetal-x86; use \"js\" for TypeScript output)",
-     "#[target(...)] の未知のターゲット名 '{0}' です（既知: native・js・web・wasm・sv・uefi・bm・baremetal-arm・baremetal-x86。TypeScript出力は \"js\" を使用してください）"},
+    {"unknown target name '{0}' in #[target(...)] (known: {1})",
+     "#[target(...)] の未知のターゲット名 '{0}' です（既知: {1}）"},
     // TcDeprecatedFunctionCall
     {"function '{0}' is deprecated", "関数 '{0}' は非推奨（deprecated）です"},
     // TcSvCannotAssignInputPort
@@ -1710,8 +1710,8 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // CliSyntaxError
     {"syntax error: {0}", "構文エラー: {0}"},
     // CliUnknownPlatformDirective
-    {"error: unknown platform '{0}' in //! platform: directive (valid: native, jit, js, ts, web, wasm, sv, uefi, baremetal/bm)\n",
-     "エラー: //! platform: ディレクティブのプラットフォーム '{0}' は不明です（有効: native, jit, js, ts, web, wasm, sv, uefi, baremetal/bm）\n"},
+    {"error: unknown platform '{0}' in //! platform: directive (valid: {1})\n",
+     "エラー: //! platform: ディレクティブのプラットフォーム '{0}' は不明です（有効: {1}）\n"},
     // TcSvConstructRequiresSvTarget
     {"'{0}' is a SystemVerilog construct; it is only available with --target=sv",
      "'{0}' はSystemVerilog構文です。--target=sv でのみ使用できます"},

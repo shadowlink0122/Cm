@@ -1018,6 +1018,16 @@ if(BUILD_TESTING)
         target_link_libraries(naming_rules_test gtest_main)
         gtest_discover_tests(naming_rules_test PROPERTIES LABELS "unit")
 
+        # Unit tests - コンパイルターゲットの名前の表と条件判定（--target の別名・//! platform:・#[target(...)]。ヘッダーのみ）
+        add_executable(target_test
+            tests/unit/base/target/name_test.cpp
+            tests/unit/base/target/condition_test.cpp
+        )
+        set_target_properties(target_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(target_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(target_test gtest_main)
+        gtest_discover_tests(target_test PROPERTIES LABELS "unit")
+
         # Unit tests - 型キー可逆エンコーディング（単相化の型同一性。C7/C8/C9）
         add_executable(typekey_test
             tests/unit/typekey_test.cpp

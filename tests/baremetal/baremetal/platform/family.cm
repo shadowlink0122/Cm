@@ -1,0 +1,8 @@
+//! platform: baremetal
+// //! platform: baremetal はベアメタルの全ターゲット（baremetal-x86 と baremetal-arm）に一致する
+// （#807: 従来はどの --target とも一致せず、存在しない --target=baremetal をヒントに出していた）
+
+int main() {
+    const int x = 7;
+    return x;
+}

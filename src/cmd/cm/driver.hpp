@@ -12,10 +12,12 @@
 //   util.cpp         — ファイル読込・ディレクティブ解析・走査・簡易プリンタ等の共有ヘルパー
 // 例外は各段階・各バックエンドの境界で捕捉し、main() の最上位catchは最後の砦とする
 
+#include "internal/base/target.hpp"
 #include "internal/preprocessor/import.hpp"
 #include "options.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,7 +76,14 @@ struct ReadFileResult {
 
 ReadFileResult read_file(const std::string& filename);
 std::string parse_platform_directive(const std::string& code_content);
-bool match_platform_directive(const std::string& directive, const std::string& current_target);
+// //! platform: の判定に使う現在のターゲット（指定した出力先。名前の表に無い --target は空）
+std::optional<Target> resolve_platform_target(const cli::Options& opts);
+// cm run が実際に実行するコードのターゲット（Node.jsで実行する js・ts・web は js、ホストのJITで実行するものは native）
+Target run_execution_target(std::optional<Target> requested);
+// cm run（cm test のJITフローを含む）が実行できない wasm と sv の --target なら、拒否の案内を出して kExitFailure を返す
+int reject_unrunnable_target(const cli::Options& opts);
+// #[target(...)] の絞り込みに使う現在のターゲット（実際に生成して実行するコードの出力先）
+Target resolve_filter_target(const cli::Options& opts);
 bool is_baremetal_platform(const std::string& directive);
 int run_sv_test_simulation(const std::string& sv_path, bool quiet);
 bool matches_exclude_pattern(const std::string& filepath, const std::vector<std::string>& patterns);

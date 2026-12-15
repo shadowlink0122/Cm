@@ -2,6 +2,7 @@
 
 #include "internal/base/i18n.hpp"
 #include "internal/base/source/location.hpp"
+#include "internal/base/target/name.hpp"
 #include "internal/preprocessor/conditional.hpp"
 #include "internal/preprocessor/import.hpp"
 #include "internal/syntax/lexer/lexer.hpp"
@@ -820,11 +821,12 @@ struct Builder {
         if (params.test_mode) {
             conditional.define("TEST");
         }
-        if (params.target == "baremetal-arm" || params.target == "bm" ||
-            params.target == "baremetal-x86" || params.target == "bm-x86") {
+        // --target の別名（bm、bm-x86）は名前の表で正規化する
+        const std::optional<Target> target = parse_target_name(params.target);
+        if (target == Target::BaremetalArm || target == Target::BaremetalX86) {
             conditional.define("__NO_STD__");
             conditional.define("__BAREMETAL__");
-        } else if (params.target == "uefi") {
+        } else if (target == Target::UEFI) {
             conditional.define("__NO_STD__");
             conditional.define("__BAREMETAL__");
             conditional.define("__UEFI__");
