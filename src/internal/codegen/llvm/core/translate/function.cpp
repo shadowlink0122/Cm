@@ -450,7 +450,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         !local.type->array_size.has_value()) {
                         // グローバルスライス変数は関数ごとに作り直さずLLVMグローバルへ写像する
                         // （従来は毎関数cm_slice_newで別実体になり、関数間の変異が失われていた。
-                        // 実体の初期化はmainエントリのMIRで一度だけ行う）
+                        // 実体の初期化は入口の関数から呼ばれる初期化関数（mir::kGlobalInitFunction）で一度だけ行う）
                         if (local.is_global) {
                             auto git = globalVariables.find(local.name);
                             if (git != globalVariables.end()) {

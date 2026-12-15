@@ -1,0 +1,30 @@
+// 関数名・constの関数名・ラムダを初期化子に持つグローバル変数を、mainと別の関数の両方から呼べる
+// （初期化関数が代入した関数参照をグローバル変数へ格納せず、ヌルを呼んで異常終了していた）
+import std::io::println;
+
+typedef BinOp = int*(int, int);
+typedef UnOp = int*(int);
+
+int add(int a, int b) {
+    return a + b;
+}
+
+int mul(int a, int b) {
+    return a * b;
+}
+
+BinOp g_op = add;
+const BinOp K_OP = mul;
+UnOp g_dbl = (int x) => {
+    return x * 2;
+};
+
+int call_from_helper() {
+    return g_op(10, 20) + K_OP(3, 4) + g_dbl(50);
+}
+
+int main() {
+    println("main: {g_op(2, 3)} {K_OP(2, 3)} {g_dbl(5)}");
+    println("helper: {call_from_helper()}");
+    return 0;
+}

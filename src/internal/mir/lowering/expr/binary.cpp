@@ -43,6 +43,63 @@ void cm_flatten_string_concat(const hir::HirExpr& e, std::vector<const hir::HirE
 
 }  // namespace
 
+// 算術の二項演算の結果型を被演算子の型から決める（比較の結果型はboolで、呼び出し側が扱う）。
+// 式のlowering（cm_binary_result_type）と、グローバル変数の初期化子の静的な評価が同じ規則を使うために共有する
+hir::TypePtr cm_arithmetic_result_type(const hir::TypePtr& lhs_type, const hir::TypePtr& rhs_type) {
+    if (lhs_type && rhs_type) {
+        // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
+        // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
+        if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
+            return bit_vector_type;
+        }
+        // doubleがあればdouble
+        if (lhs_type->kind == hir::TypeKind::Double || rhs_type->kind == hir::TypeKind::Double) {
+            return hir::make_double();
+        }
+        // floatがあればfloat
+        if (lhs_type->kind == hir::TypeKind::Float || rhs_type->kind == hir::TypeKind::Float) {
+            return hir::make_float();
+        }
+        // longがあればlong（unsigned区別）
+        if (lhs_type->kind == hir::TypeKind::Long || rhs_type->kind == hir::TypeKind::Long ||
+            lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+            // 片方でもULongならulong型を維持
+            if (lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+                return hir::make_ulong();
+            }
+            return hir::make_long();
+        }
+        // 整数型のinteger promotion: 大きい方の型に昇格
+        // 型のサイズ優先度を求めるヘルパー
+        // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
+        auto type_rank = [](hir::TypeKind kind) -> int {
+            switch (kind) {
+                case hir::TypeKind::Int:
+                case hir::TypeKind::UInt:
+                    return 3;
+                case hir::TypeKind::Short:
+                case hir::TypeKind::UShort:
+                    return 2;
+                case hir::TypeKind::Tiny:
+                case hir::TypeKind::UTiny:
+                    return 1;
+                default:
+                    return 3;  // デフォルトはint相当
+            }
+        };
+        int lhs_rank = type_rank(lhs_type->kind);
+        int rhs_rank = type_rank(rhs_type->kind);
+        return lhs_rank >= rhs_rank ? lhs_type : rhs_type;
+    }
+    if (lhs_type) {
+        return lhs_type;
+    }
+    if (rhs_type) {
+        return rhs_type;
+    }
+    return hir::make_int();
+}
+
 // ユニオンの等値比較を「タグ一致＋アクティブ変種のペイロード比較」のCFGへ脱糖する。
 // 従来は生表現のMIR Eqへ落ち、native/jitはタグのみ比較（1==2がtrue）、jsはオブジェクト参照比較（1==1がfalse）と全バックエンドで誤値だった。
 // 既存のis（Cast check_only=タグ比較）・as（Cast=ペイロード抽出）・型付きEq（string=内容比較等はバックエンドがオペランド型で解決）のみで構築するため、バックエンド個別対応は不要。
@@ -452,69 +509,7 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
             rhs_type = nullptr;
         }
 
-        if (lhs_type && rhs_type) {
-            // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
-            // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
-            if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
-                result_type = bit_vector_type;
-            }
-            // doubleがあればdouble
-            else if (lhs_type->kind == hir::TypeKind::Double ||
-                     rhs_type->kind == hir::TypeKind::Double) {
-                result_type = hir::make_double();
-            }
-            // floatがあればfloat
-            else if (lhs_type->kind == hir::TypeKind::Float ||
-                     rhs_type->kind == hir::TypeKind::Float) {
-                result_type = hir::make_float();
-            }
-            // longがあればlong（unsigned区別）
-            else if (lhs_type->kind == hir::TypeKind::Long ||
-                     rhs_type->kind == hir::TypeKind::Long ||
-                     lhs_type->kind == hir::TypeKind::ULong ||
-                     rhs_type->kind == hir::TypeKind::ULong) {
-                // 片方でもULongならulong型を維持
-                if (lhs_type->kind == hir::TypeKind::ULong ||
-                    rhs_type->kind == hir::TypeKind::ULong) {
-                    result_type = hir::make_ulong();
-                } else {
-                    result_type = hir::make_long();
-                }
-            }
-            // 整数型のinteger promotion: 大きい方の型に昇格
-            else {
-                // 型のサイズ優先度を求めるヘルパー
-                // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
-                auto type_rank = [](hir::TypeKind kind) -> int {
-                    switch (kind) {
-                        case hir::TypeKind::Int:
-                        case hir::TypeKind::UInt:
-                            return 3;
-                        case hir::TypeKind::Short:
-                        case hir::TypeKind::UShort:
-                            return 2;
-                        case hir::TypeKind::Tiny:
-                        case hir::TypeKind::UTiny:
-                            return 1;
-                        default:
-                            return 3;  // デフォルトはint相当
-                    }
-                };
-                int lhs_rank = type_rank(lhs_type->kind);
-                int rhs_rank = type_rank(rhs_type->kind);
-                if (lhs_rank >= rhs_rank) {
-                    result_type = lhs_type;
-                } else {
-                    result_type = rhs_type;
-                }
-            }
-        } else if (lhs_type) {
-            result_type = lhs_type;
-        } else if (rhs_type) {
-            result_type = rhs_type;
-        } else {
-            result_type = hir::make_int();
-        }
+        result_type = cm_arithmetic_result_type(lhs_type, rhs_type);
     }
     return result_type;
 }

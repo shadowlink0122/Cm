@@ -22,185 +22,6 @@
 
 namespace cm::codegen::llvm_backend {
 
-// constグローバルの初期化式（HIR）を宣言型主導でLLVM定数へ畳み込む（B1修正）。
-// リテラル・単項マイナス・配列リテラル・構造体リテラルの入れ子のみを対象とし、畳み込めない式はnullptrを返して呼び出し側が可変グローバルへフォールバックする
-llvm::Constant* MIRToLLVM::foldConstInitExpr(const hir::HirExpr& expr, const hir::TypePtr& type) {
-    if (!type) {
-        return nullptr;
-    }
-    auto resolved = resolveTypeAlias(type);
-    if (!resolved) {
-        return nullptr;
-    }
-
-    // 単項マイナス: オペランドを畳み込んでから符号反転する
-    if (const auto* un = std::get_if<std::unique_ptr<hir::HirUnary>>(&expr.kind)) {
-        if (!*un || (*un)->op != hir::HirUnaryOp::Neg || !(*un)->operand) {
-            return nullptr;
-        }
-        auto* inner = foldConstInitExpr(*(*un)->operand, type);
-        if (!inner) {
-            return nullptr;
-        }
-        if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(inner)) {
-            return llvm::ConstantInt::get(ci->getType(), -ci->getSExtValue(), true);
-        }
-        if (auto* cf = llvm::dyn_cast<llvm::ConstantFP>(inner)) {
-            return llvm::ConstantFP::get(cf->getContext(), llvm::neg(cf->getValueAPF()));
-        }
-        return nullptr;
-    }
-
-    // 固定長配列: 配列リテラルを要素型で再帰的に畳み込む（スライスは対象外）
-    if (resolved->kind == hir::TypeKind::Array) {
-        if (!resolved->array_size.has_value()) {
-            return nullptr;
-        }
-        const auto* arrLit = std::get_if<std::unique_ptr<hir::HirArrayLiteral>>(&expr.kind);
-        if (!arrLit || !*arrLit) {
-            return nullptr;
-        }
-        auto* arrTy = llvm::dyn_cast_or_null<llvm::ArrayType>(convertType(resolved));
-        if (!arrTy) {
-            return nullptr;
-        }
-        const auto& elems = (*arrLit)->elements;
-        if (elems.size() > arrTy->getNumElements()) {
-            return nullptr;
-        }
-        std::vector<llvm::Constant*> consts;
-        consts.reserve(arrTy->getNumElements());
-        for (const auto& elem : elems) {
-            if (!elem) {
-                return nullptr;
-            }
-            auto* c = foldConstInitExpr(*elem, resolved->element_type);
-            if (!c || c->getType() != arrTy->getElementType()) {
-                return nullptr;
-            }
-            consts.push_back(c);
-        }
-        // 要素数が配列サイズ未満の場合は残りをゼロで埋める
-        while (consts.size() < arrTy->getNumElements()) {
-            consts.push_back(llvm::Constant::getNullValue(arrTy->getElementType()));
-        }
-        return llvm::ConstantArray::get(arrTy, consts);
-    }
-
-    // 構造体: 構造体リテラルのフィールドを定義順インデックスへ写像して畳み込む（省略フィールドはゼロ初期化）
-    if (resolved->kind == hir::TypeKind::Struct) {
-        if (isInterfaceType(resolved->name)) {
-            return nullptr;
-        }
-        auto defIt = structDefs.find(resolved->name);
-        if (defIt == structDefs.end() || !defIt->second) {
-            return nullptr;
-        }
-        auto* structTy = llvm::dyn_cast_or_null<llvm::StructType>(convertType(resolved));
-        if (!structTy) {
-            return nullptr;
-        }
-        const auto& fields = defIt->second->fields;
-        // LLVM構造体のフィールド数が定義と食い違う場合は畳み込みを断念する
-        if (structTy->getNumElements() != fields.size()) {
-            return nullptr;
-        }
-        const auto* structLit = std::get_if<std::unique_ptr<hir::HirStructLiteral>>(&expr.kind);
-        if (!structLit || !*structLit) {
-            return nullptr;
-        }
-        std::vector<llvm::Constant*> consts(fields.size(), nullptr);
-        for (const auto& field : (*structLit)->fields) {
-            if (!field.value) {
-                return nullptr;
-            }
-            size_t idx = fields.size();
-            for (size_t i = 0; i < fields.size(); ++i) {
-                if (fields[i].name == field.name) {
-                    idx = i;
-                    break;
-                }
-            }
-            if (idx >= fields.size()) {
-                return nullptr;
-            }
-            auto* c = foldConstInitExpr(*field.value, fields[idx].type);
-            if (!c || c->getType() != structTy->getElementType(static_cast<unsigned>(idx))) {
-                return nullptr;
-            }
-            consts[idx] = c;
-        }
-        for (size_t i = 0; i < consts.size(); ++i) {
-            if (!consts[i]) {
-                consts[i] = llvm::Constant::getNullValue(
-                    structTy->getElementType(static_cast<unsigned>(i)));
-            }
-        }
-        return llvm::ConstantStruct::get(structTy, consts);
-    }
-
-    // スカラ・文字列: リテラルのみを宣言型のLLVM型で定数化する
-    const auto* lit = std::get_if<std::unique_ptr<hir::HirLiteral>>(&expr.kind);
-    if (!lit || !*lit) {
-        return nullptr;
-    }
-    const auto& value = (*lit)->value;
-    auto* llvmTy = convertType(resolved);
-    if (!llvmTy) {
-        return nullptr;
-    }
-    switch (resolved->kind) {
-        case hir::TypeKind::Bool:
-            if (std::holds_alternative<bool>(value)) {
-                return llvm::ConstantInt::get(llvmTy, std::get<bool>(value) ? 1 : 0);
-            }
-            return nullptr;
-        case hir::TypeKind::Tiny:
-        case hir::TypeKind::Short:
-        case hir::TypeKind::Int:
-        case hir::TypeKind::Long:
-        case hir::TypeKind::ISize:
-        case hir::TypeKind::UTiny:
-        case hir::TypeKind::UShort:
-        case hir::TypeKind::UInt:
-        case hir::TypeKind::ULong:
-        case hir::TypeKind::USize:
-        case hir::TypeKind::Char:
-            if (!llvmTy->isIntegerTy()) {
-                return nullptr;
-            }
-            if (std::holds_alternative<int64_t>(value)) {
-                return llvm::ConstantInt::get(llvmTy, std::get<int64_t>(value), true);
-            }
-            if (std::holds_alternative<char>(value)) {
-                return llvm::ConstantInt::get(llvmTy, std::get<char>(value));
-            }
-            return nullptr;
-        case hir::TypeKind::Float:
-        case hir::TypeKind::UFloat:
-        case hir::TypeKind::Double:
-        case hir::TypeKind::UDouble:
-            if (!llvmTy->isFloatingPointTy()) {
-                return nullptr;
-            }
-            // 整数リテラルの浮動小数文脈は値変換で定数化する（ビット再解釈にしない）
-            if (std::holds_alternative<int64_t>(value)) {
-                return llvm::ConstantFP::get(llvmTy, static_cast<double>(std::get<int64_t>(value)));
-            }
-            if (std::holds_alternative<double>(value)) {
-                return llvm::ConstantFP::get(llvmTy, std::get<double>(value));
-            }
-            return nullptr;
-        case hir::TypeKind::String:
-            if (std::holds_alternative<std::string>(value)) {
-                return createHeaderedStringLiteral(std::get<std::string>(value));
-            }
-            return nullptr;
-        default:
-            return nullptr;
-    }
-}
-
 // MIRプログラム全体を変換
 void MIRToLLVM::convert(const mir::MirProgram& program) {
     cm::debug::codegen::log(cm::debug::codegen::Id::LLVMConvert, "Starting MIR to LLVM conversion");
@@ -428,85 +249,22 @@ void MIRToLLVM::convert(const mir::MirProgram& program) {
         }
     }
 
-    // グローバル変数を生成
+    // グローバル変数を生成する。
+    // 静的な初期値は全変数の生成後に設定する（別のグローバル変数のアドレスを初期値に持てるようにするため）
     for (const auto& gv : program.global_vars) {
         if (!gv)
             continue;
-
-        auto llvmType = convertType(gv->type);
-        if (!llvmType)
-            continue;
-
         // リンケージの決定
         auto linkage =
             gv->is_export ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage;
-
-        // 初期値の決定
-        llvm::Constant* initialValue = nullptr;
-        if (gv->init_value) {
-            // 文字列型の場合: IRBuilderなしでグローバル文字列定数を作成
-            if (std::holds_alternative<std::string>(gv->init_value->value)) {
-                auto& str = std::get<std::string>(gv->init_value->value);
-                // 文字列データをグローバル定数として配置
-                auto strConstant = llvm::ConstantDataArray::getString(ctx.getContext(), str, true);
-                auto strGlobal = new llvm::GlobalVariable(*module, strConstant->getType(), true,
-                                                          llvm::GlobalValue::PrivateLinkage,
-                                                          strConstant, gv->name + ".str");
-                strGlobal->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
-                // i8* へのポインタを取得
-                initialValue = llvm::ConstantExpr::getBitCast(
-                    llvm::ConstantExpr::getInBoundsGetElementPtr(
-                        strConstant->getType(), strGlobal,
-                        llvm::ArrayRef<llvm::Constant*>{
-                            llvm::ConstantInt::get(ctx.getI64Type(), 0),
-                            llvm::ConstantInt::get(ctx.getI64Type(), 0)}),
-                    ctx.getPtrType());
-            }
-            // 整数型の場合
-            else if (std::holds_alternative<int64_t>(gv->init_value->value)) {
-                auto val = std::get<int64_t>(gv->init_value->value);
-                initialValue = llvm::ConstantInt::get(llvmType, val);
-            }
-            // 浮動小数点型の場合
-            else if (std::holds_alternative<double>(gv->init_value->value)) {
-                auto val = std::get<double>(gv->init_value->value);
-                initialValue = llvm::ConstantFP::get(llvmType, val);
-            }
-            // bool型の場合
-            else if (std::holds_alternative<bool>(gv->init_value->value)) {
-                auto val = std::get<bool>(gv->init_value->value);
-                initialValue = llvm::ConstantInt::get(llvmType, val ? 1 : 0);
-            }
-        }
-
-        // const集約（配列・構造体等）の定数初期化子はinitializerへ直接畳み込む（B1修正）。
-        // 従来はゼロ初期化のconstantとして発行され、mainエントリの初期化storeがrodata書き込みになっていた
-        bool constFolded = false;
-        if (!initialValue && gv->is_const && gv->init_expr) {
-            initialValue = foldConstInitExpr(*gv->init_expr, gv->type);
-            constFolded = initialValue != nullptr;
-        }
-
-        // 初期値が設定されなかった場合はゼロ初期化
-        if (!initialValue) {
-            initialValue = llvm::Constant::getNullValue(llvmType);
-        }
-
-        // 畳み込めない初期化式を持つconstはmainエントリのstoreで初期化されるため、可変グローバルへ落としてrodata書き込みを防ぐ（B1修正）
-        const bool isConstGlobal = gv->is_const && !(gv->init_expr && !constFolded);
-
-        // LLVM GlobalVariableを作成
-        auto globalVar = new llvm::GlobalVariable(*module, llvmType, isConstGlobal, linkage,
-                                                  initialValue, gv->name);
-
-        // 畳み込み済みconstグローバルはmainエントリの初期化storeをスキップ対象として記録する
-        if (constFolded) {
-            constFoldedGlobals.insert(gv->name);
-        }
-
-        // グローバル変数マップに登録
-        globalVariables[gv->name] = globalVar;
+        defineGlobalVariable(*gv, linkage);
     }
+    for (const auto& gv : program.global_vars) {
+        if (gv) {
+            applyStaticInit(*gv);
+        }
+    }
+
     // 重複した関数はスキップ
     std::set<std::string> declaredFunctions;
     for (const auto& func : program.functions) {
@@ -823,92 +581,24 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
             continue;
         if (globalVariables.count(gv->name) > 0)
             continue;  // 重複スキップ
-
-        auto llvmType = convertType(gv->type);
-        if (!llvmType)
-            continue;
-
-        // 定義側モジュールと同じ判定でconst性を決定する（B1修正）。
-        // 畳み込めない初期化式を持つconstは定義側で可変グローバルになるため、宣言側もconstにしない
-        llvm::Constant* foldedInit = nullptr;
-        if (gv->is_const && gv->init_expr) {
-            foldedInit = foldConstInitExpr(*gv->init_expr, gv->type);
-        }
-        const bool isConstGlobal = gv->is_const && !(gv->init_expr && !foldedInit);
-
-        auto globalVar =
-            new llvm::GlobalVariable(*this->module, llvmType, isConstGlobal,
-                                     llvm::GlobalValue::ExternalLinkage, nullptr, gv->name);
-
-        // 畳み込み対象のconstグローバルはこのモジュール内の初期化storeもスキップする
-        if (foldedInit) {
-            constFoldedGlobals.insert(gv->name);
-        }
-        globalVariables[gv->name] = globalVar;
+        declareExternGlobalVariable(*gv);
     }
 
     // === グローバル変数（定義: このモジュールが所有） ===
+    // 静的な初期値は全変数の生成後に設定する（単一モジュール経路と同じ）
+    std::vector<const mir::MirGlobalVar*> ownedGlobals;
     for (const auto* gv : module.global_vars) {
         if (!gv)
             continue;
         if (globalVariables.count(gv->name) > 0)
             continue;  // 重複スキップ
-
-        auto llvmType = convertType(gv->type);
-        if (!llvmType)
-            continue;
-
         // モジュール分割時は他モジュールから参照されうるため、exportに関わらずExternalLinkageで定義する
-        auto linkage = llvm::GlobalValue::ExternalLinkage;
-
-        llvm::Constant* initialValue = nullptr;
-        if (gv->init_value) {
-            // 文字列型の場合: IRBuilderなしでグローバル文字列定数を作成
-            if (std::holds_alternative<std::string>(gv->init_value->value)) {
-                auto& str = std::get<std::string>(gv->init_value->value);
-                auto strConstant = llvm::ConstantDataArray::getString(ctx.getContext(), str, true);
-                auto strGlobal = new llvm::GlobalVariable(*this->module, strConstant->getType(),
-                                                          true, llvm::GlobalValue::PrivateLinkage,
-                                                          strConstant, gv->name + ".str");
-                strGlobal->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
-                initialValue = llvm::ConstantExpr::getBitCast(
-                    llvm::ConstantExpr::getInBoundsGetElementPtr(
-                        strConstant->getType(), strGlobal,
-                        llvm::ArrayRef<llvm::Constant*>{
-                            llvm::ConstantInt::get(ctx.getI64Type(), 0),
-                            llvm::ConstantInt::get(ctx.getI64Type(), 0)}),
-                    ctx.getPtrType());
-            } else if (std::holds_alternative<int64_t>(gv->init_value->value)) {
-                initialValue =
-                    llvm::ConstantInt::get(llvmType, std::get<int64_t>(gv->init_value->value));
-            } else if (std::holds_alternative<double>(gv->init_value->value)) {
-                initialValue =
-                    llvm::ConstantFP::get(llvmType, std::get<double>(gv->init_value->value));
-            } else if (std::holds_alternative<bool>(gv->init_value->value)) {
-                initialValue =
-                    llvm::ConstantInt::get(llvmType, std::get<bool>(gv->init_value->value) ? 1 : 0);
-            }
+        if (defineGlobalVariable(*gv, llvm::GlobalValue::ExternalLinkage)) {
+            ownedGlobals.push_back(gv);
         }
-        // const集約の定数初期化子はinitializerへ直接畳み込む（B1修正、単一モジュール経路と同じ判定）
-        bool constFolded = false;
-        if (!initialValue && gv->is_const && gv->init_expr) {
-            initialValue = foldConstInitExpr(*gv->init_expr, gv->type);
-            constFolded = initialValue != nullptr;
-        }
-
-        if (!initialValue) {
-            initialValue = llvm::Constant::getNullValue(llvmType);
-        }
-
-        // 畳み込めない初期化式を持つconstは可変グローバルへ落とし、mainエントリのstoreによる初期化を許容する（B1修正）
-        const bool isConstGlobal = gv->is_const && !(gv->init_expr && !constFolded);
-
-        auto globalVar = new llvm::GlobalVariable(*this->module, llvmType, isConstGlobal, linkage,
-                                                  initialValue, gv->name);
-        if (constFolded) {
-            constFoldedGlobals.insert(gv->name);
-        }
-        globalVariables[gv->name] = globalVar;
+    }
+    for (const auto* gv : ownedGlobals) {
+        applyStaticInit(*gv);
     }
 
     // === 関数シグネチャを宣言 ===

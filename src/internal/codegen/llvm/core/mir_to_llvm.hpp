@@ -54,13 +54,19 @@ class MIRToLLVM {
     // グローバル変数マッピング（MirGlobalVar名 -> LLVM GlobalVariable）
     std::unordered_map<std::string, llvm::GlobalVariable*> globalVariables;
 
-    // 初期化子をinitializerへ定数畳み込み済みのconstグローバル名（B1修正）。
-    // mainエントリのMIRに残る初期化storeはrodataへの書き込みになるため、convertAssignStatementでこの集合を参照してスキップする
-    std::unordered_set<std::string> constFoldedGlobals;
-
-    // constグローバルの初期化式（HIR）をLLVM定数へ畳み込む（B1修正、translate/program.cpp）。
-    // リテラル・単項マイナス・配列リテラル・構造体リテラルの入れ子を型主導で評価し、畳み込めない場合はnullptrを返す
-    llvm::Constant* foldConstInitExpr(const hir::HirExpr& expr, const hir::TypePtr& type);
+    // グローバル変数の定義と初期値（translate/global.cpp）。
+    // 定義を生成してglobalVariablesへ登録する（初期値はスカラのinit_valueかゼロ。静的な初期値は全変数の生成後にapplyStaticInitで設定する）
+    llvm::GlobalVariable* defineGlobalVariable(const mir::MirGlobalVar& gv,
+                                               llvm::GlobalValue::LinkageTypes linkage);
+    // 他モジュールが定義を持つグローバル変数の宣言（初期化子なし）を生成してglobalVariablesへ登録する
+    llvm::GlobalVariable* declareExternGlobalVariable(const mir::MirGlobalVar& gv);
+    // MIR loweringが評価した静的な初期値（MirGlobalVar::static_init）をinitializerへ設定する
+    void applyStaticInit(const mir::MirGlobalVar& gv);
+    // 静的な初期値をLLVMの型の定数へ変換する（型と食い違う値は内部エラーとして例外を送出し、黙ってゼロにしない）
+    llvm::Constant* convertStaticInit(const mir::MirStaticInit& init, llvm::Type* type,
+                                      const std::string& global_name);
+    // スカラのinit_valueをLLVMの型の定数へ変換する（変換できない値はnullptrでゼロ初期化になる）
+    llvm::Constant* convertGlobalInitValue(const mir::MirGlobalVar& gv, llvm::Type* type);
 
     // static変数マッピング（関数名_変数名 -> グローバル変数）
     std::unordered_map<std::string, llvm::GlobalVariable*> staticVariables;

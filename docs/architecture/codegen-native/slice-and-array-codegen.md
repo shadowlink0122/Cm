@@ -29,7 +29,7 @@
 
 ### ローカルスライスのalloca初期化（translate/function.cpp）
 
-サイズなしArray型のローカルは`ptr`のallocaを作り、要素サイズを計算して`cm_slice_new(elem_size, 4)`で初期化した結果をstoreする（`src/internal/codegen/llvm/core/translate/function.cpp:385-444`）。グローバルスライス変数はLLVMグローバル（`ptr`）へ写像し、実体の`cm_slice_new`はmainエントリのMIRで一度だけ実行する（`function.cpp:388-398`）。構造体ローカルはmemsetゼロ初期化の後、スライス型フィールドを`CreateStructGEP`+`cm_slice_new`で個別初期化する（`function.cpp:526-585`）。この段の要素サイズ計算はMIR側`slice_dispatch.hpp`とは独立の分岐で、構造体/ユニオン要素はDataLayout実測、多次元は`CmSlice`ヘッダの32バイトを用いる（`function.cpp:403-429`）。
+サイズなしArray型のローカルは`ptr`のallocaを作り、要素サイズを計算して`cm_slice_new(elem_size, 4)`で初期化した結果をstoreする（`src/internal/codegen/llvm/core/translate/function.cpp:385-444`）。グローバルスライス変数はLLVMグローバル（`ptr`）へ写像し（`function.cpp:388-398`）、実体の`cm_slice_new`は入口の関数から呼ばれる初期化関数`cm$global_init`で一度だけ実行する（[グローバル宣言](../codegen/declarations/global-decl.md)を参照）。構造体ローカルはmemsetゼロ初期化の後、スライス型フィールドを`CreateStructGEP`+`cm_slice_new`で個別初期化する（`function.cpp:526-585`）。この段の要素サイズ計算はMIR側`slice_dispatch.hpp`とは独立の分岐で、構造体/ユニオン要素はDataLayout実測、多次元は`CmSlice`ヘッダの32バイトを用いる（`function.cpp:403-429`）。
 
 ### スライスリテラルの生成（MIR lowering → call列）
 
@@ -82,7 +82,7 @@ bb7:
 
 ### 固定長配列の初期化・グローバル・decay
 
-固定長配列のallocaは`llvm.memset`でゼロ初期化され、未初期化要素の値が全バックエンドで一致する（`translate/function.cpp:503-524`）。配列リテラルはMIR loweringが要素ごとの`Index`プロジェクション代入へ分解する（`expr/construct.cpp:236-318`）ため、LLVM層ではGEP+storeの列になる。`MirRvalue::Aggregate`のArray種が値として届いた場合は一時alloca`arr_temp`にGEP+storeし配列値をロードして返す（`rvalue.cpp:584-616`）。グローバル・static変数の固定長配列は`Constant::getNullValue`（`zeroinitializer`）で定義され、非ゼロ初期値はmainエントリのMIRが代入する（`translate/program.cpp:303-310`・`function.cpp:482-496`）。配列→ポインタdecayはMIR段階で処理され、関数実引数の配列変数は自動的にRef化（`expr_call.cpp:194-196`）、ポインタ型変数への束縛は`&arr[0]`のRefへ（`stmt/let.cpp:283-310`）、`as`キャストにも暗黙Refが挿入される（`expr/cast.cpp:113`）。いずれもLLVM層ではallocaアドレス（`ptr`）がそのまま渡る。
+固定長配列のallocaは`llvm.memset`でゼロ初期化され、未初期化要素の値が全バックエンドで一致する（`translate/function.cpp:503-524`）。配列リテラルはMIR loweringが要素ごとの`Index`プロジェクション代入へ分解する（`expr/construct.cpp:236-318`）ため、LLVM層ではGEP+storeの列になる。`MirRvalue::Aggregate`のArray種が値として届いた場合は一時alloca`arr_temp`にGEP+storeし配列値をロードして返す（`rvalue.cpp:584-616`）。グローバル変数の固定長配列は、定数だけで決まる初期化子ならその値をinitializerに持って定義され（`translate/global.cpp`）、実行時にしか決まらない初期化子は入口の関数から呼ばれる初期化関数`cm$global_init`が代入する。static変数の固定長配列は`Constant::getNullValue`（`zeroinitializer`）で定義され、初期化子は初回到達時に1回だけ実行するガード付きの代入が書き込む（`function.cpp:482-496`・`stmt/let.cpp`）。配列→ポインタdecayはMIR段階で処理され、関数実引数の配列変数は自動的にRef化（`expr_call.cpp:194-196`）、ポインタ型変数への束縛は`&arr[0]`のRefへ（`stmt/let.cpp:283-310`）、`as`キャストにも暗黙Refが挿入される（`expr/cast.cpp:113`）。いずれもLLVM層ではallocaアドレス（`ptr`）がそのまま渡る。
 
 ### メンバスライス・サブスライス参照・多次元
 

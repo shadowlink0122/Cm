@@ -16,6 +16,7 @@ parent: Tutorials
 - Primitive types
 - Variable declaration and initialization
 - const/static modifiers
+- When global variable initializers are evaluated
 
 ---
 
@@ -209,6 +210,74 @@ int main() {
 1. **Initialized once** - Initialized only the first time execution reaches them
 2. **Value persistence** - Value persists across function calls
 3. **Function scope** - Not accessible outside the function
+
+---
+
+## Initializing Global Variables (v0.18.0)
+
+The initializer of a variable declared outside any function (a global variable) is evaluated at a point that depends on what it contains.
+
+- An initializer made only of constants is evaluated at compile time and becomes the initial value in the program's data (like static initialization in C)
+  - Literals and references to `const` values
+  - Operators and comparisons on integers (including `isize` and `usize`) and floating-point numbers (including `ufloat` and `udouble`)
+  - Ternaries with a constant condition (including ones that choose an array, a struct, or a pointer)
+  - Conversions with `as` (including pointers converted from integers and string literals)
+  - Array literals and struct literals (including generic structs)
+  - `null` and the address of another global variable (`&g_counter`)
+- An initializer that is only known at run time, such as a function call, is evaluated once, in declaration order, before the body of `main`
+  - Calling `main` again from the program does not evaluate the initializers again
+  - Because initializers made only of constants already have their values, a value that a run-time initializer writes to a variable declared later is not overwritten
+- The following initializers are evaluated at run time even when they only combine constants
+  - String concatenation and comparison, and comparisons between pointers
+  - Integer division by zero, and floating-point operations whose result is NaN
+  - Values of structs that have a generic struct in their fields
+  - Some operations that mix integers of different types, such as `int` or `uint` with `isize` or `usize` (division, remainder, and shifts, and expressions that operate on such a result again)
+
+```cm
+struct Point {
+    int x;
+    int y;
+}
+
+int next_id() {
+    return 100;
+}
+
+int g_counter = 0;
+Point g_origin = Point { x: 1, y: 2 };  // evaluated at compile time
+int* g_counter_ptr = &g_counter;        // evaluated at compile time (an address)
+int g_id = next_id();                   // evaluated once before the body of main
+
+int main() {
+    println("{g_origin.x} {g_id}");  // 1 100
+    return 0;
+}
+```
+
+On the UEFI and bare-metal targets, initializers that are only known at run time are evaluated before the body of the entry function (`efi_main` for UEFI, `main` for bare metal).
+A bare-metal program without an entry function (a kernel whose boot code calls `kmain` or similar) has no place to evaluate them, so such initializers are a compile error.
+In that case, use an initializer made only of constants, or assign the value at the start of your entry function.
+
+- An operation that mixes integers of different types becomes an initializer made only of constants when you convert the operands to the same type with `as`
+- An initializer that refers to intermediate values named with `const` is also an initializer made only of constants
+  - However, `const` values and scalar initializers outside arrays and structs are currently computed with 64-bit integers, so an operation that exceeds the `int` range or an unsigned division may give a value different from the run-time result (#461)
+
+```cm
+struct Region {
+    usize start;
+    usize size;
+}
+
+const usize PAGE = 4096;
+const usize HEAP_SIZE = PAGE * 16;  // name an intermediate value with const
+
+Region g_heap = Region { start: PAGE, size: HEAP_SIZE };  // initial value in the data
+usize[2] g_half = [((1 as usize) - PAGE) / 2, PAGE];      // operands converted with as: also initial data
+
+export void kmain() {
+    g_heap.start = g_heap.start + g_half[1];
+}
+```
 
 ---
 

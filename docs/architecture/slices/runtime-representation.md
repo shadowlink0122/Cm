@@ -124,7 +124,7 @@ if (auto info = slice_scalar_info(elem_kind)) {
 | src/internal/mir/lowering/stmt/let.cpp:230, :348, :403, :433, :574 | スライス初期化時のelem_size決定 |
 | src/internal/mir/lowering/expr/construct.cpp:132, :157 | 配列リテラル構築時のpush関数・elem_size決定 |
 | src/internal/mir/lowering/stmt/control.cpp:59 | 固定長配列のスライス化返却（`cm_array_to_slice`）のelem_size決定 |
-| src/internal/mir/lowering/impl.cpp:303 | グローバルスライス初期化子のelem_size決定 |
+| src/internal/mir/lowering/global/runtime.cpp:119 | グローバルスライス初期化子のelem_size決定（初期化関数`cm$global_init`の中） |
 | src/internal/mir/lowering/expr_println.cpp:603, :1476 | スライス出力時のget関数選択 |
 | src/internal/hir/lowering/expr_member.cpp:589-651, :718-766 | メソッド構文の`__builtin_slice_*`・`cm_slice_sort_*`への脱糖 |
 | src/internal/codegen/llvm/core/runtime/builtins.cpp:341-352 | ランタイム関数のLLVM宣言登録 |

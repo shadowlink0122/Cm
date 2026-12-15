@@ -18,6 +18,7 @@ Cmのジェネリクスは実行時の型消去を行わず、MIRレベルの単
 ### インスタンス化の発見
 
 構造体側は`collect_struct_specializations`（`src/internal/mir/lowering/mono_structs.cpp:51`）が非ジェネリック関数のローカル変数型を走査する。`type_args`を持つ構造体型は型引数ツリーをそのまま（文字列化せずに）収集し、未解決の型パラメータが残るものは`tree_has_generic_param`（`src/internal/mir/lowering/mono/typeinfo.cpp:250`）でスキップする（`mono_structs.cpp:99-112`）。型検査やHIR loweringが既にフラット名（`Node__int`等）へマングル済みの型は、ユーザー定義構造体に同名が存在しないことを確認したうえで`parse_flat_type_args`により型引数へ復元する（`mono_structs.cpp:114-137`）。
+グローバル変数の型（typedefの実体へたどり、固定長配列は要素型）も同じく走査する。定数だけの初期化子はデータ領域の初期値になり、その型の値を作るコードが関数の本体に現れないことがあるため。
 
 関数側は`scan_generic_calls`（`src/internal/mir/lowering/mono/scan.cpp:22`）が各基本ブロックのCall終端命令を調べる。ジェネリック自由関数への直接呼び出しは`infer_type_args`（`scan.cpp:288`）で実引数のローカル型から型引数を推論し、`Container<int>__print`のような呼び出し名は`Container<T>__print`形式のジェネリックimplメソッド名とパターンマッチして型引数を抽出する（`scan.cpp:66-112`）。コンストラクタ/デストラクタ（`HashMap<int,int>__ctor_1`等）も同じ方式で対応付ける（`scan.cpp:114`以降）。
 

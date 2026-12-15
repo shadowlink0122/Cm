@@ -198,6 +198,37 @@ Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and ad
 
 ---
 
+### Initializing global variables (v0.18.0)
+
+Global variables can be used in UEFI applications as well.
+
+- An initializer made only of constants (array and struct literals, casts such as `0xB8000 as ushort*`, operations on `usize` or `ufloat`, `&other_global`) becomes the initial value in the data of the EFI image
+  - See "Initializing Global Variables (v0.18.0)" in [Variables and Types](../../basics/variables.html) for the expressions that qualify and the ones evaluated at run time even when they only combine constants
+- An initializer that is only known at run time, such as a function call, is evaluated once, in declaration order, before the body of `efi_main`
+
+```cm
+struct Cfg {
+    ulong base;
+    ulong irq;
+}
+
+ulong seed() {
+    return 4242;
+}
+
+Cfg g_cfg = Cfg { base: 0x3F8, irq: 4 };  // data in the EFI image
+ushort* g_vga = 0xB8000 as ushort*;       // data in the EFI image
+ulong g_seed = seed();                    // evaluated before the body of efi_main
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return g_cfg.base + g_seed;
+}
+```
+
+Up to v0.17, these initializers only ran at the start of `main`, so in a UEFI application, which starts at `efi_main`, they silently stayed `0` or `null`.
+
+---
+
 ## Related links
 
 - [Inline assembly](../../../ja/advanced/inline-asm.html) — details of `__asm__`

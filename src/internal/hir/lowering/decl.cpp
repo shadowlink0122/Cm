@@ -9,6 +9,51 @@
 
 namespace cm::hir {
 
+namespace {
+
+// 式の位置。構文解析が位置を付けない式（二項演算・三項演算子・添字・メンバ参照など）は、部分式の位置を合わせた範囲にする
+Span expr_extent(const ast::Expr& expr, int depth = 0) {
+    if (expr.span.start != 0 || expr.span.end != 0 || depth > 256) {
+        return expr.span;
+    }
+    Span out = Span::empty();
+    bool found = false;
+    auto add = [&](const ast::ExprPtr& sub) {
+        if (!sub) {
+            return;
+        }
+        const Span s = expr_extent(*sub, depth + 1);
+        if (s.start == 0 && s.end == 0) {
+            return;
+        }
+        out = found ? out.merge(s) : s;
+        found = true;
+    };
+    if (const auto* bin = expr.as<ast::BinaryExpr>()) {
+        add(bin->left);
+        add(bin->right);
+    } else if (const auto* un = expr.as<ast::UnaryExpr>()) {
+        add(un->operand);
+    } else if (const auto* tern = expr.as<ast::TernaryExpr>()) {
+        add(tern->condition);
+        add(tern->then_expr);
+        add(tern->else_expr);
+    } else if (const auto* cast = expr.as<ast::CastExpr>()) {
+        add(cast->operand);
+    } else if (const auto* idx = expr.as<ast::IndexExpr>()) {
+        add(idx->object);
+        add(idx->index);
+    } else if (const auto* mem = expr.as<ast::MemberExpr>()) {
+        add(mem->object);
+        for (const auto& arg : mem->args) {
+            add(arg);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
 // 宣言の変換
 HirDeclPtr HirLowering::lower_decl(ast::Decl& decl) {
     if (auto* func = decl.as<ast::FunctionDecl>()) {
@@ -586,6 +631,10 @@ HirDeclPtr HirLowering::lower_global_var(ast::GlobalVarDecl& gv) {
 
     if (gv.init_expr) {
         hir_global->init = lower_expr(*gv.init_expr);
+        // 初期化子の位置を保持する（入口の関数が無い出力先で実行時の初期化子を診断するときに指す。位置の無い二項演算などは部分式の位置から求める）
+        if (hir_global->init) {
+            hir_global->init->span = expr_extent(*gv.init_expr);
+        }
     }
 
     return std::make_unique<HirDecl>(std::move(hir_global));

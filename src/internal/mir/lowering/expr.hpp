@@ -16,6 +16,10 @@ LocalId cm_lower_union_equality(bool is_ne, LocalId lhs, LocalId rhs, const hir:
                                 const hir::TypePtr& rt, bool l_union, bool r_union,
                                 LoweringContext& ctx);
 
+// 算術の二項演算の結果型（被演算子の型から決める。比較の結果型はboolで、呼び出し側が扱う）。
+// 式のloweringと、グローバル変数の初期化子の静的な評価（global/static.cpp）で共有する。実装はexpr/binary.cpp
+hir::TypePtr cm_arithmetic_result_type(const hir::TypePtr& lhs_type, const hir::TypePtr& rhs_type);
+
 // 前方宣言（?演算子の早期return経路が関数退出クリーンアップを呼ぶための逆参照）
 class StmtLowering;
 

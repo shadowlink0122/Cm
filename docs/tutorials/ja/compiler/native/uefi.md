@@ -249,6 +249,37 @@ v0.14.0以降、コンパイラはインラインASM内のハードコードレ�
 
 ---
 
+### グローバル変数の初期化（v0.18.0）
+
+UEFIアプリケーションでもグローバル変数を使えます。
+
+- 定数だけの初期化子（配列・構造体リテラル、`0xB8000 as ushort*` のようなキャスト、`usize` や `ufloat` の演算、`&別のグローバル変数`）は、EFIイメージのデータの初期値になります
+  - 対象になる式と、定数どうしでも実行時に評価される式の一覧は、[変数と型](../../basics/variables.html) の「グローバル変数の初期化（v0.18.0）」を参照してください
+- 関数呼び出しなど実行時にしか決まらない初期化子は、`efi_main` の本体より前に宣言順で1回だけ評価されます
+
+```cm
+struct Cfg {
+    ulong base;
+    ulong irq;
+}
+
+ulong seed() {
+    return 4242;
+}
+
+Cfg g_cfg = Cfg { base: 0x3F8, irq: 4 };  // EFIイメージのデータ
+ushort* g_vga = 0xB8000 as ushort*;       // EFIイメージのデータ
+ulong g_seed = seed();                    // efi_mainの本体より前に評価される
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return g_cfg.base + g_seed;
+}
+```
+
+v0.17まではこれらの初期化子が `main` の先頭でしか実行されなかったため、`efi_main` から始まるUEFIアプリケーションでは黙って `0` や `null` のままになっていました。
+
+---
+
 ## 関連リンク
 
 - [インラインアセンブリ](../../advanced/inline-asm.html) - `__asm__` の詳細

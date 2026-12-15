@@ -963,6 +963,44 @@ TEST(MirPassTest, ProgramDCE_KeepsCalleesOfRetainedSameTypeMethod) {
     EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
 }
 
+// グローバル変数の型の構造体は、関数の局所変数に現れなくても残す（定数だけの初期化子はデータ領域の初期値になり、型のレイアウトが要る）。
+// typedef名の配列のように型引数付きの形で残る型も、typedefの実体の特殊化した構造体の名前で残す
+TEST(MirPassTest, ProgramDCE_KeepsStructsOfGlobalVariables) {
+    MirProgram program;
+    auto add_struct = [&](const std::string& name) {
+        auto st = std::make_unique<MirStruct>();
+        st->name = name;
+        MirStructField field;
+        field.name = "value";
+        field.type = hir::make_int();
+        st->fields.push_back(std::move(field));
+        program.structs.push_back(std::move(st));
+    };
+    add_struct("Console");
+    add_struct("Pair$1$3$int");
+    add_struct("Unused");
+
+    auto pair_int = hir::make_named("Pair");
+    pair_int->type_args.push_back(hir::make_int());
+    program.typedef_defs["IntPair"] = pair_int;
+
+    auto console = std::make_unique<MirGlobalVar>();
+    console->name = "g_console";
+    console->type = hir::make_named("Console");
+    program.global_vars.push_back(std::move(console));
+
+    auto pairs = std::make_unique<MirGlobalVar>();
+    pairs->name = "g_pairs";
+    pairs->type = hir::make_array(hir::make_named("IntPair"), 2);
+    program.global_vars.push_back(std::move(pairs));
+
+    opt::ProgramDeadCodeElimination program_dce;
+    program_dce.run(program);
+    EXPECT_NE(program.find_struct("Console"), nullptr);
+    EXPECT_NE(program.find_struct("Pair$1$3$int"), nullptr);
+    EXPECT_EQ(program.find_struct("Unused"), nullptr);
+}
+
 TEST(MirPassTest, ProgramDCE_KeepsDestructorReferencedByVTable) {
     // インターフェース値が所有するboxの破棄はvtable末尾の破棄スロットから具象型のdtorを呼ぶため、直接の呼び出しが無くてもdtorを削除しない
     MirProgram program;

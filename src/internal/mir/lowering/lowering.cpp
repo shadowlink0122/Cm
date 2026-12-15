@@ -60,6 +60,8 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
     register_declarations(hir_program);
     // 内包値の破棄が必要な集約（構造体・タグ付きenum）を破棄対象型へ加える（let・引数の破棄登録が参照する）
     register_drop_glue_types();
+    // グローバル変数の初期化子を静的な初期値へ評価し、実行時の初期化関数の要否を決める（入口の関数のloweringが参照する）
+    evaluate_global_inits();
 
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] Pass 1.5: generate_auto_impls" << std::endl;
@@ -75,6 +77,8 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
         std::cerr << "[MIR] Pass 3: lower_impl_methods" << std::endl;
     // Pass 3: impl内のメソッドのlowering
     lower_impl_methods(hir_program);
+    // 実行時にしか決まらないグローバル変数の初期化子を評価する初期化関数を合成する（入口の関数の有無を確かめた後に行う）
+    synthesize_global_init_function();
     // 集約の破棄グルー関数を合成する（総称dtorを呼ぶグルーもモノモーフィゼーションで特殊化されるよう先に行う）
     synthesize_drop_glue();
 

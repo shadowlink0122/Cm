@@ -150,7 +150,8 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(
 }
 
 // 関数のlowering - モジュラーコンポーネントを使用
-std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction& func) {
+std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction& func,
+                                                         bool is_top_level) {
     debug::log(debug::Stage::Mir, debug::Level::Info, "Lowering function: " + func.name);
 
     // MirFunctionを作成
@@ -277,79 +278,8 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         ctx.register_variable(gv->name, gv_id);
     }
 
-    // mainのエントリでグローバル変数の非定数初期化子を評価する。
-    // 定数評価できない初期化子（関数呼び出し・構造体リテラル・スライスリテラル等）は
-    // 従来コード生成で黙って捨てられ、グローバルがゼロ値のままになっていた
-    // R1: #[test]関数はテストモードでmainを経由せず直接JITエントリになる（関数ごとに独立JITで状態隔離）ため、同じ初期化列を各テスト関数のエントリにも注入する（従来はスライス等の非定数グローバルがnullのままでテストのみSIGSEGVしていた）
-    bool inject_global_inits = (func.name == "main");
-    if (!inject_global_inits) {
-        for (const auto& fn_attr : func.attributes) {
-            if (fn_attr == "test") {
-                inject_global_inits = true;
-                break;
-            }
-        }
-    }
-    if (inject_global_inits) {
-        for (const auto& gv : mir_program.global_vars) {
-            if (!gv || !gv->type) {
-                continue;
-            }
-            auto gtype = resolve_typedef(gv->type);
-            auto gid_opt = ctx.resolve_variable(gv->name);
-            if (!gid_opt) {
-                continue;
-            }
-            const LocalId gid = *gid_opt;
-            if (!gv->init_expr) {
-                continue;
-            }
-            // 型名なしの構造体リテラル（JsonArena arena = { count: 0 }; 等）は
-            // 無名構造体一時の型解決ができずコード生成が壊れるため、フィールド単位の代入へ分解する
-            if (gtype && gtype->kind == hir::TypeKind::Struct) {
-                if (auto* lit_ptr =
-                        std::get_if<std::unique_ptr<hir::HirStructLiteral>>(&gv->init_expr->kind)) {
-                    if (*lit_ptr && (*lit_ptr)->type_name.empty()) {
-                        for (const auto& field : (*lit_ptr)->fields) {
-                            if (!field.value) {
-                                continue;
-                            }
-                            auto fidx = ctx.get_field_index(gtype->name, field.name);
-                            if (!fidx) {
-                                continue;
-                            }
-                            LocalId fval = expr_lowering.lower_expression(*field.value, ctx);
-                            MirPlace fplace{gid};
-                            fplace.projections.push_back(PlaceProjection::field(*fidx));
-                            ctx.push_statement(MirStatement::assign(
-                                fplace, MirRvalue::use(MirOperand::copy(MirPlace{fval}))));
-                        }
-                        continue;
-                    }
-                }
-            }
-            LocalId init_val = expr_lowering.lower_expression(*gv->init_expr, ctx);
-            hir::TypePtr vt =
-                (init_val < ctx.func->locals.size()) ? ctx.func->locals[init_val].type : nullptr;
-            if (vt) {
-                vt = ctx.resolve_typedef(vt);
-            }
-            const bool gtype_is_slice =
-                gtype && gtype->kind == hir::TypeKind::Array && !gtype->array_size.has_value();
-            if (gtype_is_slice && vt && vt->kind == hir::TypeKind::Array &&
-                vt->array_size.has_value()) {
-                // スライス型グローバルへ固定長配列で実体化された初期化子は
-                // cm_array_to_sliceでヒープスライスへ変換して格納（正準ヘルパへ委譲）
-                ctx.materialize_array_to_slice(MirPlace{init_val}, vt, gtype, MirPlace{gid});
-            } else {
-                // 宣言型への暗黙変換（インターフェースupcastのfat pointer構築・ユニオン構築・数値変換）をlet初期化と同じcoerce_to_expectedで挿入する
-                // 変換せずに格納すると、インターフェース値のvtableが未設定のままディスパッチでクラッシュし、ユニオンはタグ未設定・浮動小数は整数ビットの再解釈になる
-                init_val = ctx.coerce_to_expected(init_val, gtype);
-                ctx.push_statement(MirStatement::assign(
-                    MirPlace{gid}, MirRvalue::use(MirOperand::copy(MirPlace{init_val}))));
-            }
-        }
-    }
+    // 入口の関数（出力先の入口と#[test]関数）は、本体の前で実行時にしか決まらないグローバル変数の初期化子を評価する初期化関数を呼ぶ
+    emit_global_init_call(func, ctx, is_top_level);
 
     // 文を処理（モジュラーコンポーネントを使用）
     for (const auto& stmt : func.body) {

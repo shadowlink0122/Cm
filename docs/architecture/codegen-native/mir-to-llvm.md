@@ -30,6 +30,8 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 6. 全関数のシグネチャ宣言（`generateFunctionId` で重複排除、`program.cpp:315-326`）とvtable生成
 7. Dead Function Elimination: main・export・extern・`__lambda_*`・`#[test]` 関数とvtableエントリを起点にBFSで到達可能関数を求め、到達不能関数は宣言のみ残して本体変換をスキップする（`program.cpp:332-483`）
 
+手順5のグローバル変数は全て作ってから静的な初期値を設定し、他のグローバル変数のアドレスを初期値に持てるようにする（`src/internal/codegen/llvm/core/translate/global.cpp`）。
+
 モジュール分割変換 `convert(const mir::ModuleProgram&)` は `program.cpp:498` で、自モジュール関数を完全変換し、extern関数は宣言のみを生成する。このとき他モジュール関数も正しいMIRシグネチャで事前宣言しておく（`program.cpp:710-725`）。宣言収集が漏れると呼び出し時の `declareExternalFunction` フォールバックが `ptr` 等の誤ったシグネチャを推測し、構造体値渡しABIが崩れるためである。本体付きのimport先export関数は `linkonce_odr` で定義し、モジュール間の重複定義をリンク時にマージする（`program.cpp:744-758`）。
 
 ### 関数ID生成とextern/cm_*/ラムダの扱い（translate/signature.cpp）
