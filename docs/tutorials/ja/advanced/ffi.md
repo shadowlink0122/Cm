@@ -143,6 +143,47 @@ error: function 'sin' is defined with a body but is also declared as an external
 - Cm側の関数を `my_sin` のような別の名前に変えると解決します。
 - 同じ外部関数を複数回宣言するだけなら、エラーになりません。
 
+### intより狭い整数の受け渡し
+
+intより狭い整数（`tiny`、`short`、`utiny`、`ushort`、`char`、`bool`）を `extern "C"` の関数と受け渡すときは、Cの側を同じ幅と符号の型で宣言します。
+
+| Cmの型 | Cの型 |
+|---|---|
+| `tiny` | `signed char`（`int8_t`） |
+| `short` | `short`（`int16_t`） |
+| `utiny` | `unsigned char`（`uint8_t`） |
+| `ushort` | `unsigned short`（`uint16_t`） |
+| `char` | `unsigned char`（Cmの `char` は符号なし） |
+| `bool` | `bool` |
+
+```c
+// narrow.c
+int c_sum(signed char a, short b, unsigned char c, unsigned short d) {
+    return a + b + c + d;
+}
+```
+
+```cm
+extern "C" {
+    int c_sum(tiny a, short b, utiny c, ushort d);
+}
+
+int main() {
+    tiny a = -100;
+    short b = -30000;
+    utiny c = 200;
+    ushort d = 60000;
+    println("c_sum = {c_sum(a, b, c, d)}");  // c_sum = 30100
+    return 0;
+}
+```
+
+- v0.18.0以降、Cmはこれらの値をCの呼び出し規約どおりに拡張してから渡します（`tiny` と `short` は符号拡張、それ以外はゼロ拡張）。
+- Cmの関数がこれらの型の値を返す場合も、返す前に同じように拡張するため、`export` した関数や、関数ポインタとしてCへ渡した関数をCから呼んでも正しい値になります。
+- 従来は拡張せずに渡していたため、arm64のmacOS、x86_64、ベアメタルのARMなどで、Cの関数が `-30000` を `35536` のような誤った値として受け取ることがありました。
+- Cから受け取った値は、Cmの側で拡張し直してから使うため、Cのコンパイラや呼び出し規約に依らず正しい値になります。
+- Cの `char` の符号はターゲットで変わるため、負の値を受け渡す場合はCの側を `signed char`、Cmの側を `tiny` にそろえます。
+
 ---
 
 ## ターゲット別対応

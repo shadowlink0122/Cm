@@ -1,0 +1,31 @@
+// 名前が「関数名_」で始まる関数の仮引数が別の種類（真偽値・文字列・構造体）でも、実引数の型が仮引数の型と違う呼び出しが名前の一致する関数を呼ぶこと
+// 従来は別の関数を呼んで値を取り違えるか、構造体を受け取る関数へ整数を渡してLLVMの検証で失敗していた
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+void show(long v) { println("show({v})"); }
+void show_text(string s) { println("show_text({s})"); }
+void show_flag(bool b) { println("show_flag({b})"); }
+
+void item(ulong a) { println("item({a})"); }
+void item_view(Point p) { println("item_view({p.x}, {p.y})"); }
+
+int main() {
+    show_text("abc");
+    show_flag(true);
+    Point p = Point{x: 9, y: 8};
+    item_view(p);
+
+    println("--");
+    long v = 7;
+    show(v);
+    show(7);
+    ulong u = 3;
+    item(u);
+    item(5);
+    return 0;
+}

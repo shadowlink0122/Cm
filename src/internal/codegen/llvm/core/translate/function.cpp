@@ -63,8 +63,14 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         cm::debug::codegen::log(cm::debug::codegen::Id::LLVMFunction, func.name,
                                 cm::debug::Level::Debug);
 
-        auto funcId = generateFunctionId(func);
-        currentFunction = functions[funcId];
+        // 宣言ループで登録した関数（キーはMIRの関数名）へ本体を生成する
+        // 内部の不整合はlogic_errorで報告する（runtime_errorは下のcatchが無限ループ検出として扱うため）
+        auto declared = functions.find(func.name);
+        if (declared == functions.end() || !declared->second) {
+            throw std::logic_error("function '" + func.name +
+                                   "' was not declared before generating its body");
+        }
+        currentFunction = declared->second;
         currentMIRFunction = &func;
         locals.clear();
         blocks.clear();

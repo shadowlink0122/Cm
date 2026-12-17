@@ -266,17 +266,14 @@ void MIRToLLVM::convert(const mir::MirProgram& program) {
     }
 
     // 重複した関数はスキップ
-    std::set<std::string> declaredFunctions;
+    // 関数表のキーはMIRの関数名（LLVMのシンボル名と同じ）で、同じ名前のMIR関数が重なる場合（複数のモジュールが同じextern関数を宣言した場合等）は先に現れたものを宣言する
+    // 仮引数か戻り値の型が先の関数と食い違う場合は、registerFunctionNameが関数名を示すエラーで止める
+    std::unordered_map<std::string, const mir::MirFunction*> firstDeclarations;
     for (const auto& func : program.functions) {
-        auto funcId = generateFunctionId(*func);
-        // 既に宣言済みの場合はスキップ（重複を防ぐ）
-        if (declaredFunctions.count(funcId) > 0) {
+        if (!func || !registerFunctionName(firstDeclarations, *func)) {
             continue;
         }
-        declaredFunctions.insert(funcId);
-
-        auto llvmFunc = convertFunctionSignature(*func);
-        functions[funcId] = llvmFunc;
+        functions[func->name] = convertFunctionSignature(*func);
     }
 
     // vtableを生成（関数宣言後に実行）
@@ -414,16 +411,14 @@ void MIRToLLVM::convert(const mir::MirProgram& program) {
     }
 
     // 関数実装
-    // 重複した関数はスキップ
-    declaredFunctions.clear();
+    // 重複した関数はスキップ（宣言と同じく先に現れたものを使う）
+    std::set<std::string> declaredFunctions;
     size_t skippedCount = 0;
     for (size_t i = 0; i < program.functions.size(); ++i) {
         const auto& func = program.functions[i];
-        auto funcId = generateFunctionId(*func);
-        if (declaredFunctions.count(funcId) > 0) {
+        if (!func || !declaredFunctions.insert(func->name).second) {
             continue;
         }
-        declaredFunctions.insert(funcId);
 
         // DFE: 到達不能な関数はスキップ（宣言は残すがbodyは生成しない）
         if (!reachableFunctions.empty() && reachableFunctions.count(func->name) == 0) {
@@ -602,28 +597,25 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
     }
 
     // === 関数シグネチャを宣言 ===
-    std::set<std::string> declaredFunctions;
+    // 関数表のキーはMIRの関数名（LLVMのシンボル名と同じ）。同じ名前は先に宣言したもの（自モジュール→extern→他モジュール）を使う
+    // 仮引数か戻り値の型が先の関数と食い違う場合は、プログラム全体の経路と同じくregisterFunctionNameが止める
+    std::unordered_map<std::string, const mir::MirFunction*> firstDeclarations;
 
     // 自モジュールの関数（完全な定義）
     for (const auto* func : module.functions) {
-        auto funcId = generateFunctionId(*func);
-        if (declaredFunctions.count(funcId) > 0)
+        if (!func || !registerFunctionName(firstDeclarations, *func))
             continue;
-        declaredFunctions.insert(funcId);
-        auto llvmFunc = convertFunctionSignature(*func);
-        functions[funcId] = llvmFunc;
+        functions[func->name] = convertFunctionSignature(*func);
     }
 
     // extern関数（宣言のみ、ExternalLinkage）
     for (const auto* func : module.extern_functions) {
-        auto funcId = generateFunctionId(*func);
-        if (declaredFunctions.count(funcId) > 0)
+        if (!func || !registerFunctionName(firstDeclarations, *func))
             continue;
-        declaredFunctions.insert(funcId);
         auto llvmFunc = convertFunctionSignature(*func);
         // extern関数はExternalLinkageを確保
         llvmFunc->setLinkage(llvm::GlobalValue::ExternalLinkage);
-        functions[funcId] = llvmFunc;
+        functions[func->name] = llvmFunc;
     }
 
     // 残る他モジュール関数も正しいMIRシグネチャで宣言しておく（宣言のみでオブジェクトコストはゼロ）。
@@ -631,15 +623,11 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
     // 呼び出し時のdeclareExternalFunctionフォールバックが誤ったシグネチャ（ptr等）を推測してABIが崩れる
     if (module.origin) {
         for (const auto& func : module.origin->functions) {
-            if (!func)
+            if (!func || !registerFunctionName(firstDeclarations, *func))
                 continue;
-            auto funcId = generateFunctionId(*func);
-            if (declaredFunctions.count(funcId) > 0)
-                continue;
-            declaredFunctions.insert(funcId);
             auto llvmFunc = convertFunctionSignature(*func);
             llvmFunc->setLinkage(llvm::GlobalValue::ExternalLinkage);
-            functions[funcId] = llvmFunc;
+            functions[func->name] = llvmFunc;
         }
     }
 
@@ -652,25 +640,21 @@ void MIRToLLVM::convert(const mir::ModuleProgram& module) {
     }
 
     // === 自モジュール関数の実装を変換 ===
-    declaredFunctions.clear();
+    std::set<std::string> declaredFunctions;
     for (const auto* func : module.functions) {
-        auto funcId = generateFunctionId(*func);
-        if (declaredFunctions.count(funcId) > 0)
+        if (!func || !declaredFunctions.insert(func->name).second)
             continue;
-        declaredFunctions.insert(funcId);
         convertFunction(*func);
     }
     // extern_functionsにbody付きのimport先export関数が含まれる場合、bodyも生成する (declareだけだとリンカエラーになる)
     // 定義元モジュールも同じbodyを定義するため、linkonce_odrで重複定義をリンク時にマージする（同一MIR由来なのでODR安全）
     for (const auto* func : module.extern_functions) {
         if (!func->basic_blocks.empty() && !func->is_extern) {
-            auto funcId = generateFunctionId(*func);
-            if (declaredFunctions.count(funcId) > 0)
+            if (!declaredFunctions.insert(func->name).second)
                 continue;
-            declaredFunctions.insert(funcId);
             convertFunction(*func);
-            auto it = functions.find(funcId);
-            if (it != functions.end() && !it->second->isDeclaration()) {
+            auto it = functions.find(func->name);
+            if (it != functions.end() && it->second && !it->second->isDeclaration()) {
                 it->second->setLinkage(llvm::GlobalValue::LinkOnceODRLinkage);
             }
         }

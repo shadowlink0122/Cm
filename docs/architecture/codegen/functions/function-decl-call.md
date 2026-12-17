@@ -32,7 +32,8 @@ entry:
 ```
 
 関数名`add`がそのままシンボル`@add`になり、-O3では呼び出し側にインライン化されて定数`3`へ畳み込まれる一方、外部から参照されうる`@add`の定義自体は残る。
-コード生成内部では引数型サフィックス（`_i`/`_i64`/`_S構造体名`等）を付けた関数ID（`generateFunctionId`、`src/internal/codegen/llvm/core/translate/signature.cpp`）で関数マップを引くが、これは呼び出し解決用の内部キーであり、出力シンボル名には付かない。
+コード生成内部の関数マップのキーもMIRの関数名そのもので、呼び出しは名前が完全に一致する関数へ結び付く（`resolveDirectCallee`、`src/internal/codegen/llvm/core/terminator/invoke.cpp`）。
+実引数の型が仮引数の型と違う場合（`ulong`の仮引数へ`int`のリテラルを渡す等）は、呼び出し先を探し直さずに実引数を仮引数の型へ変換する。
 自由関数の同名オーバーロードは型検査段階で`free-function overloading is not supported`として拒否されるため、シンボル衝突は起きない。
 変換全体の枠組みは[MIR→LLVM IR変換の構造](../../codegen-native/mir-to-llvm.md)を参照。
 

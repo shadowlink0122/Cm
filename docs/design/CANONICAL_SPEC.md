@@ -152,6 +152,11 @@ impl Resource {
 }
 ```
 
+引数の数が同じで型だけが違うコンストラクタの多重定義（`overload self(int v)` と `overload self(double d)` の併記等）は未対応である（#422）。
+LLVMでコードを生成する出力先（`jit`・`native`・`wasm`・`baremetal-*`・`uefi`）では、`functions named 'Resource__ctor_1' have different parameter or return types: ...` の内部エラーでコンパイルが止まる。
+`js` は診断せずに最初のコンストラクタを呼ぶため、誤った値になるか実行時に失敗する。
+多重定義は引数の数で区別するか、型ごとに別の名前の`static`メソッドで値を作る。
+
 メモリ管理は `malloc`/`free`（`use libc`）とスライスを使用する。旧仕様の `new T[n]` / `delete[]` 構文は存在しない。
 
 ### 3.2 演算子オーバーロード（実装済み・interface経由）

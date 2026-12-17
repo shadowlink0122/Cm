@@ -44,6 +44,8 @@ class MIRToLLVM {
 
     // グローバル変数/関数マッピング
     std::unordered_map<std::string, llvm::GlobalVariable*> globals;
+    // プログラムの関数のLLVM関数。キーはMIRの関数名で、LLVMのシンボル名と一致する
+    // 同じ名前のMIRの関数が複数ある場合は先に現れたものを登録し、仮引数か戻り値の型が食い違えば宣言の時点で止める（registerFunctionName）
     std::unordered_map<std::string, llvm::Function*> functions;
 
     // 長さヘッダ付き文字列リテラルを発行し、データ先頭（+16）ポインタを返す（H9第4段）。
@@ -116,15 +118,31 @@ class MIRToLLVM {
     int64_t getElementAllocSize(const hir::TypePtr& type);
 
    private:
-    /// 関数のユニークIDを生成（オーバーロード対応）
-    std::string generateFunctionId(const mir::MirFunction& func);
-
-    /// 呼び出し時の引数型から関数IDを生成
-    std::string generateCallFunctionId(const std::string& baseName,
-                                       const std::vector<mir::MirOperandPtr>& args);
-
     /// 関数シグネチャ変換
     llvm::Function* convertFunctionSignature(const mir::MirFunction& func);
+
+    /// C ABIの境界でint未満の整数を拡張する属性を関数へ付ける（translate/signature.cpp）。
+    /// extern宣言は仮引数（呼び出す側のCmが拡張する）、本体を持つCmの関数は戻り値（返す側のCmが拡張する）が対象
+    /// returnsFromAsmは関数のアセンブリがret命令で直接戻ることを表し、その場合は戻り値へ付けない
+    void applyNarrowIntAbi(llvm::Function* llvmFunc, const mir::MirFunction& func,
+                           bool returnsFromAsm = false);
+
+    /// 型（typedefは解決する）に対応するC ABIの拡張属性（abi/extension.hpp の narrowIntExtension）
+    llvm::Attribute::AttrKind narrowIntExtensionOf(const hir::TypePtr& type) const;
+
+    /// 直接呼び出しの呼び出し先を、MIRの関数名（LLVMのシンボル名）の完全一致で1つに決める（terminator/invoke.cpp）。
+    /// 実引数の数が仮引数と合わないCmの関数は、別の関数へ差し替えずに診断を出して止める
+    llvm::Function* resolveDirectCallee(const std::string& funcName,
+                                        const mir::MirTerminator::CallData& callData,
+                                        const std::vector<llvm::Value*>& args);
+
+    /// 関数を宣言するループで関数名を登録する（translate/signature.cpp）。最初に現れた名前ならtrueを返す。
+    /// 同じ名前の2つ目以降の関数は宣言も本体も作らないため、仮引数か戻り値の型が最初の関数と食い違う場合（引数の数が同じコンストラクタの多重定義等）は、呼び出しを別の関数へ黙って向けないよう関数名を示す内部エラーで止める
+    bool registerFunctionName(std::unordered_map<std::string, const mir::MirFunction*>& firstByName,
+                              const mir::MirFunction& func) const;
+
+    /// MIRの関数のシグネチャの表記（例: `(*R, int) -> void`。typedefは解決する）。同じ名前の関数の比較と診断に使う
+    std::string signatureText(const mir::MirFunction& func) const;
 
     /// 関数変換
     void convertFunction(const mir::MirFunction& func);

@@ -1,9 +1,11 @@
 /// @file invoke.cpp
 /// @brief 通常の関数呼び出し生成（直接呼び出し・クロージャ・関数ポインタ経由の間接呼び出し）
 
+#include "internal/codegen/llvm/core/abi/extension.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -209,6 +211,85 @@ void MIRToLLVM::normalizeHofClosureArgs(const mir::MirTerminator::CallData& call
     args.push_back(envAlloca);
 }
 
+/// 直接呼び出しの呼び出し先をMIRの関数名の完全一致で解決する。
+/// MIRの関数名はLLVMのシンボル名と同じでプログラム内で一意なため、名前が一致する関数だけが正しい呼び出し先になる（引数の数が同じコンストラクタの多重定義だけは同じ名前になるが、宣言の時点でregisterFunctionNameが止める）。
+/// 実引数の型と仮引数の型の違い（整数の幅や符号）は、呼び出し先を探し直さずに後段の実引数の型調整で仮引数の型へ変換する。
+llvm::Function* MIRToLLVM::resolveDirectCallee(const std::string& funcName,
+                                               const mir::MirTerminator::CallData& callData,
+                                               const std::vector<llvm::Value*>& args) {
+    // 実引数の数が呼び出し先の仮引数と合うか（sret関数は先頭の隠し出力ポインタの分を足す。可変長引数は固定部以上）
+    auto arity_matches = [&](const llvm::Function* f) {
+        const auto* type = f->getFunctionType();
+        if (type->isVarArg()) {
+            return args.size() >= type->getNumParams();
+        }
+        size_t expected = args.size();
+        if (f->arg_size() > 0 && f->hasParamAttribute(0, llvm::Attribute::StructRet)) {
+            expected += 1;
+        }
+        return type->getNumParams() == expected;
+    };
+
+    // 1. このプログラムの関数（宣言ループで登録済み）
+    if (auto it = functions.find(funcName); it != functions.end() && it->second) {
+        llvm::Function* callee = it->second;
+        if (!arity_matches(callee)) {
+            // 実引数の数が合わないまま別の関数へ差し替えたり宣言を作り直したりすると、黙って誤った関数を呼ぶため止める。
+            // runtime_errorは関数変換のcatchが無限ループ検出として扱うため、内部の不整合としてlogic_errorで報告する
+            throw std::logic_error(
+                "call to '" + funcName + "' passes " + std::to_string(args.size()) +
+                " argument(s), but the function takes " +
+                std::to_string(callee->getFunctionType()->getNumParams()) +
+                " parameter(s); the callee cannot be determined" +
+                (currentMIRFunction ? " (in function '" + currentMIRFunction->name + "')"
+                                    : std::string()));
+        }
+        return callee;
+    }
+
+    // 2. ランタイム関数（__builtin_/cm_）は既知のシグネチャで宣言する
+    if (funcName.find("__builtin_") == 0 || funcName.find("cm_") == 0) {
+        llvm::Function* callee = declareExternalFunction(funcName);
+        if (callee && arity_matches(callee)) {
+            return callee;
+        }
+    } else if (llvm::Function* existing = module->getFunction(funcName)) {
+        // 3. MIRに無い外部シンボルで、既に同名で宣言済みのもの（exit等）
+        if (arity_matches(existing)) {
+            return existing;
+        }
+    }
+
+    // 4. MIRにもランタイムにも無い外部シンボル（exit等）: 実引数のLLVM型とdestinationの型から宣言し、リンク時に解決する
+    std::vector<llvm::Type*> paramTypes;
+    for (const auto& arg : args) {
+        paramTypes.push_back(arg->getType());
+    }
+
+    // 戻り値型: destinationがあればそのlocal型、なければvoid
+    llvm::Type* returnType = ctx.getVoidType();
+    if (callData.destination) {
+        auto destLocal = callData.destination->local;
+        if (currentMIRFunction && destLocal < currentMIRFunction->locals.size()) {
+            auto& local = currentMIRFunction->locals[destLocal];
+            if (local.type && local.type->kind != hir::TypeKind::Void) {
+                returnType = convertType(local.type);
+            }
+        }
+    }
+    auto funcType = llvm::FunctionType::get(returnType, paramTypes, false);
+
+    // 実引数の数が合わない既存の宣言（ランタイムの宣言や、MIRに無い外部シンボルの過去の宣言）は作り直す
+    // Cmの関数は1.で解決済みのため、ここでプログラムの関数の宣言を消すことはない
+    if (auto existingFunc = module->getFunction(funcName)) {
+        if (existingFunc->getFunctionType() != funcType) {
+            existingFunc->eraseFromParent();
+        }
+    }
+    auto result = module->getOrInsertFunction(funcName, funcType);
+    return llvm::cast<llvm::Function>(result.getCallee());
+}
+
 /// 直接/間接呼び出しの生成本体（分離元のswitch脱出用breakはreturnに置換済み）
 void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData,
                                     const std::string& funcName, bool isIndirectCall,
@@ -217,132 +298,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
 
     llvm::Function* callee = nullptr;
     if (!isIndirectCall && !funcName.empty()) {
-        // オーバーロード対応：引数の型から関数IDを生成
-        auto funcId = generateCallFunctionId(funcName, callData.args);
-
-        callee = functions[funcId];
-
-        // sret関数は先頭に隠し出力ポインタを持つため、期待パラメータ数を+1して数え合わせる（C14 Phase 4）
-        auto expected_params = [&](const llvm::Function* f) {
-            size_t n = args.size();
-            if (f && f->arg_size() > 0 && f->hasParamAttribute(0, llvm::Attribute::StructRet)) {
-                n += 1;
-            }
-            return n;
-        };
-
-        // functionsテーブルのcalleeが不正なシグネチャ(void())の場合がある
-        // convertFunctionSignatureがMIR内のarg_locals空の関数をvoid()で作成するため。
-        // 実引数の数とcalleeの引数数が一致しない場合はcalleeを無効化する。
-        // ただしvarargs関数は引数数 >= パラメータ数ならOK
-        if (callee) {
-            auto calleeType = callee->getFunctionType();
-            if (calleeType->isVarArg()) {
-                if (args.size() < calleeType->getNumParams()) {
-                    callee = nullptr;
-                }
-            } else if (calleeType->getNumParams() != expected_params(callee)) {
-                callee = nullptr;
-            }
-        }
-
-        if (!callee) {
-            // ベース名の前方一致でfunctionsマップを検索
-            for (const auto& [fName, fFunc] : functions) {
-                if (fFunc && fName.find(funcName + "_") == 0 &&
-                    fFunc->getFunctionType()->getNumParams() == expected_params(fFunc)) {
-                    callee = fFunc;
-                    break;
-                }
-            }
-        }
-        // declareExternalFunctionで事前宣言済みの関数を検索
-        // __builtin_/cm_プレフィックスの関数はランタイム関数なので
-        // declareExternalFunctionで正しいシグネチャを取得
-        if (!callee) {
-            if (funcName.find("__builtin_") == 0 || funcName.find("cm_") == 0) {
-                callee = declareExternalFunction(funcName);
-                // calleeの引数数チェック（varargs考慮）
-                if (callee) {
-                    auto calleeType = callee->getFunctionType();
-                    if (calleeType->isVarArg()) {
-                        if (args.size() < calleeType->getNumParams()) {
-                            callee = nullptr;
-                        }
-                    } else if (calleeType->getNumParams() != args.size()) {
-                        callee = nullptr;
-                    }
-                }
-            } else {
-                // その他の関数はmodule->getFunction()で検索
-                auto existingFunc = module->getFunction(funcName);
-                if (existingFunc) {
-                    auto funcType = existingFunc->getFunctionType();
-                    if (funcType->isVarArg()) {
-                        if (args.size() >= funcType->getNumParams()) {
-                            callee = existingFunc;
-                        }
-                    } else if (funcType->getNumParams() == expected_params(existingFunc)) {
-                        callee = existingFunc;
-                    }
-                }
-            }
-        }
-        if (!callee) {
-            // import先のexport関数がprogram.functionsに含まれない場合、declareExternalFunctionのvoid()フォールバックに到達する。
-            // 実引数のLLVM型とdestinationの戻り値型から正しいFunctionTypeを構築して宣言する。
-            std::vector<llvm::Type*> paramTypes;
-            for (const auto& arg : args) {
-                paramTypes.push_back(arg->getType());
-            }
-
-            // 戻り値型: destinationがあればそのlocal型、なければvoid
-            llvm::Type* returnType = ctx.getVoidType();
-            if (callData.destination) {
-                auto destLocal = callData.destination->local;
-                if (currentMIRFunction && destLocal < currentMIRFunction->locals.size()) {
-                    auto& local = currentMIRFunction->locals[destLocal];
-                    if (local.type && local.type->kind != hir::TypeKind::Void) {
-                        returnType = convertType(local.type);
-                    }
-                }
-            }
-
-            // MIR関数のis_variadicフラグを参照してvarargs対応
-            bool isVarArg = false;
-            if (currentProgram) {
-                for (const auto& func : currentProgram->functions) {
-                    if (func && func->name == funcName) {
-                        isVarArg = func->is_variadic;
-                        break;
-                    }
-                }
-            }
-            // varargs関数の場合、固定パラメータのみをparamTypesに含めるべき（可変長引数はFunctionTypeのパラメータに含めない）
-            if (isVarArg && currentProgram) {
-                for (const auto& func : currentProgram->functions) {
-                    if (func && func->name == funcName) {
-                        // MIR関数の固定パラメータ数に合わせてparamTypesを切り詰める
-                        size_t fixedParams = func->arg_locals.size();
-                        if (fixedParams < paramTypes.size()) {
-                            paramTypes.resize(fixedParams);
-                        }
-                        break;
-                    }
-                }
-            }
-            auto funcType = llvm::FunctionType::get(returnType, paramTypes, isVarArg);
-
-            // 既存のvoid()宣言がある場合は削除してから再作成
-            if (auto existingFunc = module->getFunction(funcName)) {
-                if (existingFunc->getFunctionType() != funcType) {
-                    existingFunc->eraseFromParent();
-                }
-            }
-
-            auto result = module->getOrInsertFunction(funcName, funcType);
-            callee = llvm::cast<llvm::Function>(result.getCallee());
-        }
+        callee = resolveDirectCallee(funcName, callData, args);
     }
 
     // 呼び出し先がsret関数なら、引数型調整の前に格納先allocaを先頭へ挿入して位置を揃える（C14 Phase 4）。
@@ -469,17 +425,18 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
                     unsigned expectedBits = expectedType->getIntegerBitWidth();
                     unsigned actualBits = actualType->getIntegerBitWidth();
                     if (expectedBits > actualBits) {
-                        // MIRの型情報から符号付きかどうかを判定
-                        bool isSigned = true;  // デフォルトは符号付き
+                        // 実引数の型（typedefは解決する）が符号なしならゼロ拡張、それ以外は符号拡張する
+                        // charはCmでは符号なし（utinyと同じく0〜255）、boolは0か1のためゼロ拡張でよい
+                        bool isSigned = true;  // 型情報が無い場合は符号付き
                         if (i < callData.args.size()) {
-                            auto argType = getOperandType(*callData.args[i]);
+                            auto argType = resolveTypeAlias(getOperandType(*callData.args[i]));
                             if (argType) {
-                                // Unsigned型かどうかをチェック
-                                isSigned = argType->is_signed() ||
-                                           (argType->kind != hir::TypeKind::UTiny &&
-                                            argType->kind != hir::TypeKind::UShort &&
-                                            argType->kind != hir::TypeKind::UInt &&
-                                            argType->kind != hir::TypeKind::ULong);
+                                const auto kind = argType->kind;
+                                isSigned = !(
+                                    kind == hir::TypeKind::UTiny || kind == hir::TypeKind::UShort ||
+                                    kind == hir::TypeKind::UInt || kind == hir::TypeKind::ULong ||
+                                    kind == hir::TypeKind::USize || kind == hir::TypeKind::Char ||
+                                    kind == hir::TypeKind::Bool);
                             }
                         }
                         if (isSigned) {
@@ -521,6 +478,8 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
         }
 
         auto result = builder->CreateCall(callee, args);
+        // C ABIの境界での整数の拡張属性を呼び出しにも付ける（呼び出し先の宣言と同じ属性）
+        abi::copyExtensionAttrs(*result, *callee);
 
         // void関数の返り値をdestinationに格納しようとするとLLVMがクラッシュするため、void型の場合はdestination処理をスキップ
         if (callData.destination && !result->getType()->isVoidTy()) {
@@ -613,7 +572,10 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
 
         if (isClosure && !closureFuncName.empty()) {
             // クロージャ: 直接関数呼び出しに変換し、キャプチャ引数を追加
-            llvm::Function* closureFunc = functions[closureFuncName];
+            llvm::Function* closureFunc = nullptr;
+            if (auto it = functions.find(closureFuncName); it != functions.end()) {
+                closureFunc = it->second;
+            }
             if (!closureFunc) {
                 closureFunc = declareExternalFunction(closureFuncName);
             }
@@ -661,6 +623,7 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
                 }
 
                 auto result = builder->CreateCall(closureFunc, closureArgs);
+                abi::copyExtensionAttrs(*result, *closureFunc);
                 if (callData.destination) {
                     auto destLocal = callData.destination->local;
                     if (allocatedLocals.count(destLocal) > 0 && locals[destLocal]) {
@@ -724,11 +687,22 @@ void MIRToLLVM::generateRegularCall(const mir::MirTerminator::CallData& callData
             }
 
             // 間接呼び出し（void戻り値の場合は名前を付けない）
-            llvm::Value* result = nullptr;
+            llvm::CallInst* result = nullptr;
             if (retType->isVoidTy()) {
                 result = builder->CreateCall(funcType, funcPtr, args);
             } else {
                 result = builder->CreateCall(funcType, funcPtr, args, "indirect_call");
+            }
+            // 呼び出し先がCの関数でも値が化けないよう、int未満の整数の実引数は呼び出す側で拡張する（C ABI）。
+            // 戻り値は呼び出し先が拡張したとは限らないため、拡張済みを仮定しない（属性を付けない）
+            for (unsigned i = 0; i < funcPtrType->param_types.size() && i < result->arg_size();
+                 ++i) {
+                const auto kind = narrowIntExtensionOf(funcPtrType->param_types[i]);
+                auto* paramType = funcType->getParamType(i);
+                if (kind != llvm::Attribute::None &&
+                    (paramType->isIntegerTy(8) || paramType->isIntegerTy(16))) {
+                    result->addParamAttr(i, kind);
+                }
             }
             if (callData.destination && result && !retType->isVoidTy()) {
                 auto destLocal = callData.destination->local;

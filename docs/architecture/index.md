@@ -20,7 +20,7 @@ Cmコンパイラの実装方法を、実装に使われている基本アルゴ
 | [クロージャのlowering](lowering/closures.md) | ラムダの独立関数化とキャプチャ前置、高階ランタイム向けのi64環境配列+サンク合成、`__lambda_`命名規約の役割 |
 | [enumとmatchのlowering](lowering/enums-and-match.md) | `{i32 tag, [N x i8] payload}`のタグ付きunionレイアウト、`__tag`比較+`__payload`抽出への脱糖、網羅性検査 |
 | [メソッドチェーンの処理](lowering/method-chains.md) | 後置式の左結合パース、チェーン各段の型伝播とレシーバ参照渡し・一時実体化・書き戻し、`return self`のデリファレンス、連結チェーン平坦化 |
-| [FFI（use libc / extern "C"）](lowering/ffi-extern.md) | 2つの宣言形式のパースとHirExternBlock、マングリング除外と宣言のみのllvm::Function発行、native=リンカ/jit=ホストプロセスの2経路シンボル解決 |
+| [FFI（use libc / extern "C"）](lowering/ffi-extern.md) | 2つの宣言形式のパースとHirExternBlock、素の名前での宣言のみのllvm::Function発行、native=リンカ/jit=ホストプロセスの2経路シンボル解決 |
 | [インラインアセンブリ](lowering/inline-asm.md) | `${制約:変数}`記法の`$N`番号化とAsmData解決、GCC互換制約の並べ替え・clobber自動付与・レジスタ非リマップ方針によるllvm::InlineAsm変換 |
 
 ## macro — マクロ
