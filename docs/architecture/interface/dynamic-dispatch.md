@@ -14,7 +14,7 @@
 
 ### vtable生成
 
-MIR loweringの`generate_vtables`（`src/internal/mir/lowering/lowering.cpp:495-531`）が、`register_impl`で記録した`impl_info`（型名→インターフェイス名→実装メソッド名）から`VTable`ノードを作る。エントリはインターフェイス宣言のメソッド順で、実装関数名は`type_name + "__" + method.name`である（`lowering.cpp:524`）。LLVM側の`generateVTables`（`interface.cpp:180-236`）がこれを関数ポインタの定数配列`Type_Iface_vtable`としてグローバル化し、`vtableGlobals[type_name + "_" + interface_name]`へ登録する（`interface.cpp:234`）。呼び出しは`translate/program.cpp:522`で、全関数の宣言の後、関数本体生成前に行われる。
+MIR loweringの`generate_vtables`（`src/internal/mir/lowering/lowering.cpp:495-531`）が、`register_impl`で記録した`impl_info`（型名→インターフェイス名→実装メソッド名）から`VTable`ノードを作る。エントリはインターフェイス宣言のメソッド順で、実装関数名は`type_name + "__" + method.name`である（`lowering.cpp:524`）。LLVM側の`generateVTables`（`interface.cpp:199-255`）がこれを関数ポインタの定数配列`Type_Iface_vtable`としてグローバル化し、`vtableGlobals[type_name + "_" + interface_name]`へ登録する（`interface.cpp:253`）。呼び出しは`translate/program.cpp:522`で、全関数の宣言の後、関数本体生成前に行われる。
 
 各エントリの実装関数は、関数表をMIRの関数名の完全一致で引いて決める。同じ名前の関数が無い枠はnullにし、名前が前方一致する別のメソッド（`size`に対する`size_all`等）では埋めない（経緯は[設計文書](../../design/v0.18.0/callee-resolution-narrow-int-abi.md)を参照）。ジェネリック型の特殊化前のvtable（`Container<T>_ValueHolder_vtable`等）は、実装関数がMIRに無いため全ての枠がnullになる。
 
@@ -101,8 +101,8 @@ int main() {
 
 - 防ぐバグのクラス（セグフォ）: fat pointer未構築のままインターフェイススロットへ生値が入ると、ディスパッチの`ExtractValue 1`がゴミをvtableとして読み、native/jitはSIGSEGV、wasmはtrapになる。coercionの要否は「代入先の静的型がインターフェイス型か」で判定するのが不変条件であり、「射影が無いか」で判定してはならない（射影付きの`b.sh = sq`や`arr[i] = sq`が素通りする）。集約への新しい格納経路（新コンテナ・新リテラル形式等）を追加する際は、要素型がインターフェイスの場合のfat構築を必ず通すこと。
 - 防ぐバグのクラス（リンク失敗）: 型解決の失敗でレシーバが`<error>`型になると、メソッド名合成が`__error__len`/`__error__area`のような未定義シンボルを生成し、診断なしのリンク失敗になる。添字結果の型が導出できない経路には要素型フォールバックがあり（`src/internal/hir/lowering/expr.cpp:976-984`）、これを外すと文字列補間内の`arr[0].method()`が再びこの形で壊れる。
-- 防ぐバグのクラス（stride破壊）: インターフェイス値の配列・スライスの要素strideはポインタ2個分である。要素サイズ計算がfat幅（`context.cpp:507-510`）を見ずに具象構造体サイズやポインタ1個分で計算すると、隣接要素の読み書きが互いのvtableを破壊する。
-- 静かな劣化への注意: `createInterfaceFatPtr`はvtableグローバルが見つからない場合にnullを埋める（`interface.cpp:43-44`）。implが欠けた型のcoercionはコンパイルを通過し、最初のメソッド呼び出しでnull経由のクラッシュになる。vtableキーは`concrete + "_" + interface`の文字列連結であり、生成側（`interface.cpp:234`）と参照側（`interface.cpp:40`）の書式を揃え続けること。
+- 防ぐバグのクラス（stride破壊）: インターフェイス値の配列・スライスの要素strideはポインタ2個分である。要素サイズ計算がfat幅（`context.cpp:515-518`）を見ずに具象構造体サイズやポインタ1個分で計算すると、隣接要素の読み書きが互いのvtableを破壊する。
+- 静かな劣化への注意: `createInterfaceFatPtr`はvtableグローバルが見つからない場合にnullを埋める（`interface.cpp:43-44`）。implが欠けた型のcoercionはコンパイルを通過し、最初のメソッド呼び出しでnull経由のクラッシュになる。vtableキーは`concrete + "_" + interface`の文字列連結であり、生成側（`interface.cpp:253`）と参照側（`interface.cpp:40`）の書式を揃え続けること。
 - 維持すべき不変条件: vtableのエントリ順はインターフェイス宣言のメソッド順であり、生成側（`lowering.cpp:433-438`）とインデックス解決側（`dispatch.cpp:53-68`）が同じ順序を参照する。宣言順に依存しないソート等を片側に入れると全メソッドが入れ違いに呼ばれる。
 - 防ぐバグのクラス（ダングリング・複製の規則違反）: ヒープの無い出力先で値からの変換が元の値の格納場所を指すと、関数から戻った後のインターフェース値が壊れ、最適化で一時の複製が消えると元の変数の変更が見える。複製先の専用領域を省かないこと、`Cast`を複製する最適化（インライン展開・定数ループ展開・単相化）で`iface_static`を落とさないことを保つ。寿命の検査は最適化の前のMIRで行うため、最適化は変換した値を元の関数のスタックフレームより長く使う形へ変えてはならない。
 - 回帰テスト: `tests/common/interface/interface_in_aggregates.cm`（配列・スライス・構造体フィールドへの格納と呼び出し）、`tests/common/interface/basic.cm`・`basic_impl.cm`・`as_param.cm`（値・引数渡しのcoercion）、`tests/common/interface/multiple_methods.cm`（メソッドインデックスの整合）。

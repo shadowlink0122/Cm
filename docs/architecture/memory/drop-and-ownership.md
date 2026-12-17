@@ -13,7 +13,7 @@ Cmのメモリ解放は、MIR lowering時に静的へ挿入されるデストラ
 |---|---|
 | 明示ブロック`{}`の終端 | `src/internal/mir/lowering/stmt/control.cpp:510`（`lower_block`） |
 | while/forループ本体の毎周期終端 | `src/internal/mir/lowering/stmt/control.cpp:248`（while）・`:315`（for） |
-| break/continueによる途中脱出 | `src/internal/mir/lowering/stmt/lower.cpp:73`（break）・`:73`（continue） |
+| break/continueによる途中脱出 | `src/internal/mir/lowering/stmt/lower.cpp:73`（break）・`:87`（continue） |
 | return文（全スコープ分を一括） | `src/internal/mir/lowering/stmt/control.cpp:125`（`get_all_destructor_vars`） |
 | return文なしの関数終端 | `src/internal/mir/lowering/impl.cpp:360`（`emit_destructors`、定義は`:410`） |
 
@@ -35,15 +35,15 @@ ctx.push_statement(
     MirStatement::assign(MirPlace{ref_temp}, MirRvalue::ref(MirPlace{local_id}, false)));
 ```
 
-ネストジェネリック（`Vector<Vector<int>>`）は、デストラクタの特殊化時に要素型のデストラクタ呼び出しループを挿入する（`src/internal/mir/lowering/mono/specialize.cpp:510`で関数名が`__dtor`かつtype_argsありの場合に`element_dtor_name`を組み立て、`:649`以降で要素ごとの呼び出しを生成）。
+ネストジェネリック（`Vector<Vector<int>>`）は、デストラクタの特殊化時に要素型のデストラクタ呼び出しループを挿入する（`src/internal/mir/lowering/mono/specialize.cpp:510`で関数名が`__dtor`かつtype_argsありの場合に`element_dtor_name`を組み立て、`:651`以降で要素ごとの呼び出しを生成）。
 要素型自身がジェネリック特殊化の場合も基底のジェネリックデストラクタ存在を確認して連鎖させるため、多段ネストの内側要素まで解放が降りる。
 
 ### コンパイラ一時オブジェクトのdrop（文スコープ）
 
 `cm_string_concat`・`cm_*_to_string`・スライスの`map`/`filter`等が返す無名の中間結果は`let`束縛ではないためデストラクタ登録経路を持たず、専用の文単位トラッキングで解放する。
-文のディスパッチ（`src/internal/mir/lowering/stmt/lower.cpp:42`のlet・`:33`のassign・`:85`の式文）が`begin_stmt_temp_scope`/`end_stmt_temp_scope`で文のMIR範囲を挟み、範囲内で確保された一時をエスケープ解析して解放する（実装は`src/internal/mir/lowering/stmt/temp_drop.cpp`）。
+文のディスパッチ（`src/internal/mir/lowering/stmt/lower.cpp:42`のlet・`:47`のassign・`:99`の式文）が`begin_stmt_temp_scope`/`end_stmt_temp_scope`で文のMIR範囲を挟み、範囲内で確保された一時をエスケープ解析して解放する（実装は`src/internal/mir/lowering/stmt/temp_drop.cpp`）。
 
-- 一時の登録: 式loweringが確保サイトで`note_string_temp`/`note_slice_temp`（`src/internal/mir/lowering/context.hpp:164`・`:172`）を呼ぶ。登録サイトは文字列連結（`src/internal/mir/lowering/expr/binary.cpp:103`・`:769`）、to_string変換（`src/internal/mir/lowering/expr/cast.cpp:85`）、map/filter結果（`src/internal/mir/lowering/expr_call.cpp:365`）等
+- 一時の登録: 式loweringが確保サイトで`note_string_temp`/`note_slice_temp`（`src/internal/mir/lowering/context.hpp:164`・`:178`）を呼ぶ。登録サイトは文字列連結（`src/internal/mir/lowering/expr/binary.cpp:103`・`:769`）、to_string変換（`src/internal/mir/lowering/expr/cast.cpp:85`）、map/filter結果（`src/internal/mir/lowering/expr_call.cpp:365`）等
 - エスケープ判定: 文の範囲をスキャンし、`Use`（ポインタコピー）・`Aggregate`（コンテナ格納）・`Cast`・`Ref`と、非ホワイトリスト呼び出しへの引き渡し・returnを所有権エスケープとみなす（`src/internal/mir/lowering/stmt/temp_drop.cpp:66`の`collect_rvalue_escapes`、`:106`の`scan_and_free_temps`）
 - ホワイトリスト: 引数ポインタを保持しないことが既知のランタイム関数（print系・format系・文字列比較等）は`is_non_retaining_callee`（`src/internal/mir/lowering/stmt/temp_drop.cpp:21`）に列挙され、これらへ渡っただけの一時は解放してよい
 - 解放発行: エスケープしなかった文字列一時へ`cm_string_free`、スライス一時へ`cm_slice_free`のCall終端を文末に挿入する（`src/internal/mir/lowering/stmt/temp_drop.cpp:163`）

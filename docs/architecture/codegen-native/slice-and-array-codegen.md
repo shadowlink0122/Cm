@@ -33,7 +33,7 @@
 
 ### スライスリテラルの生成（MIR lowering → call列）
 
-`int[] xs = [1, 2, 3]`はMIR loweringの`stmt/let.cpp:336-399`が`cm_slice_new(elem_size, 要素数)`を発行し、要素ごとに`cm_slice_push_*`の`Call`ターミネータを連ねる。空リテラルは容量0の`cm_slice_new`のみ、初期値なし宣言も同様に`cm_slice_new(elem_size, 0)`である（`let.cpp:219-278`）。`CM_DUMP_IR=1`での実際の出力は次の通りで、alloca段の既定初期化とリテラル初期化の2回の`cm_slice_new`が見える（後者のstoreが前者を上書きする）。
+`int[] xs = [1, 2, 3]`はMIR loweringの`stmt/let.cpp:340-403`が`cm_slice_new(elem_size, 要素数)`を発行し、要素ごとに`cm_slice_push_*`の`Call`ターミネータを連ねる。空リテラルは容量0の`cm_slice_new`のみ、初期値なし宣言も同様に`cm_slice_new(elem_size, 0)`である（`let.cpp:219-278`）。`CM_DUMP_IR=1`での実際の出力は次の通りで、alloca段の既定初期化とリテラル初期化の2回の`cm_slice_new`が見える（後者のstoreが前者を上書きする）。
 
 ```llvm
 entry:
@@ -82,11 +82,11 @@ bb7:
 
 ### 固定長配列の初期化・グローバル・decay
 
-固定長配列のallocaは`llvm.memset`でゼロ初期化され、未初期化要素の値が全バックエンドで一致する（`translate/function.cpp:503-524`）。配列リテラルはMIR loweringが要素ごとの`Index`プロジェクション代入へ分解する（`expr/construct.cpp:236-318`）ため、LLVM層ではGEP+storeの列になる。`MirRvalue::Aggregate`のArray種が値として届いた場合は一時alloca`arr_temp`にGEP+storeし配列値をロードして返す（`rvalue.cpp:584-616`）。グローバル変数の固定長配列は、定数だけで決まる初期化子ならその値をinitializerに持って定義され（`translate/global.cpp`）、実行時にしか決まらない初期化子は入口の関数から呼ばれる初期化関数`cm$global_init`が代入する。static変数の固定長配列は`Constant::getNullValue`（`zeroinitializer`）で定義され、初期化子は初回到達時に1回だけ実行するガード付きの代入が書き込む（`function.cpp:482-496`・`stmt/let.cpp`）。配列→ポインタdecayはMIR段階で処理され、関数実引数の配列変数は自動的にRef化（`expr_call.cpp:194-196`）、ポインタ型変数への束縛は`&arr[0]`のRefへ（`stmt/let.cpp:283-310`）、`as`キャストにも暗黙Refが挿入される（`expr/cast.cpp:113`）。いずれもLLVM層ではallocaアドレス（`ptr`）がそのまま渡る。
+固定長配列のallocaは`llvm.memset`でゼロ初期化され、未初期化要素の値が全バックエンドで一致する（`translate/function.cpp:503-524`）。配列リテラルはMIR loweringが要素ごとの`Index`プロジェクション代入へ分解する（`expr/construct.cpp:236-318`）ため、LLVM層ではGEP+storeの列になる。`MirRvalue::Aggregate`のArray種が値として届いた場合は一時alloca`arr_temp`にGEP+storeし配列値をロードして返す（`rvalue.cpp:584-616`）。グローバル変数の固定長配列は、定数だけで決まる初期化子ならその値をinitializerに持って定義され（`translate/global.cpp`）、実行時にしか決まらない初期化子は入口の関数から呼ばれる初期化関数`cm$global_init`が代入する。static変数の固定長配列は`Constant::getNullValue`（`zeroinitializer`）で定義され、初期化子は初回到達時に1回だけ実行するガード付きの代入が書き込む（`function.cpp:482-496`・`stmt/let.cpp`）。配列→ポインタdecayはMIR段階で処理され、関数実引数の配列変数は自動的にRef化（`expr_call.cpp:194-196`）、ポインタ型変数への束縛は`&arr[0]`のRefへ（`stmt/let.cpp:286-314`）、`as`キャストにも暗黙Refが挿入される（`expr/cast.cpp:113`）。いずれもLLVM層ではallocaアドレス（`ptr`）がそのまま渡る。
 
 ### メンバスライス・サブスライス参照・多次元
 
-多次元スライスはelem_size=32（`CmSlice`ヘッダのインライン格納）で外側を確保し、内側は`cm_slice_push_slice`でヘッダごとコピーする。ネストした配列リテラルは内側を固定長配列として構築してから`cm_array_to_slice(ptr, len, elem_size)`でスライスへ実体化する（`stmt/let.cpp:418-460`）。`m[0].push(x)`のようなスライス要素レシーバへの変異は、`cm_slice_get_subslice_ref`で外側バッファに格納中の内側ヘッダへの参照を取得してからレシーバとして使うため書き戻しが不要で（`expr/access.cpp:280-353`）、読み取りの`rows[0][2]`は中間段を`cm_slice_get_subslice`（ヘッダのコピー）で辿って最終段のみ`cm_slice_get_*`を呼ぶ（`access.cpp:608-716`）。
+多次元スライスはelem_size=32（`CmSlice`ヘッダのインライン格納）で外側を確保し、内側は`cm_slice_push_slice`でヘッダごとコピーする。ネストした配列リテラルは内側を固定長配列として構築してから`cm_array_to_slice(ptr, len, elem_size)`でスライスへ実体化する（`stmt/let.cpp:422-464`）。`m[0].push(x)`のようなスライス要素レシーバへの変異は、`cm_slice_get_subslice_ref`で外側バッファに格納中の内側ヘッダへの参照を取得してからレシーバとして使うため書き戻しが不要で（`expr/access.cpp:280-353`）、読み取りの`rows[0][2]`は中間段を`cm_slice_get_subslice`（ヘッダのコピー）で辿って最終段のみ`cm_slice_get_*`を呼ぶ（`access.cpp:608-716`）。
 
 ```llvm
   %6 = call ptr @cm_slice_get_subslice_ref(ptr %load19, i64 0)   ; rows[0] を参照で場所化
@@ -98,7 +98,7 @@ bb9:
 
 ### for-inループの展開
 
-for-inはHIR loweringの段階でインデックスベースのforへ脱糖される（`src/internal/hir/lowering/stmt.cpp:384-466`）。`__for_in_idx`を0で初期化し、条件はスライスなら`__builtin_slice_len`（→`cm_slice_len`呼び出し）、固定長配列ならコンパイル時定数のサイズとの比較、更新は+1、本体先頭でループ変数へ`iterable[idx]`を代入する。要素ロードは通常の添字読みと同じ経路（スライスは`cm_slice_get_*`、固定長配列はGEP+load）を通るため、for-in専用のコード生成は存在しない。イテレータ実装型に対しては`iter()`/`has_next()`/`next()`のwhileループへ展開する別経路がある（`stmt.cpp:301-372`）。
+for-inはHIR loweringの段階でインデックスベースのforへ脱糖される（`src/internal/hir/lowering/stmt.cpp:384-466`）。`__for_in_idx`を0で初期化し、条件はスライスなら`__builtin_slice_len`（→`cm_slice_len`呼び出し）、固定長配列ならコンパイル時定数のサイズとの比較、更新は+1、本体先頭でループ変数へ`iterable[idx]`を代入する。要素ロードは通常の添字読みと同じ経路（スライスは`cm_slice_get_*`、固定長配列はGEP+load）を通るため、for-in専用のコード生成は存在しない。イテレータ実装型に対しては`iter()`/`has_next()`/`next()`のwhileループへ展開する別経路がある（`stmt.cpp:311-382`）。
 
 ```llvm
 bb8:                                              ; ループ条件評価の先頭
@@ -128,7 +128,7 @@ bb9:                                              ; 本体: 要素ロード
 | `src/internal/codegen/llvm/core/statement/assign.cpp:441-451` | 集約コピーのmemcpy閾値切替 |
 | `src/internal/codegen/llvm/core/rvalue.cpp:584-616` | Aggregate(Array)右辺値の一時alloca構築 |
 | `src/internal/codegen/llvm/core/terminator/call.cpp:152-196` | 部分配列式`__builtin_array_slice`のcall発行 |
-| `src/internal/mir/lowering/stmt/let.cpp:219-460` | スライス宣言・リテラル初期化のcall列生成（elem_size決定を含む） |
+| `src/internal/mir/lowering/stmt/let.cpp:219-464` | スライス宣言・リテラル初期化のcall列生成（elem_size決定を含む） |
 | `src/internal/mir/lowering/expr/access.cpp:280-353` / `:608-716` | サブスライス参照によるレシーバ場所化、添字読みの関数選択 |
 | `src/internal/mir/lowering/expr/binary.cpp:316-366` | 添字書きの`cm_slice_get_element_ptr`+Deref格納への正規化 |
 | `src/internal/mir/lowering/expr/construct.cpp:236-318` | 固定長配列リテラルの`Index`プロジェクション分解 |

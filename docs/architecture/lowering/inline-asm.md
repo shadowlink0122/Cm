@@ -108,9 +108,9 @@ export ulong read_byte(ulong addr) {
 | `__asm__` 引数の型検査・オペランド変数の使用マーク | `src/internal/types/checking/call/function.cpp:24-60` |
 | HIR文ノード（`HirAsm`: code/is_must/clobbers/operands） | `src/internal/hir/nodes.hpp:334-338` |
 | `${制約:変数}` → `$N` 展開とオペランド重複排除 | `src/internal/hir/lowering/stmt.cpp:529-635` |
-| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:284-322`, `nodes.cpp:207-217` |
+| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:284-322`, `nodes.cpp:208-218` |
 | MIR lowering（`${CONST}` 即値展開・i/n制約の定数解決・LocalId解決） | `src/internal/mir/lowering/stmt/asm.cpp` |
-| Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:88`, `lowering/monomorphization_utils.cpp:107` |
+| Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:89`, `lowering/monomorphization_utils.cpp:107` |
 | LLVM `InlineAsm` 変換本体 | `src/internal/codegen/llvm/core/statement/asm.cpp` |
 | 変換ディスパッチ（`MirStatement::Asm` ケース） | `src/internal/codegen/llvm/core/statement.cpp:59` |
 | ランタイム補助関数（`cm_asm_*`） | `src/internal/codegen/llvm/native/runtime/asm.c`（`runtime.c` 経由で `cm_runtime.o` に含まれる） |

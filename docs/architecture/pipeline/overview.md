@@ -29,7 +29,7 @@ CLIエントリは `int main(int argc, char* argv[])`（`src/cmd/cm/main.cpp:18`
 
 `class Parser`（`src/internal/syntax/parser/parser.hpp:23`）はトークン列を受け取る再帰下降パーサで、入口は `ast::Program parse()`（`parser.hpp:34`）、式は優先順位別の `parse_expr` → … → `parse_primary` の段で解析する（`parser.hpp:83-99`）。
 ASTのルートは `struct Program { std::vector<DeclPtr> declarations; ... }`（`src/internal/syntax/ast/nodes.hpp:184`）で、ノードは基底 `struct Node`（`nodes.hpp:28`）の下に `Expr`（`nodes.hpp:75`、種別variantは `nodes.hpp:64-73`）、`Stmt`（`nodes.hpp:125`）、`Decl`（`nodes.hpp:166`）が `std::variant` ベースの種別を持って並ぶ。
-ドライバは `Parser parser(std::move(tokens), lexer.is_sv()); program = parser.parse();`（`src/cmd/cm/build.cpp:281-282`）と呼び出し、エラーがあれば診断を整形して終了する（`build.cpp:283-298`）。
+ドライバは `Parser parser(std::move(tokens), lexer.is_sv()); program = parser.parse();`（`src/cmd/cm/build.cpp:281-282`）と呼び出し、エラーがあれば診断を整形して終了する（`build.cpp:284-299`）。
 パース直後に `ast::TargetFilteringVisitor` がターゲット属性で宣言をフィルタする（`src/cmd/cm/build.cpp:320-321`）。
 
 ### 型検査: types/checking（AST上で実施）
@@ -42,16 +42,16 @@ ASTのルートは `struct Program { std::vector<DeclPtr> declarations; ... }`�
 HIRのルートは `struct HirProgram { std::vector<HirDeclPtr> declarations; ... }`（`src/internal/hir/nodes.hpp:580`）で、関数は `struct HirFunction`（`nodes.hpp:388`）、ほかに `HirStruct`（`nodes.hpp:424`）、`HirEnum`（`nodes.hpp:526`）などが並ぶ。
 AST→HIR変換の入口は `class HirLowering`（`src/internal/hir/lowering/fwd.hpp:20`）の `HirProgram lower(ast::Program&)`（宣言 `fwd.hpp:23`、実装 `src/internal/hir/lowering/impl.cpp:14`）である。
 この段でラムダの独立関数への切り出し（`src/internal/hir/lowering/expr.cpp:1292` の `lower_lambda`）やmatch式の脱糖など、構文糖の展開が行われる。
-ドライバからは `hir::HirLowering hir_lowering; hir = hir_lowering.lower(program);`（`src/cmd/cm/build.cpp:431-432`）と呼ばれる。
+ドライバからは `hir::HirLowering hir_lowering; hir = hir_lowering.lower(program);`（`src/cmd/cm/build.cpp:432-451`）と呼ばれる。
 
 ### MIR: mir/・mir/lowering
 
-MIRのルートは `struct MirProgram`（`src/internal/mir/nodes.hpp:643`）で、関数 `MirFunction`（`nodes.hpp:435`）はローカル変数表 `locals`・引数 `arg_locals`・戻り値ローカル `return_local`・基本ブロック列 `basic_blocks` を持つCFG表現である（詳細は [mir-design.md](mir-design.md)）。
+MIRのルートは `struct MirProgram`（`src/internal/mir/nodes.hpp:643`）で、関数 `MirFunction`（`nodes.hpp:439`）はローカル変数表 `locals`・引数 `arg_locals`・戻り値ローカル `return_local`・基本ブロック列 `basic_blocks` を持つCFG表現である（詳細は [mir-design.md](mir-design.md)）。
 HIR→MIR変換の入口は `class MirLowering`（`src/internal/mir/lowering/lowering.hpp:21`）の `MirProgram lower(const hir::HirProgram&)`（宣言 `lowering.hpp:43`、実装 `src/internal/mir/lowering/lowering.cpp:19`）で、内部はインポート処理・宣言登録・自動impl生成・関数lowering・単相化・クロージャ情報伝播などの多パス構成である（`lowering.cpp:23-68`）。
 ドライバからは `mir::MirLowering mir_lowering; ... mir = mir_lowering.lower(hir);`（`src/cmd/cm/build.cpp:469-473`）と呼ばれる。
 MIR最適化は `mir::opt::run_optimization_passes(mir, opts.optimization_level, ..., user_opts)`（`src/cmd/cm/build.cpp:513`）で、最適化レベルはCLIの `opts.optimization_level` がそのまま渡る。
-`cm compile` 時のみ関数単位DCEとプログラム単位DCE（未到達関数除去）が追加実行される（`src/cmd/cm/build.cpp:547-554`、`build.cpp:541-544`）。
-`--sanitize` 指定時は、バックエンド分岐の直前にMIRレベルで検査コードが計装される（`instrument_undefined_checks`: `build.cpp:650`、`instrument_bounds_checks`: `build.cpp:657`）。
+`cm compile` 時のみ関数単位DCEとプログラム単位DCE（未到達関数除去）が追加実行される（`src/cmd/cm/build.cpp:547-554`、`build.cpp:560-563`）。
+`--sanitize` 指定時は、バックエンド分岐の直前にMIRレベルで検査コードが計装される（`instrument_undefined_checks`: `build.cpp:669`、`instrument_bounds_checks`: `build.cpp:676`）。
 
 ### MIR→LLVM IR: codegen/llvm/core
 
@@ -76,17 +76,17 @@ MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mi
 ### 呼び出し流れの要約
 
 ```
-main.cpp:18 main → main.cpp:100 run_build (build.cpp:47)
-  → 前処理 (ImportPreprocessor / ConditionalPreprocessor, build.cpp:178,239)
-  → Lexer.tokenize()            build.cpp:271-272  → std::vector<Token>
-  → Parser.parse()              build.cpp:281      → ast::Program
-  → TargetFilteringVisitor      build.cpp:320
-  → TypeChecker.check(program)  build.cpp:346      （AST上で型検査）
-  → HirLowering.lower(program)  build.cpp:432      → hir::HirProgram
-  → MirLowering.lower(hir)      build.cpp:454      → mir::MirProgram
-  → run_optimization_passes     build.cpp:494      （O0/O1/O2）
-  → DCE（Compile時のみ）        build.cpp:528,542
-  → サニタイザMIR計装           build.cpp:650,657
+main.cpp:18 main → main.cpp:100 run_build (build.cpp:48)
+  → 前処理 (ImportPreprocessor / ConditionalPreprocessor, build.cpp:179,239)
+  → Lexer.tokenize()            build.cpp:272-273  → std::vector<Token>
+  → Parser.parse()              build.cpp:282      → ast::Program
+  → TargetFilteringVisitor      build.cpp:321
+  → TypeChecker.check(program)  build.cpp:347      （AST上で型検査）
+  → HirLowering.lower(program)  build.cpp:451      → hir::HirProgram
+  → MirLowering.lower(hir)      build.cpp:473      → mir::MirProgram
+  → run_optimization_passes     build.cpp:513      （O0/O1/O2）
+  → DCE（Compile時のみ）        build.cpp:547,542
+  → サニタイザMIR計装           build.cpp:669,657
   → バックエンド分岐            build.cpp:660-671
       Run     → emit_jit_run (run.cpp:27) → JITEngine.execute → ORC JIT実行
       Compile → emit_llvm (llvm.cpp:26)  → LLVMCodeGen.compile → .o + リンク
@@ -112,7 +112,7 @@ main.cpp:18 main → main.cpp:100 run_build (build.cpp:47)
 
 - HIRの寿命: `MirProgram` は `#[test]` 関数やSV initialブロックでHIR文への生ポインタ（`const HirStmt*`）を保持するため、`hir` はバックエンド完了まで生存させる必要がある（`src/cmd/cm/build.cpp:424-426` のスコープ設計）。この不変条件を壊すとダングリング参照になるので、`hir` と `mir` の宣言スコープを分離してはならない。
 - 型検査はAST上で完結し、HIR/MIR loweringは `ast::Expr::type` に推論結果が入っていることを前提にする。loweringだけを単体で呼ぶテストや新しい駆動コードを書くときも、必ず `TypeChecker::check` を先に通すこと。
-- 最適化レベルは「MIR最適化」（`build.cpp:494`）と「LLVM最適化」（native: `llvm.cpp:85`、jit: `run.cpp:143`）の2箇所へ独立に渡る二段構成であり、片方だけ変えると挙動比較ができなくなる。
+- 最適化レベルは「MIR最適化」（`build.cpp:513`）と「LLVM最適化」（native: `llvm.cpp:85`、jit: `run.cpp:143`）の2箇所へ独立に渡る二段構成であり、片方だけ変えると挙動比較ができなくなる。
 - `cm run`（jit）はホストネイティブ実行なのでターゲットポインタ幅の変更対象外である（`src/cmd/cm/main.cpp:84-85`）。クロスターゲットのポインタ幅依存バグはjitでは再現しないことがある。
 - js/ts/webターゲットでは構造体コピーの意味論が異なるため、MIR最適化オプション `no_aggregate_copy_prop` で集約コピー伝播を抑止する（`src/cmd/cm/build.cpp:510-512`）。共有コード（MIRパス）を変更するときはこの境界フラグの意味を維持すること。
 - 文字列再代入の旧バッファ解放パス（`StringReassignFree`）はメモリ健全性のための処理であり、最適化が無効なO0でも実行される（`src/cmd/cm/build.cpp:523-528`）。最適化スキップ条件を変更してもこのパスを巻き込んではならない。

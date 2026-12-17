@@ -42,7 +42,7 @@ std::string lambda_name = "__lambda_" + std::to_string(lambda_counter++);
 MIRにクロージャ専用の値表現はなく、関数参照を保持するローカル変数のサイド情報として表現される（`src/internal/mir/nodes.hpp:421-423`）。
 
 ```cpp
-// src/internal/mir/nodes.hpp:417-419
+// src/internal/mir/nodes.hpp:421-423
 bool is_closure = false;
 std::string closure_func_name;         // 実際のクロージャ関数名
 std::vector<LocalId> captured_locals;  // キャプチャされた変数のローカルID
