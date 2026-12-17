@@ -360,6 +360,7 @@ enum class MsgId : int {
     TcSvPinRequiresStringArgument,
     MirSliceReceiverUnresolved,
     MirErrorSymbol,
+    MirGlobalInitNeedsEntry,
     PsExpectedBindingVariableNamePattern,
     PsExpectedMatchPattern,
     PsExpectedFieldNameStructLiteral,

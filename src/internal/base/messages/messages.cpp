@@ -1013,6 +1013,9 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // MirErrorSymbol
     {"internal error: unresolved type artifact '{0}' reached MIR in function '{1}' (a type checker recovery leaked downstream)",
      "内部エラー: 未解決型の成果物 '{0}' が関数 '{1}' のMIRに到達しました（型検査のエラー回復が下流へ漏れています）"},
+    // MirGlobalInitNeedsEntry
+    {"the initializer of global variable '{0}' must be evaluated at run time, but this target has no entry function '{1}' to run it (use an initializer made only of constants, or assign the value at the start of your entry function)",
+     "グローバル変数 '{0}' の初期化子は実行時に評価する必要がありますが、この出力先には初期化を実行する入口の関数 '{1}' がありません（定数だけの初期化子にするか、入口の関数の先頭で代入してください）"},
     // PsExpectedBindingVariableNamePattern
     {"Expected binding variable name in pattern",
      "パターン内に束縛変数名が必要です"},

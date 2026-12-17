@@ -64,6 +64,29 @@ std::optional<int> run_protected(const char* stage, Fn&& fn) {
     }
 }
 
+// グローバル変数の初期化子の扱いを出力先から決める（MIR loweringへ渡す）
+mir::GlobalInitPolicy global_init_policy_for(const cli::Options& opts) {
+    mir::GlobalInitPolicy policy;
+    const std::string& target = opts.target;
+    if (target == "sv" || target == "verilog" || target == "systemverilog") {
+        // SVは初期値をSVのコード生成が初期化式から出力し、実行時の初期化関数を持たない
+        policy.static_data = false;
+        policy.runtime_function = false;
+    } else if (target == "js" || target == "web" || target == "ts" || opts.emit_js) {
+        // JSのコード生成はスカラの初期値だけを出力するため、それ以外の初期化子はmainから呼ぶ初期化関数で評価する
+        policy.static_data = false;
+    } else if (target == "uefi") {
+        // UEFIの入口はefi_main（OSが無く、入口が無ければ実行時の初期化子を実行する場所が無い）
+        policy.entry_function = "efi_main";
+        policy.require_entry = true;
+    } else if (target == "baremetal-arm" || target == "bm" || target == "baremetal-x86" ||
+               target == "bm-x86") {
+        // ベアメタルの入口はmain（ブートコードがmain以外の関数から始めるプログラムは、実行時の初期化子をエラーにする）
+        policy.require_entry = true;
+    }
+    return policy;
+}
+
 }  // namespace
 
 int run_build(cli::Options& opts, const char* argv0) {
@@ -369,6 +392,8 @@ int run_build(cli::Options& opts, const char* argv0) {
             mir::MirLowering mir_lowering;
             // プリプロセッサのモジュール範囲情報を設定（ソースファイルベースの分割用）
             mir_lowering.set_module_ranges(&ctx.preprocess.module_ranges);
+            // グローバル変数の初期化子の扱いを出力先から決める
+            mir_lowering.set_global_init_policy(global_init_policy_for(opts));
             debug::log(debug::Stage::Mir, debug::Level::Info, "Calling lower() function");
             mir = mir_lowering.lower(hir);
             debug::log(debug::Stage::Mir, debug::Level::Info, "MIR lowering completed");

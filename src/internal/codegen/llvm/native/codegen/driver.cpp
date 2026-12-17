@@ -234,7 +234,9 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
     for (const auto& gv : program.global_vars) {
         if (!gv)
             continue;
-        shared_key += "G:" + gv->name + ":" + printer.type_to_string(gv->type) + ";";
+        // 初期値はグローバル変数を持つモジュールのデータになり関数の本文に現れないため、値もキーへ含める
+        shared_key += "G:" + gv->name + ":" + printer.type_to_string(gv->type) + "=" +
+                      mir::MirPrinter::global_init_to_string(*gv) + ";";
     }
     for (const auto& iface : program.interfaces) {
         if (!iface)

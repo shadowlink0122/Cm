@@ -1,0 +1,11 @@
+// mainの無いベアメタルのプログラムで、実行時の初期化子は位置付きのエラーになり、定数だけの初期化子は静的な初期値になる
+ulong compute() {
+    return 4242;
+}
+
+ulong[3] g_table = [1, 2, 3];
+ulong g_value = compute();
+
+export void start_kernel() {
+    ulong v = g_value + g_table[2];
+}

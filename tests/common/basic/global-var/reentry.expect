@@ -1,0 +1,3 @@
+enter main #1: g_plain=5 g_next_id=100 g_log[0]=0
+enter main #2: g_plain=6 g_next_id=101 g_log[0]=10
+enter main #3: g_plain=7 g_next_id=102 g_log[0]=20

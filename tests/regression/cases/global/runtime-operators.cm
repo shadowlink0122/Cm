@@ -1,0 +1,14 @@
+// 定数どうしの演算でも、実行時の値が実行環境や最適化レベルで決まるもの・実行時のパニックになるもの・文字列の演算は実行時の初期化子になる
+const usize PAGE = 4096;
+
+int[1] g_div_zero = [1 / 0];
+double[1] g_nan = [0.0 / 0.0];
+string[1] g_concat = ["ab" + "cd"];
+bool[1] g_str_cmp = ["ab" == "ab"];
+int[1] g_mixed_div = [-1 / (4294967298 as usize)];
+usize[1] g_nested = [(1 - PAGE) / 2];
+int[1] g_plain = [7];
+
+int main() {
+    return g_plain[0];
+}
