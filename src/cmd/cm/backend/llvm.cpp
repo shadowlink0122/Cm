@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 
 #if !defined(_WIN32)
 #include <sys/wait.h>
@@ -43,20 +44,22 @@ int emit_llvm(BuildContext& ctx, mir::MirProgram& mir) {
     // LLVM バックエンドオプション設定
     cm::codegen::llvm_backend::LLVMCodeGen::Options llvm_opts;
 
-    // ターゲット設定
-    if (opts.target == "wasm") {
+    // ターゲット設定（別名は名前の表で正規化する。js・ts・web・sv は build.cpp で別のバックエンドへ振り分け済み）
+    const std::optional<Target> target = opts.target.empty() ? std::optional<Target>(Target::Native)
+                                                             : parse_target_name(opts.target);
+    if (target == Target::Wasm) {
         llvm_opts.target = cm::codegen::llvm_backend::BuildTarget::Wasm;
         llvm_opts.format = cm::codegen::llvm_backend::LLVMCodeGen::OutputFormat::Executable;
-    } else if (opts.target == "uefi") {
+    } else if (target == Target::UEFI) {
         llvm_opts.target = cm::codegen::llvm_backend::BuildTarget::BaremetalUEFI;
         llvm_opts.format = cm::codegen::llvm_backend::LLVMCodeGen::OutputFormat::ObjectFile;
-    } else if (opts.target == "baremetal-arm" || opts.target == "bm") {
+    } else if (target == Target::BaremetalArm) {
         llvm_opts.target = cm::codegen::llvm_backend::BuildTarget::Baremetal;
         llvm_opts.format = cm::codegen::llvm_backend::LLVMCodeGen::OutputFormat::ObjectFile;
-    } else if (opts.target == "baremetal-x86" || opts.target == "bm-x86") {
+    } else if (target == Target::BaremetalX86) {
         llvm_opts.target = cm::codegen::llvm_backend::BuildTarget::BaremetalX86;
         llvm_opts.format = cm::codegen::llvm_backend::LLVMCodeGen::OutputFormat::ObjectFile;
-    } else if (!opts.target.empty() && opts.target != "native") {
+    } else if (target != Target::Native) {
         std::cerr << i18n::msgf(i18n::MsgId::CliUnknownTarget, opts.target);
         std::cerr << i18n::msg(i18n::MsgId::CliValidTargetsNativeWasmJs);
         return 1;

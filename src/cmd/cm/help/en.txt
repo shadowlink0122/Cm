@@ -35,6 +35,7 @@ Compile options:
                         uefi:          UEFI Application
                         sv:            SystemVerilog (RTL for FPGA)
                         bm:            Shorthand for baremetal-arm
+                        bm-x86:        Shorthand for baremetal-x86
   --emit-llvm           Emit LLVM IR
   --emit-js             Emit JavaScript
   --emit-memfile        SV: write array literal initializers to .hex files

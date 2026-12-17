@@ -178,6 +178,39 @@ run_case r14-syntax-ja "$CM" check --lang=ja "$DIR/r14_syntax_error.cm"
 # ---------- //! platform: タイポの専用診断（R14） ----------
 run_case r14-platform-typo "$CM" run "$DIR/r14_platform_typo.cm"
 
+# ---------- コンパイルターゲットの名前と別名（//! platform: と #[target(...)] が同じ名前の表で判定される。#807・#828） ----------
+# 不明な値の一覧と不一致のヒントは名前の表から作る（ヒントは存在しない --target=baremetal でなく実在の値を並べる）
+run_case platform-unknown-en "$CM" run "$DIR/r14_platform_typo.cm"
+run_case platform-unknown-ja "$CM" run --lang=ja "$DIR/r14_platform_typo.cm"
+run_case platform-mismatch-en "$CM" compile --target=uefi "$DIR/platform-baremetal.cm" -o /dev/null
+run_case platform-mismatch-ja "$CM" compile --target=uefi "$DIR/platform-baremetal.cm" -o /dev/null --lang=ja
+# 名前の表に無い --target（baremetal、jit など）は、//! platform: の不一致より先に未知のターゲットとして診断する（不一致のメッセージに未知の名前を現在のターゲットとして出さない）
+run_case platform-unknown-target-en "$CM" compile --target=baremetal "$DIR/platform-baremetal.cm" -o /dev/null
+run_case platform-unknown-target-ja "$CM" run --target=jit --lang=ja "$DIR/platform-jit.cm"
+# --target=bm-x86 は //! platform: baremetal-x86 に一致し、baremetal-x86 と同じ宣言を選ぶ（MIRの呼び出し先で確かめる。オブジェクトファイルは捨てる）
+run_case target-alias-x86 "$CM" compile --target=bm-x86 --mir "$DIR/target-pick.cm" -o /dev/null
+# #[target(...)] に書ける名前は //! platform: と同じで、未知の名前の警告は書ける名前を並べる
+run_case target-names-known "$CM" check "$DIR/target-names.cm"
+# 同じファイルを cm run でも実行できる（ファイルのコメントがディレクティブとして読まれない）
+run_case target-names-run "$CM" run "$DIR/target-names.cm"
+run_case target-unknown-name-en "$CM" check "$DIR/target-unknown-name.cm"
+run_case target-unknown-name-ja "$CM" check --lang=ja "$DIR/target-unknown-name.cm"
+# cm run --target=js（ts、web）は cm compile --target=js と同じ宣言を選んでNode.jsで実行する（web もブラウザ向けの宣言を選ばない）
+if command -v node >/dev/null 2>&1; then
+    run_case target-run-js "$CM" run --target=js "$DIR/target-which.cm"
+    run_case target-run-ts "$CM" run --target=ts "$DIR/target-which.cm"
+    run_case target-run-web "$CM" run --target=web "$DIR/target-which.cm"
+else
+    echo "[SKIP] target-run-js/ts/web (node not found)"
+fi
+# cm run --target=uefi とベアメタルの名前はホストのJITで実行するので、native の宣言を選ぶ（JITで実行すること自体は #809）
+run_case target-run-uefi "$CM" run --target=uefi "$DIR/target-host.cm"
+run_case target-run-bm-x86 "$CM" run --target=bm-x86 "$DIR/target-host.cm"
+# cm run（cm test のJITフローを含む）は wasm と sv を実行できないので、宣言の絞り込みや型検査より前に拒否の案内を出す（main や helper が native の版にしか無くても、別のエラーに置き換わらない）
+run_case target-run-wasm "$CM" run --target=wasm "$DIR/target-native-only.cm"
+run_case target-run-sv "$CM" run --target=sv "$DIR/target-native-only.cm"
+run_case target-test-sv "$CM" test --target=sv "$DIR/target-native-only.cm"
+
 # ---------- SV構文のnative流入への専用診断（R14） ----------
 run_case r14-sv-construct-en "$CM" check "$DIR/r14_sv_construct.cm"
 run_case r14-sv-construct-ja "$CM" check --lang=ja "$DIR/r14_sv_construct.cm"
