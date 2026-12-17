@@ -197,19 +197,19 @@ jobs:
           retention-days: 1
 
   # ========================================
-  # Unit Tests（ビルド共有、matrix並列）
+  # C++テスト（tests/unit の単体テストと tests/regression の回帰テスト。ビルド共有）
+  # build/bin にある全てのgtest（*_test）を実行するので、CMakeLists.txt へ足したテストはワークフローを変えずに対象になる
+  # 回帰テストのケースファイルはcheckoutから読む
   # ========================================
-  unit-test:
-    name: 単体テスト ${{ matrix.test_bin }} (${{ matrix.os }})
+  cpp-test:
+    name: C++テスト (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # コンパイラ単体機能のテスト（tests/unit/。単一ビルドオブジェクト単位）
-        test_bin: [lexer_test, error_test, mir_pass_test, js_emitter_test]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v7
@@ -223,44 +223,8 @@ jobs:
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
 
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
-
-  # ========================================
-  # C++ Regression Tests（プロセス内でコンパイルパイプラインの段階を通すgtest。
-  # Cmプログラムは tests/regression/cases/ から読み込む）
-  # ========================================
-  cpp-regression-test:
-    name: C++回帰テスト ${{ matrix.test_bin }} (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        # tests/regression/ のgtest（ケースファイルはcheckoutから読む）
-        test_bin:
-          - hir_lowering_test
-          - mir_lowering_test
-          - mir_optimization_test
-          - sv_codegen_test
-          - formatter_test
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x build/bin/* cm 2>/dev/null || true
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
-
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
+      - name: Run all gtest binaries
+        run: scripts/ci/run_gtests.sh build/bin
 
   # ========================================
   # Integration Tests（リリースビルドのcmバイナリに対する機能テスト。
