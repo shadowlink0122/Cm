@@ -1,0 +1,121 @@
+// ジェネリック関数の中の __asm__ が単相化の後も実行されることを確かめる回帰テスト
+// 単相化で特殊化した関数の asm 文が Nop に置き換わり、r が初期値のまま返っていた
+// 型引数ごとの特殊化、ジェネリック関数から呼ぶジェネリック関数、型パラメータの型を持つオペランド、ループと must{} の中の asm を扱う
+// 型引数に依存する定数（__sizeof__(T)）をレジスタのオペランドで渡すと、特殊化ごとの値になることも確かめる
+
+import std::io::println;
+
+struct Triple {
+    long a;
+    long b;
+    long c;
+}
+
+// 型引数を使わない asm（r に 42 を書き込む）
+<T> ulong answer(T unused) {
+    ulong r = 0;
+    #ifdef __x86_64__
+        __asm__("movq $$42, ${=r:r}");
+    #else
+        __asm__("mov ${=r:r}, #42");
+    #end
+    return r;
+}
+
+// ジェネリック関数から呼ぶジェネリック関数（answer<bool> は単相化の2回目以降の反復で特殊化される）
+<T> ulong answer_via(T tag) {
+    return answer(tag) + 1;
+}
+
+// 型パラメータ T の値をオペランドにして2倍にする（int は32ビット、long は64ビットのレジスタになる）
+<T> T twice(T x) {
+    T v = x;
+    #ifdef __x86_64__
+        __asm__("add ${+r:v}, ${+r:v}");
+    #else
+        __asm__("add ${+r:v}, ${+r:v}, ${+r:v}");
+    #end
+    return v;
+}
+
+// 型パラメータが2つのジェネリック関数
+<T, U> ulong pair_answer(T a, U b) {
+    ulong r = 0;
+    #ifdef __x86_64__
+        __asm__("movq $$7, ${=r:r}");
+    #else
+        __asm__("mov ${=r:r}, #7");
+    #end
+    return r;
+}
+
+// ループの中の asm（n 回 total に 2 を足す）
+<T> ulong count_up(T unused, int n) {
+    ulong total = 0;
+    int i = 0;
+    while (i < n) {
+        #ifdef __x86_64__
+            __asm__("addq $$2, ${+r:total}");
+        #else
+            __asm__("add ${+r:total}, ${+r:total}, #2");
+        #end
+        i = i + 1;
+    }
+    return total;
+}
+
+// must{} の中の asm
+<T> ulong guarded(T unused) {
+    ulong r = 0;
+    must {
+        #ifdef __x86_64__
+            __asm__("movq $$9, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #9");
+        #end
+    }
+    return r;
+}
+
+// 型引数に依存する定数をレジスタのオペランドで渡す（SZ は特殊化ごとに型引数の大きさへ置き換わる）
+<T> ulong size_in_register(T unused) {
+    const long SZ = __sizeof__(T);
+    ulong r = 0;
+    #ifdef __x86_64__
+        __asm__("movq ${r:SZ}, ${=r:r}");
+    #else
+        __asm__("mov ${=r:r}, ${r:SZ}");
+    #end
+    return r;
+}
+
+int main() {
+    const ulong a1 = answer(1);
+    const ulong a2 = answer("s");
+    const ulong a3 = answer(1.5);
+    println("answer: int={a1} string={a2} double={a3}");
+
+    const ulong v1 = answer_via(true);
+    println("answer_via: {v1}");
+
+    const int t1 = twice(21);
+    const long big = 3000000000;
+    const long t2 = twice(big);
+    println("twice: int={t1} long={t2}");
+
+    const ulong p1 = pair_answer(1, "x");
+    println("pair_answer: {p1}");
+
+    const ulong c1 = count_up(1, 5);
+    println("count_up: {c1}");
+
+    const ulong g1 = guarded(true);
+    println("guarded: {g1}");
+
+    const ulong s1 = size_in_register(1 as tiny);
+    const ulong s2 = size_in_register(1);
+    Triple tr = Triple{a: 1, b: 2, c: 3};
+    const ulong s3 = size_in_register(tr);
+    println("size_in_register: tiny={s1} int={s2} triple={s3}");
+    return 0;
+}

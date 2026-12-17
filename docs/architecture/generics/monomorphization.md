@@ -25,7 +25,7 @@ Cmのジェネリクスは実行時の型消去を行わず、MIRレベルの単
 
 構造体特殊化は`generate_specialized_struct`（`mono_structs.cpp:143`）が行う。基底定義の`generic_params`と型引数ツリーから置換マップを作り、各フィールドを`substitute_type_tree`（`typeinfo.cpp:223`）で構造を保ったまま置換する。置換後のツリーに残るネストしたジェネリックインスタンス（`Box<Pair<int,string>>`のフィールド`Pair<int,string>`等）は`to_symbol_type`（`mono_structs.cpp:209`）が再帰的に特殊化を生成しつつシンボル名参照へ正規化する。再帰的なネスト生成の無限ループは、生成前にシンボルキーを`generated_struct_specializations`へ登録することで防ぐ（`mono_structs.cpp:165-166`）。生成後は`update_type_references`（`mono_structs.cpp:276`）がMIR内の型参照を特殊化名へ書き換える。
 
-関数特殊化は`generate_generic_specializations`（`src/internal/mir/lowering/mono/specialize.cpp:22`）がMIR関数をコピーして型を置換する。型パラメータ名は自由関数なら`generic_params`から、implメソッドなら関数名`Vector<T>__method`の`<...>`部分から取得し、`TypePtr`置換マップと呼び出し名書き換え用の文字列置換マップの両方を作る（`specialize.cpp:76-135`）。本体の複製時は`clone_terminator_with_subst`（`src/internal/mir/lowering/monomorphization_utils.cpp:120`）が呼び出し名内の型パラメータを「先頭の`T__method`」と「途中の`__T__`」の2パターンで具象型名へ書き換える（`monomorphization_utils.cpp:156` / `:164`）。最後に`rewrite_generic_calls`（`src/internal/mir/lowering/mono/rewrite.cpp:36`）が呼び出し側のFunctionRefを特殊化名へ差し替える。
+関数特殊化は`generate_generic_specializations`（`src/internal/mir/lowering/mono/specialize.cpp:22`）がMIR関数をコピーして型を置換する。型パラメータ名は自由関数なら`generic_params`から、implメソッドなら関数名`Vector<T>__method`の`<...>`部分から取得し、`TypePtr`置換マップと呼び出し名書き換え用の文字列置換マップの両方を作る（`specialize.cpp:76-135`）。本体の複製時は、文を`clone_statement`、終端命令を`clone_terminator_with_subst`（いずれも`src/internal/mir/lowering/mono/utils.cpp`）で複製する。文は最適化禁止フラグ（`no_opt`）とデータ（asm文の`AsmData`を含む）まで原本と同じ内容で引き継ぎ、終端命令は呼び出し名に埋め込まれた型パラメータを`substitute_callee_type_params`（`src/internal/mir/lowering/mono/scan.cpp`）が型ツリーで置換した特殊化シンボル名へ書き換える。最後に`rewrite_generic_calls`（`src/internal/mir/lowering/mono/rewrite.cpp:36`）が呼び出し側のFunctionRefを特殊化名へ差し替える。
 
 ### 再帰的型キーによる型同一性管理
 
@@ -97,7 +97,7 @@ int main() {
 | `src/internal/mir/lowering/mono/typekey.{hpp,cpp}` | `$`区切りの可逆型キーエンコーディング |
 | `src/internal/mir/lowering/mono_structs.cpp` | 構造体特殊化の収集・生成・型参照更新 |
 | `src/internal/mir/lowering/mono_internal.cpp` | 型置換ヘルパー（`substitute_type_in_type`）とプリミティブ種別復元 |
-| `src/internal/mir/lowering/monomorphization_utils.cpp` | 終端命令の複製と呼び出し名の型パラメータ書き換え |
+| `src/internal/mir/lowering/mono/utils.cpp` | 文と終端命令の複製（終端命令は呼び出し名の型パラメータも書き換える） |
 | `src/internal/mir/lowering/monomorphization.hpp` | `Monomorphization`クラス定義 |
 
 ## 落とし穴とケア
@@ -106,6 +106,7 @@ int main() {
 - 防ぐバグのクラス: 特殊化構造体のstride不一致によるメモリ破壊。フィールドサイズを独自の`switch`で概算すると、`T[N]`配列フィールドや小さいプリミティブ（`short`等）のstrideがcodegenの実レイアウトとずれ、memcpyや配列添字が隣接データを破壊する。サイズ/アライメントは`calculate_specialized_type_size`/`calculate_specialized_type_align`の再帰計算（`resolve_struct_field_types`経由）に一本化されており、二重管理を再導入しないこと。
 - 維持すべき不変条件: `decode_type_key(encode_type_key(t))`は構造一致であること（`tests/unit/typekey_test.cpp`）。`struct_symbol_key`のフラット名維持は関数特殊化名（`Vector__int__push`等）との整合が前提であり、片側だけ規則を変えるとリンク失敗になる。
 - 維持すべき不変条件: 未解決の型パラメータ（`tree_has_generic_param`が真）を含む型から特殊化を生成しないこと。生成すると`T`という名前の偽構造体がMIRに残り、バックエンド間で結果が分裂する。
+- 維持すべき不変条件: 特殊化した関数の文は全て`clone_statement`で原本から複製し、ジェネリック関数の原本は単相化の後に削除する。そのため複製で落とした文やフラグはどこにも残らず、特殊化した関数でだけ`__asm__`が実行されなかったり、`must{}`の中の代入が最適化で消えたりする。文の種類やフィールドを追加するときは、この複製でも引き継ぐこと。asm文のオペランドが指すローカル変数の番号（`LocalId`）は、特殊化がローカル変数を原本と同じ順で複製し、途中で足すローカル変数を末尾に追加するため、書き換えずに使える（回帰: `tests/regression/mir_lowering_test.cpp`の`MonomorphizationKeepsInlineAsm`と`MonomorphizationKeepsMustFlag`、`tests/llvm/asm/generic/`）。
 - 回帰テスト: `tests/common/generics/nested_type_args.cm`（ネスト型引数のフィールド読み書き）、`tests/common/generics/box_array_field.cm`（`T[N]`フィールドのstride）、`tests/common/generics/user_type_name_collision.cm`（ユーザー定義`Box__int`と`Box<int>`の共存）、`tests/common/generics/nested_generics.cm`、`tests/unit/typekey_test.cpp`。
 
 ## 関連資料

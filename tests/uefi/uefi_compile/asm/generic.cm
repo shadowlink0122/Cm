@@ -1,0 +1,52 @@
+//! platform: uefi
+// 回帰テスト: ジェネリック関数とジェネリック構造体のメソッドの中の __asm__ をUEFI向けにコンパイルできる
+// 単相化で特殊化した関数の asm 文が Nop に置き換わり、UEFIでは asm が黙って出力されなかった
+// asm がアセンブラまで届くことは generic-reach.cm で確かめる
+
+// 型引数を使わない asm
+<T> ulong answer(T unused) {
+    ulong r = 0;
+    __asm__("movq $$42, ${=r:r}");
+    return r;
+}
+
+// 型パラメータ T の値をオペランドにする asm
+<T> T twice(T x) {
+    T v = x;
+    __asm__("add ${+r:v}, ${+r:v}");
+    return v;
+}
+
+// must{} の中の asm
+<T> ulong guarded(T unused) {
+    ulong r = 0;
+    must {
+        __asm__("movq $$9, ${=r:r}");
+    }
+    return r;
+}
+
+struct Box<T> {
+    T v;
+}
+
+// ジェネリック構造体のメソッドの中の asm
+impl<T> Box<T> {
+    ulong method() {
+        ulong r = 0;
+        __asm__("movq $$43, ${=r:r}");
+        return r;
+    }
+}
+
+ulong efi_main(void* image_handle, void* system_table) {
+    void* _ih = image_handle;
+    void* _st = system_table;
+
+    Box<int> b = Box<int>{v: 1};
+    const long big = 3000000000;
+    const ulong total = answer(1) + (twice(big) as ulong) + guarded(true) + b.method();
+
+    while (true) { __asm__("hlt"); }
+    return total;
+}
