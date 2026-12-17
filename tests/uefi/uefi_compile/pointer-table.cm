@@ -1,0 +1,50 @@
+//! platform: uefi
+// UEFIポインタの表とアドレス・オフセットの計算テスト
+// void** の添字でコンパイラが異常終了せず、ulong・utinyの変位、整数を左に書いた加算、ポインタどうしの差、仮引数のアドレスがコンパイルできることを確かめる
+
+// プロトコルの表を void** の添字でたどる
+void* protocol_at(void** table, int index) {
+    return table[index];
+}
+
+// ulongのオフセットで表の要素を進める
+ulong* entry_at(ulong* base, ulong offset) {
+    return base + offset;
+}
+
+// バイト値の添字で変換表を引く
+utiny translate(utiny* table, utiny code) {
+    return table[code];
+}
+
+long count_between(ulong* first, ulong* last) {
+    return last - first;
+}
+
+ulong read_value(ulong* p) {
+    return *p;
+}
+
+// 値渡しの仮引数のアドレスを渡す
+ulong pass_address(ulong value) {
+    return read_value(&value);
+}
+
+ulong efi_main(void* image_handle, void* system_table) {
+    ulong[4] entries = [1, 2, 3, 4];
+    ulong* base = &entries[0];
+    void*[2] protocols = [image_handle, system_table];
+    void* table = protocol_at(&protocols[0], 1);
+    ulong* e = entry_at(base, 2);
+    int k = 1;
+    ulong* left = k + base;
+    utiny[256] codes;
+    codes[200] = 7;
+    const utiny t = translate(&codes[0], 200);
+    const long n = count_between(base, &entries[3]);
+    const ulong v = pass_address(*e);
+    if (table == system_table && *left == 2 && t == 7 && n == 3 && v == 3) {
+        return 0;
+    }
+    return 1;
+}

@@ -421,9 +421,43 @@ std::optional<LocalId> cm_check_float_int_mix(const hir::HirBinary& bin, LocalId
     return std::nullopt;
 }
 
+// lower_binaryの腕: ポインタ演算の結果型（ポインタ演算でなければnullptr）
+// 型検査（infer_binary）と同じ規則にする
+// ポインタ ± 整数 -> ポインタ型（整数の型はtinyからulong、isize、usizeのどれでもよい）
+// 整数 + ポインタ -> ポインタ型
+// ポインタ - ポインタ -> long（要素数の差）
+hir::TypePtr cm_pointer_arith_result_type(hir::HirBinaryOp op, const hir::TypePtr& lhs_type,
+                                          const hir::TypePtr& rhs_type, LoweringContext& ctx) {
+    if (op != hir::HirBinaryOp::Add && op != hir::HirBinaryOp::Sub) {
+        return nullptr;
+    }
+    if (!lhs_type || !rhs_type) {
+        return nullptr;
+    }
+    // typedefの別名はコード生成がポインタ型と認識できるよう実体へ解決して返す
+    hir::TypePtr lt = ctx.resolve_typedef(lhs_type);
+    hir::TypePtr rt = ctx.resolve_typedef(rhs_type);
+    if (!lt || !rt) {
+        return nullptr;
+    }
+    const bool lhs_pointer = lt->kind == hir::TypeKind::Pointer;
+    const bool rhs_pointer = rt->kind == hir::TypeKind::Pointer;
+    if (lhs_pointer && rt->is_integer()) {
+        return lt;
+    }
+    if (op == hir::HirBinaryOp::Add && lt->is_integer() && rhs_pointer) {
+        return rt;
+    }
+    if (op == hir::HirBinaryOp::Sub && lhs_pointer && rhs_pointer) {
+        return hir::make_long();
+    }
+    return nullptr;
+}
+
 // lower_binaryの腕: 二項演算の結果型を決定する
 // 結果型を決定
 // 比較演算子 -> bool
+// ポインタ演算 -> ポインタ型（ポインタどうしの差はlong）
 // 算術演算子 -> 左辺の型（または型昇格）
 hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, LocalId rhs,
                                    bool is_comparison, LoweringContext& ctx) {
@@ -442,6 +476,11 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
         }
         if ((!rhs_type || rhs_type->is_error()) && rhs < ctx.func->locals.size()) {
             rhs_type = ctx.func->locals[rhs].type;
+        }
+        // ポインタ演算の結果型は型検査（infer_binary）と同じ規則で決め、整数の昇格規則より先に判定する。
+        // 昇格規則に任せると、long・ulongを足した結果と整数を左に書いた結果が整数型に、ポインタどうしの差がポインタ型になり、コード生成が要素の大きさを掛けず差も要素数へ割らない
+        if (auto pointer_result = cm_pointer_arith_result_type(bin.op, lhs_type, rhs_type, ctx)) {
+            return pointer_result;
         }
         // ローカルの型もエラー型の場合は「不明」として扱い、エラー型が結果型に伝播しないようにする（int既定へフォールバック）。
         // 文字列補間式のパース経由など、型チェッカを通らないHIRで発生する

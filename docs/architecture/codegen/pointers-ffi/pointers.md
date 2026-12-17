@@ -24,6 +24,8 @@ entry:
 
 `&x` はMIRでは `x` のスタックスロット（`alloca`）のアドレスだが、アドレスが関数外へ逃げない場合はO3のSROA/mem2regが `alloca` ごと消去し、ポインタ経由の読み書きは純粋なレジスタ演算に畳み込まれる。
 一方、`set_y(&pt, 5)` のようにアドレスが他関数へ渡って逃げる場合は `alloca` が残り、`call void @set_y(ptr nonnull %local_1, i32 5)` の形で実アドレスがそのまま渡される。
+値渡しの仮引数は通常は引数の値（SSA値）のまま使われるが、事前走査が仮引数そのもののアドレスを取る `Ref`（代入先の型が仮引数より1段深いポインタ）を見つけると、その仮引数を関数の入口で `alloca` へ退避し、`&x` はその退避先を指す。
+構造体メソッドの `self` のように元からポインタで渡される仮引数の `&self` は、代入先の型の深さが同じなので退避せず、受け取ったポインタをそのまま使う。
 allocaとスタックスロットの割り当ては[MIRからLLVM IRへの変換](../../codegen-native/mir-to-llvm.md)を参照。
 
 ### デリファレンス `*p`（読み/書き）
@@ -91,6 +93,66 @@ entry:
 ポインタ加算はC同様に要素サイズでスケーリングされ、コード生成はバイト単位GEP（`getelementptr i8`）にスケール済みオフセットを与える形を取り、変数添字は `sext` でi64へ拡張後に `shl nsw`（`sizeof(int) = 4` の乗算）でオフセットになる。
 オフセットが定数の場合は畳み込まれ、`*(p + 1)` は `getelementptr i8, ptr %arg0, i64 4` の1命令になる。
 配列とスライスの要素アクセスも同じGEP構成に合流する（[スライスと配列のコード生成](../../codegen-native/slice-and-array-codegen.md)）。
+
+MIR loweringはポインタ演算の結果型を型検査と同じ規則で決める。
+
+- `ポインタ ± 整数` と `整数 + ポインタ` はポインタ型で、整数の型は `tiny` から `ulong`、`isize`、`usize` のどれでもよい
+- `ポインタ - ポインタ` は `long` で、値は要素数の差になる
+
+添字とオフセットの整数は、型の符号に応じて64bitへ広げる（`widenIndexToI64`）。
+
+- 符号なしの型（`utiny`、`ushort`、`uint`、`char` など）は `zext`（`%idx_zext`）
+- 符号付きの型は `sext`（`%idx_ext`）
+
+```cm
+utiny at_code(utiny* table, utiny code) {
+    return *(table + code);
+}
+
+long distance(int* last, int* first) {
+    return last - first;
+}
+
+int* second_row(int** rows) {
+    return rows[1];
+}
+```
+
+```llvm
+define i8 @at_code(ptr nocapture readonly %arg0, i8 %arg1) local_unnamed_addr #0 {
+entry:
+  %idx_zext = zext i8 %arg1 to i64
+  %ptr_add = getelementptr i8, ptr %arg0, i64 %idx_zext
+  %field_load = load i8, ptr %ptr_add, align 1
+  ret i8 %field_load
+}
+
+define i64 @distance(ptr %arg0, ptr %arg1) local_unnamed_addr #1 {
+entry:
+  %ptr_to_int = ptrtoint ptr %arg0 to i64
+  %ptr_to_int2 = ptrtoint ptr %arg1 to i64
+  %ptr_diff = sub i64 %ptr_to_int, %ptr_to_int2
+  %ptr_diff_elems = sdiv i64 %ptr_diff, 4
+  ret i64 %ptr_diff_elems
+}
+
+define ptr @second_row(ptr nocapture readonly %arg0) local_unnamed_addr #0 {
+entry:
+  %ptr_elem = getelementptr ptr, ptr %arg0, i64 1
+  %field_load = load ptr, ptr %ptr_elem, align 8
+  ret ptr %field_load
+}
+```
+
+ポインタどうしの差はバイト単位の差を要素サイズで `sdiv` する（倍数でない差を `poison` にしないよう `exact` は付けない）。
+刻みの要素サイズは指す先の型のDataLayout上の大きさで、指す先がポインタ（`int**`、`void**`）ならターゲットのポインタの大きさになる。
+MIRの射影の並び `[Deref, Index]` は、`p[i]`（添字の射影に要素の型が付く）と `(*q)[i]`（型が付かない）の2つの意味を持つため、コード生成は `classifyDerefIndex` で区別する。
+
+- `p[i]` は、デリファレンスしたアドレスを指す先の型の刻みで進める（上の `second_row` の `getelementptr ptr`）
+  - `p` が本体で代入しない仮引数で、引数の値（`llvm::Argument`）のまま使われる場合も、ローカル変数から読み出した値の場合と同じ刻みになる
+  - 分類の前は、基底が引数の値だと刻みの型が既定の `i32` のままになり、`long*` の仮引数の `p[i]` が4バイト刻みで別の位置を読んでいた
+- `(*q)[i]` で指す先が固定長配列のものは、その配列の要素の刻みで進める
+- `(*q)[i]` で指す先がポインタのものは、そのポインタを読んでから要素の刻みで進める
 
 ### null比較 `p == null` / `p != null`
 

@@ -1,0 +1,4 @@
+sum=11110
+p[long]=3333 p[ulong]=4444 p[isize]=2222 p[usize]=1111
+pick=3333 total=11110
+&p[long] == &a[2]: true

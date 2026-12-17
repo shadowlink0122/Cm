@@ -663,6 +663,64 @@ TEST_F(MirLoweringTest, ClosureCaptureAggregateIsBorrowedNotDestroyed) {
 }
 
 // ============================================================
+// ポインタ演算の結果型
+// ============================================================
+// MIRの二項演算の結果型は型検査（infer_binary）と同じ規則で決める。
+// 従来は整数の昇格規則で決め直しており、long・ulongを足した結果と整数を左に書いた結果が整数型、ポインタどうしの差がポインタ型になって、コード生成が要素の大きさを掛けず、差も要素数へ割らなかった
+namespace {
+// 関数内の最初の二項演算（指定した演算子）の結果型を返す
+hir::TypePtr first_binary_result_type(const mir::MirFunction& func, mir::MirBinaryOp op) {
+    for (const auto& block : func.basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (!stmt || stmt->kind != mir::MirStatement::Assign) {
+                continue;
+            }
+            const auto* ad = std::get_if<mir::MirStatement::AssignData>(&stmt->data);
+            if (!ad || !ad->rvalue || ad->rvalue->kind != mir::MirRvalue::BinaryOp) {
+                continue;
+            }
+            const auto& bin = std::get<mir::MirRvalue::BinaryOpData>(ad->rvalue->data);
+            if (bin.op == op) {
+                return bin.result_type;
+            }
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+TEST_F(MirLoweringTest, PointerArithmeticResultTypeMatchesTypeChecker) {
+    auto mir = check_and_lower_case("pointer-arith/result-type");
+
+    // ポインタ ± 整数と整数 + ポインタは、整数の型に関係なく long* になる
+    const std::vector<std::pair<std::string, mir::MirBinaryOp>> pointer_results = {
+        {"add_int", mir::MirBinaryOp::Add},      {"add_long", mir::MirBinaryOp::Add},
+        {"add_ulong", mir::MirBinaryOp::Add},    {"sub_long", mir::MirBinaryOp::Sub},
+        {"add_left_int", mir::MirBinaryOp::Add}, {"add_left_ulong", mir::MirBinaryOp::Add},
+    };
+    for (const auto& [name, op] : pointer_results) {
+        const auto* func = find_function(*mir, name);
+        ASSERT_NE(func, nullptr) << name;
+        auto result_type = first_binary_result_type(*func, op);
+        ASSERT_NE(result_type, nullptr) << name;
+        EXPECT_EQ(result_type->kind, hir::TypeKind::Pointer)
+            << name << " の結果型がポインタではありません";
+        ASSERT_NE(result_type->element_type, nullptr) << name;
+        EXPECT_EQ(result_type->element_type->kind, hir::TypeKind::Long) << name;
+    }
+
+    // ポインタどうしの差は要素数の差（long）になる
+    const auto* distance = find_function(*mir, "distance");
+    ASSERT_NE(distance, nullptr);
+    auto diff_type = first_binary_result_type(*distance, mir::MirBinaryOp::Sub);
+    ASSERT_NE(diff_type, nullptr);
+    EXPECT_EQ(diff_type->kind, hir::TypeKind::Long);
+}
+
+// ============================================================
 // 構造体リテラルの未知フィールドの防御
 // ============================================================
 // 定義に無いフィールド名は格納先を名前から引けないため、仮の位置（先頭フィールド）へ書かずにエラー診断として報告する。

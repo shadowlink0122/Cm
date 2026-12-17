@@ -59,6 +59,26 @@ int main() {
 }
 ```
 
+You can also take the address of a function parameter.
+`&x` points to the parameter `x` itself, so writing through that pointer changes `x` (the caller's variable is not changed).
+
+```cm
+void bump(int* p) {
+    *p = *p + 1;
+}
+
+int next(int x) {
+    bump(&x);   // Changes the parameter x
+    return x;   // The passed value + 1
+}
+
+int main() {
+    int n = 5;
+    int m = next(n);  // m is 6, n stays 5
+    return 0;
+}
+```
+
 ## Dereferencing
 
 Use `*` to access the value at the address.
@@ -132,6 +152,57 @@ int main() {
     for (int* iter = arr; iter != end; iter++) {
         println("{*iter}");
     }
+    return 0;
+}
+```
+
+Pointer addition and subtraction always move in whole elements, whatever the integer type is.
+
+- The `n` in `p + n`, `p - n`, and `p[n]` can be any integer type, such as `long`, `ulong`, or `utiny`, not only `int`
+- Values of unsigned integer types are never treated as negative, so a `utiny` of `200` points 200 elements ahead (the same holds for array indexes)
+- `n + p`, with the integer on the left, gives the same address as `p + n`
+- The difference of two pointers, `q - p`, is the number of elements between them (not bytes) as a `long`
+- The same holds for a pointer received as a function parameter, so `p[i]` on a `long*` steps 8 bytes at a time to the `i`-th element
+
+```cm
+// A pointer parameter also moves in whole elements
+long at(long* p, ulong i) {
+    return p[i];
+}
+
+int main() {
+    long[4] a = [10, 20, 30, 40];
+    long* p = &a[0];
+    long* last = &a[3];
+
+    ulong step = 2;
+    long x = *(p + step);  // 30
+    long w = p[step];      // 30 (same as *(p + step))
+    long y = *(1 + p);     // 20
+    long n = last - p;     // 3 (number of elements)
+    long z = at(p, 3);     // 40
+
+    utiny[256] table;
+    table[200] = 7;
+    utiny code = 200;
+    utiny t = table[code];  // 7
+    return 0;
+}
+```
+
+### Pointers to Pointers
+
+Arithmetic and indexing on `T**` step by the size of a pointer (8 bytes on 64-bit targets, 4 bytes on 32-bit targets such as wasm), so they point to the `i`-th pointer.
+
+```cm
+int main() {
+    int a = 10;
+    int b = 20;
+    int*[2] table = [&a, &b];
+    int** pp = &table[0];
+
+    int* second = pp[1];     // &b (same as *(pp + 1))
+    int v = *second;         // 20
     return 0;
 }
 ```
@@ -315,7 +386,7 @@ int main() {
 
 ---
 
-**Last Updated:** 2026-02-10
+**Last Updated:** 2026-12-16
 
 ---
 

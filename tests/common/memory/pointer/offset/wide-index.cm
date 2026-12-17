@@ -1,0 +1,43 @@
+// ポインタの添字（p[i]）にlong・ulong・isize・usizeの変数を使った読み出しを検証する
+// 従来はjsでこれらの値（BigInt）をそのまま位置（Number）へ足し、TypeErrorで異常終了していた
+import std::io::println;
+
+long pick(long* p, long j) {
+    return p[j];
+}
+
+long total(long* p, ulong n) {
+    long sum = 0;
+    for (ulong i = 0; i < n; i++) {
+        sum = sum + p[i];
+    }
+    return sum;
+}
+
+int main() {
+    long[4] a = [1111, 2222, 3333, 4444];
+    long* p = &a[0];
+
+    // ulongのループ変数で読む
+    long sum = 0;
+    for (ulong i = 0; i < 4; i++) {
+        sum = sum + p[i];
+    }
+    println("sum={sum}");
+
+    // リテラルで初期化した変数で読む（最適化で定数に置き換わっても同じ値になる）
+    long j = 2;
+    ulong k = 3;
+    isize s = 1;
+    usize z = 0;
+    println("p[long]={p[j]} p[ulong]={p[k]} p[isize]={p[s]} p[usize]={p[z]}");
+
+    // ポインタ型の仮引数を読む
+    long two = 2;
+    ulong four = 4;
+    println("pick={pick(&a[0], two)} total={total(&a[0], four)}");
+
+    bool same = &p[j] == &a[2];
+    println("&p[long] == &a[2]: {same}");
+    return 0;
+}
