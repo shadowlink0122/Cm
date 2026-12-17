@@ -1,0 +1,13 @@
+// 回帰: 他の実引数で決まったTと要素型が食い違う配列リテラルはコンパイルエラーになる（旧: string[]の位置へint要素の配列が無診断で渡っていた）
+import std::io::println;
+
+<T> int count2(T[] a, T[] b) {
+    return a.len() + b.len();
+}
+
+int main() {
+    string[] words = ["a", "b"];
+    int n = count2(words, [1, 2]);
+    println("n={n}");
+    return 0;
+}

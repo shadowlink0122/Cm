@@ -1,0 +1,16 @@
+import std::io::println;
+import std::io as io;
+
+namespace q {
+    int f(int x) {
+        return x;
+    }
+}
+
+int main() {
+    println("start");
+    nosuch(1);
+    const int r = q::g(2);
+    io::nosuch("x");
+    return r;
+}

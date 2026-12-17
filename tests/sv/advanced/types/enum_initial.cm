@@ -1,0 +1,66 @@
+//! platform: sv
+import std::debug::assert;
+
+// initialブロック・assign文・式で初期化したconstでのenum値の回帰テスト:
+// 型検査を通らないinitialブロックの代入とenum比較、assign文の条件演算子、整数からのasキャストや別のconstで初期化したenum型のconstは、メンバ名・型名キャスト・enum値そのものとの比較で出力されなければiverilog/Verilatorに拒否される。
+// initialブロック内でenum型として宣言したローカル変数も、初期値（省略時はゼロ値のメンバ）・代入・比較を同じ規則で出力する
+
+enum Mode {
+    OFF,
+    SLOW,
+    FAST,
+}
+
+#[input] posedge clk;
+#[input] bool fast = false;
+#[output] uint sel_out = 0;
+
+const Mode FIRST = 1 as Mode;
+const Mode ALIAS = FIRST;
+Mode boot;
+Mode copied;
+Mode from_local;
+uint marker;
+uint local_marker;
+assign Mode sel = fast ? Mode::FAST : ALIAS;
+
+initial {
+    Mode tmp = Mode::SLOW;
+    Mode zero;
+    if (FIRST == Mode::SLOW) {
+        boot = Mode::FAST;
+    } else {
+        boot = Mode::OFF;
+    }
+    copied = boot;
+    if (boot == Mode::FAST) {
+        marker = 7;
+    } else {
+        marker = 1;
+    }
+    tmp = Mode::FAST;
+    if (tmp == Mode::FAST && zero == Mode::OFF) {
+        local_marker = 3;
+    } else {
+        local_marker = 4;
+    }
+    from_local = tmp;
+}
+
+async void tick(posedge clk) {
+    sel_out = sel as uint;
+}
+
+#[test]
+void tb() {
+    step(1);
+    assert(boot == Mode::FAST, "initial if assigns FAST");
+    assert(copied == Mode::FAST, "initial copy keeps the enum value");
+    assert(marker == 7, "initial enum comparison");
+    assert(local_marker == 3, "initial local enum variables");
+    assert(from_local == Mode::FAST, "initial local enum value is copied");
+    assert(sel_out == 1, "fast=0 selects ALIAS (SLOW)");
+    fast = true;
+    step(1);
+    assert(sel_out == 2, "fast=1 selects FAST");
+}

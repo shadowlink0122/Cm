@@ -1,0 +1,14 @@
+C1
+consume 1
+D1
+after consume
+C9
+C2
+absorb 9 <- 2
+D2
+after absorb
+C3
+pass 3
+after pass
+D3
+D9

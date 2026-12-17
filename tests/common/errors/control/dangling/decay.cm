@@ -1,0 +1,14 @@
+// ダングリングポインタ：ローカル固定長配列をポインタへ暗黙変換して返す（先頭要素への参照になる）
+import std::io::println;
+
+int* bad() {
+    int[3] arr;
+    arr[0] = 42;
+    return arr;
+}
+
+int main() {
+    // 呼び出さなくても関数定義の型検査でエラーになる
+    println("not reached");
+    return 0;
+}

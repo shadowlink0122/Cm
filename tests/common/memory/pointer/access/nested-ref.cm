@@ -1,0 +1,64 @@
+import std::io::println;
+// 構造体ポインタの先や配列要素を経由した場所の参照（&self.items[i]・&p->y・&rs[1].id・&m[1][2]）
+// 参照は経由したフィールドや要素を辿った先を指し、参照越しの読み書きが元の値に届く
+struct R {
+    int id;
+}
+
+struct Bag {
+    R[2] items;
+    int n;
+}
+
+impl Bag {
+    int pick(int i) {
+        R* p = &self.items[i];
+        return p->id;
+    }
+
+    void bump(int i) {
+        R* p = &self.items[i];
+        p->id = p->id + 100;
+    }
+}
+
+struct Pair {
+    R x;
+    R y;
+}
+
+struct Outer {
+    Pair p;
+    R z;
+}
+
+int second_of(Pair* p) {
+    R* q = &p->y;
+    return q->id;
+}
+
+void bump_first(Pair* p) {
+    R* q = &p->x;
+    q->id = q->id + 10;
+}
+
+int main() {
+    Bag b = Bag{items: [R{id: 4}, R{id: 5}], n: 2};
+    b.bump(1);
+    println("bag {b.pick(0)} {b.pick(1)}");
+
+    Outer o = Outer{p: Pair{x: R{id: 1}, y: R{id: 2}}, z: R{id: 3}};
+    bump_first(&o.p);
+    println("pair {second_of(&o.p)} {o.p.x.id} {o.z.id}");
+
+    R[2] rs = [R{id: 6}, R{id: 7}];
+    int* q = &rs[1].id;
+    *q = 70;
+    println("elem field {rs[0].id} {rs[1].id}");
+
+    int[3][2] m;
+    int* e = &m[1][2];
+    *e = 9;
+    println("2d {m[1][2]} {m[0][2]}");
+    return 0;
+}

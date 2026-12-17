@@ -1,4 +1,4 @@
-// テスト: small struct(<=16バイト)のポインタ経由implメソッド呼び出し (Bug#10 Derefパス修正)
+// テスト: small struct(<=16バイト)のポインタ経由implメソッド呼び出し ( Derefパス修正)
 // small structは値渡しになるため、ptr->method()で型不整合が発生していた
 
 import std::io::println;

@@ -194,6 +194,9 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
     // MIR → LLVM IR 変換
     // ネイティブ設定を使用
     auto targetConfig = llvm_backend::TargetConfig::getNative();
+    // JITが実際に機械語を生成するデータレイアウトを、IR生成と最適化より前にモジュールへ設定する（nativeのconfigureModuleに相当する）
+    // 未設定のままだとLLVM既定のレイアウト（i64のABIアライメントが4バイト）で構造体の値コピーのmemcpy長やゼロ初期化のmemset長、ポインタ演算の要素サイズが算出され、addIRModuleで適用されるホストのレイアウトのフィールド位置と食い違って値が壊れる
+    targetConfig.dataLayout = jit_->getDataLayout().getStringRepresentation();
     llvm_backend::LLVMContext llvmCtx("jit_module", targetConfig);
     llvm_backend::MIRToLLVM converter(llvmCtx);
     converter.convert(program);
@@ -217,10 +220,8 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
     // モジュールをcloneしてThreadSafeModuleを作成
     auto clonedModule = llvm::CloneModule(llvmModule);
 
-    // LLVM最適化パスを適用
-    optimizeModule(*clonedModule, optLevel);
-
-    // --sanitize=bounds: 静的にサイズが分かるメモリアクセスへ境界チェックを挿入する（違反時は llvm.trap → SIGILL相当で即時停止。ランタイム不要のためJITでも動作する）
+    // --sanitize=bounds: 静的にサイズが分かるメモリアクセスへ境界チェックを挿入する（違反時は llvm.trap → SIGILL相当で即時停止。ランタイム不要のためJITでも動作する）。
+    // 計装は最適化より前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査対象が消えて素通りするため）
     if (sanitizeBounds) {
         llvm::LoopAnalysisManager sanLAM;
         llvm::FunctionAnalysisManager sanFAM;
@@ -236,6 +237,9 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
         sanMPM.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::BoundsCheckingPass()));
         sanMPM.run(*clonedModule, sanMAM);
     }
+
+    // LLVM最適化パスを適用
+    optimizeModule(*clonedModule, optLevel);
 
     auto tsm = llvm::orc::ThreadSafeModule(std::move(clonedModule), *tsContext_);
     if (auto err = jit_->addIRModule(std::move(tsm))) {

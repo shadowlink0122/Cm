@@ -1,0 +1,8 @@
+//! platform: bm
+// //! platform: bm は baremetal と同じくベアメタルの全ターゲットに一致する
+// （#807: 従来は --target=bm と綴りが同じときだけ一致し、--target=baremetal-arm でも失敗していた）
+
+int main() {
+    const int x = 7;
+    return x;
+}

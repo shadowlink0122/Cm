@@ -1,0 +1,14 @@
+// 2段以上深い入れ子のスコープからでも、外側のスコープの変数と同名の変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int v = 1;
+    if (v == 1) {
+        while (v < 2) {
+            int v = 5;
+            println(v);
+            break;
+        }
+    }
+    return 0;
+}

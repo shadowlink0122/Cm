@@ -50,6 +50,31 @@ void print_hello() {
 }
 ```
 
+### Missing return (v0.18.0)
+
+A function with a return value produces a warning when it has a path that reaches the end without a `return`.
+The warning is shown by `cm run` and `cm compile` as well as `cm check` (it is an error under `cm check --strict`).
+
+```cm
+int sign(int x) {
+    if (x > 0) {
+        return 1;
+    }
+    // no return on the x <= 0 path
+}
+// warning: non-void function 'sign' has a path that falls off the end without returning a value
+
+int main() {
+    println("{sign(-1)}");  // 0
+    return 0;
+}
+```
+
+On a path without a `return`, the function returns the zero value of its return type (`0` for `int`, `false` for `bool`, `""` for `string`).
+This is the same zero value as a variable declared without an initializer (see [Variables and Types](variables.html)) and is consistent across all backends.
+Write a `return` on every path so that the function never returns an unintended value.
+A missing return in an `impl` method is not warned about, but the return value is the zero value in the same way.
+
 ---
 
 ## Parameters (Arguments)
@@ -84,6 +109,31 @@ int main() {
     int x = 10;
     increment(&x);
     println("{x}");  // 11 (Changed)
+    return 0;
+}
+```
+
+### Fixed-Size Array Arguments
+
+A fixed-size array argument (such as `int[3]`) is also passed by value, and the whole array is copied.
+Modifying an element in the callee does not change the caller's array (consistent across all backends; js/ts were unified to pass by value in v0.18.0).
+To modify the caller's array, take a pointer parameter (`int*`).
+
+```cm
+void fill_copy(int[3] xs) {
+    xs[0] = 777;  // Modifies the copy (the caller is unaffected)
+}
+
+void fill_ptr(int* xs) {
+    xs[0] = 777;  // Modifies the caller's array through the pointer
+}
+
+int main() {
+    int[3] a = [1, 2, 3];
+    fill_copy(a);
+    println("{a[0]}");  // 1 (Unchanged)
+    fill_ptr(a);
+    println("{a[0]}");  // 777 (Changed)
     return 0;
 }
 ```
@@ -166,6 +216,18 @@ int foo(int x) { return x; }
 ```
 
 Use distinct names per type (e.g. `foo_int` / `foo_double`). Constructors can be overloaded with `overload self(...)` (see [Structs](../types/structs.html)).
+
+### ❌ Defining a function twice with the same signature
+
+Defining a function twice with the same signature is also a compile error (v0.18.0; previously no diagnostic was emitted and the first definition was used).
+
+```cm
+int answer() { return 1; }
+// int answer() { return 2; }
+// error: function 'answer' is already defined (duplicate definition; remove one of them or rename it)
+```
+
+Remove one of the definitions or give it a different name.
 
 ---
 

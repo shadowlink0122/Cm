@@ -32,7 +32,8 @@ entry:
 ```
 
 関数名`add`がそのままシンボル`@add`になり、-O3では呼び出し側にインライン化されて定数`3`へ畳み込まれる一方、外部から参照されうる`@add`の定義自体は残る。
-コード生成内部では引数型サフィックス（`_i`/`_i64`/`_S構造体名`等）を付けた関数ID（`generateFunctionId`、`src/internal/codegen/llvm/core/translate/signature.cpp`）で関数マップを引くが、これは呼び出し解決用の内部キーであり、出力シンボル名には付かない。
+コード生成内部の関数マップのキーもMIRの関数名そのもので、呼び出しは名前が完全に一致する関数へ結び付く（`resolveDirectCallee`、`src/internal/codegen/llvm/core/terminator/invoke.cpp`）。
+実引数の型が仮引数の型と違う場合（`ulong`の仮引数へ`int`のリテラルを渡す等）は、呼び出し先を探し直さずに実引数を仮引数の型へ変換する。
 自由関数の同名オーバーロードは型検査段階で`free-function overloading is not supported`として拒否されるため、シンボル衝突は起きない。
 変換全体の枠組みは[MIR→LLVM IR変換の構造](../../codegen-native/mir-to-llvm.md)を参照。
 
@@ -56,6 +57,8 @@ entry:
 Cm言語仕様上のmainは無引数だが、ホストOS向けコード生成はシグネチャを`i32 (i32 argc, ptr argv)`へ差し替え、プロローグで`cm_args_init`へargc/argvを保存する（`signature.cpp`の`convertFunctionSignature`）。
 保存された引数はCmコードから`std::env::args()`で取得でき、mainの戻り値型はC標準準拠で常に`i32`に固定される。
 mainは関数IDマングリングの対象外で、シンボル名は常に`@main`のままリンカへ渡る。
+ベアメタル（baremetal-arm・baremetal-x86）とUEFIでは差し替えを行わず、`main`のシグネチャは書いたとおりになる。
+baremetal-armではコンパイラが合成する`_start`が`main`を引数なしで呼ぶため、`_start`を定義しないプログラムの仮引数を持つ`main`は型検査でエラーにする（[ベアメタル向け出力の仕様](../../../design/v0.18.0/baremetal-target-output.md)）。
 
 ### スカラ引数と小さな構造体の値渡し
 

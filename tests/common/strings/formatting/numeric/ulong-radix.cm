@@ -1,0 +1,16 @@
+//! platform: !sv
+// ulongの基数・幅・文字指定子を全バックエンドで統一する（wasmは指定子を無視して素の10進だった）
+import std::io::println;
+
+int main() {
+    ulong v = 255 as ulong;
+    ulong big = (0 - 1) as ulong;
+    println("x={v:x}");
+    println("xu={v:X}");
+    println("b={v:b}");
+    println("o={v:o}");
+    println("pad={v:06}");
+    println("bx={big:x}");
+    println("bd={big}");
+    return 0;
+}

@@ -1,0 +1,41 @@
+// dtor持ちの値を内包する集約（破棄グルーを持つ構造体・タグ付きenum・固定長配列）を値キャプチャしたクロージャ（キャプチャは借用でラムダ関数側では破棄しない検証用）
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        self.id = 0;
+    }
+}
+
+struct Pair {
+    Res a;
+    Res b;
+}
+
+enum Slot {
+    Empty,
+    Full(Res)
+}
+
+int main() {
+    Pair p = Pair{a: Res{id: 1}, b: Res{id: 2}};
+    Slot s = Slot::Full(Res{id: 3});
+    Res[2] arr = [Res{id: 4}, Res{id: 5}];
+    int*() f = () => { return p.a.id + arr[1].id; };
+    int*() g = () => {
+        match (s) {
+            Slot::Full(r) => {
+                return r.id;
+            }
+            Slot::Empty => {
+                return 0;
+            }
+        }
+        return 0;
+    };
+    int x = f();
+    int y = g();
+    return x + y;
+}

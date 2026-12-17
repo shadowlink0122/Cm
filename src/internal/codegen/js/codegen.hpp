@@ -62,6 +62,9 @@ class JSCodeGen {
     // インターフェース名のセット（型のチェック用）
     std::unordered_set<std::string> interface_names_;
 
+    // enum定義（ペイロード付きenumのゼロ値をタグ付き表現で作るために参照する。compile中のみ有効）
+    const std::vector<mir::MirEnumPtr>* enum_defs_ = nullptr;
+
     // 使用されたランタイムヘルパー
     std::unordered_set<std::string> used_runtime_helpers_;
     std::unordered_set<mir::LocalId> current_used_locals_;
@@ -104,6 +107,8 @@ class JSCodeGen {
     void emitFunction(const mir::MirFunction& func, const mir::MirProgram& program);
     void emitFunctionSignature(const mir::MirFunction& func);
     void emitFunctionBody(const mir::MirFunction& func, const mir::MirProgram& program);
+    // 固定長配列の仮引数を関数入口で値コピーへ差し替える（呼び出し元の配列と共有しない値渡しの保証）
+    void emitFixedArrayParamCopies(const mir::MirFunction& func);
     void expandRuntimeHelperDependencies(std::unordered_set<std::string>& used) const;
     void collectUsedLocals(const mir::MirFunction& func,
                            std::unordered_set<mir::LocalId>& used) const;
@@ -161,11 +166,19 @@ class JSCodeGen {
     std::string emitLambdaRef(const std::string& funcName, const mir::MirFunction& func,
                               const std::vector<mir::LocalId>& capturedLocals);
     std::string emitPlace(const mir::MirPlace& place, const mir::MirFunction& func);
+    // 参照（&place）の基底式: 最後の射影の手前までを辿った式を返し、base_typeにその位置の型を設定する（最後の射影は呼び出し側がキー・添字にする）
+    std::string emitRefBase(const mir::MirPlace& place, const mir::MirFunction& func,
+                            hir::TypePtr& base_type);
+    // 添字ローカルの式（インライン化された値があればそれを使う）
+    std::string emitIndexLocal(mir::LocalId index_local, const mir::MirFunction& func);
     std::string emitConstant(const mir::MirConstant& constant);
 
     // 型解決ヘルパー
     hir::TypePtr getPlaceType(const mir::MirPlace& place, const mir::MirFunction& func);
     hir::TypePtr getOperandType(const mir::MirOperand& operand, const mir::MirFunction& func);
+    // 書式化関数へ渡す浮動小数の値を静的型でタグ付けする（float系は{__f32: v}、double系は{__f64: v}）
+    std::string tagFormatFloatArg(const mir::MirOperand& arg, const mir::MirFunction& func,
+                                  const std::string& argStr);
 
     // 構造体の実引数を値渡しとしてクローンすべきか（H3: LLVM系との値セマンティクス統一）。
     // implメソッドのself（__入り関数の第1引数）と仮想ディスパッチのレシーバは
@@ -177,6 +190,9 @@ class JSCodeGen {
     // 演算子
     std::string emitBinaryOp(mir::MirBinaryOp op);
     std::string emitUnaryOp(mir::MirUnaryOp op);
+    // 単項演算の式を組み立てる（整数のNeg/BitNotは被演算子の型幅で2の補数ラップする）
+    std::string emitUnaryExpr(mir::MirUnaryOp op, const std::string& operand,
+                              const hir::TypePtr& operand_type);
 
     // ヘルパー: ローカル変数名を生成（IDサフィックス付き）
     std::string getLocalVarName(const mir::MirFunction& func, mir::LocalId localId);
@@ -201,8 +217,38 @@ class JSCodeGen {
     // 構造体のデフォルト値生成（ネストフィールド対応）
     std::string getStructDefaultValue(const hir::Type& type) const;
 
+    // スライス要素のゼロ値式（範囲外の要素ポインタが指す代替要素に使う）。
+    // ユニオンとペイロード付きenumはLLVM系のゼロ埋めメモリ（タグ0の変種・ペイロード0）と同じ値をタグ付き表現で作る
+    std::string sliceElemZeroValue(const hir::TypePtr& type) const;
+
+    // 要素ポインタ取得（cm_slice_elem_ptr_for_load / cm_slice_elem_ptr_for_store）の第3引数（静的な要素サイズ）を、宛先の要素型のゼロ値を作るサンクへ置き換える
+    void attachSliceElemZeroThunk(const std::string& funcName,
+                                  const mir::MirTerminator::CallData& data,
+                                  const mir::MirFunction& func,
+                                  std::vector<std::string>& args) const;
+
     // 構造体型からMirStruct定義を解決する（名前直引き→ジェネリックは$正準キーで再検索）
     const mir::MirStruct* findStructDef(const hir::Type& type) const;
+
+    // インターフェース値（{data, vtable}のfatオブジェクト）の型か。HIRはinterface型をStructとして報告することがあるため名前でも判定する
+    bool isInterfaceValueType(const hir::TypePtr& type) const;
+    // 値として（ポインタ・スライスを介さずに）インターフェース値を含む型か（固定長配列の要素・構造体フィールドを再帰で辿る）
+    bool typeHoldsInterfaceValue(const hir::TypePtr& type,
+                                 std::unordered_set<std::string>& visiting) const;
+
+    // 構造体コピーの型駆動ヘルパー: スライスは参照共有・固定長配列は深複製・ネスト構造体は専用ヘルパーへ再帰・インターフェース値はdataを共有する浅いコピー
+    std::string structCopyHelperName(const mir::MirStruct& st) const;
+    std::string structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
+                                  std::vector<const mir::MirStruct*>* discover = nullptr,
+                                  std::unordered_set<std::string>* seen = nullptr) const;
+    std::string buildStructCopyHelpers() const;
+    // 集約値を格納先（スライス要素・ユニオンのペイロード・interfaceのbox）へ値コピーする式（ネイティブのmemcpy格納に相当）。
+    // interface値（fat pointer）と外部JSオブジェクトは参照のまま、それ以外はstructCopyExprForの型駆動コピーに委ねる
+    std::string storedValueCopyExpr(const hir::TypePtr& type, const std::string& expr) const;
+    // スライスへの集約格納ビルトイン（cm_slice_push_blob / cm_slice_push_slice）の値引数を格納する値の式へ変換する。
+    // 対象外の呼び出しはargStrをそのまま返す
+    std::string sliceStoreValueExpr(const std::string& funcName, const mir::MirOperand& arg,
+                                    const std::string& argStr, const mir::MirFunction& func);
 
     // ユニオンtypedef名（IU等）を実体のユニオン型へ解決する（変種を引けない名前のままではタグ計算が-1になる）。
     // 既に変種を持つ型・typedefでない型はそのまま返す

@@ -246,6 +246,7 @@ set(CM_AST_SOURCES
     src/internal/syntax/ast/typekey.cpp
     src/internal/syntax/ast/convkind.cpp
     src/internal/syntax/ast/nested.cpp
+    src/internal/syntax/ast/derivable.cpp
 )
 # メッセージi18nカタログ本文テーブル（i18n::msg/msgf を使うターゲットは必ずリンクする）
 # 型検査（cm本体と回帰テストターゲットで共有。型情報に依存するMIR loweringの検証に必要）
@@ -257,6 +258,7 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/decl/dispatch.cpp
     src/internal/types/checking/decl/attributes.cpp
     src/internal/types/checking/decl/impl.cpp
+    src/internal/types/checking/decl/conformance.cpp
     src/internal/types/checking/decl/typedecl.cpp
     src/internal/types/checking/decl/function.cpp
     src/internal/types/checking/stmt.cpp
@@ -264,14 +266,17 @@ set(CM_TYPECHECK_SOURCES
     src/internal/types/checking/expr/operator.cpp
     src/internal/types/checking/expr/match.cpp
     src/internal/types/checking/expr/lambda.cpp
+    src/internal/types/checking/expr/cast.cpp
     src/internal/types/checking/call/function.cpp
     src/internal/types/checking/call/method.cpp
     src/internal/types/checking/generic/infer.cpp
+    src/internal/types/checking/generic/binding.cpp
     src/internal/types/checking/generic/bounds.cpp
     src/internal/types/checking/auto_impl.cpp
     src/internal/types/checking/utils/compat.cpp
     src/internal/types/checking/utils/conversion.cpp
     src/internal/types/checking/utils/ownership.cpp
+    src/internal/types/checking/utils/lifetime.cpp
     src/internal/types/checking/utils/interp.cpp
     src/internal/types/checking/utils/diagnostics.cpp
     src/internal/types/checking/utils/naming.cpp
@@ -295,6 +300,7 @@ set(CM_PARSER_SOURCES
 )
 set(CM_HIR_LOWERING_SOURCES
     src/internal/hir/lowering/impl.cpp
+    src/internal/hir/lowering/ctor.cpp
     src/internal/hir/lowering/decl.cpp
     src/internal/hir/lowering/stmt.cpp
     src/internal/hir/lowering/expr/dispatch.cpp
@@ -316,12 +322,18 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/auto_impl/compare.cpp
     src/internal/mir/lowering/auto_impl/css.cpp
     src/internal/mir/lowering/auto_impl/debug.cpp
+    src/internal/mir/lowering/drop/glue.cpp
+    src/internal/mir/lowering/drop/overwrite.cpp
+    src/internal/mir/lowering/drop/synth.cpp
+    src/internal/mir/lowering/global/runtime.cpp
+    src/internal/mir/lowering/global/static.cpp
     src/internal/mir/lowering/impl.cpp
     src/internal/mir/lowering/mono/scan.cpp
     src/internal/mir/lowering/mono/specialize.cpp
     src/internal/mir/lowering/mono/canonicalize.cpp
     src/internal/mir/lowering/mono/rewrite.cpp
     src/internal/mir/lowering/mono/driver.cpp
+    src/internal/mir/lowering/mono/ownership.cpp
     src/internal/mir/lowering/mono/typeinfo.cpp
     src/internal/mir/lowering/mono/internal.cpp
     src/internal/mir/lowering/mono/structs.cpp
@@ -334,6 +346,7 @@ set(CM_MIR_SOURCES
     src/internal/mir/lowering/stmt/scope.cpp
     src/internal/mir/lowering/stmt/temp_drop.cpp
     src/internal/mir/lowering/stmt/asm.cpp
+    src/internal/mir/lowering/iface/ownership.cpp
     src/internal/mir/lowering/expr.cpp
     src/internal/mir/lowering/expr/basic.cpp
     src/internal/mir/lowering/expr/access.cpp
@@ -456,6 +469,7 @@ list(APPEND CM_SOURCES
     src/internal/codegen/sv/codegen/expr.cpp
     src/internal/codegen/sv/codegen/stmt.cpp
     src/internal/codegen/sv/codegen/control.cpp
+    src/internal/codegen/sv/codegen/enum.cpp
     src/internal/codegen/sv/analyze.cpp
     src/internal/codegen/sv/analyze/globals.cpp
     src/internal/codegen/sv/analyze/ports.cpp
@@ -472,13 +486,15 @@ list(APPEND CM_SOURCES
 
 # Add LLVM sources if enabled
 if(CM_USE_LLVM)
-    list(APPEND CM_SOURCES
+    # LLVMコード生成（MIR→LLVM IR→オブジェクト）。cm本体とLLVMコード生成の回帰テストで共有する
+    set(CM_LLVM_CODEGEN_SOURCES
         # Common codegen
         src/internal/codegen/common/type_converter.cpp
         src/internal/codegen/common/runtime/functions.cpp
         # LLVM core (shared between native and wasm)
         src/internal/codegen/llvm/core/context.cpp
         src/internal/codegen/llvm/core/mir_to_llvm.cpp
+        src/internal/codegen/llvm/core/translate/global.cpp
         src/internal/codegen/llvm/core/translate/program.cpp
         src/internal/codegen/llvm/core/translate/signature.cpp
         src/internal/codegen/llvm/core/translate/function.cpp
@@ -499,6 +515,7 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/core/runtime/builtins.cpp
         src/internal/codegen/llvm/core/runtime/system.cpp
         src/internal/codegen/llvm/core/intrinsics.cpp
+        src/internal/codegen/llvm/core/abi/extension.cpp
         # LLVM optimizations
         src/internal/codegen/llvm/optimizations/optimization_manager.cpp
         src/internal/codegen/llvm/optimizations/peephole/peephole_optimizer.cpp
@@ -512,6 +529,9 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/native/codegen/link.cpp
         src/internal/codegen/llvm/native/target.cpp
         src/internal/codegen/llvm/native/loop_detector.cpp
+    )
+    list(APPEND CM_SOURCES
+        ${CM_LLVM_CODEGEN_SOURCES}
         # JIT backend
         src/internal/codegen/llvm/jit/jit_engine.cpp
         # std バッキング実装（C/C++/Obj-C++）
@@ -653,6 +673,7 @@ if(CM_USE_LLVM)
                 ${CMAKE_SOURCE_DIR}/src/internal/codegen/llvm/native/runtime/slice.c
                 ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/slice_core.inc
                 ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/hof_core.inc
+                ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/format/spec.inc
             COMMENT "Building Cm core runtime library (${LLVM_HOST_TARGET})"
         )
 
@@ -683,6 +704,7 @@ if(CM_USE_LLVM)
                     ${CMAKE_SOURCE_DIR}/src/internal/codegen/llvm/wasm/runtime/slice.c
                 ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/slice_core.inc
                 ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/hof_core.inc
+                ${CMAKE_SOURCE_DIR}/src/internal/codegen/common/runtime/format/spec.inc
                 COMMENT "Building Cm WASM runtime library (wasm32-wasi)"
             )
             add_custom_target(cm_runtime_wasm ALL DEPENDS ${CM_RUNTIME_WASM_OUTPUT})
@@ -846,6 +868,23 @@ if(BUILD_TESTING)
         target_link_libraries(narrowing_diag_test gtest_main cm_frontend)
         gtest_discover_tests(narrowing_diag_test PROPERTIES LABELS "regression")
 
+        # Integration tests - ラムダのキャプチャ解析（補間・match走査と宣言位置を考慮したシャドーイング）
+        # （Cmプログラムを tests/regression/cases/lambda_capture/ から読み込む）
+        add_executable(lambda_capture_test
+            tests/regression/lambda_capture_test.cpp
+            ${CM_LEXER_SOURCES}
+            ${CM_AST_SOURCES}
+            ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
+            ${CM_I18N_SOURCES}
+        )
+        set_target_properties(lambda_capture_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_compile_definitions(lambda_capture_test PRIVATE
+            CM_LAMBDA_CAPTURE_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/lambda_capture")
+        target_include_directories(lambda_capture_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+        target_link_libraries(lambda_capture_test gtest_main cm_frontend)
+        gtest_discover_tests(lambda_capture_test PROPERTIES LABELS "regression")
+
         # Integration tests - dtor持ち構造体の暗黙コピー診断（二重解放ハザードの言語側対策）
         # （Cmプログラムを tests/regression/cases/dtor_copy_diag/ から読み込む）
         add_executable(dtor_copy_diag_test
@@ -882,6 +921,61 @@ if(BUILD_TESTING)
         target_link_libraries(mir_lowering_test gtest_main cm_frontend)
         gtest_discover_tests(mir_lowering_test PROPERTIES LABELS "regression")
 
+        # Integration tests - グローバル変数の初期化子（静的な初期値と実行時の初期化関数）
+        # （Cmプログラムを tests/regression/cases/global/ から読み込む）
+        add_executable(global_init_test
+            tests/regression/global/init_test.cpp
+            ${CM_LEXER_SOURCES}
+            ${CM_AST_SOURCES}
+            ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
+            ${CM_HIR_LOWERING_SOURCES}
+            ${CM_MIR_SOURCES}
+            ${CM_I18N_SOURCES}
+            # importを含むケースをcmコマンドと同じモジュールグラフで連結する
+            src/internal/preprocessor/import/setup.cpp
+            src/internal/preprocessor/module_resolve.cpp
+            src/internal/preprocessor/conditional.cpp
+            src/internal/module/resolver.cpp
+            src/internal/module/graph.cpp
+            src/internal/base/source/location.cpp
+        )
+        set_target_properties(global_init_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_compile_definitions(global_init_test PRIVATE
+            CM_GLOBAL_INIT_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/global")
+        target_include_directories(global_init_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+        target_link_libraries(global_init_test gtest_main cm_frontend)
+        gtest_discover_tests(global_init_test PROPERTIES LABELS "regression")
+
+        # Integration tests - グローバル変数の初期化子のLLVM IR（UEFIのデータ領域の初期値と入口からの初期化関数の呼び出し）
+        # （Cmプログラムを tests/regression/cases/global/ から読み込む）
+        if(CM_USE_LLVM)
+            add_executable(global_codegen_test
+                tests/regression/global/codegen_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(global_codegen_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(global_codegen_test PRIVATE
+                CM_GLOBAL_INIT_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/global")
+            target_include_directories(global_codegen_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(global_codegen_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(global_codegen_test PROPERTIES LABELS "regression")
+        endif()
+
         # Integration tests - MIR Optimization
         # （Cmプログラムを tests/regression/cases/mir_optimization/ から読み込む）
         add_executable(mir_optimization_test
@@ -899,6 +993,35 @@ if(BUILD_TESTING)
         target_include_directories(mir_optimization_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(mir_optimization_test gtest_main cm_frontend)
         gtest_discover_tests(mir_optimization_test PROPERTIES LABELS "regression")
+
+        # Regression tests - LLVMコード生成の関数呼び出し（呼び出し先の解決とC ABIの整数の拡張属性）
+        # （Cmプログラムを tests/regression/cases/llvm/ から読み込み、LLVM IRまで変換して検査する）
+        if(CM_USE_LLVM)
+            add_executable(llvm_call_test
+                tests/regression/llvm/call_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(llvm_call_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(llvm_call_test PRIVATE
+                CM_LLVM_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/llvm")
+            target_include_directories(llvm_call_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(llvm_call_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(llvm_call_test PROPERTIES LABELS "regression")
+        endif()
 
         # Integration tests - SV Codegen
         add_executable(sv_codegen_test
@@ -918,6 +1041,7 @@ if(BUILD_TESTING)
             src/internal/codegen/sv/codegen/expr.cpp
             src/internal/codegen/sv/codegen/stmt.cpp
             src/internal/codegen/sv/codegen/control.cpp
+            src/internal/codegen/sv/codegen/enum.cpp
             src/internal/codegen/sv/analyze.cpp
             src/internal/codegen/sv/analyze/globals.cpp
             src/internal/codegen/sv/analyze/ports.cpp
@@ -937,6 +1061,35 @@ if(BUILD_TESTING)
         target_include_directories(sv_codegen_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(sv_codegen_test gtest_main cm_frontend)
         gtest_discover_tests(sv_codegen_test PROPERTIES LABELS "regression")
+
+        # Regression tests - ベアメタル向けLLVMコード生成（レッドゾーン・スタートアップコード・リンカスクリプトの雛形・mainの仮引数の検査）
+        # （Cmプログラムを tests/regression/cases/baremetal/ から読み込む）
+        if(CM_USE_LLVM)
+            add_executable(baremetal_codegen_test
+                tests/regression/baremetal/codegen_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(baremetal_codegen_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(baremetal_codegen_test PRIVATE
+                CM_BAREMETAL_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/baremetal")
+            target_include_directories(baremetal_codegen_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(baremetal_codegen_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(baremetal_codegen_test PROPERTIES LABELS "regression")
+        endif()
 
         # Integration tests - Formatter
         # （Cmプログラムを tests/regression/cases/formatter/ から読み込む）
@@ -986,6 +1139,16 @@ if(BUILD_TESTING)
         target_link_libraries(naming_rules_test gtest_main)
         gtest_discover_tests(naming_rules_test PROPERTIES LABELS "unit")
 
+        # Unit tests - コンパイルターゲットの名前の表と条件判定（--target の別名・//! platform:・#[target(...)]。ヘッダーのみ）
+        add_executable(target_test
+            tests/unit/base/target/name_test.cpp
+            tests/unit/base/target/condition_test.cpp
+        )
+        set_target_properties(target_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(target_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(target_test gtest_main)
+        gtest_discover_tests(target_test PROPERTIES LABELS "unit")
+
         # Unit tests - 型キー可逆エンコーディング（単相化の型同一性。C7/C8/C9）
         add_executable(typekey_test
             tests/unit/typekey_test.cpp
@@ -1003,16 +1166,22 @@ if(BUILD_TESTING)
             ${CM_LEXER_SOURCES}
             ${CM_AST_SOURCES}
             ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
             ${CM_I18N_SOURCES}
         )
         set_target_properties(derive_expansion_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        # 型検査だけの経路と展開後の経路の判定一致を検証するCmソースを tests/regression/cases/derive_expansion/ から読み込む
+        target_compile_definitions(derive_expansion_test PRIVATE
+            CM_DERIVE_EXPANSION_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/derive_expansion")
         target_include_directories(derive_expansion_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
-        target_link_libraries(derive_expansion_test gtest_main)
+        target_link_libraries(derive_expansion_test gtest_main cm_frontend)
         gtest_discover_tests(derive_expansion_test PROPERTIES LABELS "regression")
 
         # Unit tests - レイアウト問い合わせAPI（layout-query-unification。スライス格納/配列実ストライドの2意味論）
+        # find_tagged_enum_defが特殊化基底名の照合でtypekeyを参照するためAST基盤ソースをリンクする
         add_executable(layout_test
             tests/unit/layout_test.cpp
+            ${CM_AST_SOURCES}
         )
         set_target_properties(layout_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
         target_include_directories(layout_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
@@ -1065,6 +1234,39 @@ if(BUILD_TESTING)
         target_include_directories(mir_pass_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(mir_pass_test gtest_main cm_frontend)
         gtest_discover_tests(mir_pass_test PROPERTIES LABELS "unit")
+
+        # Unit tests - C ABIの境界でint未満の整数を拡張する属性の規則（abi/extension.cpp）
+        if(CM_USE_LLVM)
+            add_executable(llvm_abi_extension_test
+                tests/unit/codegen/llvm/abi/extension_test.cpp
+                src/internal/codegen/llvm/core/abi/extension.cpp
+            )
+            set_target_properties(llvm_abi_extension_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_include_directories(llvm_abi_extension_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+            target_link_libraries(llvm_abi_extension_test gtest_main cm_llvm_backend)
+            gtest_discover_tests(llvm_abi_extension_test PROPERTIES LABELS "unit")
+        endif()
+
+        # Unit tests - JSコード生成の出力器JSEmitter（ヘッダーのみのため、テスト本体だけをビルドする）
+        add_executable(js_emitter_test
+            tests/unit/codegen/js/emitter_test.cpp
+        )
+        set_target_properties(js_emitter_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(js_emitter_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(js_emitter_test gtest_main)
+        gtest_discover_tests(js_emitter_test PROPERTIES LABELS "unit")
+
+        # Unit tests - MIRプリンターのグローバル変数の初期値のシリアライズ（モジュール分割コンパイルのキャッシュキー用）
+        add_executable(mir_printer_test
+            tests/unit/mir/printer_test.cpp
+            src/internal/mir/printer.cpp
+            src/internal/mir/nodes.cpp
+            ${CM_AST_SOURCES}
+        )
+        set_target_properties(mir_printer_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(mir_printer_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(mir_printer_test gtest_main)
+        gtest_discover_tests(mir_printer_test PROPERTIES LABELS "unit")
 
         # Integration tests - MIR Interpreter (disabled until MirBuilder is implemented)
         # add_executable(mir_interpreter_test

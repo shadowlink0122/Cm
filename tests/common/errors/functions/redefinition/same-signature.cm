@@ -1,0 +1,15 @@
+// 同一シグネチャの同名関数の重複定義はエラー（2つ目の定義を黙って無視せず診断する）
+import std::io::println;
+
+int pick() {
+    return 1;
+}
+
+int pick() {
+    return 2;
+}
+
+int main() {
+    println("pick={pick()}");
+    return 0;
+}

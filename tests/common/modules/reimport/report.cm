@@ -1,0 +1,8 @@
+// counter をmodule形importするヘルパーモジュール（main.cm からも同じモジュールをimportする）
+module report;
+
+import ./counter;
+
+export int total() {
+    return counter::base() + 2;
+}

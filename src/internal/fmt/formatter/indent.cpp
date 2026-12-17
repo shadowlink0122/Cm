@@ -114,19 +114,33 @@ std::string Formatter::normalize_indentation(const std::string& code, size_t& ch
             continue;
         }
 
-        // 閉じブレース/ブラケット/丸括弧で始まる行は先にデクリメント
+        // 行頭に連続する閉じ括弧は種類を問わず全てを先にデクリメントする。
+        // 従来は各種類の1文字目しか数えず、`));` のような行で2つ目以降の閉じ括弧が
+        // どこでもカウントされないまま残り、以降の行が恒久的に1段深くなる（再整形のたびに
+        // インデントが発散する）バグがあった
+        size_t leading_closers = 0;
+        while (leading_closers < content.size()) {
+            const char c0 = content[leading_closers];
+            if (c0 == '}') {
+                if (brace_depth > 0) {
+                    brace_depth--;
+                }
+            } else if (c0 == ']') {
+                if (bracket_depth > 0) {
+                    bracket_depth--;
+                }
+            } else if (c0 == ')') {
+                if (paren_depth > 0) {
+                    paren_depth--;
+                }
+            } else {
+                break;
+            }
+            ++leading_closers;
+        }
         bool starts_with_close = (!content.empty() && content[0] == '}');
         bool starts_with_bracket_close = (!content.empty() && content[0] == ']');
         bool starts_with_paren_close = (!content.empty() && content[0] == ')');
-        if (starts_with_close && brace_depth > 0) {
-            brace_depth--;
-        }
-        if (starts_with_bracket_close && bracket_depth > 0) {
-            bracket_depth--;
-        }
-        if (starts_with_paren_close && paren_depth > 0) {
-            paren_depth--;
-        }
 
         // 条件付きコンパイルディレクティブの判定（ブロック内容を1段インデントする。#ifdef/#else/#end自体は外側の深さで出力）
         bool is_cond_open = (content.rfind("#ifdef", 0) == 0 || content.rfind("#ifndef", 0) == 0);
@@ -244,22 +258,20 @@ std::string Formatter::normalize_indentation(const std::string& code, size_t& ch
             if (!in_string && !in_char && !in_comment) {
                 if (c == '{') {
                     brace_depth++;
-                } else if (c == '}' && !starts_with_close) {
-                    // 行頭の } は既にデクリメント済み
+                } else if (c == '}' && i >= leading_closers) {
+                    // 行頭の連続閉じ括弧は既にデクリメント済み
                     if (brace_depth > 0) {
                         brace_depth--;
                     }
                 } else if (c == '[') {
                     bracket_depth++;
-                } else if (c == ']' && !starts_with_bracket_close) {
-                    // 行頭の ] は既にデクリメント済み
+                } else if (c == ']' && i >= leading_closers) {
                     if (bracket_depth > 0) {
                         bracket_depth--;
                     }
                 } else if (c == '(') {
                     paren_depth++;
-                } else if (c == ')' && !starts_with_paren_close) {
-                    // 行頭の ) は既にデクリメント済み
+                } else if (c == ')' && i >= leading_closers) {
                     if (paren_depth > 0) {
                         paren_depth--;
                     }

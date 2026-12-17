@@ -1,0 +1,16 @@
+//! platform: sv
+//! test: x=100000, y=100000 -> p=1410065408, pw=10000000000
+
+// int×intの積がint幅（32bitラップ）で評価されてからlong出力へ代入される回帰。
+// 従来はスプライスで64bit出力ポートの文脈幅が積へ広がり、ラップせず10000000000が出ていた。
+// 明示的にas longで拡幅してから掛けた積（pw）は64bit評価で正しい値になる
+
+#[input]  int x = 0;
+#[input]  int y = 0;
+#[output] long p = 0;
+#[output] long pw = 0;
+
+void calc() {
+    p = x * y;
+    pw = (x as long) * (y as long);
+}

@@ -1,0 +1,9 @@
+// hoistプリパスが走らない三項演算子の分岐内の補間だけが外側変数を参照するラムダ
+int main() {
+    int x = 42;
+    bool b = true;
+    string*() f = () => {
+        return b ? "y={x}" : "n";
+    };
+    return 0;
+}

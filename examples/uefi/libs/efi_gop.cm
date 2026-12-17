@@ -2,7 +2,7 @@
 // libs::efi_gop - UEFI Graphics Output Protocol (GOP) 初期化
 // BootServicesのLocateProtocolでGOPを取得し、フレームバッファ情報を提供
 // 注意: ASM内ではvolatileレジスタ(R10,R11,RAX,RCX,RDX,R8,R9)のみ使用
-// 注意: UEFIバイナリのグローバル変数への書き込みは動作しないため、全情報はcallerのローカル変数（ポインタ経由）で受け渡す
+// フレームバッファ情報はグローバル変数に置かず、callerのローカル変数へポインタ経由で書き込んで返す
 
 import ./efi_core;
 import ./efi_text;

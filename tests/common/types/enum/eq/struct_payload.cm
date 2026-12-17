@@ -1,0 +1,22 @@
+import std::io::println;
+
+// 構造体ペイロードenumの==はフィールド毎の内容比較（stringフィールド含む）。PODのみの構造体ペイロードも同時に確認
+struct Named { int id; string name; }
+struct P { int x; int y; }
+enum E { Non, Nm(Named), Pt(P) }
+
+int main() {
+    string s1 = "ab" + "c";
+    string s2 = "a" + "bc";
+    E m = E::Nm(Named { id: 1, name: s1 });
+    E n = E::Nm(Named { id: 1, name: s2 });
+    E o = E::Nm(Named { id: 2, name: s1 });
+    println("named={m == n},{m == o}");
+
+    E p1 = E::Pt(P { x: 1, y: 2 });
+    E p2 = E::Pt(P { x: 1, y: 2 });
+    E p3 = E::Pt(P { x: 1, y: 3 });
+    println("pt={p1 == p2},{p1 == p3}");
+    println("mix={m == p1},{m == (E::Non as E)}");
+    return 0;
+}

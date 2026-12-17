@@ -28,7 +28,13 @@ int d = abs(-42);            // 42
 | `min<T>(a, b)` | ジェネリック | 小さい方を返す |
 | `max<T>(a, b)` | ジェネリック | 大きい方を返す |
 | `clamp<T>(val, min, max)` | ジェネリック | 値を範囲内に制限 |
-| `abs(x)` | int/long/float/double | 絶対値 |
+| `abs<T: Ord + Neg>(x)` | ジェネリック（数値型） | 絶対値 |
+
+`abs` は `<T: Ord + Neg> T abs(T x)` と宣言されたジェネリック関数で、引数と同じ型の値を返します。
+
+- 使える型は、整数型（`tiny`/`short`/`int`/`long` と符号なしの `utiny`/`ushort`/`uint`/`ulong`）と浮動小数点型（`float`/`double`）です。
+- `string` や `bool` などの数値でない型を渡すと、`Type 'string' does not satisfy constraint 'Ord + Neg' for type parameter 'T' in function 'abs'` というコンパイルエラーになります。
+- `isize`/`usize`/`ufloat`/`udouble` は境界 `Ord` を満たさないため、同じエラーになります。
 
 ---
 
@@ -51,7 +57,7 @@ u8 byte = 255;
 | `i32` / `u32` | `int` / `uint` | 4バイト |
 | `i64` / `u64` | `long` / `ulong` | 8バイト |
 | `f32` / `f64` | `float` / `double` | 4/8バイト |
-| `usize` / `isize` | `uint` / `int` | プラットフォーム依存 |
+| `usize` / `isize` | 言語組み込みの型（importは不要） | プラットフォーム依存 |
 
 ---
 
@@ -60,10 +66,12 @@ u8 byte = 255;
 プログラムを異常終了させます。
 
 ```cm
-import std::core::panic;
+import std::debug::panic;
 
 panic("unreachable code");  // メッセージを出力して終了
 ```
+
+`panic` は `std::debug` からimportします（`std::core::panic` は、jitで実行するとシンボルを解決できずに失敗します）。
 
 ---
 

@@ -1,0 +1,24 @@
+// ペイロード付きバリアントの裸名（Opt::Some）をreturnするとコンパイルエラーになる
+// 従来は無診断で受理され、ペイロードが0のSomeを返していた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+Opt make() {
+    return Opt::Some;
+}
+
+int main() {
+    println("{value_or(make(), 1)}");
+    return 0;
+}

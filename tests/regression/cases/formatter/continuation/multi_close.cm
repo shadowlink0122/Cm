@@ -1,0 +1,15 @@
+// 行頭の連続閉じ括弧（`));`）の後で以降の行のインデントが深くならないこと
+int helper(int v) {
+    return v;
+}
+
+int outer(int v) {
+    return helper(
+        helper(
+            v
+    ));
+}
+
+int after() {
+    return 1;
+}

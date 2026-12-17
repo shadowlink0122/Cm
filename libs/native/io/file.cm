@@ -9,7 +9,8 @@ module native.io.file;
 use libc {
     long read(int fd, void* buf, long count);
     long write(int fd, void* buf, long count);
-    int open(string path, int flags, int mode);
+    // openはmodeを可変長引数で受け取るCの関数なので...で宣言する（固定3引数の宣言はarm64 Darwinで呼び出し規約が食い違う）
+    int open(string path, int flags, ...);
     int close(int fd);
     long lseek(int fd, long offset, int whence);
     void* malloc(int size);
@@ -36,8 +37,8 @@ use libc {
 
 /// ファイルを読み込み（簡易版、エラー時は空文字列）
 export string read_file(string path) {
-    // O_RDONLY = 0
-    const int fd = open(path, 0, 0);
+    // O_RDONLY = 0（O_CREATを指定しないためmodeは渡さない）
+    const int fd = open(path, 0);
     if (fd < 0) {
         return "";
     }

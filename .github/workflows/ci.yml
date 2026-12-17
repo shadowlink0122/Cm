@@ -21,6 +21,7 @@ concurrency:
 
 env:
   BUILD_TYPE: Debug
+  # LLVMはactions/cacheで保存しない（ubuntuはランナーイメージ導入済みのroot所有の/usr/lib/llvm-17へ非rootのtarが展開できず復元が毎回失敗し、macOSはopt配下のシンボリックリンクしか保存されないため）
   LLVM_VERSION: "17"
 
 jobs:
@@ -152,15 +153,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        id: cache-llvm
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -205,19 +197,19 @@ jobs:
           retention-days: 1
 
   # ========================================
-  # Unit Tests（ビルド共有、matrix並列）
+  # C++テスト（tests/unit の単体テストと tests/regression の回帰テスト。ビルド共有）
+  # build/bin にある全てのgtest（*_test）を実行するので、CMakeLists.txt へ足したテストはワークフローを変えずに対象になる
+  # 回帰テストのケースファイルはcheckoutから読む
   # ========================================
-  unit-test:
-    name: 単体テスト ${{ matrix.test_bin }} (${{ matrix.os }})
+  cpp-test:
+    name: C++テスト (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # コンパイラ単体機能のテスト（tests/unit/。単一ビルドオブジェクト単位）
-        test_bin: [lexer_test, error_test, mir_pass_test]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v7
@@ -228,63 +220,11 @@ jobs:
 
       - run: chmod +x build/bin/* cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
 
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
-
-  # ========================================
-  # C++ Regression Tests（プロセス内でコンパイルパイプラインの段階を通すgtest。
-  # Cmプログラムは tests/regression/cases/ から読み込む）
-  # ========================================
-  cpp-regression-test:
-    name: C++回帰テスト ${{ matrix.test_bin }} (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        # tests/regression/ のgtest（ケースファイルはcheckoutから読む）
-        test_bin:
-          - hir_lowering_test
-          - mir_lowering_test
-          - mir_optimization_test
-          - sv_codegen_test
-          - formatter_test
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x build/bin/* cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
-
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
+      - name: Run all gtest binaries
+        run: scripts/ci/run_gtests.sh build/bin
 
   # ========================================
   # Integration Tests（リリースビルドのcmバイナリに対する機能テスト。
@@ -320,14 +260,6 @@ jobs:
           name: cm-build-${{ matrix.os }}
 
       - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
@@ -391,12 +323,6 @@ jobs:
 
       - run: chmod +x cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-latest
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -412,11 +338,11 @@ jobs:
 
   # ========================================
   # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E
-  # （cm test コマンド / i18nメッセージ / linter機能テスト / サニタイザ）
+  # （cm test コマンド / libsの単体テスト / i18nメッセージ / linter機能テスト / サニタイザ）
   # サニタイザはOS依存が強い（ASan/TSanランタイム・MSanのLinux限定）ため両OSで検証する
   # ========================================
   tooling-test:
-    name: Tooling (cm test / i18n / lint / sanitize / ts) (${{ matrix.os }})
+    name: Tooling (cm test / libs / i18n / lint / sanitize / ts) (${{ matrix.os }})
     needs: build
     strategy:
       fail-fast: false
@@ -433,14 +359,6 @@ jobs:
 
       - run: chmod +x cm 2>/dev/null || true
 
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
@@ -450,6 +368,10 @@ jobs:
 
       - name: Run cm test command E2E
         run: make test-cm-test
+
+      # libsのimport検査と単体テスト（libs/**/*_test.cm）。libmなどOS側のライブラリの実装差で結果が変わりうるため両OSで実行する
+      - name: Run libs tests
+        run: make test-libs
 
       - name: Run i18n message E2E
         run: make test-i18n
@@ -486,12 +408,6 @@ jobs:
           name: cm-build-ubuntu-24.04
 
       - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-latest
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}

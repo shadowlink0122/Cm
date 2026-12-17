@@ -8,6 +8,7 @@
 #include "internal/mir/lowering/mono/monomorphization.hpp"
 #include "internal/mir/lowering/mono/utils.hpp"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <optional>
@@ -35,7 +36,8 @@ std::vector<std::string> Monomorphization::extract_type_args_strings(const hir::
 }
 
 // ジェネリック呼び出しを特殊化呼び出しへ書き換える。
-// スキャンが記録した（呼び出し元, ブロック）サイトへ特殊化シンボル名を直接引き当てる
+// スキャンが記録した（呼び出し元, ブロック）サイトへ特殊化シンボル名を直接引き当てる。
+// 特殊化を今回のパスで生成したか先行パスで生成済みかに依らず、渡された全要求のサイトを同じ規則で書き換える
 void Monomorphization::rewrite_generic_calls(MirProgram& program, const SpecRequests& needed) {
     // 呼び出し元関数名 → MirFunction* の索引
     std::unordered_map<std::string, MirFunction*> func_index;
@@ -45,7 +47,49 @@ void Monomorphization::rewrite_generic_calls(MirProgram& program, const SpecRequ
         }
     }
 
+    // 呼び出し結果ローカルに残る未置換の型パラメータ型（T・T[]）を型引数ツリーへ差し替える。
+    // 残ったままだと後続利用の型解決がptrtointへフォールバックし、値でなくアドレスが流れる
+    auto patch_result_local = [&](MirFunction* caller, const MirTerminator::CallData& call_data,
+                                  const hir::HirFunction* callee,
+                                  const std::vector<hir::TypePtr>& type_args) {
+        if (!callee || !call_data.destination)
+            return;
+        const LocalId dl = call_data.destination->local;
+        if (dl >= caller->locals.size() || !caller->locals[dl].type)
+            return;
+        const hir::TypePtr dtype = caller->locals[dl].type;
+        const auto& gps = callee->generic_params;
+        bool patched = false;
+        for (size_t gi = 0; gi < gps.size() && gi < type_args.size(); ++gi) {
+            if (dtype->name == gps[gi].name) {
+                caller->locals[dl].type = type_args[gi];
+                patched = true;
+                break;
+            }
+            if (dtype->kind == hir::TypeKind::Array && dtype->element_type &&
+                dtype->element_type->name == gps[gi].name) {
+                auto nt = std::make_shared<hir::Type>(*dtype);
+                nt->element_type = type_args[gi];
+                caller->locals[dl].type = nt;
+                patched = true;
+                break;
+            }
+        }
+        // println/print系のディスパッチは単相化前のT型（int既定）で焼き付いているため、パッチしたローカルを引数に取る出力呼び出しを具体型に合わせて選び直す
+        if (patched) {
+            fixup_println_dispatch(caller, dl);
+        }
+    };
+
     for (const auto& [spec_name, req] : needed) {
+        // 総称関数のHIR定義（総称演算子implはHIR関数を持たないためnull）
+        const hir::HirFunction* callee_hir = nullptr;
+        if (hir_funcs) {
+            auto hit = hir_funcs->find(req.generic_name);
+            if (hit != hir_funcs->end()) {
+                callee_hir = hit->second;
+            }
+        }
         for (const auto& [caller_name, block_idx] : req.call_sites) {
             auto fit = func_index.find(caller_name);
             if (fit == func_index.end())
@@ -63,7 +107,56 @@ void Monomorphization::rewrite_generic_calls(MirProgram& program, const SpecRequ
             if (func_name != spec_name) {
                 debug_msg("MONO",
                           "Rewrote call in " + caller_name + ": " + func_name + " -> " + spec_name);
+                // 総称シンボル名そのものの呼び出しは結果ローカルが総称の戻り値型（T等）のまま残り得るため型を補正する
+                const bool from_generic_symbol = func_name == req.generic_name;
                 func_name = spec_name;
+                if (from_generic_symbol) {
+                    patch_result_local(caller, call_data, callee_hir, req.type_args);
+                }
+            }
+            // 特殊化で確定したパラメータ型へ実引数を整合させる。
+            // 初期loweringは総称パラメータ型（V等）しか見えずcoerce_to_expectedのupcastが効かないため、
+            // 具象構造体値をインターフェイスパラメータへ渡す呼び出しはfat pointer構築（iface_upcast）が
+            // 挿入されず、生の具象値がfat pointerとして誤読されクラッシュ・誤ディスパッチになっていた
+            auto sit = func_index.find(spec_name);
+            if (sit == func_index.end())
+                continue;
+            MirFunction* spec_fn = sit->second;
+            const size_t argc = std::min(call_data.args.size(), spec_fn->arg_locals.size());
+            for (size_t ai = 0; ai < argc; ++ai) {
+                auto& arg = call_data.args[ai];
+                if (!arg || (arg->kind != MirOperand::Copy && arg->kind != MirOperand::Move))
+                    continue;
+                const LocalId param_local = spec_fn->arg_locals[ai];
+                if (param_local >= spec_fn->locals.size())
+                    continue;
+                // 自己再帰の呼び出しサイトでは呼び出し元と特殊化が同じ関数で、下のadd_localがlocalsを再確保し得るため参照でなく複製で保持する
+                const hir::TypePtr param_type = spec_fn->locals[param_local].type;
+                if (!param_type || param_type->kind != hir::TypeKind::Struct ||
+                    !is_interface_type(param_type->name))
+                    continue;
+                const auto* place = std::get_if<MirPlace>(&arg->data);
+                if (!place)
+                    continue;
+                hir::TypePtr arg_type;
+                if (!place->projections.empty()) {
+                    arg_type = place->projections.back().result_type;
+                } else if (place->local < caller->locals.size()) {
+                    arg_type = caller->locals[place->local].type;
+                }
+                if (!arg_type || arg_type->kind != hir::TypeKind::Struct ||
+                    arg_type->name.empty() || arg_type->name == param_type->name ||
+                    is_interface_type(arg_type->name))
+                    continue;
+                // 具象値→インターフェイス値のupcast（ペイロードをboxして包む。coerce_to_expectedと同一規約）
+                LocalId fat = caller->add_local("_iface_up", param_type, true, false);
+                block->statements.push_back(MirStatement::assign(
+                    MirPlace{fat}, MirRvalue::iface_upcast(std::move(arg), param_type,
+                                                           arg_type->name, false, true)));
+                arg = MirOperand::copy(MirPlace{fat});
+                debug_msg("MONO", "Inserted iface upcast for arg " + std::to_string(ai) + " (" +
+                                      arg_type->name + " -> " + param_type->name + ") in call to " +
+                                      spec_name);
             }
         }
     }

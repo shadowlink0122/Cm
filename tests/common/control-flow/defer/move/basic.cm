@@ -1,0 +1,29 @@
+// 登録済みのdeferが参照する変数を後からmoveすると、スコープ退出時に走るdeferがmove済みの値を読むため拒否される。
+// 許可するとcallee側でデストラクタが実行された後に、deferが破棄済みの値を読むことになる
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+void sink(R r) {
+    println("sink {r.id}");
+}
+
+int main() {
+    R a(1);
+    defer println("defer sees {a.id}");
+    sink(move a);
+    println("after sink");
+    return 0;
+}

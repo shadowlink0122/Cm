@@ -1,0 +1,4 @@
+fill: 65,66,67
+self: 2 via=3
+struct ptr: 102,3,3
+struct value: 7

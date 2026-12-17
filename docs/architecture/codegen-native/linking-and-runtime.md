@@ -14,15 +14,41 @@
 
 | ターゲット | リンカコマンドの骨格 |
 |---|---|
-| Baremetal (ARM) | `arm-none-eabi-ld -T link.ld <objs> -o <out>` |
+| Baremetal (ARM) | `arm-none-eabi-ld -T link.ld <objs> -o <out>`（CLIからは使われない。下記） |
 | BaremetalUEFI | `lld-link /subsystem:efi_application /entry:efi_main /out:<out> <objs>` |
 | Wasm | `wasm-ld --entry=_start --allow-undefined -z stack-size=1048576 <objs> <runtime> -o <out>` |
 | Native (macOS) | `/usr/bin/clang++ -mmacosx-version-min=15.0 -Wl,-dead_strip [-arch <arch>] <objs> <runtime> ... -o <out>` |
 | Native (Linux) | `clang -Wl,--gc-sections <objs> <runtime> ... -o <out>` |
 
+ベアメタル（ARM・x86）のCLIはオブジェクトファイルまでを出力し、リンクは利用者が自分のリンカスクリプトで行う。
+ARM向けには、`cm compile` の `--emit-linker-script` で出力ファイルの隣（拡張子 `.ld`）へ、`--emit-linker-script=PATH` で指定したパスへ、リンカスクリプトの雛形を書き出せる（`ld.lld -T app.ld <objs> -o <out>` やGNU ldの `arm-none-eabi-ld -T app.ld <objs> -o <out>` でそのままリンクできる。詳細は [オブジェクトファイル出力](object-emission.md) のベアメタル向けの節）。
+表の `arm-none-eabi-ld -T link.ld` は `emitExecutable` と `linkObjects` に残る経路で、CLIのベアメタル出力は実行可能ファイルを作らないため使われない。
+
 macOSでは `CM_DEFAULT_TARGET_ARCH` により `-arch` を明示してクロスリンクに対応し、`noStd` 構成では `-nostdlib` を付ける（`codegen.cpp:536-541`）。サニタイザ有効時はApple CLTのclang++ではなくHomebrew LLVMのclang++を新しい順に探索してリンクドライバに使う（`findSanitizerLinkDriver` `codegen.cpp:927-940`、理由はLLVM計装のバージョン記号 `__asan_version_mismatch_check_v8` 等をCLTランタイムが持たないため、`codegen.cpp:1100-1105`）。
 
 リンカは外部プロセスなので、実行時間が10秒を超えた場合は「cmはシステムリンカを待っているだけであり、セキュリティソフトの新規バイナリスキャン等が原因になりうる」旨の切り分け警告を出す（`codegen.cpp:657-662`・`1255-1260`）。
+
+### Cmのシンボルのローカル化（ホスト環境の実行可能ファイル）
+
+Cmの関数とグローバル変数は、書かれた名前のままLLVMの外部シンボルとして生成される（`src/internal/codegen/llvm/core/translate/signature.cpp` の `llvm::Function::Create`）。
+外部シンボルのままリンクすると、Cライブラリと同じ名前のシンボルが実行ファイルの中でCm側の定義へ解決され、ランタイムのCコードやCライブラリ自身の参照を横取りする。
+
+- `fwrite` という名前の関数を定義すると、ランタイムの `cm_write_stdout` が呼ぶ `fwrite` がその関数になり、`println` の出力が全て消える
+- Linux（ELF）で `stdout` という名前の関数を定義すると、ランタイムが `fwrite` へ渡す `stdout` が関数のコードを指し、標準出力への書き込みで異常終了する（`native::io` の `stdout()`・`stderr()`・`stdin()` が該当する。macOSのCライブラリは `__stdoutp` という別名を使うため衝突しない）
+
+このため `LLVMCodeGen::emitExecutable()` は、ターゲットが `BuildTarget::Native` のときだけ、オブジェクトファイルを生成する前に `internalizeProgramSymbols()`（`src/internal/codegen/llvm/native/codegen/emit.cpp`）を呼ぶ。
+`llvm::internalizeModule` で定義済みの関数とグローバル変数を内部リンケージ（実行ファイルの中だけで見えるローカルシンボル）へ変え、次の名前だけを外部シンボルのまま残す。
+
+- `main` と `_start` — リンカとCランタイムの起動処理が名前で参照するエントリポイント
+- アンダースコア2個で始まる名前 — 処理系の予約名で、サニタイザのランタイムなどが名前で参照しうる
+
+本体を持たない宣言（extern宣言と `cm_*` のランタイム関数）は対象にならず、従来どおりリンカが解決する。
+次の経路ではローカル化しない。
+
+- wasm、ベアメタル、UEFI — リンカスクリプトやホスト側が関数を名前で参照しうる
+- オブジェクトファイル、アセンブリ、LLVM IRの出力 — 他のオブジェクトとリンクして使うため、シンボルを外から参照できる必要がある
+- jit — 実行ファイルを作らず、ランタイムの参照はプロセスへロード済みのCライブラリへ束縛される
+- モジュール分割コンパイルの `linkObjects()` — モジュール間の呼び出しが外部シンボルに依存するため、この経路にはCライブラリと同名の関数の衝突が残る
 
 ### cm_*プレフィックスによるランタイム自動検出
 
@@ -112,6 +138,8 @@ Wasmターゲットは同様に `CM_RUNTIME_WASM_PATH`→`build/lib/cm_runtime_w
 - オンデマンドコンパイルは開発リポジトリ内でのみ機能する救済手段であり（ソース相対パス探索、`codegen.cpp:1314-1318`）、失敗時は「コンパイラを再ビルドせよ」というエラーになる。配布物ではランタイム.oの同梱が前提である。
 - リンクコマンドは `std::system` へ渡す単一文字列であり、出力パス等に空白を含むケースの引用処理はリンカ呼び出し全体で一貫させる必要がある。
 - リンカ長時間化の警告閾値（10秒）はcm自身の処理時間と外部要因を切り分けるためのもので、タイムアウトではない（リンクは中断しない、`codegen.cpp:1253-1260`）。
+- ホスト環境の実行可能ファイルでは、Cmで定義したシンボルは実行ファイルの外から名前で参照できない（ローカル化の対象外は `main`・`_start` とアンダースコア2個で始まる名前だけ）。ランタイムのCコードからCmの関数を名前で呼ぶ仕組みを足す場合は、`internalizeProgramSymbols()` の保持条件へその名前を加える必要がある。
+- Cライブラリと同名の関数を定義しても動くことは `tests/common/functions/c-symbol-names/defined.cm` が検証する（Linuxのnativeでだけ再現する異常終了は `tests/common/stdlib/io/stream-bytes.cm` が検出する）。
 - 回帰テスト: net/sync/thread/http/gpuを使うサンプルを含むバックエンドスイート（`tests/common/` を `make test-llvm` 系で実行）が、検出→条件リンク→実行の全経路を検証する。
 
 ## 関連資料

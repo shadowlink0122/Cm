@@ -149,6 +149,53 @@ void Monomorphization::collect_struct_specializations(
             }
         }
     }
+
+    // グローバル変数の型（固定長配列は要素型）のジェネリック構造体も特殊化する。
+    // 定数だけの初期化子はデータ領域の初期値になり、その型の値を作るコードが関数の本体に現れないため、局所変数の走査だけでは特殊化が漏れる（関数が1つも無いプログラムや、配列の要素型など）
+    // グローバル変数の型はtypedef名のまま残ることがあるため、typedefの実体へたどる
+    auto resolve_alias = [this](hir::TypePtr t) {
+        for (int i = 0; i < 64 && t; ++i) {
+            if (t->kind == hir::TypeKind::TypeAlias && t->element_type) {
+                t = t->element_type;
+                continue;
+            }
+            if ((t->kind != hir::TypeKind::Struct && t->kind != hir::TypeKind::TypeAlias) ||
+                !t->type_args.empty() || !typedef_defs_) {
+                break;
+            }
+            auto td = typedef_defs_->find(t->name);
+            if (td == typedef_defs_->end() || !td->second) {
+                break;
+            }
+            t = td->second;
+        }
+        return t;
+    };
+    for (const auto& gv : program.global_vars) {
+        if (!gv || !gv->type) {
+            continue;
+        }
+        hir::TypePtr type = resolve_alias(gv->type);
+        while (type && type->kind == hir::TypeKind::Array) {
+            type = resolve_alias(type->element_type);
+        }
+        if (!type ||
+            (type->kind != hir::TypeKind::Struct && type->kind != hir::TypeKind::TypeAlias) ||
+            type->type_args.empty() || generic_structs.count(type->name) == 0 ||
+            tree_has_generic_param(type)) {
+            continue;
+        }
+        std::vector<hir::TypePtr> norm_args;
+        norm_args.reserve(type->type_args.size());
+        for (const auto& a : type->type_args) {
+            norm_args.push_back(normalize_spec_arg_tree(a));
+        }
+        std::string spec_name = struct_symbol_key(type->name, norm_args);
+        if (needed.find(spec_name) == needed.end()) {
+            needed[spec_name] = {type->name, norm_args};
+            debug_msg("MONO", "Need struct specialization for global: " + spec_name);
+        }
+    }
 }
 
 // 特殊化構造体を生成（型引数はhir::Typeツリー。ネストした特殊化も再帰的に生成する）
@@ -177,13 +224,14 @@ void Monomorphization::generate_specialized_struct(MirProgram& program,
     // 再帰的なネスト生成での無限ループを防ぐため先に登録する
     generated_struct_specializations.insert(spec_name);
 
-    // 型パラメータ→具体的な型のマッピングを作成（ツリーを直接使用）
+    // 型パラメータ→具体的な型のマッピングを作成する
+    // $エンコード名から復号した型引数には名前のみのptr_int等が残り得るため、置換に使う前に正準化して構造へ戻す
     std::unordered_map<std::string, hir::TypePtr> type_subst;
     for (size_t i = 0; i < base_struct->generic_params.size() && i < type_args.size(); ++i) {
         const auto& param_name = base_struct->generic_params[i].name;
-        type_subst[param_name] = type_args[i];
+        type_subst[param_name] = normalize_spec_arg_tree(type_args[i]);
         debug_msg("MONO", "Struct type substitution: " + param_name + " -> " +
-                              ast::typekey::display_name(type_args[i]));
+                              ast::typekey::display_name(type_subst[param_name]));
     }
 
     // 特殊化構造体を生成
@@ -659,7 +707,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
         // まず、全ブロックのCopy代入をスキャンしてコピー元マップを構築
         // copy_sources[dest_local] = source_local
         std::unordered_map<LocalId, LocalId> copy_sources;
-        // Bug#10修正: Deref経由のコピー元マップ
+        // Deref経由のコピー元マップ
         // deref_sources[dest_local] = ptr_local （_tmp = Use(Copy(Deref(ptr)))）
         std::unordered_map<LocalId, LocalId> deref_sources;
 
@@ -686,7 +734,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
                 } else if (assign_data.place.projections.empty() &&
                            source_place.projections.size() == 1 &&
                            source_place.projections[0].kind == ProjectionKind::Deref) {
-                    // Bug#10: _tmp = Use(Copy(Deref(ptr))) パターン
+                    // _tmp = Use(Copy(Deref(ptr))) パターン
                     // ポインタ経由のimplメソッド呼出し（ptr->method()）で発生
                     deref_sources[assign_data.place.local] = source_place.local;
                 }
@@ -736,7 +784,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
                 chain_depth++;
             }
 
-            // Bug#10修正: コピーチェーン末端がderef_sourcesにある場合
+            // コピーチェーン末端がderef_sourcesにある場合
             // ptr->method() パターン: original_localはDeref(ptr)で作られた一時変数
             // Derefコピー先(original_local)への参照を作成して渡す
             // メソッド呼び出し後にoriginal_localの内容をptr先に書き戻す
@@ -803,7 +851,7 @@ void Monomorphization::fix_struct_method_self_args(MirProgram& program) {
             if (!local_type)
                 continue;
 
-            // Bug#10修正: ネスト呼出しでselfが既にポインタ型の場合
+            // ネスト呼出しでselfが既にポインタ型の場合
             // Ref経由で作られたポインタ（expr/call.cppのDeref+Ref処理）は正しく構築済みなのでそのまま維持する。
             // 元のポインタ変数（Pointer型ローカル）が直接渡された場合のみ
             // 引数を維持してスキップする。

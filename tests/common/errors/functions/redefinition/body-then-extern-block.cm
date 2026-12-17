@@ -1,0 +1,16 @@
+// Cm定義の後に置いた extern "C" ブロック内の同名宣言もエラー（宣言の順序に依らず併記を検出する）
+import std::io::println;
+
+double cos(double x) {
+    return 2.5;
+}
+
+extern "C" {
+    double cos(double x);
+}
+
+int main() {
+    double r = cos(0.5);
+    println("r={r}");
+    return 0;
+}

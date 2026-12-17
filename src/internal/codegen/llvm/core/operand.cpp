@@ -77,7 +77,8 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
                         currentType = currentMIRFunction->locals[place.local].type;
                     }
 
-                    for (const auto& proj : place.projections) {
+                    for (size_t projIdx = 0; projIdx < place.projections.size(); ++projIdx) {
+                        const auto& proj = place.projections[projIdx];
                         if (proj.kind == mir::ProjectionKind::Field && currentType) {
                             // Generic型もStructとして扱う（モノモーフィック化後の型）
                             if (currentType->kind == hir::TypeKind::Struct ||
@@ -156,10 +157,20 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
                                         if (proj.field_id < fields.size()) {
                                             currentType = fields[proj.field_id].type;
 
-                                            // フィールド型がジェネリックパラメータ(T等)の場合、マングリング名から具体型に置換
-                                            // 例: Box__intのvalue: T -> int
-                                            if (currentType && currentType->name.length() <= 2 &&
-                                                !currentType->name.empty()) {
+                                            // フィールド型が未解決のジェネリックパラメータ名（T/K/V等）の場合のみ、ベースローカルの型引数から具体型へ置換する（レガシーフォールバック）
+                                            // 特殊化構造体のフィールド型はmono段階で具象化済みのため、既知の型定義（struct/enum/typedef/interface）に解決できる名前はそのまま使う
+                                            // 名前長だけで判定すると、Eのような短い名前の具象enum/structフィールドまで第1型引数へ誤置換され、loadがi32へ切り詰められてペイロードが失われる
+                                            const bool fieldTypeIsUnresolvedParam =
+                                                currentType && !currentType->name.empty() &&
+                                                currentType->name.length() <= 2 &&
+                                                structDefs.find(currentType->name) ==
+                                                    structDefs.end() &&
+                                                enumDefs.find(currentType->name) ==
+                                                    enumDefs.end() &&
+                                                typedefDefs.find(currentType->name) ==
+                                                    typedefDefs.end() &&
+                                                !isInterfaceType(currentType->name);
+                                            if (fieldTypeIsUnresolvedParam) {
                                                 // ベースローカルの型名からマングリング名を抽出
                                                 auto& baseLocal =
                                                     currentMIRFunction->locals[place.local].type;
@@ -224,15 +235,9 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
                                 }
                             }
                         } else if (proj.kind == mir::ProjectionKind::Index && currentType) {
-                            // 配列型またはポインタ型経由のインデックスアクセス
-                            if (currentType->kind == hir::TypeKind::Array &&
-                                currentType->element_type) {
-                                currentType = currentType->element_type;
-                            } else if (currentType->kind == hir::TypeKind::Pointer &&
-                                       currentType->element_type) {
-                                // ポインタ型経由のインデックスアクセス (ptr[i])
-                                currentType = currentType->element_type;
-                            }
+                            // 配列型またはポインタ型経由のインデックスアクセス。
+                            // デリファレンス直後のポインタ演算の添字（p[i] = *(p + i)）は指す先の型のまま読む（convertPlaceToAddressと同じ分類）
+                            currentType = indexProjectionResultType(place, projIdx, currentType);
                         } else if (proj.kind == mir::ProjectionKind::Deref && currentType) {
                             if (currentType->kind == hir::TypeKind::Pointer &&
                                 currentType->element_type) {
@@ -519,6 +524,12 @@ llvm::Value* MIRToLLVM::convertOperand(const mir::MirOperand& operand) {
 llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
     auto addr = locals[place.local];
 
+    // addrが「場所のアドレス」ではなく「場所の値そのもの」を指しているか。
+    // allocaにもグローバルにも格納されないローカル（alloca化されない引数）はlocalsにSSA値（llvm::Argument等）として束縛されるため、基点の時点では値そのものになる。
+    // 投影を1段でも適用した後のaddrは常に場所のアドレスである。
+    // LLVM命令の種類（LoadInstかArgumentか）から推測すると、スライス引数のヘッダポインタ値とDeref後のスロットアドレスを取り違えるため、基点の格納方式と投影の進行だけで判定する
+    bool addrIsValue = allocatedLocals.count(place.local) == 0;
+
     // 現在の型を追跡（ネストしたフィールドアクセス用）
     hir::TypePtr currentType = nullptr;
     if (currentMIRFunction && place.local < currentMIRFunction->locals.size()) {
@@ -650,6 +661,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                                                          proj.field_id));  // フィールドインデックス
 
                 addr = builder->CreateGEP(structType, addr, indices, "field_ptr");
+                addrIsValue = false;
 
                 // 次のプロジェクションのために型を更新
                 // structNameは関数名から推論された可能性があるので、それを使用
@@ -686,26 +698,8 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         currentType->element_type->kind == hir::TypeKind::Array &&
                         !currentType->element_type->array_size.has_value();
                     if (cur_is_slice && !elem_is_inline_slice) {
-                        // 添字値を取得（alloca格納の場合はロードしてi64へ拡張）
-                        llvm::Value* sliceIndexVal = nullptr;
-                        auto slice_idx_it = locals.find(proj.index_local);
-                        if (slice_idx_it != locals.end()) {
-                            sliceIndexVal = slice_idx_it->second;
-                            if (allocatedLocals.count(proj.index_local)) {
-                                llvm::Type* idxType = ctx.getI64Type();
-                                if (currentMIRFunction &&
-                                    proj.index_local < currentMIRFunction->locals.size()) {
-                                    auto& idxLocal = currentMIRFunction->locals[proj.index_local];
-                                    idxType = convertType(idxLocal.type);
-                                }
-                                sliceIndexVal =
-                                    builder->CreateLoad(idxType, sliceIndexVal, "idx_load");
-                                if (idxType->isIntegerTy(32)) {
-                                    sliceIndexVal = builder->CreateSExt(
-                                        sliceIndexVal, ctx.getI64Type(), "idx_ext");
-                                }
-                            }
-                        }
+                        // 添字値を取得（型の符号に合わせてi64へ拡張）
+                        llvm::Value* sliceIndexVal = loadIndexAsI64(proj.index_local);
                         if (!sliceIndexVal) {
                             cm::debug::codegen::log(cm::debug::codegen::Id::LLVMError,
                                                     "Cannot get index value for slice access",
@@ -713,10 +707,10 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                             return nullptr;
                         }
 
-                        // addrはCmSlice*を格納するスロット（alloca/フィールドGEP）を指すためまずヘッダポインタをロードする。
-                        // Deref直後等で既にヘッダポインタ値そのものの場合は再ロードしない
+                        // addrがスライスの場所のアドレス（alloca・グローバル・フィールドGEP・Deref先のスロット）ならCmSlice*をロードする。
+                        // alloca化されないスライス引数ではaddrがヘッダポインタ値そのものなのでロードしない
                         llvm::Value* hdrPtr = addr;
-                        if (!llvm::isa<llvm::LoadInst>(addr)) {
+                        if (!addrIsValue) {
                             hdrPtr = builder->CreateLoad(ctx.getPtrType(), addr, "slice_hdr");
                         }
 
@@ -728,13 +722,60 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                                                         : ctx.getI32Type();
                         addr = builder->CreateGEP(sliceElemType, dataPtr, sliceIndexVal,
                                                   "slice_elem_ptr");
+                        addrIsValue = false;
                         currentType = currentType->element_type;
                         break;
                     }
                 }
 
-                // ポインタ型の場合は単純なポインタ演算（フラット化不要）
-                // Deref後のLoadInst結果（ポインタ値）へのインデックスアクセスも含む
+                // デリファレンス直後の添字（MIRの p.*[i]）。addrはDeref投影で得た「指す先のアドレス」。
+                // 従来は追跡中の型がポインタかどうかとaddrの命令の種類（LoadInstかArgumentか）で刻みを決めており、次の誤りがあった
+                // ・指す先がポインタ（int**・void**）だと、さらにその先の型の大きさで刻んで読み、void**ではLLVMのvoid型でGEPを作って異常終了した
+                // ・書き換えない仮引数（Argument）のポインタでは、指す先の型に関係なく既定のi32の大きさで刻んだ
+                if (const auto derefIndex = classifyDerefIndex(place, projIdx, currentType);
+                    derefIndex != DerefIndexKind::None) {
+                    llvm::Value* indexVal = loadIndexAsI64(proj.index_local);
+                    if (!indexVal) {
+                        cm::debug::codegen::log(cm::debug::codegen::Id::LLVMError,
+                                                "Cannot get index value for pointer access",
+                                                cm::debug::Level::Error);
+                        return nullptr;
+                    }
+                    auto pointee = resolveTypeAlias(currentType);
+                    // 刻みに使う型（大きさの無い型（void）はvoid*の演算と同じくバイト単位）
+                    auto strideType = [&](const hir::TypePtr& t) -> llvm::Type* {
+                        llvm::Type* llvmType = t ? convertType(t) : nullptr;
+                        return (llvmType && llvmType->isSized()) ? llvmType : ctx.getI8Type();
+                    };
+                    llvm::Value* base = addr;
+                    llvm::Type* elemType = nullptr;
+                    hir::TypePtr nextType = currentType;
+                    switch (derefIndex) {
+                        case DerefIndexKind::PointerArith:
+                            // p[i] = *(p + i): 指す先の型の大きさで刻み、投影後の型は指す先の型のまま
+                            elemType = strideType(pointee);
+                            break;
+                        case DerefIndexKind::PointeeArray:
+                            // (*p)[i]（指す先が固定長配列）: 配列型ストライド（N×要素）でGEPすると要素がずれるため、要素型ストライドでGEPする（Y6: rows[0][1]=vが隣要素へ書かれていた）
+                            elemType = strideType(pointee->element_type);
+                            nextType = pointee->element_type;
+                            break;
+                        case DerefIndexKind::PointeePointer:
+                            // (*pp)[i]: 指す先に格納されたポインタを読んでから、その要素型の大きさで刻む
+                            base = builder->CreateLoad(ctx.getPtrType(), addr, "ptr_load");
+                            elemType = strideType(pointee->element_type);
+                            nextType = pointee->element_type;
+                            break;
+                        case DerefIndexKind::None:
+                            break;
+                    }
+                    addr = builder->CreateGEP(elemType, base, indexVal, "ptr_elem");
+                    addrIsValue = false;
+                    currentType = nextType;
+                    break;
+                }
+
+                // ポインタ型の場所への添字（lower_placeが代入先の p[i] をこの形にする）は、ポインタ値を読んでから要素型の大きさで刻む
                 bool isPointerIndexing =
                     (currentType && currentType->kind == hir::TypeKind::Pointer);
 
@@ -752,26 +793,8 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                 }
 
                 if (isPointerIndexing) {
-                    // インデックス値を取得
-                    llvm::Value* indexVal = nullptr;
-                    auto idx_it = locals.find(proj.index_local);
-                    if (idx_it != locals.end()) {
-                        indexVal = idx_it->second;
-                        if (allocatedLocals.count(proj.index_local)) {
-                            llvm::Type* idxType = ctx.getI64Type();
-                            if (currentMIRFunction &&
-                                proj.index_local < currentMIRFunction->locals.size()) {
-                                auto& idxLocal = currentMIRFunction->locals[proj.index_local];
-                                idxType = convertType(idxLocal.type);
-                            }
-                            indexVal = builder->CreateLoad(idxType, indexVal, "idx_load");
-                            if (idxType->isIntegerTy(32)) {
-                                indexVal =
-                                    builder->CreateSExt(indexVal, ctx.getI64Type(), "idx_ext");
-                            }
-                        }
-                    }
-
+                    // インデックス値を取得（型の符号に合わせてi64へ拡張）
+                    llvm::Value* indexVal = loadIndexAsI64(proj.index_local);
                     if (!indexVal) {
                         cm::debug::codegen::log(cm::debug::codegen::Id::LLVMError,
                                                 "Cannot get index value for pointer access",
@@ -834,6 +857,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
 
                     // ポインタ + オフセット
                     addr = builder->CreateGEP(elemType, ptrVal, indexVal, "ptr_elem");
+                    addrIsValue = false;
 
                     // 型情報を更新
                     currentType = currentType->element_type;
@@ -845,25 +869,8 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                 std::vector<uint64_t> dimensions;
                 hir::TypePtr arrayTypeInfo = currentType;
 
-                // 現在のインデックスを取得
-                llvm::Value* indexVal = nullptr;
-                auto idx_it = locals.find(proj.index_local);
-                if (idx_it != locals.end()) {
-                    indexVal = idx_it->second;
-                    if (allocatedLocals.count(proj.index_local)) {
-                        llvm::Type* idxType = ctx.getI64Type();
-                        if (currentMIRFunction &&
-                            proj.index_local < currentMIRFunction->locals.size()) {
-                            auto& idxLocal = currentMIRFunction->locals[proj.index_local];
-                            idxType = convertType(idxLocal.type);
-                        }
-                        indexVal = builder->CreateLoad(idxType, indexVal, "idx_load");
-                        if (idxType->isIntegerTy(32)) {
-                            indexVal = builder->CreateSExt(indexVal, ctx.getI64Type(), "idx_ext");
-                        }
-                    }
-                }
-
+                // 現在のインデックスを取得（型の符号に合わせてi64へ拡張）
+                llvm::Value* indexVal = loadIndexAsI64(proj.index_local);
                 if (!indexVal) {
                     cm::debug::codegen::log(cm::debug::codegen::Id::LLVMError,
                                             "Cannot get index value for array access",
@@ -890,26 +897,8 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                     if (!arrayTypeInfo || arrayTypeInfo->kind != hir::TypeKind::Array)
                         break;
 
-                    // 次のインデックス値を取得
-                    llvm::Value* nextIndexVal = nullptr;
-                    auto next_idx_it = locals.find(nextProj.index_local);
-                    if (next_idx_it != locals.end()) {
-                        nextIndexVal = next_idx_it->second;
-                        if (allocatedLocals.count(nextProj.index_local)) {
-                            llvm::Type* idxType = ctx.getI64Type();
-                            if (currentMIRFunction &&
-                                nextProj.index_local < currentMIRFunction->locals.size()) {
-                                auto& idxLocal = currentMIRFunction->locals[nextProj.index_local];
-                                idxType = convertType(idxLocal.type);
-                            }
-                            nextIndexVal = builder->CreateLoad(idxType, nextIndexVal, "idx_load");
-                            if (idxType->isIntegerTy(32)) {
-                                nextIndexVal =
-                                    builder->CreateSExt(nextIndexVal, ctx.getI64Type(), "idx_ext");
-                            }
-                        }
-                    }
-
+                    // 次のインデックス値を取得（型の符号に合わせてi64へ拡張）
+                    llvm::Value* nextIndexVal = loadIndexAsI64(nextProj.index_local);
                     if (!nextIndexVal)
                         break;
 
@@ -1002,6 +991,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         }
                         // 多次元GEPを生成
                         addr = builder->CreateInBoundsGEP(allocType, addr, gepIndices, "elem_ptr");
+                        addrIsValue = false;
                         currentType = arrayTypeInfo;
                         break;
                     }
@@ -1024,6 +1014,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                     }
                 }
                 addr = builder->CreateGEP(elemType, basePtr, linearIndex, "flat_elem_ptr");
+                addrIsValue = false;
 
                 // 型情報を更新
                 currentType = arrayTypeInfo;
@@ -1036,6 +1027,15 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                     currentType->element_type &&
                     currentType->element_type->kind == hir::TypeKind::Struct &&
                     isInterfaceType(currentType->element_type->name)) {
+                    // cm_slice_get_element_ptr由来の要素ポインタ一時はfat pointer格納スロットの実アドレスを保持するため、恒等ではなく実デリファレンスで要素アドレスへ降りる
+                    if (projIdx == 0 && ifaceElemPtrLocals.count(place.local) > 0) {
+                        currentType = currentType->element_type;
+                        if (addr && llvm::isa<llvm::AllocaInst>(addr)) {
+                            addr = builder->CreateLoad(ctx.getPtrType(), addr, "iface_elem_addr");
+                        }
+                        addrIsValue = false;
+                        break;
+                    }
                     currentType = currentType->element_type;
                     // SSA形式（fat値がそのまま束縛されている）場合は一時スピルしてアドレス化する
                     if (addr && !addr->getType()->isPointerTy()) {
@@ -1044,6 +1044,7 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                         builder->CreateStore(addr, spill);
                         addr = spill;
                     }
+                    addrIsValue = false;
                     break;
                 }
 
@@ -1051,20 +1052,13 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
                 // LLVM 14+では CreateLoad の第1引数はロードする値の型（pointee type）を指定
                 // ポインタからポインタをロードするため、ポインタ型そのものを指定
 
-                // 重要: 借用selfの場合、addrは既にポインタ値（関数引数として渡された）
-                // allocaに格納されていない場合は、追加のロードは不要
-                bool needsLoad = true;
-
-                // addrがllvm::Argumentの場合は直接ポインタ値として使用（引数はlocals[arg_local] = &argで直接格納されている）
-                if (llvm::isa<llvm::Argument>(addr)) {
-                    needsLoad = false;
-                    // addrはすでにポインタ値なのでそのまま使用
-                }
-
-                if (needsLoad) {
+                // 借用selfなどalloca化されない引数ではaddrが既にポインタ値そのものなので追加のロードは不要。
+                // 先行するDerefで得たアドレス（**ppの2段目など）はポインタを格納するスロットなのでロードする
+                if (!addrIsValue) {
                     llvm::Type* ptrType = ctx.getPtrType();  // ptr型（opaque pointer）
                     addr = builder->CreateLoad(ptrType, addr);
                 }
+                addrIsValue = false;
 
                 // 次のプロジェクションのために型を更新
                 if (currentType && currentType->kind == hir::TypeKind::Pointer &&
@@ -1093,6 +1087,93 @@ llvm::Value* MIRToLLVM::convertPlaceToAddress(const mir::MirPlace& place) {
 
     // それ以外はnullptr（SSA形式で直接値を使う）
     return nullptr;
+}
+
+// デリファレンス直後の添字投影の意味を分類する。
+// MIRでは次の2通りの添字がデリファレンスの直後に現れる
+// 1. lower_indexがポインタ変数への添字 p[i] から作る p.*[i]（投影に結果型を持つ）。意味は *(p + i)
+// 2. 代入先・インクリメント対象の (*q)[i] から作る q.*[i]（投影に結果型を持たない）。意味は「*q への添字」
+// 指す先がポインタでも配列でもなければ2つの意味は一致する（スカラや構造体へは添字を付けられないため）。
+// 指す先が固定長配列の場合は従来どおり配列の要素への添字とする（Y6の正規化が作る形）。
+// 固定長配列へのポインタ変数 pa の pa[i] もこの扱いになり、型検査の「i番目の配列」とは異なる（lower_indexは添字を重ねると全ての投影へ最終的な要素型を付けるため、投影の型だけでは区別できない）
+MIRToLLVM::DerefIndexKind MIRToLLVM::classifyDerefIndex(const mir::MirPlace& place, size_t projIdx,
+                                                        const hir::TypePtr& pointeeType) const {
+    if (projIdx == 0 || projIdx >= place.projections.size() ||
+        place.projections[projIdx].kind != mir::ProjectionKind::Index ||
+        place.projections[projIdx - 1].kind != mir::ProjectionKind::Deref) {
+        return DerefIndexKind::None;
+    }
+    auto pointee = resolveTypeAlias(pointeeType);
+    if (!pointee) {
+        return DerefIndexKind::None;
+    }
+    switch (pointee->kind) {
+        case hir::TypeKind::Array:
+            // スライス（ヘッダ経由の要素アクセス）は従来の経路に任せる
+            if (pointee->array_size.has_value() && pointee->element_type) {
+                return DerefIndexKind::PointeeArray;
+            }
+            return DerefIndexKind::None;
+        case hir::TypeKind::Pointer:
+        case hir::TypeKind::Reference:
+            if (place.projections[projIdx].result_type) {
+                return DerefIndexKind::PointerArith;
+            }
+            return pointee->element_type ? DerefIndexKind::PointeePointer : DerefIndexKind::None;
+        case hir::TypeKind::Struct:
+            // インターフェース（fat pointer）は別の表現のため対象外
+            if (isInterfaceType(pointee->name)) {
+                return DerefIndexKind::None;
+            }
+            return DerefIndexKind::PointerArith;
+        case hir::TypeKind::Generic:
+        case hir::TypeKind::Error:
+            // 具象化されていない型は大きさが決まらないため従来の経路に任せる
+            return DerefIndexKind::None;
+        default:
+            return DerefIndexKind::PointerArith;
+    }
+}
+
+// 添字投影を適用した後の型。デリファレンス直後の添字は分類に従い、それ以外は配列・ポインタの要素型へ進む
+hir::TypePtr MIRToLLVM::indexProjectionResultType(const mir::MirPlace& place, size_t projIdx,
+                                                  const hir::TypePtr& currentType) const {
+    if (!currentType) {
+        return currentType;
+    }
+    switch (classifyDerefIndex(place, projIdx, currentType)) {
+        case DerefIndexKind::PointerArith:
+            return currentType;
+        case DerefIndexKind::PointeeArray:
+        case DerefIndexKind::PointeePointer:
+            return resolveTypeAlias(currentType)->element_type;
+        case DerefIndexKind::None:
+            break;
+    }
+    if ((currentType->kind == hir::TypeKind::Array ||
+         currentType->kind == hir::TypeKind::Pointer) &&
+        currentType->element_type) {
+        return currentType->element_type;
+    }
+    return currentType;
+}
+
+// 添字のローカルの値を読み、型の符号に合わせて64bitへ広げる
+llvm::Value* MIRToLLVM::loadIndexAsI64(mir::LocalId indexLocal) {
+    auto it = locals.find(indexLocal);
+    if (it == locals.end() || !it->second) {
+        return nullptr;
+    }
+    hir::TypePtr indexType = nullptr;
+    if (currentMIRFunction && indexLocal < currentMIRFunction->locals.size()) {
+        indexType = currentMIRFunction->locals[indexLocal].type;
+    }
+    llvm::Value* value = it->second;
+    if (allocatedLocals.count(indexLocal)) {
+        llvm::Type* loadType = indexType ? convertType(indexType) : ctx.getI64Type();
+        value = builder->CreateLoad(loadType, value, "idx_load");
+    }
+    return widenIndexToI64(value, indexType);
 }
 
 // インターフェース関連の実装は interface.cpp に移動

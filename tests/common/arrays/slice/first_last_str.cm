@@ -1,0 +1,18 @@
+// string要素スライスのfirst()/last()が要素値（文字列ハンドル）を返すことの回帰テスト
+// （要素スロットのアドレスが文字列として解釈され、ゴミ文字列が黙って印字されていた）
+import std::io::println;
+
+int main() {
+    string[] s = [];
+    s.push("alpha");
+    s.push("beta");
+    string f = s.first();
+    string l = s.last();
+    println("f={f} l={l}");
+    string p = s.pop();
+    int n = s.len();
+    string f2 = s.first();
+    string l2 = s.last();
+    println("pop={p} len={n} f2={f2} l2={l2}");
+    return 0;
+}

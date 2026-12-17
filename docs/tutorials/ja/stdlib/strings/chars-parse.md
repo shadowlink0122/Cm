@@ -43,7 +43,7 @@ int main() {
 | 関数 | 戻り値 | 説明 |
 |------|--------|------|
 | `is_digit(c)` / `is_alpha(c)` / `is_alnum(c)` | `bool` | 数字 / 英字 / 英数字か |
-| `is_space(c)` | `bool` | 空白文字か（スペース・タブ・改行・CR） |
+| `is_space(c)` | `bool` | 空白文字か（スペースと`\t`・`\n`・`\v`・`\f`・`\r`。文字列の`trim()`が取り除く集合と同じ） |
 | `is_upper(c)` / `is_lower(c)` | `bool` | 大文字 / 小文字か |
 | `is_hex_digit(c)` | `bool` | 16進数字か（0-9 / a-f / A-F） |
 | `is_ident_start(c)` / `is_ident_continue(c)` | `bool` | 識別子の先頭 / 継続文字か（英字・`_` / 英数字・`_`） |
@@ -74,17 +74,28 @@ int main() {
 
     // 失敗はNone
     bool bad = parse_int("abc").is_none();           // true
-    println("{a} {hex} {bin} {bad}");
+
+    // 表現範囲外もNone（境界値はSome）
+    int max = parse_int("2147483647").unwrap_or(0);  // 2147483647
+    bool over = parse_int("2147483648").is_none();   // true
+    println("{a} {hex} {bin} {bad} {max} {over}");
     return 0;
 }
 ```
 
 | 関数 | 戻り値 | 説明 |
 |------|--------|------|
-| `parse_int(s)` / `parse_long(s)` | `Option<int>` / `Option<long>` | 10進整数の解析（先頭の`-`対応・数字以外で停止） |
-| `parse_int_radix(s, base)` / `parse_long_radix(s, base)` | `Option<int>` / `Option<long>` | 基数base（2〜36）での整数解析（v0.17.2） |
+| `parse_int(s)` / `parse_long(s)` | `Option<int>` / `Option<long>` | 10進整数の解析（先頭の`-`対応・数字以外で停止・表現範囲外は`None`） |
+| `parse_int_radix(s, base)` / `parse_long_radix(s, base)` | `Option<int>` / `Option<long>` | 基数base（2〜36）での整数解析（表現範囲外は`None`。v0.17.2） |
 | `parse_double(s)` | `Option<double>` | 小数の解析 |
 | `parse_bool(s)` | `Option<bool>` | `true/1/yes` → `Some(true)`、`false/0/no` → `Some(false)`、他は`None` |
+
+整数版の4関数（`parse_int` / `parse_long` / `parse_int_radix` / `parse_long_radix`）は、戻り値の型で表せない入力に対して、折り返した値や上限・下限へ丸めた値ではなく `None` を返します（v0.18.0以降）。
+
+- 各型の最小値と最大値はそのまま `Some` で返ります（`parse_int("-2147483648")` は `Some(-2147483648)`、`parse_long("9223372036854775807")` は `Some(9223372036854775807)`）
+- 先頭の数値部分だけを読む規則は変わらず、数値部分そのものが範囲外なら `None` です（`parse_int("2147483647x")` は `Some(2147483647)`、`parse_int("2147483648x")` は `None`）
+- 基数版も同じで、`parse_int_radix("ffffffff", 16)` と `parse_long_radix("ffffffffffffffff", 16)` は `None` です
+- 基数版は、その基数の数字でない文字で始まる入力にも `None` を返します（`parse_int_radix("g", 16)` は `None`）
 
 **注意:** ライブラリ内部から `chars` / `parse` を利用する場合はワイルドカードimport（`import std::strings::parse::*;`）を使ってください（選択importは本体の即時型検査により、ユーザ定義`Option`を持つプログラムへ型衝突を波及させます）。
 

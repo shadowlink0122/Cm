@@ -21,6 +21,7 @@
 | 自動実装 `with` / `#[derive]`（Eq/Ord/Copy/Clone/Hash/Debug/Display/Css） | ✅ | ✅ | ✅ | ✅ Cssはjs/web専用 | ⚠️ Eq/Ord等の演算子は式写像の範囲、Debug/Displayはstring制約（SV005）に従う | ⚠️ 未検証（string出力はテキストAPI経由） | ⚠️ 未検証（Debug/Displayは出力手段なし） |
 | enum（タグのみ） | ✅ | ✅ | ✅ | ✅ | ✅ typedef enum化 | ✅ | ✅ |
 | enum（ペイロード付き / tagged union） | ✅ | ✅ | ✅ | ✅ | ❌ 非合成型 | ✅ | ✅ |
+| 等値比較 `==`/`!=`（structはEq実装必須＝未実装は型検査エラー・ペイロード付きenumはタグ+ペイロードの構造比較・インターフェース値の比較は型検査エラー／v0.18.0） | ✅ | ✅ | ✅ | ✅ | ⚠️ 値enumのタグ比較のみ（ペイロード付きenumは非合成型） | ✅ | ✅ |
 | ネスト型宣言（struct/enum内のstruct/enum・`Outer::Inner`／v0.17.1） | ✅ | ✅ | ✅ | ✅ | ✅ `::`→`__` 写像名のtypedef（衝突はSV013） | ✅ | ✅ |
 | C/C++スタイル単一宣言（匿名struct/enum＋宣言子 `struct {...} STR;`／v0.17.1） | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | ジェネリクス | ✅ | ✅ | ✅ | ✅ | ⚠️ `#[sv::parameter]` によるモジュールパラメータ写像 | ✅ | ✅ |
@@ -74,6 +75,9 @@
 | `module NAME;` トップモジュール名宣言 | SVのみ | 他バックエンドではnamespace相当 |
 | Boot Services（uefi::table等） | UEFIのみ | |
 | `__NO_STD__`/`__BAREMETAL__`/`__UEFI__` 定義 | UEFI/baremetal | no_std検査（println/malloc/ファイルIO/スレッド等の禁止）と対 |
+| スタートアップコード `_start` の合成 | baremetal-armのみ | `main` を定義し `_start` を定義しないプログラムに合成し、`.data` と `.bss` を初期化して `main` を引数なしで呼ぶ。このとき仮引数を持つ `main` は型検査のエラー（`_start` を定義すれば書ける）。設計は [baremetal-target-output.md](v0.18.0/baremetal-target-output.md) |
+| リンカスクリプトの雛形の書き出し（`--emit-linker-script[=PATH]`） | baremetal-armのみ | `cm compile` でだけ使える。指定したときだけ新しいファイルとして書き出し、既存のファイルは上書きしない |
+| レッドゾーンを使わない関数（`noredzone`） | baremetal-x86のみ | 割り込みと `__asm__` の `push` で局所変数が壊れないよう、全ての関数定義に付ける（UEFIはWin64 ABIでもともとレッドゾーンが無い） |
 
 ## SVバックエンドの非対応宣言（対象外）
 
@@ -102,13 +106,12 @@
 |---|---|---|
 | LLVM O3 + Linux x86_64 で到達不能コードの `ud2` によるSIGILL | common/functions/recursive_function、common/interface/operator_explicit をskip | mir_to_llvm.cpp に到達可能性解析の回避策実装済み。macOS/ARM64は影響なし |
 | exportリスト型モジュールの選択的import抽出（`import ./mod::{A, f}` のトップレベルエイリアス生成・export選択コピー時の非公開依存関数の同伴）が未対応 | common/advanced_modules/import_features をskip | namespace内の構造体型・非修飾呼び出しの解決は2026-07-15修正済み（回帰: namespace_struct_resolution）。残りはプリプロセッサのモジュール機能として次バージョン以降 |
-| グローバル配列の初期化子（`const uint[4] T = [5, 6, 7, 8];` 等のトップレベル宣言）がソフトウェア系バックエンド（JITで確認）で反映されず、要素の読み出しが0になる | SVターゲットではinitialブロックとして機能する（CmCPUのprog_rom等）。ソフトウェア系で必要な場合は関数内ローカル配列を使う | 全バックエンド共通のグローバル初期化経路の実装が必要。既存テストにトップレベル配列初期化子のケースはなく未検出だった |
 | 推移的importでexport再宣言が重複して出力される（同一シンボルの宣言が複数回現れる） | コンパイラ側の重複許容・名前デデュープで実害は出ていない | export再宣言の複数行初期化子切り詰め（コメント・文字列リテラル内の `;` `{` `}` 誤検出）は修正済み（回帰: tests/sv/import/multiline_export_array・multiline_export_string） |
 | SVターゲットで要素長が不揃いの文字列配列の文字インデックス（`ARR[i][j]`）が誤った文字を返す（格納幅と実要素長の不一致。要素長が全て同じ場合は正常） | 文字インデックスを使う文字列配列は要素長を揃える（実例: CmCPUのCTRL_ABBREVSは全要素3文字で正常動作） | 文字列配列の格納幅と要素長情報の管理を見直す必要がある。tests/sv/import/multiline_export_string はこの問題を避けてコンパイル検証のみとしている |
 | std::fs（read_dir/read_bytes/write_bytes含む）・std::env（get/set/args/current_exe）・std::process はJS/WASM未対応（ネイティブランタイムのcm_file_*・cm_dir_*・cm_arg_*等に依存） | common/fs・common/file_io・common/env・common/process はjs/llvm-wasmのみskip（native/JITは有効）。std::path/std::bytes/strings::split は純Cmのため全バックエンド共通 | WASM対応はWASIのfd系API実装が必要。JSはNode fs委譲を別途検討 |
-| `import std::io;` + `io::println()` の名前空間形式stdインポートが未対応 | 選択的import（`import std::io::println`）を使用する | モジュールシステムの残ギャップ（import_featuresの名前空間課題と同系統） |
+| 名前空間形式のstdインポート（`import std::io;` / `import std::io as io;`）で解決できるのは組み込みI/O関数（`io::print`/`io::println`/`io::eprint`/`io::eprintln`）だけで、`io::input` などの組み込みでない再export関数は `'io::input' is not a function` になる。別名なしの `import std::io;` は、入力系関数の取り込みが `void*` を持ち込むためJSではコンパイルできない | 組み込みでない関数は選択的import（`import std::io::input`）を使用する。JSでは別名付きの `import std::io as io;` を使用する。名前空間経由の `io::println` は `string` 1個だけを受け取る | 組み込みI/O関数の解決はv0.18.0で対応済み。残りはモジュールシステムの残ギャップ（import_featuresの名前空間課題と同系統） |
 | JSの `void*` 非対応（明示エラー）・53bit精度・ポインタ⇔整数キャスト不可 | libc malloc/free系（collections/std::mem/allocator等）と64bit大値・ptr⇔intキャストのテストを理由付きで個別skip（2026-07-15にカテゴリ一括skipを棚卸しし、動作する26テスト［基本/フィールド/二重ポインタ・impl経由書き戻し等］を有効化） | ポインタはオブジェクト参照で基本対応。void*はJSで表現不能のため明示エラーを維持 |
-| `arr[i]` の範囲外アクセスが未検査（固定長=未定義値、スライス=0を黙って返す） | 安全にハンドリングする場合は `arr.get(i)` → `Option<T>` を使用する（v0.16.0追加） | Rust同様の範囲外パニック化は意味論変更のため別途検討 |
+| `arr[i]` の範囲外アクセスが実行時に未検査（固定長=定数添字はコンパイルエラー、変数添字は未定義値。スライス=読みは要素型のゼロ値を黙って返し、書きは無害なno-op）。構造体・ユニオン・ペイロード付きenum・固定長配列を要素とするスライスの読みも、v0.18.0以降は全バックエンドで要素型のゼロ値になる | 安全にハンドリングする場合は `arr.get(i)` → `Option<T>` を使用する（v0.16.0追加）。検出には `--sanitize=bounds` を使用する | Rust同様の範囲外パニック化は意味論変更のため別途検討。固定長配列を要素とするスライスの二重添字（`cells[i][j]`）はゼロ値への統一の対象外で、範囲外の結果がバックエンドで異なる |
 | matchアームの式本体内にネストした式形式match（`Ok(v) => match (f(v)) {...}` 等）は関数呼び出しscrutineeを単一評価へ退避できない | アーム本体をブロック形式にして変数へ受けてからmatchする | scrutinee退避プリパスは条件評価される位置（アーム式本体・ガード・短絡右辺・三項分岐・while条件）からは持ち出せないため |
 | UEFIターゲットはLLVM最適化パスをスキップする（MIR最適化のみ適用） | O1〜O3指定でもLLVMレベルの最適化は行われない | v0.14.1 Bug#13の回避策（O2のインライン展開+DCEがefi_mainの制御フローを破壊）。再有効化は制御フロー保護の設計が必要 |
 | SVターゲットはDCE/CopyProp等の文除去系MIR最適化を実行しない（O1以上で定数畳み込み・恒等式簡約のみ適用） | 未使用の一時変数代入等は生成SVに残る（合成ツール側で除去される） | 文除去系パスはHWロジック（出力代入・always内の中間信号）を消すため。文数・CFG形状を保存する書き換えのみ許可 |

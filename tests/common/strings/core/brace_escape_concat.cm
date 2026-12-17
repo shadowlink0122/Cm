@@ -1,0 +1,29 @@
+// 回帰: {{}}エスケープ文字列のヘッダbyte_lenが生バイト長のまま残り、連結で右辺消失・NUL混入が起きていた
+int byte_len_via_arg(string s) {
+    return s.byte_len();
+}
+
+int main() {
+    string s = "a{{b}}c";
+    // unescape後のヘッダ長が正規化されていること（従来は7が返っていた）
+    println(s.byte_len());
+
+    // 右辺への連結: 従来はNULの陰に"!"が隠れて不可視化していた
+    string t = s + "!";
+    println(t);
+    println(t.byte_len());
+    println(t.indexOf("!"));
+
+    // 左辺への連結と自己連結
+    string u = "x" + s;
+    println(u);
+    string v = s + s;
+    println(v);
+    println(v.byte_len());
+
+    // 関数引数・配列要素経由でもヘッダ長が正規化後の値であること
+    println(byte_len_via_arg(s));
+    string[] arr = [s];
+    println(arr[0].byte_len());
+    return 0;
+}

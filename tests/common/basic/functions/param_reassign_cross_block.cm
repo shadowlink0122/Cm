@@ -1,4 +1,4 @@
-// Hazard #45 回帰テスト: パラメータの再代入がcross-blockで参照される場合
+// 回帰テスト: パラメータの再代入がcross-blockで参照される場合
 // MIRのパラメータlocalsが再代入されるとき、LLVM IR生成でdomination errorが発生しないことを確認する
 import std::io::println;
 

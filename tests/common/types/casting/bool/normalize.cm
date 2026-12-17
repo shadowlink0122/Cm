@@ -1,0 +1,83 @@
+// as boolは数値変換ではなく(x != 0)の真偽正規化であり、結果は常に0/1になることを検証する
+// 下位8bitが0の非ゼロ値・同幅（tiny/char）・浮動小数・ポインタの各ソースで、定数経路と実行時経路が最適化レベル・バックエンドに依らず一致すること
+import std::io::println;
+
+typedef Flag = bool;
+
+int opaque(int x) { return x + 0; }
+long opaque_l(long x) { return x + 0; }
+double opaque_d(double x) { return x * 1.0; }
+
+<T> bool truthy(T x) {
+    return x as bool;
+}
+
+int main() {
+    // 定数経路（MIR定数畳み込みで評価される）
+    int i = 256;
+    bool ci = i as bool;
+    println(ci);                 // true
+    long big = 4294967296;
+    bool cl = big as bool;
+    println(cl);                 // true
+    int zero = 0;
+    bool cz = zero as bool;
+    println(cz);                 // false
+    int five = 5;
+    bool c5 = five as bool;
+    println(c5 as int);          // 1
+
+    // 実行時経路（畳み込み不可の値で実行時コード生成を検証する）
+    bool ri = opaque(256) as bool;
+    println(ri);                 // true（下位8bitは0）
+    bool rl = opaque_l(4294967296) as bool;
+    println(rl);                 // true（下位32bitは0）
+    bool rz = opaque(0) as bool;
+    println(rz);                 // false
+    bool r5 = opaque(5) as bool;
+    println(r5 as int);          // 1（生値5が漏れない）
+    short s = opaque(512) as short;
+    bool rs = s as bool;
+    println(rs);                 // true
+    tiny t = opaque(130) as tiny;
+    bool rt = t as bool;
+    println(rt as int);          // 1（同幅i8の生値0x82が漏れない）
+    char c = opaque(65) as char;
+    bool rc = c as bool;
+    println(rc as int);          // 1
+    char nul = opaque(0) as char;
+    bool rn = nul as bool;
+    println(rn);                 // false
+
+    // 浮動小数は数値変換でなく0との比較（NaNは0と等しくないためtrue、-0.0はfalse）
+    bool rh = opaque_d(0.5) as bool;
+    println(rh);                 // true
+    bool rm = opaque_d(-0.0) as bool;
+    println(rm);                 // false
+    bool rnan = (opaque_d(0.0) / opaque_d(0.0)) as bool;
+    println(rnan);               // true
+    float f = opaque_d(0.25) as float;
+    bool rf = f as bool;
+    println(rf);                 // true
+
+    // ポインタはnullとの比較（アドレスの下位8bitが0でもtrue）
+    int* p = opaque_l(256) as int*;
+    bool rp = p as bool;
+    println(rp);                 // true
+    int* np = null as int*;
+    bool rnp = np as bool;
+    println(rnp);                // false
+
+    // 総称関数・typedef経由のbool
+    println(truthy(opaque(512)));  // true
+    Flag fl = opaque(1024) as Flag;
+    println(fl as int);          // 1
+
+    // boolから数値への変換は0/1
+    bool one = opaque(768) as bool;
+    double d = one as double;
+    println(d);                  // 1
+    long l = one as long;
+    println(l);                  // 1
+    return 0;
+}

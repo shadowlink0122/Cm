@@ -1,10 +1,14 @@
 // ターゲットマネージャ実装
 #include "target.hpp"
 
+#include "internal/base/i18n.hpp"
+
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <system_error>
+#include <vector>
 
 namespace cm::codegen::llvm_backend {
 
@@ -219,14 +223,14 @@ void TargetManager::emitAssembly(llvm::Module& module, const std::string& filena
     }
 }
 
-// リンカスクリプト生成（ベアメタル用）
-void TargetManager::generateLinkerScript(const std::string& filename) {
-    if (config.target != BuildTarget::Baremetal) {
-        return;
-    }
-
-    std::ofstream out(filename);
-    out << R"(/* Cm Baremetal Linker Script */
+// リンカスクリプトの雛形（ベアメタルARM用）
+// 同じコンパイラが合成する_startが参照するシンボル（_estack・_sdata・_edata・_sidata・_sbss・_ebss）を全て定義する
+// 位置独立コードとして出力するため、シンボルのアドレスを持つ.gotはリンク後に書き換わらない読み取り専用の領域としてフラッシュへ置く
+static constexpr const char* kBaremetalArmLinkerScript =
+    R"(/* 自動生成: cm compile --target=baremetal-arm --emit-linker-script */
+/* リンカスクリプトの雛形。MEMORY の ORIGIN と LENGTH を、使うボードのフラッシュとRAMに合わせて書き換えてから使う */
+/* ベクタテーブル（初期スタックポインタとリセットベクタ）は利用者が .vectors セクションに置き、リセットベクタには _start を指定する */
+/* _start は .data と .bss を初期化して main を呼ぶ。memcpy と memset は利用者が用意する */
 MEMORY
 {
     FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 256K
@@ -246,6 +250,20 @@ SECTIONS
         *(.rodata.*)
     } > FLASH
 
+    /* 例外処理表（関数の巻き戻し情報） */
+    .ARM.exidx :
+    {
+        *(.ARM.exidx*)
+    } > FLASH
+
+    /* 位置独立コードがシンボルのアドレスを読む表。リンク後は書き換わらないためフラッシュに置く */
+    .got :
+    {
+        *(.got)
+        *(.got.*)
+    } > FLASH
+
+    /* 初期値を持つ変数。初期値はフラッシュ（_sidata）に置き、_start がRAM（_sdata から _edata）へ写す */
     .data :
     {
         _sdata = .;
@@ -254,6 +272,9 @@ SECTIONS
         _edata = .;
     } > RAM AT> FLASH
 
+    _sidata = LOADADDR(.data);
+
+    /* 初期値を持たない変数。_start が _sbss から _ebss までをゼロで埋める */
     .bss :
     {
         _sbss = .;
@@ -263,15 +284,140 @@ SECTIONS
         _ebss = .;
     } > RAM
 
+    /* スタックはRAMの末尾から下へ伸びる */
     _estack = ORIGIN(RAM) + LENGTH(RAM);
 }
 )";
+
+// リンカスクリプトの雛形の書き出し（ベアメタルARM用）
+// 利用者のリンカスクリプトを失わないよう、新しいファイルとしてだけ作る（O_CREAT|O_EXCL）
+// パスにファイルがある場合は、シンボリックリンク（リンク先が無いものを含む）でも開かずに既存のものを残す
+LinkerScriptResult TargetManager::generateLinkerScript(const std::string& filename,
+                                                       std::string& error) {
+    if (config.target != BuildTarget::Baremetal) {
+        return LinkerScriptResult::NotRequested;
+    }
+
+    std::error_code ec;
+    llvm::raw_fd_ostream out(filename, ec, llvm::sys::fs::CD_CreateNew);
+    if (ec == std::errc::file_exists) {
+        return LinkerScriptResult::AlreadyExists;
+    }
+    if (ec) {
+        error = ec.message();
+        return LinkerScriptResult::WriteFailed;
+    }
+    out << kBaremetalArmLinkerScript;
+    out.close();
+    if (out.has_error()) {
+        error = out.error().message();
+        out.clear_error();
+        // 途中までしか書けなかったファイルは雛形として使えないため、このとき作ったファイルを消す
+        llvm::sys::fs::remove(filename);
+        return LinkerScriptResult::WriteFailed;
+    }
+    return LinkerScriptResult::Written;
 }
 
-// スタートアップコード生成（ベアメタル用）
+// MIRから変換し終えたモジュールの仕上げ
+// スタートアップコードを先に合成し、それも含めた全ての関数へターゲットの関数属性を付ける
+void TargetManager::finalizeModule(llvm::Module& module) {
+    generateStartupCode(module);
+    applyFunctionAttributes(module);
+}
+
+// ターゲットが全ての関数に求める属性の付与
+void TargetManager::applyFunctionAttributes(llvm::Module& module) {
+    if (!config.noRedZone) {
+        return;
+    }
+    // 変換を終えたモジュールの全ての定義へまとめて付ける（関数の定義を作る箇所ごとに付けないため、変換の中で関数を合成する処理を足しても漏れない）
+    // 最適化パスが後から作る関数（MergeFunctionsのサンクなど）は、元の関数の属性を引き継ぐ
+    for (auto& func : module) {
+        if (!func.isDeclaration()) {
+            func.addFnAttr(llvm::Attribute::NoRedZone);
+        }
+    }
+}
+
+namespace {
+
+// スタートアップコードから実行時関数（memcpy・memset）を呼ぶ
+// 同じ名前の関数（利用者がCmで定義したものなど）が既にあれば、その型に合わせて整数の引数の幅を揃える
+// 揃えないと、32bitのARMでは64bitの引数をレジスタ2つで受ける定義を32bitの引数で呼んだときに、上位の32bitが不定になる
+// 仮引数の数が違う定義と、ポインタや整数を受ける位置に別の種類の型を受ける定義は、正しく呼べないためエラーにする（signatureはエラーで示す期待の形）
+// 実引数より狭い整数の仮引数へは、値が変わらない定数（memsetの埋める値の0）だけを渡し、それ以外（長さ）はエラーにする
+// 長さを狭い型へ切り詰めて渡すと、.dataの写しや.bssのゼロ埋めが途中で黙って終わる（8bitの長さなら、256で割った余りのバイト数だけになる）
+void callRuntimeFunction(llvm::Module& module, llvm::IRBuilder<>& builder, const std::string& name,
+                         const std::string& signature, llvm::FunctionType* defaultType,
+                         llvm::ArrayRef<llvm::Value*> args) {
+    llvm::FunctionCallee callee;
+    if (llvm::Function* existing = module.getFunction(name)) {
+        callee = llvm::FunctionCallee(existing->getFunctionType(), existing);
+    } else {
+        callee = module.getOrInsertFunction(name, defaultType);
+    }
+    const auto mismatch = [&]() {
+        return std::runtime_error(
+            i18n::msgf(i18n::MsgId::CodegenStartupRuntimeFunctionMismatch, name, signature));
+    };
+    llvm::FunctionType* type = callee.getFunctionType();
+    if (type->getNumParams() != args.size() || type->isVarArg()) {
+        throw mismatch();
+    }
+    std::vector<llvm::Value*> adjusted;
+    adjusted.reserve(args.size());
+    for (unsigned i = 0; i < args.size(); ++i) {
+        llvm::Value* arg = args[i];
+        llvm::Type* paramType = type->getParamType(i);
+        if (arg->getType() != paramType) {
+            if (!arg->getType()->isIntegerTy() || !paramType->isIntegerTy()) {
+                throw mismatch();
+            }
+            const unsigned paramBits = paramType->getIntegerBitWidth();
+            if (paramBits < arg->getType()->getIntegerBitWidth()) {
+                const auto* constant = llvm::dyn_cast<llvm::ConstantInt>(arg);
+                if (!constant || !constant->getValue().isIntN(paramBits)) {
+                    throw mismatch();
+                }
+            }
+            arg = builder.CreateIntCast(arg, paramType, false);
+        }
+        adjusted.push_back(arg);
+    }
+    builder.CreateCall(callee, adjusted);
+}
+
+}  // namespace
+
+// スタートアップコード生成（ベアメタルARM用）
+// リセットベクタから入り、スタックポインタを設定して.dataと.bssを初期化し、mainを呼ぶ_startを合成する
+// MIRからの変換の後に呼ぶ（mainの有無と、利用者が_startを定義したかどうかで合成するかを決めるため）
 void TargetManager::generateStartupCode(llvm::Module& module) {
     if (config.target != BuildTarget::Baremetal) {
         return;
+    }
+
+    // mainを定義しないモジュール（他のオブジェクトとリンクする部品など）には合成しない
+    // エントリポイントはmainを定義するオブジェクトにだけ置き、複数のオブジェクトをリンクしたときの_startの重複を避ける
+    llvm::Function* mainFunc = module.getFunction("main");
+    if (!mainFunc || mainFunc->isDeclaration()) {
+        return;
+    }
+
+    // 利用者が同じモジュールで_startを定義した場合は、それをエントリポイントとして使い、合成しない
+    // スタックポインタの設定と.data・.bssの初期化も利用者の_startが行う（Cの -nostartfiles と同じ扱い）
+    // 別のオブジェクトで定義した場合に備え、合成する_startは弱いシンボルにする（下記）
+    llvm::GlobalValue* existing = module.getNamedValue("_start");
+    if (existing && !existing->isDeclaration()) {
+        return;
+    }
+
+    // 合成した_startはmainへ渡す値を持たないため、仮引数を持つmainは呼べない
+    // 型検査（TypeChecker::set_main_called_without_arguments）が位置つきで拒否するため、ここへ来るのは検査を通さずにコード生成を呼んだ場合だけで、不正な呼び出しを作らずに止める
+    if (mainFunc->arg_size() != 0) {
+        throw std::runtime_error(
+            i18n::msg(i18n::MsgId::TypeMainCannotTakeParametersOnBaremetalArm));
     }
 
     auto& ctx = module.getContext();
@@ -280,25 +426,37 @@ void TargetManager::generateStartupCode(llvm::Module& module) {
 
     auto startType = llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), false);
     auto startFunc =
-        llvm::Function::Create(startType, llvm::Function::ExternalLinkage, "_start", &module);
+        llvm::Function::Create(startType, llvm::Function::ExternalLinkage, "", &module);
+    // 宣言だけの_start（ベクタテーブルから参照するための宣言など）は、合成した定義へ置き換える
+    if (existing) {
+        existing->replaceAllUsesWith(startFunc);
+        existing->eraseFromParent();
+    }
+    startFunc->setName("_start");
+    // 弱いシンボルにする（利用者がアセンブリやCの別のオブジェクトで_startを定義した場合は、リンク時にそちらが使われる）
+    startFunc->setLinkage(llvm::GlobalValue::WeakAnyLinkage);
+    // mainから戻った後は停止ループに入り、呼び出し元へは戻らない
+    startFunc->addFnAttr(llvm::Attribute::NoReturn);
 
     auto bb = llvm::BasicBlock::Create(ctx, "entry", startFunc);
     builder.SetInsertPoint(bb);
 
+    // 1. スタックポインタ（MSP）をリンカスクリプトの _estack に合わせる（リセットではベクタテーブルの先頭の値がMSPに入るが、ブートローダから分岐して入る場合に備えて設定し直す）
     auto spType = llvm::PointerType::get(ctx, 0);
     auto sp = module.getOrInsertGlobal("_estack", spType);
     auto asmType = llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), {spType}, false);
     auto setMSP = llvm::InlineAsm::get(asmType, "msr msp, $0", "r", true);
     builder.CreateCall(setMSP, {sp});
 
+    // 2. .data の初期値をフラッシュ（_sidata）からRAM（_sdata〜_edata）へ写す
     generateDataInit(module, builder);
+    // 3. .bss（_sbss〜_ebss）をゼロで埋める
     generateBssInit(module, builder);
 
-    auto mainFunc = module.getFunction("main");
-    if (mainFunc) {
-        builder.CreateCall(mainFunc);
-    }
+    // 4. mainを引数なしで呼ぶ（戻り値を返す先が無いため捨てる）
+    builder.CreateCall(mainFunc->getFunctionType(), mainFunc);
 
+    // 5. mainから戻った後は停止する（リセットハンドラには戻る先が無い）
     auto loopBB = llvm::BasicBlock::Create(ctx, "hang", startFunc);
     builder.CreateBr(loopBB);
     builder.SetInsertPoint(loopBB);
@@ -317,12 +475,13 @@ void TargetManager::generateDataInit(llvm::Module& module, llvm::IRBuilder<>& bu
     auto ptrTy = llvm::PointerType::get(ctx, 0);
     // size引数の型はターゲットのポインタ幅に合わせる（arm=i32。CreatePtrDiffの結果もこの型へ揃えないとLLVM検証で型不一致になる）
     auto sizeTy = module.getDataLayout().getIntPtrType(ctx);
-    auto memcpy = module.getOrInsertFunction("memcpy", ptrTy, ptrTy, ptrTy, sizeTy);
+    auto memcpyType = llvm::FunctionType::get(ptrTy, {ptrTy, ptrTy, sizeTy}, false);
 
     // i8要素のptrdiffでバイト数を得る（ポインタ型要素だと要素数=バイト数/ポインタ幅になってしまう）
     auto size = builder.CreatePtrDiff(i8Ty, edata, sdata, "data_size");
     auto sizeArg = builder.CreateIntCast(size, sizeTy, false);
-    builder.CreateCall(memcpy, {sdata, sidata, sizeArg});
+    callRuntimeFunction(module, builder, "memcpy", "void* memcpy(void* dst, void* src, uint n)",
+                        memcpyType, {sdata, sidata, sizeArg});
 }
 
 // BSSセクション初期化
@@ -335,13 +494,14 @@ void TargetManager::generateBssInit(llvm::Module& module, llvm::IRBuilder<>& bui
 
     auto ptrTy = llvm::PointerType::get(ctx, 0);
     auto sizeTy = module.getDataLayout().getIntPtrType(ctx);
-    auto memset =
-        module.getOrInsertFunction("memset", ptrTy, ptrTy, llvm::Type::getInt32Ty(ctx), sizeTy);
+    auto i32Ty = llvm::Type::getInt32Ty(ctx);
+    auto memsetType = llvm::FunctionType::get(ptrTy, {ptrTy, i32Ty, sizeTy}, false);
 
     auto size = builder.CreatePtrDiff(i8Ty, ebss, sbss, "bss_size");
     auto sizeArg = builder.CreateIntCast(size, sizeTy, false);
-    auto zero = llvm::ConstantInt::get(llvm::Type::getInt32Ty(ctx), 0);
-    builder.CreateCall(memset, {sbss, zero, sizeArg});
+    auto zero = llvm::ConstantInt::get(i32Ty, 0);
+    callRuntimeFunction(module, builder, "memset", "void* memset(void* dst, int c, uint n)",
+                        memsetType, {sbss, zero, sizeArg});
 }
 
 // TargetConfig::getNative() 実装

@@ -1,0 +1,13 @@
+// 変数パターンの束縛もアーム本体の直下と同じスコープなので、本体の直下で束縛と同名の変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int n = 5;
+    match (n) {
+        x => {
+            int x = 10;
+            println("x={x}");
+        }
+    }
+    return 0;
+}

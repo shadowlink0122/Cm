@@ -1,0 +1,29 @@
+// 固定長配列を要素とするスライスへのpushも格納時に値をコピーする。
+// ループ内の配列リテラルは一時を使い回すため、参照のまま格納すると全要素が最終イテレーションの値になっていた
+import std::io::println;
+
+struct Cell {
+    int a;
+    int marker;
+}
+
+int main() {
+    // ループ内の整数配列リテラルpush
+    int[3][] lits = [];
+    for (int i = 0; i < 3; i++) {
+        lits.push([i, i + 1, i + 2]);
+    }
+    for (int i = 0; i < 3; i++) {
+        println("lit{i}: {lits[i][0]},{lits[i][1]},{lits[i][2]}");
+    }
+
+    // ループ内の構造体配列リテラルpush
+    Cell[2][] pairs = [];
+    for (int i = 0; i < 3; i++) {
+        pairs.push([Cell { a: i, marker: 0 }, Cell { a: i * 10, marker: 1 }]);
+    }
+    for (int i = 0; i < 3; i++) {
+        println("pair{i}: {pairs[i][0].a},{pairs[i][1].a} marker={pairs[i][1].marker}");
+    }
+    return 0;
+}

@@ -1,4 +1,4 @@
-// must_assign_visibility.cm - must{}内の代入がブロック外の読み出しへ正しく反映されるかのテスト（Bug B3回帰）
+// must_assign_visibility.cm - must{}内の代入がブロック外の読み出しへ正しく反映されるかの回帰テスト
 import std::io::println;
 
 struct Rect {

@@ -1,0 +1,34 @@
+// void* の表を void** の添字と加減算でたどれることを検証する
+// 従来は添字の読み出しでLLVMのvoid型の要素を作ろうとしてコンパイラが異常終了し、加減算は1バイト刻みになっていた
+import std::io::println;
+
+// 仮引数の void** に添字を付けて読む
+void* pick(void** table, int i) {
+    return table[i];
+}
+
+int main() {
+    long x = 100;
+    long y = 200;
+    long z = 300;
+    void*[3] vt = [&x as void*, &y as void*, &z as void*];
+    void** vp = &vt[0];
+
+    void* v1 = vp[1];
+    void* want_y = &y as void*;
+    println("vp[1] == &y: {v1 == want_y}");
+
+    void* v2 = *(vp + 2);
+    void* want_z = &z as void*;
+    println("*(vp + 2) == &z: {v2 == want_z}");
+
+    void** last = &vt[2];
+    void* v0 = *(last - 2);
+    void* want_x = &x as void*;
+    long count = last - vp;
+    println("*(last - 2) == &x: {v0 == want_x}, last - vp={count}");
+
+    long* back = pick(vp, 2) as long*;
+    println("pick(vp, 2)={*back}");
+    return 0;
+}

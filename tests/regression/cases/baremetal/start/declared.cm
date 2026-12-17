@@ -1,0 +1,11 @@
+// _startを宣言だけして参照するプログラム（ベクタテーブルへ_startのアドレスを書く形）
+// 合成した_startが宣言を置き換え、参照は合成した定義を指す
+extern void _start();
+
+ulong g_entry = 0;
+
+int main() {
+    void* p = _start as void*;
+    g_entry = p as ulong;
+    return 0;
+}

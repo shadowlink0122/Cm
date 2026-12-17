@@ -1,0 +1,59 @@
+//! platform: !sv
+// 空入力のmap/filterは有効な空スライスを返し、後続のHOF連鎖が全バックエンドで空結果・初期値を返す
+import std::io::println;
+
+int main() {
+    int[] e = [];
+
+    // filter→mapの2段連鎖
+    int[] r = e.filter((int x) => { return true; }).map((int x) => { return x; });
+    println("chain len={r.len()}");
+
+    // 中間結果を変数に受けてからreduce
+    int[] f = e.filter((int x) => { return x > 0; });
+    int s = f.reduce((int acc, int x) => { return acc + x; }, 7);
+    println("filter len={f.len()} reduce={s}");
+
+    // map結果へのmap
+    int[] m1 = e.map((int x) => { return x * 2; });
+    int[] m2 = m1.map((int x) => { return x + 1; });
+    println("map len={m1.len()} {m2.len()}");
+
+    // 非空入力から全要素を落としたfilter結果の連鎖
+    int[] d = [1, 2, 3];
+    int[] none = d.filter((int x) => { return x > 10; }).map((int x) => { return x * 3; });
+    println("none len={none.len()}");
+
+    // 空のHOF結果に対する判定・検索系HOF
+    bool any = m1.some((int x) => { return x > 0; });
+    bool all = m1.every((int x) => { return x > 0; });
+    int idx = m1.findIndex((int x) => { return x > 0; });
+    int found = m1.find((int x) => { return x > 0; });
+    println("some={any} every={all} findIndex={idx} find={found}");
+    println("indexOf={f.indexOf(3)} includes={f.includes(3)}");
+    println("first={f.first()} last={f.last()}");
+
+    // forEachはコールバックを1度も呼ばない
+    m2.forEach((int x) => { println("visit {x}"); });
+    println("forEach done");
+
+    // 並べ替え系も空スライスを返す
+    int[] sb = f.sortBy((int a, int b) => { return a - b; });
+    int[] so = f.sort();
+    int[] rv = f.reverse();
+    println("sortBy={sb.len()} sort={so.len()} reverse={rv.len()}");
+
+    // 空のHOF結果は伸長可能な通常のスライスとして使える
+    int[] p = e.map((int x) => { return x; });
+    p.push(5);
+    p.push(6);
+    int[] p2 = p.map((int x) => { return x * 10; });
+    println("push len={p.len()} p2={p2[0]},{p2[1]}");
+
+    // キャプチャ付きコールバック（クロージャ変種）の連鎖
+    int k = 4;
+    int[] c = e.filter((int x) => { return x > k; }).map((int x) => { return x + k; });
+    int cs = c.reduce((int acc, int x) => { return acc + x + k; }, 1);
+    println("closure len={c.len()} reduce={cs}");
+    return 0;
+}

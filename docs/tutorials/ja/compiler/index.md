@@ -33,6 +33,7 @@ Cm言語コンパイラの使い方とバックエンドを学ぶチュートリ
 |---------|--------|------|
 | [LLVMバックエンド](native/index.html) | 🟡 中級 | ネイティブコンパイル |
 | [UEFIベアメタル開発](native/uefi.html) | 🔴 上級 | UEFIアプリケーション開発（no_std） |
+| [ベアメタル開発](native/baremetal.html) | 🔴 上級 | ARM Cortex-M・x86_64カーネル向けの出力（スタートアップコード・--emit-linker-script・レッドゾーン） |
 
 ## WebAssembly（wasm/）
 

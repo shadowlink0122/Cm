@@ -54,6 +54,9 @@ Testing/
 # Generated output directories
 cm_build_ts/
 target/
+# コンパイルターゲットの名前の表（ソースと単体テスト）は、ビルド出力の target/ と同じ名前なので除外を解除する
+!src/internal/base/target/
+!tests/unit/base/target/
 
 # Test output
 *.out

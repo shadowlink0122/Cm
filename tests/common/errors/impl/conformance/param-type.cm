@@ -1,0 +1,20 @@
+// インターフェースと引数の型が異なるメソッド実装はコンパイルエラー（int g(int) を int g(string) で実装）
+interface Scorer {
+    int score(int x);
+}
+
+struct Player {
+    int v;
+}
+
+impl Player for Scorer {
+    int score(string s) {
+        return self.v;
+    }
+}
+
+int main() {
+    Player p = Player { v: 2 };
+    println("{p.v}");
+    return 0;
+}

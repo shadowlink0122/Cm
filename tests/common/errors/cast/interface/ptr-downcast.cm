@@ -1,0 +1,25 @@
+// インターフェースへのポインタから具象構造体ポインタへのasダウンキャストは型検査で拒否する
+// 従来はfat pointerを生ポインタとして再解釈し、指し先の読み出しがゴミ値になっていた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    A a = A{x: 7};
+    *I pi = &a;
+    *A pa = pi as *A;
+    println(pa->x);
+    return 0;
+}

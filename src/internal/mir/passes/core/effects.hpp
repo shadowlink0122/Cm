@@ -23,7 +23,7 @@ struct StmtEffects {
     bool deref_clobber = false;
     // must文: 値の置換・削除・並べ替えの対象外（ただし書き込み効果は有効なまま消費する: B3）
     bool no_opt = false;
-    // ASM出力オペランド（=r/+r）: no_optに関わらず実行時に書き換わるため追跡から除外（Bug1）
+    // ASM出力オペランド（=r/+r）: no_optに関わらず実行時に書き換わるため追跡から除外
     std::vector<LocalId> asm_outputs;
 };
 

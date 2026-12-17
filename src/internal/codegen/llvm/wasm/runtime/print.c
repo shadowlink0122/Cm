@@ -25,33 +25,55 @@ static void wasm_write_stdout(const char* str, size_t len) {
     __wasi_fd_write(1, &iov, 1, &nwritten);
 }
 
-// wasm_strlen, wasm_int_to_str, wasm_uint_to_str are defined in format.c
+// 標準エラー出力への書き込み
+static void wasm_write_stderr(const char* str, size_t len) {
+    ciovec_t iov = {
+        .buf = (const uint8_t*)str,
+        .buf_len = len
+    };
+    size_t nwritten;
+    __wasi_fd_write(2, &iov, 1, &nwritten);
+}
 
-// Forward declarations
-char* cm_unescape_braces(const char* str);
+// wasm_strlen, wasm_int_to_str, wasm_uint_to_str are defined in format.c
 
 // ============================================================
 // String Output
 // ============================================================
+// 文字列はヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
 void cm_print_string(const char* str) {
     if (str) {
-        size_t len = wasm_strlen(str);
+        size_t len = cm_string_byte_len(str);
         wasm_write_stdout(str, len);
     }
 }
 
+// {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
+// （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
+// cm_print_stringと同じくヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
 void cm_println_string(const char* str) {
     if (str) {
-        char* unescaped = cm_unescape_braces(str);
-        if (unescaped) {
-            size_t len = wasm_strlen(unescaped);
-            wasm_write_stdout(unescaped, len);
-        } else {
-            size_t len = wasm_strlen(str);
-            wasm_write_stdout(str, len);
-        }
+        size_t len = cm_string_byte_len(str);
+        wasm_write_stdout(str, len);
     }
     wasm_write_stdout("\n", 1);
+}
+
+// ============================================================
+// 標準エラー出力（eprint/eprintln）
+// ============================================================
+// 引数の文字列値をそのまま書き出す（補間・波括弧のエスケープは呼び出し側の文字列値の生成時に処理済み）
+// 標準出力と同じくヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
+void cm_eprint_string(const char* str) {
+    if (str) {
+        size_t len = cm_string_byte_len(str);
+        wasm_write_stderr(str, len);
+    }
+}
+
+void cm_eprintln_string(const char* str) {
+    cm_eprint_string(str);
+    wasm_write_stderr("\n", 1);
 }
 
 // ============================================================
@@ -139,8 +161,9 @@ void cm_println_ulong(unsigned long long value) {
 // ============================================================
 // Floating Point Output (simplified)
 // ============================================================
-// cm_format_double は format.c で定義（このTUより前にインクルードされる）
+// cm_format_double / cm_format_float は format.c で定義（このTUより前にインクルードされる）
 char* cm_format_double(double value);
+char* cm_format_float(float value);
 
 void cm_print_double(double value) {
     // 小数部を切り捨てず、補間 {} と同じcm_format_doubleで整形する（C15）
@@ -159,14 +182,15 @@ void cm_println_double(double value) {
 }
 
 void cm_print_float(float value) {
-    char* str = cm_format_double((double)value);
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
+    char* str = cm_format_float(value);
     if (str) {
         wasm_write_stdout(str, wasm_strlen(str));
     }
 }
 
 void cm_println_float(float value) {
-    char* str = cm_format_double((double)value);
+    char* str = cm_format_float(value);
     if (str) {
         wasm_write_stdout(str, wasm_strlen(str));
     }

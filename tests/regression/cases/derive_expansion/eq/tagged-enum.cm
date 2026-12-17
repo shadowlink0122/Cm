@@ -1,0 +1,13 @@
+// 後方宣言のペイロード付きenumフィールドのEq導出は型検査・展開とも拒否する（型検査だけが見落とすと展開漏れの内部エラーになる）
+struct Item with Eq {
+    Shape shape;
+}
+
+enum Shape {
+    Circle(int),
+    Dot,
+}
+
+int main() {
+    return 0;
+}

@@ -1,0 +1,60 @@
+import std::io::println;
+
+// 回帰: インターフェイス値スライスの要素への代入（v[0]=x）の検証。
+// convertTypeが*Interfaceをfat pointer値型へマップするため、cm_slice_get_element_ptrの戻り値（要素アドレス）が値コピーへ潰れ、jit/native/wasmではderef格納がローカル一時へ書かれてスライス実体へ届かず黙ってno-opになっていた。
+// 具象値・ローカルのインターフェイス値・要素間（w[0]=w[1]）の各代入形態と、push後の代入・ループ読み出しを検証する
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int side;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.side * self.side;
+    }
+}
+
+struct Ci {
+    int r;
+}
+
+impl Ci for Shape {
+    int area() {
+        return self.r * self.r * 3;
+    }
+}
+
+int main() {
+    Sq sq1 = Sq{side: 1};
+    Sq sq2 = Sq{side: 2};
+    Ci ci3 = Ci{r: 3};
+
+    // 具象値の要素代入
+    Shape[] v = [sq1];
+    v[0] = sq2;
+    println(v[0].area());
+
+    // ローカルのインターフェイス値の要素代入
+    Shape s = ci3;
+    v[0] = s;
+    println(v[0].area());
+
+    // 要素間代入
+    Shape[] w = [sq1, ci3];
+    w[0] = w[1];
+    println("{w[0].area()} {w[1].area()}");
+
+    // push後の要素代入とループでの動的ディスパッチ
+    v.push(sq1);
+    v[1] = sq2;
+    int total = 0;
+    for (int i = 0; i < v.len(); i++) {
+        total = total + v[i].area();
+    }
+    println(total);
+    return 0;
+}

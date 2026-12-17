@@ -162,6 +162,18 @@ int main() {
 }
 ```
 
+The `:c` specifier converts an integer value (`int`/`uint`/`long`/`ulong`) to a single character by its character code (unified across all backends in v0.18.0):
+
+```cm
+int main() {
+    int code = 65;
+    println("{code:c}");  // → A
+    return 0;
+}
+```
+
+Precision rounding follows printf's round-half-even rule, with identical output on every backend across the whole numeric range (unified in v0.18.0; e.g. `{2.675:.2}` → `2.67`, `{9.9999:.0}` → `10`).
+
 ## Escaping Braces and Combining with Interpolation
 
 To output literal `{` `}`, write `{{` `}}`.

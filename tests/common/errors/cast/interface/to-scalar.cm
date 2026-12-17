@@ -1,0 +1,24 @@
+// インターフェース値からスカラ型へのasキャストは型検査で拒否する（従来はfat pointerのビット再解釈によるゴミ値）
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    const A a = A{x: 5};
+    const I i = a;
+    const int n = i as int;
+    println(n);
+    return 0;
+}

@@ -1,7 +1,10 @@
 // MIR lowering - 二項演算式
 
 #include "internal/base/debug.hpp"
+#include "internal/mir/lowering/drop/overwrite.hpp"
 #include "internal/mir/lowering/expr.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
+#include "internal/mir/lowering/layout.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
 #include <memory>
@@ -39,6 +42,63 @@ void cm_flatten_string_concat(const hir::HirExpr& e, std::vector<const hir::HirE
 }
 
 }  // namespace
+
+// 算術の二項演算の結果型を被演算子の型から決める（比較の結果型はboolで、呼び出し側が扱う）。
+// 式のlowering（cm_binary_result_type）と、グローバル変数の初期化子の静的な評価が同じ規則を使うために共有する
+hir::TypePtr cm_arithmetic_result_type(const hir::TypePtr& lhs_type, const hir::TypePtr& rhs_type) {
+    if (lhs_type && rhs_type) {
+        // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
+        // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
+        if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
+            return bit_vector_type;
+        }
+        // doubleがあればdouble
+        if (lhs_type->kind == hir::TypeKind::Double || rhs_type->kind == hir::TypeKind::Double) {
+            return hir::make_double();
+        }
+        // floatがあればfloat
+        if (lhs_type->kind == hir::TypeKind::Float || rhs_type->kind == hir::TypeKind::Float) {
+            return hir::make_float();
+        }
+        // longがあればlong（unsigned区別）
+        if (lhs_type->kind == hir::TypeKind::Long || rhs_type->kind == hir::TypeKind::Long ||
+            lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+            // 片方でもULongならulong型を維持
+            if (lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+                return hir::make_ulong();
+            }
+            return hir::make_long();
+        }
+        // 整数型のinteger promotion: 大きい方の型に昇格
+        // 型のサイズ優先度を求めるヘルパー
+        // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
+        auto type_rank = [](hir::TypeKind kind) -> int {
+            switch (kind) {
+                case hir::TypeKind::Int:
+                case hir::TypeKind::UInt:
+                    return 3;
+                case hir::TypeKind::Short:
+                case hir::TypeKind::UShort:
+                    return 2;
+                case hir::TypeKind::Tiny:
+                case hir::TypeKind::UTiny:
+                    return 1;
+                default:
+                    return 3;  // デフォルトはint相当
+            }
+        };
+        int lhs_rank = type_rank(lhs_type->kind);
+        int rhs_rank = type_rank(rhs_type->kind);
+        return lhs_rank >= rhs_rank ? lhs_type : rhs_type;
+    }
+    if (lhs_type) {
+        return lhs_type;
+    }
+    if (rhs_type) {
+        return rhs_type;
+    }
+    return hir::make_int();
+}
 
 // ユニオンの等値比較を「タグ一致＋アクティブ変種のペイロード比較」のCFGへ脱糖する。
 // 従来は生表現のMIR Eqへ落ち、native/jitはタグのみ比較（1==2がtrue）、jsはオブジェクト参照比較（1==1がfalse）と全バックエンドで誤値だった。
@@ -225,16 +285,13 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             const bool elem_is_slice =
                 elem_type->kind == hir::TypeKind::Array && !elem_type->array_size.has_value();
 
-            // スライス値（CmSlice*）を場所化する。基点が{ptr, deref}（インライン格納の
-            // 内側ヘッダ）の場合、derefコピーはヘッダ先頭のdataポインタを値として読む
-            // 誤り（W2のSIGSEGV源）のため、ポインタ自体をCmSlice*として使う
+            // スライス値（CmSlice*）を場所化する。
+            // インライン格納の内側ヘッダはsubslice_ref降下で{inner}（Derefなし）に置かれるため、{p, deref}基点は利用者のスライスへのポインタ（(*p)[i] = v）だけが作る。
+            // そのpはスライス変数のスロットのアドレス（&xs）なので、読み経路・len/push経路と同じくderefコピーでCmSlice*を取り出す（p自体をCmSlice*とみなすとスロットをヘッダとして読み、書き込みが実体に届かない）
             LocalId slice_local;
             MirPlace slice_place = place;
             slice_place.projections.resize(pi);
-            if (slice_place.projections.size() == 1 &&
-                slice_place.projections[0].kind == ProjectionKind::Deref) {
-                slice_local = slice_place.local;
-            } else if (slice_place.projections.empty()) {
+            if (slice_place.projections.empty()) {
                 slice_local = slice_place.local;
             } else {
                 slice_local = ctx.new_temp(walk_type);
@@ -243,15 +300,20 @@ void cm_normalize_slice_index_store(MirPlace& place, LoweringContext& ctx) {
             }
 
             // 中間スライス段（要素がスライス）は参照版subsliceで内側ヘッダへ降下する（W2）。
-            // 最終要素段は要素ポインタ経由のデリファレンス格納にする
+            // 最終要素段は要素ポインタ経由のデリファレンス格納にする。
+            // 格納経路は範囲外でNULLではなくシンク/空ヘッダを返すfor_store系を使い、OOB書き込みを無害なno-opにする
             const std::string get_func =
-                elem_is_slice ? "cm_slice_get_subslice_ref" : "cm_slice_get_element_ptr";
+                elem_is_slice ? "cm_slice_subslice_ref_for_store" : "cm_slice_elem_ptr_for_store";
             hir::TypePtr dest_type = elem_is_slice ? elem_type : hir::make_pointer(elem_type);
             LocalId elem_ptr = ctx.new_temp(dest_type);
             BlockId next_block = ctx.new_block();
             std::vector<MirOperandPtr> ep_args;
             ep_args.push_back(MirOperand::copy(MirPlace{slice_local}));
             ep_args.push_back(MirOperand::copy(MirPlace{proj.index_local}));
+            if (!elem_is_slice) {
+                // NULLスライスでもシンクが要素より小さくならないよう静的な要素サイズを渡す
+                ep_args.push_back(layout::slice_elem_size_operand(ctx, elem_type));
+            }
             auto ep_term = std::make_unique<MirTerminator>();
             ep_term->kind = MirTerminator::Call;
             ep_term->data = MirTerminator::CallData{MirOperand::function_ref(get_func),
@@ -416,9 +478,43 @@ std::optional<LocalId> cm_check_float_int_mix(const hir::HirBinary& bin, LocalId
     return std::nullopt;
 }
 
+// lower_binaryの腕: ポインタ演算の結果型（ポインタ演算でなければnullptr）
+// 型検査（infer_binary）と同じ規則にする
+// ポインタ ± 整数 -> ポインタ型（整数の型はtinyからulong、isize、usizeのどれでもよい）
+// 整数 + ポインタ -> ポインタ型
+// ポインタ - ポインタ -> long（要素数の差）
+hir::TypePtr cm_pointer_arith_result_type(hir::HirBinaryOp op, const hir::TypePtr& lhs_type,
+                                          const hir::TypePtr& rhs_type, LoweringContext& ctx) {
+    if (op != hir::HirBinaryOp::Add && op != hir::HirBinaryOp::Sub) {
+        return nullptr;
+    }
+    if (!lhs_type || !rhs_type) {
+        return nullptr;
+    }
+    // typedefの別名はコード生成がポインタ型と認識できるよう実体へ解決して返す
+    hir::TypePtr lt = ctx.resolve_typedef(lhs_type);
+    hir::TypePtr rt = ctx.resolve_typedef(rhs_type);
+    if (!lt || !rt) {
+        return nullptr;
+    }
+    const bool lhs_pointer = lt->kind == hir::TypeKind::Pointer;
+    const bool rhs_pointer = rt->kind == hir::TypeKind::Pointer;
+    if (lhs_pointer && rt->is_integer()) {
+        return lt;
+    }
+    if (op == hir::HirBinaryOp::Add && lt->is_integer() && rhs_pointer) {
+        return rt;
+    }
+    if (op == hir::HirBinaryOp::Sub && lhs_pointer && rhs_pointer) {
+        return hir::make_long();
+    }
+    return nullptr;
+}
+
 // lower_binaryの腕: 二項演算の結果型を決定する
 // 結果型を決定
 // 比較演算子 -> bool
+// ポインタ演算 -> ポインタ型（ポインタどうしの差はlong）
 // 算術演算子 -> 左辺の型（または型昇格）
 hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, LocalId rhs,
                                    bool is_comparison, LoweringContext& ctx) {
@@ -438,6 +534,11 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
         if ((!rhs_type || rhs_type->is_error()) && rhs < ctx.func->locals.size()) {
             rhs_type = ctx.func->locals[rhs].type;
         }
+        // ポインタ演算の結果型は型検査（infer_binary）と同じ規則で決め、整数の昇格規則より先に判定する。
+        // 昇格規則に任せると、long・ulongを足した結果と整数を左に書いた結果が整数型に、ポインタどうしの差がポインタ型になり、コード生成が要素の大きさを掛けず差も要素数へ割らない
+        if (auto pointer_result = cm_pointer_arith_result_type(bin.op, lhs_type, rhs_type, ctx)) {
+            return pointer_result;
+        }
         // ローカルの型もエラー型の場合は「不明」として扱い、エラー型が結果型に伝播しないようにする（int既定へフォールバック）。
         // 文字列補間式のパース経由など、型チェッカを通らないHIRで発生する
         if (lhs_type && lhs_type->is_error()) {
@@ -447,64 +548,7 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
             rhs_type = nullptr;
         }
 
-        if (lhs_type && rhs_type) {
-            // doubleがあればdouble
-            if (lhs_type->kind == hir::TypeKind::Double ||
-                rhs_type->kind == hir::TypeKind::Double) {
-                result_type = hir::make_double();
-            }
-            // floatがあればfloat
-            else if (lhs_type->kind == hir::TypeKind::Float ||
-                     rhs_type->kind == hir::TypeKind::Float) {
-                result_type = hir::make_float();
-            }
-            // longがあればlong（unsigned区別: Bug2修正）
-            else if (lhs_type->kind == hir::TypeKind::Long ||
-                     rhs_type->kind == hir::TypeKind::Long ||
-                     lhs_type->kind == hir::TypeKind::ULong ||
-                     rhs_type->kind == hir::TypeKind::ULong) {
-                // 片方でもULongならulong型を維持
-                if (lhs_type->kind == hir::TypeKind::ULong ||
-                    rhs_type->kind == hir::TypeKind::ULong) {
-                    result_type = hir::make_ulong();
-                } else {
-                    result_type = hir::make_long();
-                }
-            }
-            // 整数型のinteger promotion: 大きい方の型に昇格
-            else {
-                // 型のサイズ優先度を求めるヘルパー
-                // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
-                auto type_rank = [](hir::TypeKind kind) -> int {
-                    switch (kind) {
-                        case hir::TypeKind::Int:
-                        case hir::TypeKind::UInt:
-                            return 3;
-                        case hir::TypeKind::Short:
-                        case hir::TypeKind::UShort:
-                            return 2;
-                        case hir::TypeKind::Tiny:
-                        case hir::TypeKind::UTiny:
-                            return 1;
-                        default:
-                            return 3;  // デフォルトはint相当
-                    }
-                };
-                int lhs_rank = type_rank(lhs_type->kind);
-                int rhs_rank = type_rank(rhs_type->kind);
-                if (lhs_rank >= rhs_rank) {
-                    result_type = lhs_type;
-                } else {
-                    result_type = rhs_type;
-                }
-            }
-        } else if (lhs_type) {
-            result_type = lhs_type;
-        } else if (rhs_type) {
-            result_type = rhs_type;
-        } else {
-            result_type = hir::make_int();
-        }
+        result_type = cm_arithmetic_result_type(lhs_type, rhs_type);
     }
     return result_type;
 }
@@ -585,7 +629,7 @@ std::optional<LocalId> ExprLowering::try_lower_string_concat_chain(const hir::Hi
 }
 
 // lower_binaryの腕: 代入RHSが配列リテラルの場合の直接要素書き込み（非該当ならnullopt）
-// Bug#14修正: 右辺が配列リテラルの場合、temp経由のcopyを避けて
+// 右辺が配列リテラルの場合、temp経由のcopyを避けて
 // 直接ターゲット変数の各インデックスに要素を書き込む。
 // temp経由copyでは構造体要素の配列で正しくコピーされない問題がある。
 std::optional<LocalId> ExprLowering::try_lower_assign_array_literal_unroll(
@@ -598,8 +642,17 @@ std::optional<LocalId> ExprLowering::try_lower_assign_array_literal_unroll(
             auto lhs_opt = ctx.resolve_variable((*var_ref)->name);
             if (lhs_opt) {
                 MirPlace base_place{*lhs_opt};
-                for (size_t i = 0; i < arr_lit.elements.size(); ++i) {
-                    LocalId elem_value = lower_expression(*arr_lit.elements[i], ctx);
+                // 要素を全て評価してから旧値を破棄して書き込む（右辺が旧要素を読む場合も書き込み前の値を使う）
+                std::vector<LocalId> elem_values;
+                elem_values.reserve(arr_lit.elements.size());
+                for (const auto& element : arr_lit.elements) {
+                    elem_values.push_back(lower_expression(*element, ctx));
+                }
+                if (!elem_values.empty()) {
+                    drop::drop_before_overwrite(ctx, base_place, nullptr);
+                }
+                for (size_t i = 0; i < elem_values.size(); ++i) {
+                    LocalId elem_value = elem_values[i];
 
                     // インデックス用の定数を変数に格納
                     LocalId idx_local = ctx.new_temp(hir::make_int());
@@ -798,6 +851,17 @@ LocalId ExprLowering::lower_assign(const hir::HirBinary& bin, LoweringContext& c
         // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する（B2）
         (void)rhs_resolved;
         rhs_value = ctx.coerce_to_expected(rhs_value, lhs_resolved);
+        // インターフェース値の所有者候補は所有中の旧boxを破棄してから書き込み、新しいboxの所有を記録する
+        if (place.projections.empty() &&
+            iface::assign_owner(ctx, place.local, rhs_value, bin.rhs.get(), true)) {
+            // 式の値は書き込み後の所有者候補のコピーで返す（新しいboxの一時を他の書き込み先と共有させない）
+            LocalId result = ctx.new_temp(ctx.func->locals[place.local].type);
+            ctx.push_statement(MirStatement::assign(
+                MirPlace{result}, MirRvalue::use(MirOperand::copy(MirPlace{place.local}))));
+            return result;
+        }
+        // 所有中の変数・selfのフィールド/要素は右辺の評価後・書き込み前に旧値を破棄する
+        drop::drop_before_overwrite(ctx, place, lhs_resolved);
         ctx.push_statement(
             MirStatement::assign(place, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
         return rhs_value;

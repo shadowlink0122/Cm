@@ -1,0 +1,4 @@
+p + utiny=2000 p[utiny]=2000 &p[utiny]==&a[200]=true
+after *(p + utiny) = 7: a[200]=7 a[144]=1440
+end - utiny=50
+ushort offset=40000 back=-40000 uint offset=2147483648

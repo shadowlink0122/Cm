@@ -1,0 +1,17 @@
+// ベアメタル正常テスト: 関数の無いデータだけのファイル
+// 構造体とジェネリック構造体の配列の初期化子は、それぞれの構造体のレイアウトでデータ領域の初期値になる
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef PortPair = Pair<ushort>;
+
+struct Console {
+    ushort* buffer;
+    int column;
+}
+
+PortPair[2] g_ports = [PortPair { first: 0x3F8, second: 0x2F8 }, PortPair { first: 0x3E8, second: 0x2E8 }];
+Console g_console = Console { buffer: 0xB8000 as ushort*, column: 2 };

@@ -30,8 +30,11 @@ int emit_jit_run(BuildContext& ctx, mir::MirProgram& mir) {
     (void)mir;
 
     // ========== --target指定時のディスパッチ ==========
-    // 従来は--targetを無視して常にJIT実行していた（JS指定でもネイティブ意味論で実行され誤解を招くため、実際のバックエンドで実行するか明示エラーにする）
-    if (opts.target == "js" || opts.target == "web" || opts.target == "ts") {
+    // 従来は--targetを無視して常にJIT実行していた（JS指定でもネイティブ意味論で実行され誤解を招くため、実際のバックエンドで実行するか明示エラーにする）。
+    // 実行先は #[target(...)] の絞り込み（build.cpp）と同じ run_execution_target で決め、選んだ宣言と実行先を食い違わせない。
+    // 実行できない wasm と sv は、build.cpp がソースを処理する前に reject_unrunnable_target で拒否している
+    const Target target = run_execution_target(parse_target_name(opts.target));
+    if (target == Target::JS) {
         // JS生成 → Node.jsで実行（tsターゲットも実行は型注釈を除去したJSで行う。TSは同一コード生成結果へstripされる）
         cm::codegen::js::JSCodeGenOptions js_opts;
         std::string default_js_out;
@@ -63,16 +66,6 @@ int emit_jit_run(BuildContext& ctx, mir::MirProgram& mir) {
 #else
         return WEXITSTATUS(exec_result);
 #endif
-    }
-    if (opts.target == "wasm") {
-        std::cerr << i18n::msg(i18n::MsgId::CliCmRunDoesNotSupport);
-        std::cerr << i18n::msg(i18n::MsgId::CliRunCmCompileEmitLlvm);
-        return 1;
-    }
-    if (opts.target == "sv" || opts.target == "verilog" || opts.target == "systemverilog") {
-        std::cerr << i18n::msg(i18n::MsgId::CliCmRunDoesNotSupport2);
-        std::cerr << i18n::msg(i18n::MsgId::CliUseCmTestPlatformSv);
-        return 1;
     }
 
 #ifdef CM_LLVM_ENABLED

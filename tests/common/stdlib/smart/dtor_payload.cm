@@ -1,0 +1,38 @@
+//! platform: !js|sv
+// dtor持ちペイロードのスマートポインタ: UniquePtr<T>はVectorレイアウト前提dtorループの
+// 誤挿入でコンパイル不能、SharedPtr<T>はペイロードdtorがゴミ回数実行されていた回帰
+// 注: ペイロード（Res）自体のdtor連鎖は集約内包dtorの対応で別途行う
+import std::io::println;
+import std::mem::smart::*;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor Res {self.id}");
+    }
+}
+
+int main() {
+    {
+        Res r;
+        r.id = 1;
+        UniquePtr<Res> p(move r);
+        println("held id={p.get().id}");
+    }
+    println("unique done");
+    {
+        Res s;
+        s.id = 7;
+        SharedPtr<Res> a(move s);
+        {
+            SharedPtr<Res> b = a.clone();
+            println("strong={a.use_count()}");
+        }
+        println("inner scope done");
+    }
+    println("end");
+    return 0;
+}

@@ -1,0 +1,25 @@
+// 単項マイナス・ビットNOTの型幅ラップがTS出力でも型検査を通り、LLVM系と同じ値になることを確認する
+import std::io::println;
+
+int neg_int(int x) {
+    return -x;
+}
+
+uint not_uint(uint x) {
+    return ~x;
+}
+
+long neg_long(long x) {
+    return -x;
+}
+
+ulong neg_ulong(ulong x) {
+    return -x;
+}
+
+int main() {
+    const long lmin = -9223372036854775807 - 1;
+    println("{neg_int(-2147483648)} {not_uint(5 as uint)} {neg_long(lmin)} {neg_ulong(5 as ulong)}");
+    println("{neg_long(lmin) as double} {neg_int(-2147483648) < 0}");
+    return 0;
+}

@@ -1,0 +1,6 @@
+c.put(l) = 1
+c.put(7) = 1
+pick(1, l) = 1
+pick(1, 7) = 1
+pick(l, 7) = 1
+keep = 10

@@ -1,5 +1,4 @@
 // stmt.cpp - 文のlowering
-#include "internal/base/format/text.hpp"
 #include "internal/base/mangle.hpp"
 #include "internal/hir/lowering/expr/internal.hpp"
 #include "internal/hir/lowering/fwd.hpp"
@@ -183,6 +182,18 @@ HirStmtPtr HirLowering::lower_let(ast::LetStmt& let) {
                 const auto& init_type_name = hir_let->init->type->name;
                 if (init_type_name.find("__TaggedUnion_") == 0) {
                     hir_let->type = hir_let->init->type;
+                    // 総称enumの型引数は宣言型（MyOpt<string> 等）から補完する
+                    // （checkerは構築式の結果へ型引数を充填しないため、==の深い比較でのペイロード型具象化に必要）
+                    if (hir_let->type->type_args.empty() && let.type &&
+                        !let.type->type_args.empty() &&
+                        init_type_name == "__TaggedUnion_" + let.type->name) {
+                        auto merged = std::make_shared<ast::Type>(*hir_let->type);
+                        merged->type_args = let.type->type_args;
+                        hir_let->type = merged;
+                        // 初期化式（enum構築temp）の型にも反映する
+                        // （MIRのcopy-propagationが変数参照を構築tempへ書き換えるため、temp型にも型引数が必要）
+                        hir_let->init->type = merged;
+                    }
                 }
             }
         }
@@ -191,14 +202,11 @@ HirStmtPtr HirLowering::lower_let(ast::LetStmt& let) {
     // コンストラクタ呼び出しの処理
     bool should_call_ctor = let.has_ctor_call;
 
-    if (!should_call_ctor && !let.init && let.type) {
-        std::string type_name = type_to_string(*let.type);
-        if (types_with_default_ctor_.count(type_name)) {
-            should_call_ctor = true;
-            debug::hir::log(debug::hir::Id::LetInit,
-                            "Implicit default constructor call for: " + type_name,
-                            debug::Level::Debug);
-        }
+    if (!should_call_ctor && !let.init && let.type && has_default_ctor(*let.type)) {
+        should_call_ctor = true;
+        debug::hir::log(debug::hir::Id::LetInit,
+                        "Implicit default constructor call for: " + type_to_string(*let.type),
+                        debug::Level::Debug);
     }
 
     if (should_call_ctor && let.type) {
@@ -396,6 +404,21 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
 
     std::string idx_name = "__for_in_idx_" + for_in.var_name;
 
+    // iterable式はループ開始時に1回だけ評価する（副作用つき式が条件・要素取得で毎反復再評価される誤りの修正）。
+    // 素の変数参照は再評価しても副作用がなく、反復中の要素変更の可視性も従来どおり保てるため直接参照のままにする
+    const bool hoist_iterable = (is_fixed_array || is_slice || is_string) &&
+                                for_in.iterable->as<ast::IdentExpr>() == nullptr;
+    const std::string coll_name = "__for_in_coll_" + for_in.var_name;
+    // iterable参照式を生成する（hoist時は一時変数への参照、非hoist時は従来どおりのlower_expr）
+    auto make_iterable_ref = [&]() -> HirExprPtr {
+        if (!hoist_iterable) {
+            return lower_expr(*for_in.iterable);
+        }
+        auto coll_ref = std::make_unique<HirVarRef>();
+        coll_ref->name = coll_name;
+        return std::make_unique<HirExpr>(std::move(coll_ref), iterable_type);
+    };
+
     // init: int __i = 0;
     auto init_let = std::make_unique<HirLet>();
     init_let->name = idx_name;
@@ -421,13 +444,13 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         // スライスの場合: iterable.len() を呼び出す
         auto len_call = std::make_unique<HirCall>();
         len_call->func_name = "__builtin_slice_len";
-        len_call->args.push_back(lower_expr(*for_in.iterable));
+        len_call->args.push_back(make_iterable_ref());
         cond_binary->rhs = std::make_unique<HirExpr>(std::move(len_call), ast::make_int());
     } else if (is_string) {
-        // 文字列の場合: バイト長で反復する（添字 s[i] がバイト単位のため、コードポイント数ではなくバイト長を境界にする）
+        // 文字列の場合: byte_len() と同じバイト長を境界にする（要素取得の byte_at と添字空間をそろえるバイト系の反復）
         auto len_call = std::make_unique<HirCall>();
         len_call->func_name = "__builtin_string_len";
-        len_call->args.push_back(lower_expr(*for_in.iterable));
+        len_call->args.push_back(make_iterable_ref());
         cond_binary->rhs = std::make_unique<HirExpr>(std::move(len_call), ast::make_int());
     } else {
         // その他（エラーケース）: 0回ループ
@@ -463,18 +486,24 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
     auto idx_ref3 = std::make_unique<HirVarRef>();
     idx_ref3->name = idx_name;
     if (is_string) {
-        // 文字列は __builtin_string_charAt(s, __i) でバイトを読む（s[i] の正準lowering。HirIndexは配列専用のため）
-        auto char_at = std::make_unique<HirCall>();
-        char_at->func_name = "__builtin_string_charAt";
-        char_at->args.push_back(lower_expr(*for_in.iterable));
-        char_at->args.push_back(std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int()));
-        elem_let->init = std::make_unique<HirExpr>(std::move(char_at), ast::make_char());
+        // 文字列は s.byte_at(__i) as char で生バイト（0..255）を読む（境界の byte_len() と同じバイト添字。コードポイント添字の charAt / s[i] を使うと非ASCIIで添字空間が食い違い '\0' を量産する）
+        auto byte_at = std::make_unique<HirCall>();
+        byte_at->func_name = "__builtin_string_byte_at";
+        byte_at->args.push_back(make_iterable_ref());
+        byte_at->args.push_back(std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int()));
+        // byte_at の戻り値は int のため char（符号なし8bit）へ変換する（値域0..255なので切り詰めで値は変わらない）
+        auto to_char = std::make_unique<HirCast>();
+        to_char->operand = std::make_unique<HirExpr>(std::move(byte_at), ast::make_int());
+        to_char->target_type = ast::make_char();
+        elem_let->init = std::make_unique<HirExpr>(std::move(to_char), ast::make_char());
     } else {
-        auto arr_expr = lower_expr(*for_in.iterable);
+        auto arr_expr = make_iterable_ref();
         auto index_expr = std::make_unique<HirIndex>();
         index_expr->object = std::move(arr_expr);
         index_expr->index = std::make_unique<HirExpr>(std::move(idx_ref3), ast::make_int());
         elem_let->init = std::make_unique<HirExpr>(std::move(index_expr), for_in.var_type);
+        // 固定長配列は要素を所有して破棄するため、ループ変数は要素の複製を参照するだけで破棄しない
+        elem_let->is_view = is_fixed_array;
     }
 
     hir_for->body.push_back(std::make_unique<HirStmt>(std::move(elem_let)));
@@ -485,7 +514,22 @@ HirStmtPtr HirLowering::lower_for_in(ast::ForInStmt& for_in) {
         }
     }
 
-    return std::make_unique<HirStmt>(std::move(hir_for));
+    if (!hoist_iterable) {
+        return std::make_unique<HirStmt>(std::move(hir_for));
+    }
+
+    // 一時変数宣言（iterable式の1回評価）とforループをブロックで包み、一時変数のスコープをループに限定する
+    auto coll_let = std::make_unique<HirLet>();
+    coll_let->name = coll_name;
+    coll_let->type = iterable_type;
+    coll_let->init = lower_expr(*for_in.iterable);
+    // 場所式（h.items等）の複製は所有者が破棄するため破棄しない（関数の戻り値等の一時は従来どおり所有する。判定はMIR lowering）
+    coll_let->is_view = true;
+
+    auto hoist_block = std::make_unique<HirBlock>();
+    hoist_block->stmts.push_back(std::make_unique<HirStmt>(std::move(coll_let)));
+    hoist_block->stmts.push_back(std::make_unique<HirStmt>(std::move(hir_for)));
+    return std::make_unique<HirStmt>(std::move(hoist_block));
 }
 
 // switch文
@@ -789,26 +833,8 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
         }
     }
 
-    // AST段階の元の型名を保存（enum_defs_検索用）
-    std::string original_enum_name;
-    if (match.scrutinee && match.scrutinee->type) {
-        original_enum_name = match.scrutinee->type->name;
-    }
-    // scrutinee->type->nameが空の場合、パターンのenum_variantからenum名を抽出
-    if (original_enum_name.empty()) {
-        for (const auto& arm : match.arms) {
-            if (arm.pattern &&
-                (arm.pattern->kind == ast::MatchPatternKind::EnumVariant ||
-                 arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding)) {
-                const std::string& variant_name = arm.pattern->enum_variant;
-                auto sep = variant_name.rfind("::");
-                if (sep != std::string::npos) {
-                    original_enum_name = variant_name.substr(0, sep);
-                    break;
-                }
-            }
-        }
-    }
+    // ペイロード束縛型の解決に使うenum名（scrutineeの型名、無ければパターンの修飾名）
+    const std::string enum_name = match_enum_name(match);
 
     auto scrutinee = lower_expr(*match.scrutinee);
     auto scrutinee_type = scrutinee->type;
@@ -835,128 +861,35 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
         scrutinee = std::make_unique<HirExpr>(std::move(tmp_ref), scrutinee_type);
     }
 
-    // matchをif-elseチェーンに変換
-    // 逆順にarmsを処理し、ネストしたif-else構造を構築
-    HirStmtPtr result = nullptr;
-
-    // ワイルドカードアームを探す（else部分になる）
-    std::vector<HirStmtPtr> else_stmts;
-    int wildcard_arm_idx = -1;
+    // matchをif-elseチェーンに変換する。アームは記述順に評価する（先勝ち）
+    // 無条件に一致するアーム（ガード無しの _ や変数束縛）は最後のelseになり、それより後ろのアームには到達しないため下ろさない
+    size_t arm_count = match.arms.size();
     for (size_t i = 0; i < match.arms.size(); ++i) {
-        if (match.arms[i].pattern->kind == ast::MatchPatternKind::Wildcard) {
-            wildcard_arm_idx = static_cast<int>(i);
-            auto& arm = match.arms[i];
-            if (arm.is_block_form) {
-                // ブロック形式
-                for (auto& stmt : arm.block_body) {
-                    if (auto hir_stmt = lower_stmt(*stmt)) {
-                        else_stmts.push_back(std::move(hir_stmt));
-                    }
-                }
-            } else if (arm.expr_body) {
-                // 式形式（文として実行）
-                auto expr = lower_expr(*arm.expr_body);
-                auto expr_stmt = std::make_unique<HirExprStmt>();
-                expr_stmt->expr = std::move(expr);
-                else_stmts.push_back(std::make_unique<HirStmt>(std::move(expr_stmt)));
-            }
+        if (is_match_catch_all(match.arms[i])) {
+            arm_count = i + 1;
             break;
         }
     }
 
-    // 非ワイルドカードアームを逆順に処理
-    for (int i = static_cast<int>(match.arms.size()) - 1; i >= 0; i--) {
-        if (i == wildcard_arm_idx)
-            continue;  // ワイルドカードはスキップ
+    // 末尾のアームから逆順に処理し、ネストしたif-else構造を構築
+    HirStmtPtr result = nullptr;
+    std::vector<HirStmtPtr> else_stmts;  // 無条件に一致するアームの本体（最後のelse部分）
+    for (size_t idx = arm_count; idx-- > 0;) {
+        auto& arm = match.arms[idx];
+        auto bindings = collect_match_bindings(match, arm, scrutinee, scrutinee_type, enum_name);
 
-        auto& arm = match.arms[i];
-
-        // armのbodyを文のリストとしてlower
+        // armのbodyを文のリストとしてlower（先頭でパターン束縛を変数として宣言する）
         std::vector<HirStmtPtr> body_stmts;
-
-        // EnumVariantWithBindingパターンの場合、ペイロード抽出を生成
-        if (arm.pattern && arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding) {
-            if (!arm.pattern->binding_name.empty()) {
-                // ペイロード抽出: binding_name = ペイロード値
-                // enum定義からバリアントのフィールド型を取得
-                TypePtr payload_type = scrutinee_type;  // フォールバック
-                std::string variant_name = arm.pattern->enum_variant;
-
-                // 元のenum名でenum定義を検索
-                if (!original_enum_name.empty()) {
-                    auto enum_it = enum_defs_.find(original_enum_name);
-                    if (enum_it != enum_defs_.end() && enum_it->second) {
-                        // バリアント名を取得（Type::Variant形式からVariantを抽出）
-                        std::string short_variant = cm::text::strip_namespace(variant_name);
-                        // enum定義からフィールド型を取得
-                        for (const auto& member : enum_it->second->members) {
-                            if (member.name == short_variant && !member.fields.empty()) {
-                                payload_type = member.fields[0].second;
-                                break;
-                            }
-                        }
-                        // ジェネリック型パラメータを具体型に置換
-                        // Result<T, E>のTをint等に置換する
-                        if (payload_type && match.scrutinee && match.scrutinee->type &&
-                            !match.scrutinee->type->type_args.empty() &&
-                            !enum_it->second->generic_params.empty()) {
-                            const auto& generic_params = enum_it->second->generic_params;
-                            const auto& type_args = match.scrutinee->type->type_args;
-                            for (size_t gi = 0; gi < generic_params.size() && gi < type_args.size();
-                                 ++gi) {
-                                if (payload_type->name == generic_params[gi]) {
-                                    payload_type = type_args[gi];
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // HirEnumPayloadノードを生成してペイロード抽出を表現
-                auto payload_extract = std::make_unique<HirEnumPayload>();
-                payload_extract->scrutinee = clone_hir_expr(scrutinee);
-                payload_extract->variant_name = variant_name;
-                payload_extract->payload_type = payload_type;
-
-                auto var_decl = std::make_unique<HirLet>();
-                var_decl->name = arm.pattern->binding_name;
-                var_decl->type = payload_type;
-                var_decl->init =
-                    std::make_unique<HirExpr>(std::move(payload_extract), payload_type);
-                var_decl->is_const = false;
-                body_stmts.push_back(std::make_unique<HirStmt>(std::move(var_decl)));
-            }
+        for (const auto& binding : bindings) {
+            auto var_decl = std::make_unique<HirLet>();
+            var_decl->name = binding.name;
+            var_decl->type = binding.type;
+            var_decl->init = clone_hir_expr(binding.value);
+            var_decl->is_const = false;
+            // 変数パターンの束縛は照合対象が所有し続ける値の複製のため、束縛は破棄しない（両方が破棄すると二重破棄になる）
+            var_decl->is_view = arm.pattern && arm.pattern->kind == ast::MatchPatternKind::Variable;
+            body_stmts.push_back(std::make_unique<HirStmt>(std::move(var_decl)));
         }
-
-        // Typeパターンの場合、ペイロードを as で取り出して束縛（条件側の is でタグ確認済みのため as のタグ検査は成功する）
-        if (arm.pattern && arm.pattern->kind == ast::MatchPatternKind::Type) {
-            if (!arm.pattern->binding_name.empty() && arm.pattern->binding_name != "_") {
-                auto as_cast = std::make_unique<HirCast>();
-                as_cast->operand = clone_hir_expr(scrutinee);
-                as_cast->target_type = arm.pattern->type_pattern;
-                auto var_decl = std::make_unique<HirLet>();
-                var_decl->name = arm.pattern->binding_name;
-                var_decl->type = arm.pattern->type_pattern;
-                var_decl->init =
-                    std::make_unique<HirExpr>(std::move(as_cast), arm.pattern->type_pattern);
-                var_decl->is_const = false;
-                body_stmts.push_back(std::make_unique<HirStmt>(std::move(var_decl)));
-            }
-        }
-
-        // Variableパターンの場合もバインディング変数に代入
-        if (arm.pattern && arm.pattern->kind == ast::MatchPatternKind::Variable) {
-            if (!arm.pattern->var_name.empty()) {
-                auto var_decl = std::make_unique<HirLet>();
-                var_decl->name = arm.pattern->var_name;
-                var_decl->type = scrutinee_type;
-                var_decl->init = clone_hir_expr(scrutinee);
-                var_decl->is_const = false;
-                body_stmts.push_back(std::make_unique<HirStmt>(std::move(var_decl)));
-            }
-        }
-
         if (arm.is_block_form) {
             // ブロック形式
             for (auto& stmt : arm.block_body) {
@@ -972,62 +905,12 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
             body_stmts.push_back(std::make_unique<HirStmt>(std::move(expr_stmt)));
         }
 
-        // 条件を構築
-        auto cond = build_match_condition(scrutinee, scrutinee_type, arm);
-
-        // ガード条件がある場合は結合
-        if (arm.guard) {
-            HirExprPtr guard_cond;
-            // EnumVariantWithBindingの場合、ガード内のバインディング変数をペイロードで置換
-            if (arm.pattern && arm.pattern->kind == ast::MatchPatternKind::EnumVariantWithBinding &&
-                !arm.pattern->binding_name.empty()) {
-                // ペイロード型を取得（上記のペイロード抽出と同じロジック）
-                TypePtr payload_type = scrutinee_type;
-                std::string variant_name = arm.pattern->enum_variant;
-                if (!original_enum_name.empty()) {
-                    auto enum_it = enum_defs_.find(original_enum_name);
-                    if (enum_it != enum_defs_.end() && enum_it->second) {
-                        std::string short_variant = cm::text::strip_namespace(variant_name);
-                        for (const auto& member : enum_it->second->members) {
-                            if (member.name == short_variant && !member.fields.empty()) {
-                                payload_type = member.fields[0].second;
-                                break;
-                            }
-                        }
-                        // ジェネリック型パラメータを具体型に置換
-                        if (payload_type && match.scrutinee && match.scrutinee->type &&
-                            !match.scrutinee->type->type_args.empty() &&
-                            !enum_it->second->generic_params.empty()) {
-                            const auto& generic_params = enum_it->second->generic_params;
-                            const auto& type_args = match.scrutinee->type->type_args;
-                            for (size_t gi = 0; gi < generic_params.size() && gi < type_args.size();
-                                 ++gi) {
-                                if (payload_type->name == generic_params[gi]) {
-                                    payload_type = type_args[gi];
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                // ペイロード抽出式を生成
-                auto payload_extract = std::make_unique<HirEnumPayload>();
-                payload_extract->scrutinee = clone_hir_expr(scrutinee);
-                payload_extract->variant_name = variant_name;
-                payload_extract->payload_type = payload_type;
-                auto payload_expr =
-                    std::make_unique<HirExpr>(std::move(payload_extract), payload_type);
-                // ガード内のバインディング変数をペイロードで置換
-                guard_cond = lower_guard_with_binding(*arm.guard, arm.pattern->binding_name,
-                                                      payload_expr, payload_type);
-            } else {
-                guard_cond = lower_expr(*arm.guard);
-            }
-            auto combined = std::make_unique<HirBinary>();
-            combined->op = HirBinaryOp::And;
-            combined->lhs = std::move(cond);
-            combined->rhs = std::move(guard_cond);
-            cond = std::make_unique<HirExpr>(std::move(combined), ast::make_bool());
+        // 条件を構築（ガードはパターン束縛を束縛値で置換して評価する）
+        auto cond = build_match_arm_condition(scrutinee, scrutinee_type, arm, bindings);
+        if (!cond) {
+            // 無条件に一致するアームは最後に評価されるアームなので、その本体がelse部分になる
+            else_stmts = std::move(body_stmts);
+            continue;
         }
 
         // if文を構築
@@ -1035,7 +918,7 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
         if_stmt->cond = std::move(cond);
         if_stmt->then_block = std::move(body_stmts);
 
-        // else部分（前に処理したarmの結果、または最後のワイルドカード）
+        // else部分（後続アームのif文、または無条件に一致するアームの本体）
         if (result) {
             if_stmt->else_block.push_back(std::move(result));
         } else if (!else_stmts.empty()) {
@@ -1046,7 +929,7 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
         result = std::make_unique<HirStmt>(std::move(if_stmt));
     }
 
-    // resultがない場合（ワイルドカードのみの場合）
+    // resultがない場合（無条件に一致するアームが先頭の場合）
     if (!result && !else_stmts.empty()) {
         auto block = std::make_unique<HirBlock>();
         if (scrutinee_binding) {
@@ -1059,8 +942,12 @@ HirStmtPtr HirLowering::lower_match_as_stmt(ast::MatchExpr& match) {
     }
 
     if (!result) {
-        // 空のブロックを返す
-        return std::make_unique<HirStmt>(std::make_unique<HirBlock>());
+        // 空のブロックを返す（scrutineeの評価は残す）
+        auto block = std::make_unique<HirBlock>();
+        if (scrutinee_binding) {
+            block->stmts.push_back(std::move(scrutinee_binding));
+        }
+        return std::make_unique<HirStmt>(std::move(block));
     }
 
     // scrutineeの一時変数束縛がある場合はブロックで包む

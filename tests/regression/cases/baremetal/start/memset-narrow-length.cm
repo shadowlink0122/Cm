@@ -1,0 +1,17 @@
+// 合成した_startが呼ぶmemsetを、長さを16bit（ushort）で受ける形でCmに定義したプログラム
+// .bssの大きさ（32bit）を16bitへ切り詰めて渡すと、64KiBを超える.bssの残りがゼロにならないため、期待する形を示すエラーにする
+export void* memset(void* d, int c, ushort n) {
+    utiny* p = d as utiny*;
+    ushort i = 0;
+    while (i < n) {
+        *(p + (i as int)) = c as utiny;
+        i = i + 1;
+    }
+    return d;
+}
+
+uint g_bss = 0;
+
+int main() {
+    return g_bss as int;
+}

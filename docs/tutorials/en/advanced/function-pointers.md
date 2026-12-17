@@ -13,8 +13,6 @@ parent: Tutorials
 ## Declaration
 
 ```cm
-int*(int, int) op;
-
 int add(int a, int b) {
     return a + b;
 }
@@ -24,6 +22,8 @@ int multiply(int a, int b) {
 }
 
 int main() {
+    int*(int, int) op;
+
     op = add;
     int result1 = op(10, 20);
     
@@ -71,12 +71,12 @@ int r = f(10, 5);
 ```
 
 Calling it directly without binding, as in `getop()(10, 5)` or `fs[0](10, 5)` (a function-pointer array element), works on the js/ts targets (on native/jit/wasm it is not yet supported and a diagnostic tells you to bind to a variable first).
+Calling a function pointer returned by a method call in place, as in `ops.pick()(10, 5)`, is handled the same way (v0.18.0).
+Calling a lambda expression immediately (`((int x) => x * 2)(21)`) and calling a parenthesized function-pointer field (`(h.f)(10, 5)`) work directly on all targets.
 
 ## Void Return Type
 
 ```cm
-void*(string) printer;
-
 void print_upper(string s) {
     println(s.toUpperCase());
 }
@@ -86,6 +86,8 @@ void print_lower(string s) {
 }
 
 int main() {
+    void*(string) printer;
+
     printer = print_upper;
     printer("Hello");
     

@@ -1,0 +1,31 @@
+// dtor持ち値をペイロードに持つenumのユニットバリアント（Slot::Empty）は値を新しく作る式で、変数のコピーではないため警告されない
+struct Res {
+    int* p;
+}
+
+impl Res {
+    ~self() {
+        self.p = 0 as int*;
+    }
+}
+
+enum Slot {
+    Empty,
+    Full(Res)
+}
+
+void take(Slot s) {
+}
+
+Slot make() {
+    return Slot::Empty;
+}
+
+int main() {
+    Slot a = Slot::Empty;
+    auto b = Slot::Empty;
+    Slot c = make();
+    c = Slot::Empty;
+    take(Slot::Empty);
+    return 0;
+}

@@ -2,9 +2,11 @@
 
 #include "context.hpp"
 
+#include "internal/base/taggedunion.hpp"
 #include "internal/base/target.hpp"
 #include "internal/syntax/ast/convkind.hpp"
 #include "internal/syntax/ast/typekey.hpp"
+#include "internal/syntax/ast/types.hpp"
 #include "layout.hpp"
 
 #include <memory>
@@ -14,6 +16,15 @@
 #include <vector>
 
 namespace cm::mir {
+
+// 型名がタグ付きユニオン（ペイロード付きenum）を指すか（実装はlayout_size付近）
+static bool is_tagged_union_name(const std::unordered_set<std::string>* tagged_union_names,
+                                 const std::string& raw_name);
+
+// 構造体の実フィールド型（ジェネリック置換済み）を得る（実装はfind_tagged_enum付近）
+static std::optional<std::vector<hir::TypePtr>> struct_layout_fields(
+    const std::unordered_map<std::string, const hir::HirStruct*>* struct_defs,
+    const hir::TypePtr& t);
 
 // 新しいブロックを作成
 BlockId LoweringContext::new_block() {
@@ -70,6 +81,7 @@ void LoweringContext::set_terminator(MirTerminatorPtr term) {
 // ループコンテキストをプッシュ（forループ用、continueターゲット指定）
 void LoweringContext::push_loop(BlockId header, BlockId exit, BlockId continue_target) {
     loop_stack.emplace(header, exit, continue_target);
+    loop_stack.top().scope_depth = defer_stacks.size();
 }
 
 // ループコンテキストをポップ
@@ -132,6 +144,23 @@ std::vector<const hir::HirStmt*> LoweringContext::get_defer_stmts() {
     return {};
 }
 
+// 指定深さ以降の全スコープのdefer文を内側から外側の順（各スコープ内は逆順）で取得する（break/continueのループ脱出用）
+std::vector<const hir::HirStmt*> LoweringContext::get_defer_stmts_from(size_t depth) {
+    std::vector<const hir::HirStmt*> result;
+    for (size_t i = defer_stacks.size(); i > depth; --i) {
+        const auto& scope = defer_stacks[i - 1];
+        for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+            result.push_back(*it);
+        }
+    }
+    return result;
+}
+
+// 有効な全スコープのdefer文を内側から外側の順で取得する（return用）
+std::vector<const hir::HirStmt*> LoweringContext::get_all_defer_stmts() {
+    return get_defer_stmts_from(0);
+}
+
 // デストラクタを持つ変数を登録
 void LoweringContext::register_destructor_var(LocalId id, const std::string& type_name) {
     if (!destructor_vars.empty()) {
@@ -160,6 +189,19 @@ std::vector<std::pair<LocalId, std::string>> LoweringContext::get_all_destructor
         // 各スコープ内では逆順（後から宣言された変数が先にデストラクト）
         for (auto var_it = it->rbegin(); var_it != it->rend(); ++var_it) {
             result.push_back(*var_it);
+        }
+    }
+    return result;
+}
+
+// 指定深さ以降の全スコープのデストラクタ変数を内側から外側の順で取得する（break/continueのループ脱出用）
+std::vector<std::pair<LocalId, std::string>> LoweringContext::get_destructor_vars_from(
+    size_t depth) {
+    std::vector<std::pair<LocalId, std::string>> result;
+    for (size_t i = destructor_vars.size(); i > depth; --i) {
+        const auto& scope = destructor_vars[i - 1];
+        for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
+            result.push_back(*it);
         }
     }
     return result;
@@ -388,6 +430,62 @@ hir::TypePtr LoweringContext::resolve_typedef(const hir::TypePtr& type) {
     return type;
 }
 
+// 解決済みのスカラ・文字列型のゼロ値（型付き定数）。
+// 値のvariantを型と一致させることで、値駆動で出し分けるjsコード生成（boolはfalse・文字列は""）とLLVM系が同じゼロ値を返す
+std::optional<MirConstant> LoweringContext::zero_constant_for(const hir::TypePtr& resolved_type) {
+    if (!resolved_type) {
+        return std::nullopt;
+    }
+    switch (resolved_type->kind) {
+        case hir::TypeKind::Bool:
+            return MirConstant{false, resolved_type, std::nullopt};
+        case hir::TypeKind::Char:
+            return MirConstant{static_cast<char>(0), resolved_type, std::nullopt};
+        case hir::TypeKind::Tiny:
+        case hir::TypeKind::Short:
+        case hir::TypeKind::Int:
+        case hir::TypeKind::Long:
+        case hir::TypeKind::UTiny:
+        case hir::TypeKind::UShort:
+        case hir::TypeKind::UInt:
+        case hir::TypeKind::ULong:
+        case hir::TypeKind::ISize:
+        case hir::TypeKind::USize:
+            return MirConstant{int64_t(0), resolved_type, std::nullopt};
+        case hir::TypeKind::Float:
+        case hir::TypeKind::Double:
+        case hir::TypeKind::UFloat:
+        case hir::TypeKind::UDouble:
+            return MirConstant{0.0, resolved_type, std::nullopt};
+        case hir::TypeKind::String:
+        case hir::TypeKind::CString:
+            // 文字列はnullポインタでなく空文字列をゼロ値とする（js既定値""と一致し、nullとの比較や文字列演算の分裂を防ぐ）
+            return MirConstant{std::string(), resolved_type, std::nullopt};
+        case hir::TypeKind::Pointer:
+        case hir::TypeKind::Function:
+            // ポインタ・関数ポインタはnull（LLVM側でConstantPointerNullへ変換）
+            return MirConstant{int64_t(0), resolved_type, std::nullopt};
+        default:
+            return std::nullopt;
+    }
+}
+
+// 単相化で確定した型のゼロ値（型付き定数）。
+// 型引数がtypedef別名や値enumのままだと正準表に当たらずゼロ値が代入されないため、非総称関数のlet宣言と同じく実体の型へ解決してから引く。
+// 単相化はenum値の表（enum_defs）を持たないため、値enumはMIRのenum定義でペイロードの有無を見て判定する
+std::optional<MirConstant> LoweringContext::zero_constant_for_specialized(
+    const hir::TypePtr& type) {
+    hir::TypePtr resolved = resolve_typedef(type);
+    if (resolved && resolved->kind == hir::TypeKind::Struct && resolved->type_args.empty()) {
+        // ペイロード付きenumはタグ付きユニオンの構造体として、構造体と同じく各バックエンドのゼロ初期化に任せる
+        const MirEnum* e = find_tagged_enum(resolved->name);
+        if (e && !e->is_tagged_union()) {
+            resolved = hir::make_int();
+        }
+    }
+    return zero_constant_for(resolved);
+}
+
 // 浮動小数が絡む数値文脈の暗黙変換としてCastを挿入する（B2/Z5）。
 // 整数値→浮動小数宛先はsitofp/uitofp相当（B2: 整数ビットのdouble再解釈で5e-324になる誤りの修正）、
 // float/double間の幅違いはfpext/fptrunc相当、浮動小数値→整数宛先はfptosi/fptoui相当のCastで揃える
@@ -459,6 +557,26 @@ LocalId LoweringContext::coerce_to_union(LocalId value, const hir::TypePtr& dest
     return casted;
 }
 
+// 変換種の分類環境（typedef解決・interface名判定）を構築する。変換の挿入（coerce_to_expected）と要否判定（needs_implicit_conversion）で共有する
+static ast::convkind::Env make_conversion_env(LoweringContext& ctx) {
+    ast::convkind::Env conv_env;
+    conv_env.resolve = [&ctx](const hir::TypePtr& t) { return ctx.resolve_typedef(t); };
+    conv_env.is_interface = [&ctx](const std::string& n) {
+        return ctx.interface_names && ctx.interface_names->count(n) > 0;
+    };
+    return conv_env;
+}
+
+// 値型を宛先型へ合わせるときにcoerce_to_expectedが変換を挿入するか（変換種がNone以外か）を判定する
+bool LoweringContext::needs_implicit_conversion(const hir::TypePtr& value_type,
+                                                const hir::TypePtr& expected) {
+    if (!value_type || !expected) {
+        return false;
+    }
+    return ast::convkind::classify(expected, value_type, make_conversion_env(*this)) !=
+           ast::convkind::Kind::None;
+}
+
 // 暗黙変換の統一ドライバ（変換統一ドライバ第1段）。従来は消費サイトごとにヘルパ3種を手組みで連鎖しており、
 // 「受理されるのに変換が挿入されないサイトがある」バグ族（B2・Y1〜Y3・Y5・Z5・Q3）の温床だった。
 // 宛先がユニオンの場合の変種解決は保守的で、値の型に一致する変種があれば事前coerceせずwrapする（既存挙動の維持）。
@@ -472,12 +590,8 @@ LocalId LoweringContext::coerce_to_expected(LocalId value, const hir::TypePtr& e
         return value;
     }
     // 変換種のディスパッチは受理側（checkerのtypes_compatible）と同じ分類表から導く（受理と挿入の同表化）
-    ast::convkind::Env conv_env;
-    conv_env.resolve = [this](const hir::TypePtr& t) { return resolve_typedef(t); };
-    conv_env.is_interface = [this](const std::string& n) {
-        return interface_names && interface_names->count(n) > 0;
-    };
-    const auto conv_kind = ast::convkind::classify(dest, func->locals[value].type, conv_env);
+    const auto conv_kind =
+        ast::convkind::classify(dest, func->locals[value].type, make_conversion_env(*this));
     if (dest->kind == hir::TypeKind::Union) {
         hir::TypePtr src = resolve_typedef(func->locals[value].type);
         if (conv_kind == ast::convkind::Kind::UnionWrap && src) {
@@ -665,18 +779,30 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
         case hir::TypeKind::UFloat:
             return 4;
         case hir::TypeKind::Struct: {
-            // 構造体のアライメント = フィールドの最大アライメント
-            if (struct_defs && struct_defs->count(t->name)) {
-                const auto* st = struct_defs->at(t->name);
+            // インターフェイス値（fat pointer）のアライメントはポインタ幅（layout_sizeのfat pointer分岐と対。
+            // 従来はフォールバックの8で、wasm32等の32bitターゲットでcodegenの実アライメント4とずれていた）
+            if (interface_names && interface_names->count(t->name)) {
+                return cm::interface_fat_ptr_align();
+            }
+            // 構造体のアライメント = フィールドの最大アライメント（ジェネリックは置換済みフィールドで測る）
+            if (auto fields = struct_layout_fields(struct_defs, t)) {
                 int64_t max_align = 1;
-                for (const auto& f : st->fields) {
-                    max_align = std::max(max_align, layout_align(f.type));
+                for (const auto& f : *fields) {
+                    max_align = std::max(max_align, layout_align(f));
                 }
                 return max_align;
+            }
+            // ペイロード付きenum（タグ付きユニオン {i32, [N x i8]}）のアライメントはUnionと同じ4
+            if (is_tagged_union_name(tagged_union_names, t->name)) {
+                return 4;
             }
             return 8;
         }
         case hir::TypeKind::Array:
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現のためポインタ幅アライメント
+            if (!t->array_size.has_value()) {
+                return cm::target_pointer_size();
+            }
             return layout_align(t->element_type);
         case hir::TypeKind::Union:
             // tagged union {i32 tag, [N x i8]} のアライメントは4
@@ -688,6 +814,71 @@ int64_t LoweringContext::layout_align(const hir::TypePtr& type) const {
         default:
             return 8;  // long/double等
     }
+}
+
+// タグ付きユニオン型名に対応するMIR enum定義を引く（照合規則はlayout::find_tagged_enum_defへ一元化）
+const MirEnum* LoweringContext::find_tagged_enum(const std::string& raw_name) const {
+    return layout::find_tagged_enum_def(mir_enums, raw_name);
+}
+
+// 構造体の実フィールド型を得る（ジェネリックは型引数をフィールドへ置換して返す。monoのresolve_struct_field_typesと同一基準）。
+// 従来はPair<int>のような型引数付き参照を未置換のT（既定8バイト）で測っており、スライス要素ストライドがcodegenの実レイアウトとずれていた
+static std::optional<std::vector<hir::TypePtr>> struct_layout_fields(
+    const std::unordered_map<std::string, const hir::HirStruct*>* struct_defs,
+    const hir::TypePtr& t) {
+    if (!t || !struct_defs) {
+        return std::nullopt;
+    }
+    const hir::HirStruct* st = nullptr;
+    std::vector<hir::TypePtr> args = t->type_args;
+    auto it = struct_defs->find(t->name);
+    if (it != struct_defs->end()) {
+        st = it->second;
+    }
+    // '$'エンコード名（Pair$1$3$int等）は基底名で引き、型引数をキーから復元する
+    if (!st && ast::typekey::is_encoded_key(t->name)) {
+        const std::string base = ast::typekey::base_name_of(t->name);
+        it = struct_defs->find(base);
+        if (it != struct_defs->end()) {
+            st = it->second;
+            if (args.empty()) {
+                args = ast::typekey::decode_type_args(t->name);
+            }
+        }
+    }
+    if (!st) {
+        return std::nullopt;
+    }
+    std::unordered_map<std::string, hir::TypePtr> subst;
+    for (size_t i = 0; i < st->generic_params.size() && i < args.size(); ++i) {
+        subst[st->generic_params[i].name] = args[i];
+    }
+    std::vector<hir::TypePtr> fields;
+    fields.reserve(st->fields.size());
+    for (const auto& f : st->fields) {
+        fields.push_back(subst.empty() ? f.type : ast::substitute_type_params(f.type, subst));
+    }
+    return fields;
+}
+
+// 型名がタグ付きユニオン（ペイロード付きenum）を指すか
+static bool is_tagged_union_name(const std::unordered_set<std::string>* tagged_union_names,
+                                 const std::string& raw_name) {
+    if (raw_name.rfind("__TaggedUnion_", 0) == 0) {
+        return true;
+    }
+    if (!tagged_union_names) {
+        return false;
+    }
+    if (tagged_union_names->count(raw_name)) {
+        return true;
+    }
+    std::string name = raw_name;
+    auto lt = name.find('<');
+    if (lt != std::string::npos) {
+        name = name.substr(0, lt);
+    }
+    return tagged_union_names->count(cm::ast::typekey::spec_base_name(name)) > 0;
 }
 
 // LLVMのDataLayout（自然アライメント・パッキングなし）と一致する型サイズを計算する
@@ -720,17 +911,28 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
         case hir::TypeKind::Struct: {
             // インターフェイス値はfat pointer（dataポインタ+vtableポインタ）でポインタ2個分（H1）
             if (interface_names && interface_names->count(t->name)) {
-                return 2 * cm::target_pointer_size();
+                return cm::interface_fat_ptr_size();
             }
-            // フィールドを自然アライメントで並べたCレイアウトのサイズ
-            if (struct_defs && struct_defs->count(t->name)) {
-                const auto* st = struct_defs->at(t->name);
+            // ペイロード付きenum（タグ付きユニオン）: codegenの {i32 tag, [N x i8] payload} と一致させる。
+            // 従来はstruct_defs未登録の__TaggedUnion_名がフォールバックの8になり、スライス要素の
+            // ストライドが不足してペイロードが黙って破損していた。
+            // サイズ計算本体はlayout::tagged_union_size_ofへ一元化（monoの再計算と同一基準）
+            if (is_tagged_union_name(tagged_union_names, t->name)) {
+                if (const MirEnum* e = this->find_tagged_enum(t->name)) {
+                    return layout::tagged_union_size_of(
+                        *e, [this](const hir::TypePtr& ft) { return layout_size(ft); },
+                        [this](const hir::TypePtr& ft) { return layout_align(ft); });
+                }
+                return cm::tagged_union::alloc_size(cm::tagged_union::kMinPayload);
+            }
+            // フィールドを自然アライメントで並べたCレイアウトのサイズ（ジェネリックは置換済みフィールドで測る）
+            if (auto fields = struct_layout_fields(struct_defs, t)) {
                 int64_t offset = 0;
                 int64_t max_align = 1;
-                for (const auto& f : st->fields) {
-                    int64_t fa = layout_align(f.type);
+                for (const auto& f : *fields) {
+                    int64_t fa = layout_align(f);
                     max_align = std::max(max_align, fa);
-                    offset = align_to(offset, fa) + layout_size(f.type);
+                    offset = align_to(offset, fa) + layout_size(f);
                 }
                 int64_t size = align_to(offset, max_align);
                 return size > 0 ? size : 8;
@@ -741,7 +943,8 @@ int64_t LoweringContext::layout_size(const hir::TypePtr& type) const {
             if (t->element_type && t->array_size.has_value()) {
                 return layout_size(t->element_type) * static_cast<int64_t>(t->array_size.value());
             }
-            return 8;
+            // 動的スライス（サイズ未確定）はcodegenでポインタ表現（wasm32は4バイト）
+            return cm::target_pointer_size();
         case hir::TypeKind::Union: {
             // tagged union {i32 tag, [N x i8] payload} のallocサイズと一致させる
             // ペイロード = 最大バリアントサイズ（構造体バリアント含む・最低8バイト）

@@ -1,0 +1,58 @@
+// native::sync のアトミック型の単体テスト（テスト対象と同じディレクトリに置く）。
+// #[test] 属性の付いた関数を `cm test` が実行する。ランナーは tests/libs/run.sh。
+// compare_exchangeは一致時に交換してtrueを返し、不一致時はfalseを返してexpectedへ現在値を書き戻す（__atomic_compare_exchange_nと同じ契約）
+import std::debug::assert;
+import native::sync::{AtomicInt, AtomicLong};
+import native::sync::atomic::{compare_exchange_i32, compare_exchange_i64};
+
+#[test]
+void atomic_long_compare_exchange_swaps_on_match() {
+    AtomicLong a = AtomicLong::new(100);
+    long expected = 100;
+    assert(a.compare_exchange(&expected, 200), "match returns true");
+    assert(a.load() == 200, "match swaps the value");
+    assert(expected == 100, "match keeps expected");
+}
+
+#[test]
+void atomic_long_compare_exchange_writes_back_on_mismatch() {
+    // 下位32bitだけ一致する値でも64bit全幅で比較して不一致になる
+    AtomicLong a = AtomicLong::new(4294967297);
+    long expected = 1;
+    assert(!a.compare_exchange(&expected, 7), "mismatch returns false");
+    assert(a.load() == 4294967297, "mismatch keeps the value");
+    assert(expected == 4294967297, "mismatch writes back the current value");
+    assert(a.compare_exchange(&expected, 7), "retry with written-back value succeeds");
+    assert(a.load() == 7, "retry swaps the value");
+}
+
+#[test]
+void atomic_int_compare_exchange_follows_same_contract() {
+    AtomicInt a = AtomicInt::new(10);
+    int expected = 10;
+    assert(a.compare_exchange(&expected, 20), "match returns true");
+    assert(a.load() == 20, "match swaps the value");
+    int stale = 11;
+    assert(!a.compare_exchange(&stale, 30), "mismatch returns false");
+    assert(stale == 20, "mismatch writes back the current value");
+    assert(a.load() == 20, "mismatch keeps the value");
+}
+
+#[test]
+void direct_compare_exchange_follows_same_contract() {
+    long cell64 = -5;
+    long expected64 = -5;
+    assert(compare_exchange_i64(&cell64, &expected64, 8), "i64 match returns true");
+    assert(cell64 == 8, "i64 match swaps the value");
+    long stale64 = 0;
+    assert(!compare_exchange_i64(&cell64, &stale64, 9), "i64 mismatch returns false");
+    assert(stale64 == 8, "i64 mismatch writes back the current value");
+
+    int cell32 = 1;
+    int expected32 = 1;
+    assert(compare_exchange_i32(&cell32, &expected32, 2), "i32 match returns true");
+    assert(cell32 == 2, "i32 match swaps the value");
+    int stale32 = 0;
+    assert(!compare_exchange_i32(&cell32, &stale32, 3), "i32 mismatch returns false");
+    assert(stale32 == 2, "i32 mismatch writes back the current value");
+}

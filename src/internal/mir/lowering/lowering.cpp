@@ -58,6 +58,10 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
         std::cerr << "[MIR] Pass 1: register_declarations" << std::endl;
     // Pass 1: 構造体、typedef、enum、インターフェースの登録
     register_declarations(hir_program);
+    // 内包値の破棄が必要な集約（構造体・タグ付きenum）を破棄対象型へ加える（let・引数の破棄登録が参照する）
+    register_drop_glue_types();
+    // グローバル変数の初期化子を静的な初期値へ評価し、実行時の初期化関数の要否を決める（入口の関数のloweringが参照する）
+    evaluate_global_inits();
 
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] Pass 1.5: generate_auto_impls" << std::endl;
@@ -73,6 +77,10 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
         std::cerr << "[MIR] Pass 3: lower_impl_methods" << std::endl;
     // Pass 3: impl内のメソッドのlowering
     lower_impl_methods(hir_program);
+    // 実行時にしか決まらないグローバル変数の初期化子を評価する初期化関数を合成する（入口の関数の有無を確かめた後に行う）
+    synthesize_global_init_function();
+    // 集約の破棄グルー関数を合成する（総称dtorを呼ぶグルーもモノモーフィゼーションで特殊化されるよう先に行う）
+    synthesize_drop_glue();
 
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] Pass 4: perform_monomorphization" << std::endl;
@@ -103,7 +111,7 @@ MirProgram MirLowering::lower(const hir::HirProgram& hir_program) {
     if (cm::debug::debug_mode())
         std::cerr << "[MIR] All passes complete" << std::endl;
 
-    // Bug#45修正: モジュール修飾名の正規化
+    // モジュール修飾名の正規化
     // import先の関数がモジュール修飾名（例: kmalloc::heap_size_to_class）でFunctionRefに登録されている場合、関数定義名（heap_size_to_class）と一致しないためDCEで誤削除される。全FunctionRefを単純名に統一する。
     {
         // まず関数名のマッピングを構築（修飾名 → 単純名）
@@ -253,6 +261,12 @@ void MirLowering::rewrite_hof_calls_for_closures() {
                 "__builtin_array_findIndex_i64",
                 "__builtin_array_findIndex_f32",
                 "__builtin_array_findIndex_f64",
+                "__builtin_array_sortBy",
+                "__builtin_array_sortBy_i8",
+                "__builtin_array_sortBy_i16",
+                "__builtin_array_sortBy_i64",
+                "__builtin_array_sortBy_f32",
+                "__builtin_array_sortBy_f64",
             };
             if (hof_with_closure_support.count(func_name) == 0)
                 continue;

@@ -1,0 +1,87 @@
+// 関数の外の記憶域（selfの受け手・グローバル・static・ポインタ経由）を指すアドレスのreturnは受理され、正しい値を指す
+import std::io::println;
+
+struct Inner {
+    int v;
+    int[2] a;
+}
+
+struct Holder {
+    int x;
+    int[3] arr;
+    Inner inner;
+    int* data;
+}
+
+impl Holder {
+    // selfは呼び出し側の受け手を指すため、そのフィールド・固定長配列要素のアドレスは返せる
+    int* x_ptr() {
+        return &self.x;
+    }
+    int* arr_ptr(int i) {
+        return &self.arr[i];
+    }
+    int* inner_ptr() {
+        return &self.inner.a[1];
+    }
+    // ポインタフィールド経由の要素はselfの外の記憶域
+    int* data_ptr(int i) {
+        return &self.data[i];
+    }
+}
+
+Inner g_inner = Inner { v: 5, a: [6, 7] };
+int[3] g_arr = [8, 9, 10];
+
+int* global_field() {
+    return &g_inner.v;
+}
+
+int* global_elem() {
+    return &g_arr[2];
+}
+
+int* static_elem() {
+    static int[2] counter = [0, 0];
+    counter[1] = counter[1] + 1;
+    return &counter[1];
+}
+
+int* via_arrow(Holder* h) {
+    return &h->x;
+}
+
+int* via_index(int* p) {
+    return &p[1];
+}
+
+int* via_deref(Holder* h) {
+    return &(*h).arr[2];
+}
+
+int main() {
+    Holder h;
+    h.x = 1;
+    h.arr = [2, 3, 4];
+    h.inner.a[1] = 11;
+    int[2] backing = [20, 21];
+    h.data = &backing[0];
+
+    // 返されたポインタ経由の書き込みは受け手自身へ反映される
+    int* px = h.x_ptr();
+    *px = 100;
+    println("self: {h.x} {*h.arr_ptr(2)} {*h.inner_ptr()} {*h.data_ptr(1)}");
+    println("global: {*global_field()} {*global_elem()}");
+    const int first = *static_elem();
+    const int second = *static_elem();
+    println("static: {first} {second}");
+    println("pointer: {*via_arrow(&h)} {*via_index(&backing[0])} {*via_deref(&h)}");
+
+    // 外側の変数の内部を指すアドレスは内側のブロックから外側のポインタへ格納できる
+    int* kept;
+    {
+        kept = &h.arr[0];
+    }
+    println("assign: {*kept}");
+    return 0;
+}

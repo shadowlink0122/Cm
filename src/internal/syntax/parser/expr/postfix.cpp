@@ -17,6 +17,8 @@ namespace cm {
 ast::ExprPtr Parser::parse_postfix() {
     debug::par::log(debug::par::Id::PostfixStart, "Parsing postfix expressions",
                     debug::Level::Trace);
+    // 後置式の開始位置（呼び出し式のSpanの始点に使う）
+    const uint32_t postfix_start = current().start;
     auto expr = parse_primary();
 
     while (true) {
@@ -42,6 +44,7 @@ ast::ExprPtr Parser::parse_postfix() {
                             error(i18n::msg(i18n::MsgId::PsExpectedFieldNameStructLiteral));
                         }
 
+                        Span name_span{current().start, current().end};
                         std::string field_name(current().get_string());
                         advance();  // フィールド名を消費
 
@@ -52,7 +55,7 @@ ast::ExprPtr Parser::parse_postfix() {
                         advance();  // : を消費
 
                         auto value = parse_expr();
-                        fields.emplace_back(std::move(field_name), std::move(value));
+                        fields.emplace_back(std::move(field_name), std::move(value), name_span);
                     } while (consume_if(TokenKind::Comma));
                 }
 
@@ -89,7 +92,10 @@ ast::ExprPtr Parser::parse_postfix() {
                 debug::par::Id::CallCreate,
                 "Creating function call with " + std::to_string(arg_count) + " arguments",
                 debug::Level::Debug);
-            expr = ast::make_call(std::move(expr), std::move(args));
+            // 呼び出し式に実Span（呼び出し先の先頭〜閉じ括弧）を付ける
+            // Spanが未設定だと型検査の診断位置が連結ソースの先頭（最初に連結されたimport先ファイルの1:1）になる
+            expr = ast::make_call(std::move(expr), std::move(args),
+                                  Span{postfix_start, previous().end});
             continue;
         }
 

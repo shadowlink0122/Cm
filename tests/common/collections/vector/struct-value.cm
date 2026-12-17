@@ -1,0 +1,24 @@
+import std::io::println;
+import std::collections::vector::*;
+
+// intの後ろにlongが続きフィールド間にパディングを持つ構造体をVectorの要素にしても、追加・上書きした値がフィールドごと取り出せることの回帰テスト
+struct P { int x; long y; }
+
+int main() {
+    Vector<P> vs();
+    for (int i = 0; i < 6; i++) {
+        vs.push(P { x: i, y: 8000000000 + (i as long) });
+    }
+    vs.set(3, P { x: 30, y: -8000000030 });
+
+    P* first = vs.get(0);
+    P* third = vs.get(3);
+    P* last = vs.get(5);
+    println("first x={first->x} y={first->y}");
+    println("set x={third->x} y={third->y}");
+    println("last x={last->x} y={last->y} len={vs.len()}");
+
+    P popped = vs.pop();
+    println("pop x={popped.x} y={popped.y} len={vs.len()}");
+    return 0;
+}

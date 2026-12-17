@@ -78,6 +78,9 @@ void LLVMCodeGen::compile(const mir::MirProgram& program) {
         }
     }
 
+    // 3.9. bounds計装は最適化前に行う（O1以上ではUB前提の最適化が範囲外アクセスを先に畳み込み、検査が素通りするため）
+    instrumentBoundsChecks();
+
     // 4. 最適化
     optimize();
 
@@ -187,7 +190,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
         }
     }
     config.debugInfo = options.debugInfo;
-    // Bug#13修正: UEFIターゲットではCodeGen最適化を無効化
+    // UEFIターゲットではCodeGen最適化を無効化
     // LLVM TargetMachineのISel/SelectionDAG最適化がefi_mainのcall/ret命令を削除してフォールスルークラッシュを起こす
     if (config.target == BuildTarget::BaremetalUEFI) {
         config.optLevel = 0;
@@ -231,7 +234,9 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
     for (const auto& gv : program.global_vars) {
         if (!gv)
             continue;
-        shared_key += "G:" + gv->name + ":" + printer.type_to_string(gv->type) + ";";
+        // 初期値はグローバル変数を持つモジュールのデータになり関数の本文に現れないため、値もキーへ含める
+        shared_key += "G:" + gv->name + ":" + printer.type_to_string(gv->type) + "=" +
+                      mir::MirPrinter::global_init_to_string(*gv) + ";";
     }
     for (const auto& iface : program.interfaces) {
         if (!iface)
@@ -240,7 +245,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
     }
 
     // モジュール固有部: 自関数の全文 + extern関数の全文
-    // extern関数はシグネチャ宣言に加えBug#45経路でbodyも生成されるため、全文を含める（過剰無効化側に倒す）
+    // extern関数はシグネチャ宣言に加え経路でbodyも生成されるため、全文を含める（過剰無効化側に倒す）
     auto module_key = [&](const mir::ModuleProgram& mod_program) {
         std::string text = shared_key;
         for (const auto* func : mod_program.functions) {
@@ -355,6 +360,8 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
             // MIR→LLVM IR変換
             MIRToLLVM mod_converter(*mod_context);
             mod_converter.convert(mod_program);
+            // ターゲットの仕上げ（全体コンパイルのgenerateIRと同じ）
+            mod_target->finalizeModule(mod_context->getModule());
 
             // LLVM IR検証
             if (options.verifyIR) {
@@ -367,7 +374,7 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
             }
 
             // 最適化
-            // Bug#13修正: UEFIターゲットではLLVM最適化パスをスキップ
+            // UEFIターゲットではLLVM最適化パスをスキップ
             // O2のインライン展開+DCEがefi_mainの制御フローを破壊し、call/ret命令が消滅してフォールスルークラッシュを引き起こす
             bool isUefiModule = config.target == BuildTarget::BaremetalUEFI;
             if (options.optimizationLevel > 0 && !isUefiModule) {
@@ -491,7 +498,7 @@ void LLVMCodeGen::initialize(const std::string& moduleName) {
         }
     }
     config.debugInfo = options.debugInfo;
-    // Bug#13修正: UEFIターゲットではCodeGen最適化を無効化
+    // UEFIターゲットではCodeGen最適化を無効化
     // LLVM最適化パスがefi_mainのcall/ret命令を削除してフォールスルークラッシュを起こす
     if (options.target == BuildTarget::BaremetalUEFI) {
         config.optLevel = 0;
@@ -513,17 +520,15 @@ void LLVMCodeGen::initialize(const std::string& moduleName) {
 
     // 変換器
     converter = std::make_unique<MIRToLLVM>(*context);
-
-    // ベアメタルの場合、スタートアップコード生成
-    if (config.target == BuildTarget::Baremetal) {
-        targetManager->generateStartupCode(context->getModule());
-    }
 }
 
 // IR生成
 void LLVMCodeGen::generateIR(const mir::MirProgram& program) {
     cm::debug::codegen::log(cm::debug::codegen::Id::LLVMIRGen, "Generating LLVM IR from MIR");
     converter->convert(program);
+    // ターゲットの仕上げ（ベアメタルARMの_startの合成と、baremetal-x86のnoredzone属性）は変換の後に行う
+    // _startはmainを呼ぶため、利用者の関数が揃ってから合成する（変換前に作ると、mainが無いため呼び出しが抜け、利用者の_startの本体が後ろへ連結される）
+    targetManager->finalizeModule(context->getModule());
     if (options.verbose) {
         llvm::errs() << "=== Generated LLVM IR ===\n";
         context->getModule().print(llvm::errs(), nullptr);

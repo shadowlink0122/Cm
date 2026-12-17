@@ -1,0 +1,22 @@
+import std::io::println;
+
+// 総称enumのペイロード==は型引数で具象化した内容比較（string/int・2型引数）
+enum MyOpt<T> { Nope, Just(T) }
+enum MyRes<T, E> { Ok2(T), Err2(E) }
+
+int main() {
+    MyOpt<string> a = MyOpt::Just("ab" + "c");
+    MyOpt<string> b = MyOpt::Just("a" + "bc");
+    println("str={a == b}");
+
+    MyOpt<int> x = MyOpt::Just(5);
+    MyOpt<int> y = MyOpt::Just(5);
+    MyOpt<int> z = MyOpt::Just(6);
+    println("int={x == y},{x == z}");
+
+    MyRes<string, int> r1 = MyRes::Ok2("a" + "b");
+    MyRes<string, int> r2 = MyRes::Ok2("ab");
+    MyRes<string, int> r3 = MyRes::Err2(7);
+    println("res={r1 == r2},{r1 == r3}");
+    return 0;
+}

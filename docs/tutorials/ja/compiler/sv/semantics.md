@@ -41,8 +41,32 @@ int r = s >> 2;   // -2（算術シフト）
 ```
 
 ```systemverilog
-shifted <= s >>> 32'sd2;  // 算術シフト
+shifted <= 32'(s >>> 32'sd2);  // 算術シフト
 ```
+
+### シフト量のマスクと論理右シフト
+
+シフト量は、実行系のバックエンドと同じく演算幅（両オペランドの広い側の幅）で剰余を取ります（v0.18.0）。
+SV の `<<` / `>>` は幅以上のシフト量で全ビットを押し出すため、変数のシフト量には演算幅に応じたマスクが出力されます。
+
+```cm
+left = s << n;       // int同士: n が 32 なら s << 0 と同じ
+right = s >> n;      // 両方が符号付き: 算術シフト
+logical = s >> u;    // uint u: 符号なしのシフト量を含む右シフト
+ur = uv >> n;        // uint uv: 符号なしの値の右シフト
+```
+
+```systemverilog
+left <= 32'(s << (n & 32'd31));
+right <= 32'(s >>> (n & 32'd31));
+logical <= 32'(s >> (u & 32'd31));  // 論理シフト
+ur <= 32'(uv >> (n & 32'd31));      // 論理シフト
+```
+
+- 右シフトは、どちらかのオペランドが符号なし整数型なら論理シフト（`>>`）、両方が符号付きなら算術シフト（`>>>`）になります
+- マスクの幅は広い側のオペランドで決まります（`utiny` 同士は `& 8'd7`、`utiny` と `int` の混在は `& 32'd31`）
+- `0` 以上で演算幅より小さい定数のシフト量（上の `s >> 2` など）は、マスクなしでそのまま出力されます
+- `bit[N]` を含むシフトはマスクされず、SV 本来の意味論（幅以上のシフト量で全ビットが押し出される）のままです
 
 ### 符号付き定数
 
@@ -100,6 +124,34 @@ typedef enum logic [6:0] {  // 100を表現できる7bit幅
 } Status;
 ```
 
+enum 型で宣言した変数への代入と初期値は、SV の enum の強い型付けに合わせて、メンバ名か型名キャストで出力されます（v0.18.0）。
+
+```cm
+Status st = Status::IDLE;   // lit, copy, sel も同じ Status 型
+
+void update(posedge clk) {
+    lit = Status::ERROR;                       // メンバの定数
+    copy = st;                                 // 同じenum型の信号
+    st = raw as Status;                        // 整数の値（uint raw）
+    sel = err ? Status::ERROR : Status::IDLE;  // 条件演算子
+}
+```
+
+```systemverilog
+Status st = IDLE;
+
+lit <= ERROR;
+copy <= st;
+st <= Status'($signed(raw));
+_t1005 = (err) ? 32'sd100 : 32'sd0;
+sel <= Status'(_t1005);
+```
+
+- メンバと一致する定数はメンバ名で、同じ enum 型の信号の読み出しはそのまま出力されます
+- それ以外の整数の値（`as` キャスト、関数の戻り値、関数内のローカル変数、条件演算子の結果）は、型名キャスト `Status'(...)` で包まれます
+- どのメンバとも一致しない定数（`5 as Status`）も、型名キャスト `Status'(5)` になります
+- 整数リテラルのまま代入する SV は、enum への暗黙変換として iverilog と Verilator に拒否されます
+
 ## 6. 配列型ポートはアンパックド次元を保持
 
 ```cm
@@ -118,8 +170,10 @@ output logic [31:0] data [0:3]  // 次元が保持される
 |----|--------|------|
 | `bool` | `logic` | |
 | `int` / `uint` | `logic signed [31:0]` / `logic [31:0]` | tiny/short/longも同様の幅で対応 |
-| `s >> n`（符号付き） | `s >>> n` | 算術シフト |
+| `s >> n`（両方が符号付き） | `s >>> (n & 32'd31)` | 算術シフト。シフト量は演算幅でマスク（範囲内の定数はそのまま） |
+| `s >> u`（符号なしを含む） | `s >> (u & 32'd31)` | 論理シフト |
 | `x as utiny`（式中） | `8'(x)` | サイズキャスト |
+| enum 型の変数への整数の代入 | `Status'(x)` | 型名キャスト。メンバの定数はメンバ名 |
 | `int as uint` 等の符号変更 | `$unsigned(...)` / `$signed(...)` | |
 | 符号付き定数 | `32'sd5` 等 | unsigned比較化を防止 |
 | `uint x = 42;` | `logic [31:0] x = 32'd42;` | 電源投入時初期値 |
@@ -134,8 +188,10 @@ output logic [31:0] data [0:3]  // 次元が保持される
 - `basic/precedence_mask` — 優先順位の括弧保持
 - `basic/cast_truncate` — 式中の縮小キャスト
 - `control/signed_shift` / `control/signed_const_cmp` — 符号付きシフト・比較
+- `basic/operators/shift_amount_mod` — シフト量のマスクと符号なしを含む右シフト
 - `control/for_loop` / `control/loop_break` / `control/nested_loop` — whileループ再構成・break・ネスト
 - `advanced/enum_explicit` / `advanced/reg_init` — enum明示値・初期値
+- `advanced/types/enum_fsm_switch` / `advanced/types/enum_assign_value` — enum型の変数への代入
 - `memory/array_port` — 配列ポート
 
 ## サポート対象外の機能（明示エラー / 表現なし）

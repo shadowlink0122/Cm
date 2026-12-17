@@ -1,0 +1,97 @@
+//! platform: !sv
+// 総称関数・総称implメソッドの本体から、型パラメータを含む総称レシーバの静的メソッドを呼ぶ
+// 特殊化時に山括弧内（ネスト型引数・呼び出し先と異なる型パラメータ名）のTも実型へ置換されることを確かめる
+import std::io::println;
+
+struct MBox<T> {
+    T v;
+}
+
+impl<T> MBox<T> {
+    static MBox<T> make(T x) {
+        MBox<T> b;
+        b.v = x;
+        return b;
+    }
+
+    T get() {
+        return self.v;
+    }
+
+    // 総称implメソッドの本体からのネスト静的呼び出し
+    static MBox<MBox<T>> wrap2(T x) {
+        return MBox<MBox<T>>::make(MBox<T>::make(x));
+    }
+}
+
+struct Pair<A, B> {
+    A a;
+    B b;
+}
+
+impl<A, B> Pair<A, B> {
+    static Pair<A, B> of(A x, B y) {
+        Pair<A, B> p;
+        p.a = x;
+        p.b = y;
+        return p;
+    }
+}
+
+// ネスト総称レシーバの静的呼び出し
+<T> MBox<MBox<T>> double_wrap(T x) {
+    MBox<T> inner = MBox<T>::make(x);
+    return MBox<MBox<T>>::make(inner);
+}
+
+// 3段ネスト（総称本体から総称関数を経由する）
+<T> MBox<MBox<MBox<T>>> triple_wrap(T x) {
+    MBox<MBox<T>> mid = double_wrap(x);
+    return MBox<MBox<MBox<T>>>::make(mid);
+}
+
+// 呼び出し先の宣言と異なる名前の型パラメータ
+<U> MBox<U> wrap_u(U x) {
+    return MBox<U>::make(x);
+}
+
+// 型パラメータの入れ替え
+<A, B> Pair<B, A> swap(Pair<A, B> p) {
+    return Pair<B, A>::of(p.b, p.a);
+}
+
+// ネスト特殊化を含む多引数レシーバ
+<K, V> V box_second(K k, V v) {
+    Pair<K, MBox<V>> p = Pair<K, MBox<V>>::of(k, MBox<V>::make(v));
+    return p.b.v;
+}
+
+int main() {
+    // mainからの直接呼び出しで内側の特殊化を先に生成済みにしておく
+    MBox<int> bi = MBox<int>::make(42);
+    println("bi={bi.get()}");
+
+    MBox<MBox<int>> bb = double_wrap(7);
+    println("bb={bb.get().get()}");
+    MBox<MBox<string>> bs = double_wrap("str");
+    println("bs={bs.get().get()}");
+
+    MBox<MBox<MBox<long>>> b3 = triple_wrap(1234567890123);
+    println("b3={b3.v.v.v}");
+
+    MBox<double> bd = wrap_u(2.5);
+    MBox<string> bu = wrap_u("u");
+    println("bd={bd.v} bu={bu.v}");
+
+    Pair<string, int> sp = swap(Pair<int, string>::of(1, "one"));
+    println("sp={sp.a},{sp.b}");
+
+    double pb = box_second("k", 0.5);
+    string ps = box_second(3, "v");
+    println("pb={pb} ps={ps}");
+
+    MBox<MBox<bool>> w2 = MBox<bool>::wrap2(true);
+    MBox<MBox<string>> w2s = MBox<string>::wrap2("w");
+    println("w2={w2.v.v} w2s={w2s.v.v}");
+    return 0;
+}

@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/hir/nodes.hpp"
+#include "internal/mir/lowering/iface/state.hpp"
 #include "internal/mir/nodes.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 
@@ -25,6 +26,8 @@ struct LoopContext {
     BlockId exit;        // ループ出口（break先）
     BlockId update;      // forループの更新ブロック（forループのcontinue先）
     LocalId update_var;  // for文の更新変数（オプション）
+    // ループ進入時のスコープ深さ（push_loopが記録）。break/continueはこの深さ以降のスコープ（ループ本体と内側の分岐・ブロック）のdefer/デストラクタを発火してから脱出する
+    size_t scope_depth = 0;
 
     // whileループ用コンストラクタ（continueはヘッダへ）
     LoopContext(BlockId h, BlockId e)
@@ -55,6 +58,10 @@ class LoweringContext {
     // デストラクタを持つ変数の追跡（スコープごと）
     std::vector<std::vector<std::pair<LocalId, std::string>>> destructor_vars;
 
+    // 所有しないビュー（場所式のmatch対象の複製・ポインタ先のペイロード束縛）→ 実体の場所。
+    // ビューからmoveで取り出したときは実体側をゼロ値へ戻し、実体の所有者による二重破棄を防ぐ（drop/glue.cpp）
+    std::unordered_map<LocalId, MirPlace> borrowed_sources;
+
     // デストラクタを持つ型のセット
     std::unordered_set<std::string> types_with_destructor;
 
@@ -77,6 +84,8 @@ class LoweringContext {
 
     // Tagged Union名のセット - 親クラスから参照
     const std::unordered_set<std::string>* tagged_union_names = nullptr;
+    // ペイロード付きenum（タグ付きユニオン）のMIR定義一覧（layout_size/layout_alignのペイロードサイズ計算用）
+    const std::vector<MirEnumPtr>* mir_enums = nullptr;
 
     // グローバルconst変数の値 - 親クラスから参照
     const std::unordered_map<std::string, MirConstant>* global_const_values = nullptr;
@@ -84,18 +93,28 @@ class LoweringContext {
     // must{}ブロック内かどうか（最適化禁止フラグ）
     bool in_must_block = false;
 
+    // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ）
+    bool in_exit_cleanup = false;
+
     // ============================================================
     // 文単位一時オブジェクトのトラッキング（C12 dropパス）
     // コンパイラが生成する無名文字列一時（concat・型変換の結果）を文ごとに記録し、
     // 文の評価完了後にエスケープしなかったものをcm_string_freeで解放する
     // ============================================================
     struct StmtTempScope {
-        bool active = false;      // 単純文（let/assign/式文）のlowering中のみtrue
+        // 単純文（let/assign/式文）と条件式・return値・switch判別式のlowering中のみtrue
+        bool active = false;
+        // 条件式・return値・switch判別式のトラッキング中はtrue。dtor持ち構造体の一時だけを扱い、文字列・スライス一時は従来どおり登録しない
+        bool dtor_only = false;
         BlockId start_block = 0;  // 文開始時のカレントブロック（スキャン起点）
         size_t start_stmt_index = 0;  // 文開始時のstart_block内statement数
         size_t start_block_count = 0;  // 文開始時のブロック総数（以降のブロックが対象）
         std::vector<LocalId> string_temps;  // 文中で新規確保された文字列一時
         std::vector<LocalId> slice_temps;  // 文中で新規確保されたスライス一時（map/filter結果）
+        // 文中で生成されたdtor持ち構造体の右辺値一時（ローカル, dtor登録名）。文末で生成の逆順に破棄する
+        std::vector<std::pair<LocalId, std::string>> dtor_temps;
+        // 関数退出クリーンアップ（defer展開）の生成中に開始したスコープか
+        bool begun_in_exit_cleanup = false;
     };
     StmtTempScope stmt_temp_scope;
 
@@ -112,12 +131,14 @@ class LoweringContext {
         size_t start_block_count = 0;
         std::vector<LocalId> string_temps;
         std::vector<LocalId> slice_temps;
+        std::vector<std::pair<LocalId, std::string>> dtor_temps;
+        bool begun_in_exit_cleanup = false;
     };
     std::vector<ArmTempScope> arm_temp_scopes;
 
     // 文字列一時を現在のスコープへ登録する（腕スコープ内なら最内の腕、そうでなければ文スコープ）
     void note_string_temp(LocalId id) {
-        if (!stmt_temp_scope.active) {
+        if (!stmt_temp_scope.active || stmt_temp_scope.dtor_only) {
             return;
         }
         if (!arm_temp_scopes.empty()) {
@@ -131,7 +152,7 @@ class LoweringContext {
 
     // スライス一時（データ所有権を持つ新規確保スライス）を現在のスコープへ登録する
     void note_slice_temp(LocalId id) {
-        if (!stmt_temp_scope.active) {
+        if (!stmt_temp_scope.active || stmt_temp_scope.dtor_only) {
             return;
         }
         if (!arm_temp_scopes.empty()) {
@@ -143,6 +164,25 @@ class LoweringContext {
         }
     }
 
+    // dtor持ち構造体の右辺値一時（メソッドのレシーバ・捨てられる式文の値等）を現在のスコープへ登録する。
+    // ?演算子の早期return経路で展開するdefer内の一時は、その経路の外で開始したスコープへ登録すると通常経路の文末で未初期化のまま破棄されるため登録しない
+    void note_dtor_temp(LocalId id, const std::string& dtor_type_name) {
+        if (!stmt_temp_scope.active) {
+            return;
+        }
+        if (!arm_temp_scopes.empty()) {
+            auto& arm = arm_temp_scopes.back();
+            if (!in_exit_cleanup || arm.begun_in_exit_cleanup) {
+                arm.dtor_temps.emplace_back(id, dtor_type_name);
+            }
+            return;
+        }
+        if (conditional_expr_depth == 0 &&
+            (!in_exit_cleanup || stmt_temp_scope.begun_in_exit_cleanup)) {
+            stmt_temp_scope.dtor_temps.emplace_back(id, dtor_type_name);
+        }
+    }
+
     // const変数の値のキャッシュ
     std::unordered_map<std::string, MirConstant> const_values;
 
@@ -151,6 +191,19 @@ class LoweringContext {
 
     // ジェネリック型パラメータのマッピング（T → 具体型）
     std::unordered_map<std::string, hir::TypePtr> type_param_map;
+
+    // lowering中の総称関数・総称implメソッド・総称演算子implの型パラメータ名（非総称関数では空）
+    std::unordered_set<std::string> generic_param_names;
+
+    // 型が未置換の総称型パラメータそのもの（T。T*やVector<T>は含まない）か
+    bool is_generic_param_type(const hir::TypePtr& type) const {
+        return type && type->type_args.empty() && !type->element_type &&
+               (type->kind == hir::TypeKind::Generic || type->kind == hir::TypeKind::Struct) &&
+               generic_param_names.count(type->name) > 0;
+    }
+
+    // インターフェース値が所有するbox（値upcastでヒープへ実体化したペイロード）の追跡（iface/ownership.cpp）
+    iface::BoxOwnershipState iface_boxes;
 
     // コンストラクタ
     explicit LoweringContext(MirFunction* f) : func(f) { push_scope(); }
@@ -170,7 +223,10 @@ class LoweringContext {
     void set_terminator(MirTerminatorPtr term);
 
     // ループコンテキスト管理
-    void push_loop(BlockId header, BlockId exit) { loop_stack.emplace(header, exit); }
+    void push_loop(BlockId header, BlockId exit) {
+        loop_stack.emplace(header, exit);
+        loop_stack.top().scope_depth = defer_stacks.size();
+    }
     void push_loop(BlockId header, BlockId exit, BlockId continue_target);
     void pop_loop();
     LoopContext* current_loop() { return loop_stack.empty() ? nullptr : &loop_stack.top(); }
@@ -186,6 +242,10 @@ class LoweringContext {
     // defer文管理
     void add_defer(const hir::HirStmt* stmt);
     std::vector<const hir::HirStmt*> get_defer_stmts();
+    // 指定深さ以降の全スコープのdefer文を内側から外側の順（各スコープ内は逆順）で取得する（break/continueのループ脱出用）
+    std::vector<const hir::HirStmt*> get_defer_stmts_from(size_t depth);
+    // 有効な全スコープのdefer文を内側から外側の順で取得する（return用）
+    std::vector<const hir::HirStmt*> get_all_defer_stmts();
 
     // デストラクタ変数管理
     void register_destructor_var(LocalId id, const std::string& type_name);
@@ -193,6 +253,8 @@ class LoweringContext {
     void unregister_destructor_var(LocalId id);
     std::vector<std::pair<LocalId, std::string>> get_all_destructor_vars();
     std::vector<std::pair<LocalId, std::string>> get_current_scope_destructor_vars();
+    // 指定深さ以降の全スコープのデストラクタ変数を内側から外側の順で取得する（break/continueのループ脱出用）
+    std::vector<std::pair<LocalId, std::string>> get_destructor_vars_from(size_t depth);
 
     // デストラクタ型管理
     bool has_destructor(const std::string& type_name) const;
@@ -222,6 +284,14 @@ class LoweringContext {
     // typedefとenumを解決（必要に応じて再帰的に）
     hir::TypePtr resolve_typedef(const hir::TypePtr& type);
 
+    // 解決済みのスカラ・文字列型のゼロ値を型付き定数で返す（整数・浮動小数・bool・char・文字列・ポインタ・関数ポインタ）。
+    // 初期化子なしのlet宣言と関数末尾の暗黙returnが共有する正準表で、構造体・ユニオン・配列等の集約型と未知の型はnulloptを返す
+    static std::optional<MirConstant> zero_constant_for(const hir::TypePtr& resolved_type);
+
+    // 単相化で確定した型のゼロ値を型付き定数で返す（初期化子なしのTのローカルと暗黙returnのT戻りが共有する）。
+    // 置換後の型に残るtypedef別名は実体の型へ、値enumはintへ解決してからzero_constant_forを引くため、typedef_defsとmir_enumsを設定したコンテキストで呼ぶ
+    std::optional<MirConstant> zero_constant_for_specialized(const hir::TypePtr& type);
+
     // 浮動小数が絡む数値文脈の暗黙変換Castを挿入する（B2/Z5）。整数→浮動小数（sitofp/uitofp相当）・
     // float/double幅違い（fpext/fptrunc相当）・浮動小数→整数（fptosi/fptoui相当）を宛先型へ揃える。変換不要ならvalueをそのまま返す
     LocalId coerce_numeric_context(LocalId value, const hir::TypePtr& target_type);
@@ -249,9 +319,15 @@ class LoweringContext {
     // 非ユニオンはnumeric→固定長配列→スライスの順で既存ヘルパを連鎖する。変換不要ならvalueをそのまま返す
     LocalId coerce_to_expected(LocalId value, const hir::TypePtr& expected);
 
+    // 値型value_typeを宛先型expectedへ合わせるときにcoerce_to_expectedが変換を挿入するかを、同じ分類表で判定する。
+    // moveエイリアスのように「変換が不要な場合に限り新しいローカルへの格納を省く」経路の可否判定に使う
+    bool needs_implicit_conversion(const hir::TypePtr& value_type, const hir::TypePtr& expected);
+
     // LLVMのDataLayout（自然アライメント）と一致する型サイズ/アライメントを計算する
     // スライスのblob要素サイズ算出用（calculate_type_sizeは見積もりでありレイアウト非互換）
     int64_t layout_size(const hir::TypePtr& type) const;
+    // タグ付きユニオン型名（__TaggedUnion_接頭辞・enum名・特殊化名）に対応するMIR enum定義を引く（なければnullptr）
+    const MirEnum* find_tagged_enum(const std::string& raw_name) const;
     int64_t layout_align(const hir::TypePtr& type) const;
 };
 
@@ -271,5 +347,21 @@ void end_arm_temp_scope(LoweringContext& ctx, bool pushed);
 // result_localへのUseコピー1回だけの場合、所有権がresultへ移動したとみなし種別を返す
 ArmValueOwnership end_arm_temp_scope(LoweringContext& ctx, bool pushed, LocalId arm_value,
                                      LocalId result_local);
+
+// 型がdtor持ち構造体なら、そのdtor登録名（総称構造体は関数名ドメインの正準接頭辞）を返す（実装はstmt/temp_drop.cpp）
+std::optional<std::string> struct_dtor_name(LoweringContext& ctx, const hir::TypePtr& type);
+
+// 呼び出し先が非総称の名前付き関数・メソッドならそのHIR定義を返す（実装はstmt/temp_drop.cpp）。
+// 総称関数・総称implのメソッド・間接呼び出し・HIR定義を引けない呼び出し先はnullptr
+const hir::HirFunction* non_generic_named_callee(LoweringContext& ctx, const hir::HirCall& call);
+
+// 式が文末で破棄すべき右辺値一時（非総称の関数・メソッドがdtor持ち構造体を値で返す呼び出し）なら、そのdtor登録名を返す（実装はstmt/temp_drop.cpp）。
+// 総称関数・総称implのメソッドは格納中の値の浅いコピーを返し得る（型検査の暗黙コピー診断が及ばない）ため対象外とし、従来どおり破棄しない
+std::optional<std::string> owned_call_temp_dtor_name(LoweringContext& ctx,
+                                                     const hir::HirExpr& expr);
+
+// 型の値が、取り出し元の一時の資源を共有し得ない値か（スカラ・値enum・それらだけを含む構造体と固定長配列）。
+// ポインタ・文字列・スライス・dtor持ち構造体など一時の破棄後に無効になり得る値はfalse（実装はstmt/temp_drop.cpp）
+bool is_plain_value_type(LoweringContext& ctx, const hir::TypePtr& type);
 
 }  // namespace cm::mir

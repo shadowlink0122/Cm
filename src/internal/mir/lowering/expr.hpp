@@ -16,12 +16,25 @@ LocalId cm_lower_union_equality(bool is_ne, LocalId lhs, LocalId rhs, const hir:
                                 const hir::TypePtr& rt, bool l_union, bool r_union,
                                 LoweringContext& ctx);
 
+// 算術の二項演算の結果型（被演算子の型から決める。比較の結果型はboolで、呼び出し側が扱う）。
+// 式のloweringと、グローバル変数の初期化子の静的な評価（global/static.cpp）で共有する。実装はexpr/binary.cpp
+hir::TypePtr cm_arithmetic_result_type(const hir::TypePtr& lhs_type, const hir::TypePtr& rhs_type);
+
+// 前方宣言（?演算子の早期return経路が関数退出クリーンアップを呼ぶための逆参照）
+class StmtLowering;
+
 // ============================================================
 // 式のLowering
 // HIRの各種式をMIRのローカル変数に変換
 // ============================================================
 class ExprLowering : public MirLoweringBase {
+   private:
+    // 関数退出クリーンアップ（defer・dtor）発行用の逆参照（set_expr_loweringの対称形）
+    StmtLowering* stmt_lowering = nullptr;
+
    public:
+    void set_stmt_lowering(StmtLowering* sl) { stmt_lowering = sl; }
+
     // 式のlowering（結果を一時変数に格納して返す）
     LocalId lower_expression(const hir::HirExpr& expr, LoweringContext& ctx);
 
@@ -43,6 +56,10 @@ class ExprLowering : public MirLoweringBase {
                                                    LoweringContext& ctx);
     LocalId lower_index(const hir::HirIndex& idx, LoweringContext& ctx);
     LocalId lower_member(const hir::HirMember& mem, LoweringContext& ctx);
+    // move式で取り出したフィールド・要素の読み出し（取り出し元をゼロ値へ戻す。破棄不要な値・場所化できない式はnullopt。実装はexpr/access.cpp）
+    std::optional<LocalId> lower_moved_place(const hir::HirExpr& expr, LoweringContext& ctx);
+    // match式の腕が束縛をそのまま返す・moveするときのペイロードの取り出し（所有を式の結果へ移す。実装はexpr/construct.cpp）
+    std::optional<LocalId> lower_moved_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx);
     LocalId lower_ternary(const hir::HirTernary& ternary, const hir::TypePtr& expr_type,
                           LoweringContext& ctx);
     LocalId lower_struct_literal(const hir::HirStructLiteral& lit, const hir::TypePtr& expr_type,
@@ -50,7 +67,8 @@ class ExprLowering : public MirLoweringBase {
     LocalId lower_array_literal(const hir::HirArrayLiteral& lit, const hir::TypePtr& expected_type,
                                 LoweringContext& ctx);
     LocalId lower_cast(const hir::HirCast& cast, LoweringContext& ctx);
-    LocalId lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx);
+    LocalId lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx,
+                                 const hir::TypePtr& expr_type = nullptr);
     LocalId lower_enum_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx);
 
     // スライスリテラルの実体化（cm_slice_new確保+slice_elem_dispatch表引きの要素pushループ。実装はexpr/materialize.cpp）。

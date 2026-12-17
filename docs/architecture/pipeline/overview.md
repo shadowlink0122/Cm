@@ -56,7 +56,7 @@ MIR最適化は `mir::opt::run_optimization_passes(mir, opts.optimization_level,
 ### MIR→LLVM IR: codegen/llvm/core
 
 MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mir_to_llvm.hpp:18`）で、入口は `void convert(const mir::MirProgram&)`（宣言 `mir_to_llvm.hpp:87`、実装 `src/internal/codegen/llvm/core/translate/program.cpp:25`）である。
-変換は構造体型の2パス定義の後、関数ごとに `convertFunctionSignature`（実装 `src/internal/codegen/llvm/core/translate/signature.cpp:243`）→ `convertFunction`（`core/translate/function.cpp:25`）→ `convertBasicBlock`（`function.cpp:720`）→ `convertStatement`（`core/statement.cpp:24`）/ `convertTerminator`（`core/terminator.cpp:13`）と降りていく。
+変換は構造体型の2パス定義の後、関数ごとに `convertFunctionSignature`（実装 `src/internal/codegen/llvm/core/translate/signature.cpp:74`）→ `convertFunction`（`core/translate/function.cpp:25`）→ `convertBasicBlock`（`function.cpp:720`）→ `convertStatement`（`core/statement.cpp:24`）/ `convertTerminator`（`core/terminator.cpp:13`）と降りていく。
 このcoreはnativeとjitで完全共有であり、差分コンパイル用にモジュール単位版 `convert(const mir::ModuleProgram&)`（`translate/program.cpp:498`）も持つ。
 
 ### native出力: codegen/llvm/native

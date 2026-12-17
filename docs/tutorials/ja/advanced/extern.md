@@ -125,15 +125,45 @@ void resource_destroy(long handle) {
 | 方法 | 用途 | 宣言 |
 |------|------|------|
 | `extern "C"` | 自作C/C++関数、任意のライブラリ | 型シグネチャを明示 |
-| `use libc { ... }` | 標準Cライブラリ (malloc, memcpy等) | 名前のみ |
+| `use libc { ... }` | 標準Cライブラリ (malloc, memcpy等) | 型シグネチャを明示（ブロックにまとめて宣言） |
 
 ```cm
-// extern "C" — 型を明示
+// extern "C" — 1関数ずつ宣言
 extern "C" void* malloc(int size);
 
-// use libc — 名前のみ（型は暗黙）
-use libc { malloc, free, memcpy }
+// use libc — ブロックにまとめて宣言（型シグネチャは省略できない）
+use libc {
+    void free(void* ptr);
+    void* memcpy(void* dst, void* src, int n);
+}
 ```
+
+- `use libc { malloc, free }` のように名前だけを並べる書き方は、構文エラーになります。
+- 可変長引数のC関数（`open`、`printf` など）は、`use` ブロックで固定引数の後ろに `...` を書いて宣言します（例: `int open(string path, int flags, ...);`）。
+- `extern "C"` の宣言には `...` を書けません（構文エラーになります）。
+- `...` を付けずに固定引数で宣言すると、arm64のmacOSでは可変長部分の実引数が関数へ正しく渡りません（詳しくは [FFI](ffi.html) を参照）。
+
+---
+
+## 外部関数と同名の関数は定義できない
+
+`extern "C"` や `use` ブロックで宣言した外部関数と同じ名前で、本体を持つCm関数を定義するとコンパイルエラーになります（v0.18.0以降）。
+
+```cm
+extern "C" double sin(double x);
+
+// コンパイルエラー: 外部関数と同名の関数は定義できない
+double sin(double x) {
+    return 1.25;
+}
+```
+
+```
+error: function 'sin' is defined with a body but is also declared as an external function (extern or FFI use block, possibly in an imported module); an external function cannot be redefined, so rename the Cm function
+```
+
+- Cm側の関数を `my_sin` のような別の名前に変えると解決します。
+- 同じ外部関数を複数回宣言するだけなら（`extern "C" double sin(double x);` を2回書くなど）、エラーになりません。
 
 ---
 

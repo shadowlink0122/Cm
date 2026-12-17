@@ -1,0 +1,7 @@
+// 同名関数の重複定義とextern宣言・Cm定義の併記の診断表示
+extern double sin(double x);
+double sin(double x) { return 1.25; }
+int pick() { return 1; }
+int pick() { return 2; }
+long pick() { return 3; }
+int main() { return 0; }

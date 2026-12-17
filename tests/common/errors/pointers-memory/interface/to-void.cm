@@ -1,0 +1,26 @@
+// インターフェースへのポインタからvoid*への暗黙変換は型検査で拒否する
+// インターフェースへのポインタは {data, vtable} のfat pointerのため、従来はvoid*経由で具象ポインタへ戻すとfat pointer自体を指すゴミ値になっていた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    A a = A{x: 7};
+    *I pi = &a;
+    void* vp = pi;
+    *A pa = vp as *A;
+    println(pa->x);
+    return 0;
+}

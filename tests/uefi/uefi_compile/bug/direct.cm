@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#5回帰テスト: 回避策なし — ASM出力変数をwhile条件で直接使用
+// 回帰テスト: 回避策なし — ASM出力変数をwhile条件で直接使用
 // 回避策の「スコープ宣言+break」パターンではなく、元のバグパターンそのものをテスト
 
 ulong process_bytes(ulong start_addr) {

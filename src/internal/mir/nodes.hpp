@@ -430,6 +430,8 @@ struct LocalDecl {
     bool is_user_variable;  // ユーザー定義の変数か、コンパイラ生成の一時変数か
     bool is_static = false;  // static変数（関数呼び出し間で値が保持される）
     bool is_global = false;  // グローバル変数（MirGlobalVarへの参照）
+    // move式の値・非総称関数の値戻りなど、引数に渡すと所有権が呼び出し先へ移る一時か（単相化が総称パラメータの破棄可否の判定に使う）
+    bool transfers_ownership = false;
 
     // クロージャ関数ポインタの場合のキャプチャ情報
     bool is_closure = false;
@@ -472,6 +474,9 @@ struct MirFunction {
     LocalId return_local;             // 戻り値用のローカル（_0）
     std::vector<BasicBlockPtr> basic_blocks;
     BlockId entry_block = ENTRY_BLOCK;
+    // 暗黙return（関数末尾への到達）でゼロ値の代入を確定できなかったブロック（戻り型が総称型パラメータ・集約型の場合に設定）。
+    // 単相化は具体化した戻り型がスカラ・文字列になったとき、このブロックの末尾へゼロ値の代入を補う
+    std::optional<BlockId> falloff_block;
 
     // ローカル変数の追加（実装は nodes.cpp）
     LocalId add_local(std::string name, hir::TypePtr type, bool is_mutable = true,
@@ -538,6 +543,14 @@ struct MirEnum {
     std::string source_file;  // 元ソースファイルパス（モジュール分割用）
     bool is_export = false;
     std::vector<MirEnumMember> members;
+    // 総称enumの型パラメータ名（宣言順。==の深い比較でメンバフィールド型を型引数へ置換するために保持）
+    std::vector<std::string> generic_params;
+
+    // 実使用から要求されるペイロード下限（バイト）。
+    // 総称enum（Option<T>等）の定義はフィールドが未置換のTのままで、定義からの計算では
+    // 実体化後の大きなペイロード（fat pointer・大型構造体）を下回る。モノモーフ化後に
+    // ペイロードフィールドへの格納・取り出しの実型から集計し、定義由来の計算とのmaxをとる
+    uint32_t payload_demand = 0;
 
     // Tagged Unionかどうか（dataを持つメンバーがあるか。実装は nodes.cpp）
     bool is_tagged_union() const;
@@ -602,6 +615,11 @@ struct VTable {
 
 using VTablePtr = std::unique_ptr<VTable>;
 
+// インターフェース値が所有するbox（値upcastで実体化したペイロード）を破棄する仮想呼び出しの予約メソッド名。
+// バックエンドはvtable末尾の破棄スロット（具象型のdtorで、無ければ空）でペイロードを破棄し、ヒープへ確保したboxを解放する。
+// Cmの識別子に使えない文字を含むため、利用者が定義するメソッド名とは衝突しない
+inline constexpr const char* kInterfaceBoxDropMethod = "$drop";
+
 // ============================================================
 // Module（モジュール）
 // ============================================================
@@ -627,12 +645,40 @@ using MirModulePtr = std::unique_ptr<MirModule>;
 // ============================================================
 // グローバル変数
 // ============================================================
+
+// グローバル変数の静的な初期値（コンパイル時に確定し、データ領域の初期値として出力する値）。
+// 定数だけで決まる初期化子（定数の配列・構造体リテラル、整数のキャスト、比較、グローバル変数のアドレス等）をMIR loweringが評価して設定する。
+// 入口の関数の先頭で代入する方式と違い、入口の関数名やブートコードの経路に依存せず、プログラムの最初の命令より前に値が揃う
+struct MirStaticInit {
+    enum class Kind {
+        // 型のゼロ値（構造体の省略されたフィールド）
+        Zero,
+        // スカラ値（constantに値を持つ。ポインタ型のときは monostate=null、int64=整数のアドレス、string=文字列リテラルの先頭）
+        Scalar,
+        // 固定長配列と構造体（elementsに要素・フィールドを定義順に持つ。配列は要素数より少なくてよく、残りの要素はゼロ）
+        Aggregate,
+        // グローバル変数のアドレス（global_nameの変数全体の先頭）
+        Address,
+    };
+    Kind kind = Kind::Zero;
+    // この値の型（typedef解決済み）
+    hir::TypePtr type;
+    // Scalarの値（型はtypeの値表現へ変換済み）
+    MirConstant constant;
+    // Aggregateの要素・フィールド
+    std::vector<MirStaticInit> elements;
+    // Addressが指すグローバル変数の名前
+    std::string global_name;
+};
+
 struct MirGlobalVar {
     std::string name;
     hir::TypePtr type;
     std::unique_ptr<MirConstant> init_value;  // 初期値（nullptrならゼロ初期化）
     const hir::HirExpr* init_expr =
         nullptr;  // 非定数初期化式（assign文用、SVバックエンド等で使用）
+    // init_exprを静的に評価できた場合の初期値（nullptrなら実行時の初期化関数で評価する）
+    std::unique_ptr<MirStaticInit> static_init;
     bool is_const = false;
     bool is_assign = false;  // SV assign文（連続代入）
     bool is_export = false;
@@ -640,7 +686,16 @@ struct MirGlobalVar {
     // extern struct インスタンスのフィールド初期化値
     // key: フィールド名, value: 初期化値の定数
     std::vector<std::pair<std::string, MirConstant>> struct_field_inits;
+
+    // 初期化子を実行時に評価する必要があるか（初期化関数で代入するグローバル変数か）
+    bool needs_runtime_init() const { return init_expr != nullptr && !static_init; }
 };
+
+// 実行時にしか決まらないグローバル変数の初期化子を宣言順に評価する、MIR loweringが合成する関数の名前。
+// 入口の関数（ホストとベアメタルはmain、UEFIはefi_main、テストは各#[test]関数）の先頭から呼ばれ、実行済みの印（kGlobalInitDoneVar）で2回目以降の呼び出しを素通りする。
+// Cmの識別子に使えない文字を含むため、利用者が定義する関数・変数の名前とは衝突しない
+inline constexpr const char* kGlobalInitFunction = "cm$global_init";
+inline constexpr const char* kGlobalInitDoneVar = "cm$global_init_done";
 
 using MirGlobalVarPtr = std::unique_ptr<MirGlobalVar>;
 

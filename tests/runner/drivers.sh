@@ -79,11 +79,12 @@ run_tests_parallel() {
     local max_jobs=${CM_TEST_MAX_JOBS:-$((ncpu * 4))}
     
     # テスト引数を事前計算（ループ内のfork-execオーバーヘッドを除去）
+    # 結果ファイルの名前はテストのパスの / を + に置き換えて作る（_ に置き換えると oob_write と oob/write のように別のテストが同じ名前になり、並列実行で結果を上書きし合う）
     local result_files=()
     for test_file in "${test_files[@]}"; do
         local test_name="$(basename "${test_file%.cm}")"
         local category="$(dirname "$test_file" | sed "s|^$PROGRAMS_DIR/||")"
-        result_files+=("$results_dir/${category//\//_}_${test_name}.result")
+        result_files+=("$results_dir/${category//\//+}+${test_name}.result")
     done
     
     # FIFOセマフォ: ポーリングなしで効率的にスロットを管理
@@ -119,7 +120,7 @@ run_tests_parallel() {
         local test_name="$(basename "${test_file%.cm}")"
         # programs/以下の相対パスをカテゴリとして使用（例: common/thread）
         local category="$(dirname "$test_file" | sed "s|^$PROGRAMS_DIR/||")"
-        local result_file="$results_dir/${category//\//_}_${test_name}.result"
+        local result_file="$results_dir/${category//\//+}+${test_name}.result"
         
         if [ -f "$result_file" ]; then
             local result=$(cat "$result_file")
@@ -164,7 +165,7 @@ run_parallel_test() {
     local backend_expect_file="${test_file%.cm}.expect.${BACKEND}"
     local error_expect_file="${test_file%.cm}.error"
     local backend_error_file="${test_file%.cm}.error.${BACKEND}"
-    local output_file="$TEMP_DIR/${category//\//_}_${test_name}_${BASHPID}_${RANDOM}.out"
+    local output_file="$TEMP_DIR/${category//\//+}+${test_name}_${BASHPID}_${RANDOM}.out"
     local is_error_test=false
 
     # テスト別タイムアウト: .timeoutファイルがあれば値を上書き
@@ -184,7 +185,9 @@ run_parallel_test() {
 
     # .skipファイルのチェック
     local skip_file="${test_file%.cm}.skip"
-    local category_skip_file="$(dirname "$test_file")/.skip"
+    # カテゴリ.skipは順次実行と同じく祖先方向へ探す（テストと同じディレクトリだけを見ると、サブフォルダへ置いたテストにカテゴリのスキップが効かない）
+    local category_skip_file
+    category_skip_file="$(find_category_skip_file "$test_file")"
     local current_os=$(uname -s | tr '[:upper:]' '[:lower:]')
     local current_arch=$(uname -m)
     local current_opt="o${OPT_LEVEL:-3}"
@@ -333,7 +336,7 @@ PY
             # テストファイルのディレクトリに移動してコンパイル（モジュールの相対パス解決のため）
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
-            local llvm_exec="$TEMP_DIR/llvm_${category//\//_}_${test_name}_${BASHPID}"
+            local llvm_exec="$TEMP_DIR/llvm_${category//\//+}+${test_name}_${BASHPID}"
             (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$llvm_exec" > "$output_file" 2>&1) || exit_code=$?
             if [ $exit_code -eq 0 ] && [ -f "$llvm_exec" ]; then
                 # テストディレクトリで実行（タイムアウト付き）
@@ -349,7 +352,7 @@ PY
             fi
             ;;
         llvm-wasm)
-            local wasm_file="$TEMP_DIR/wasm_${category//\//_}_${test_name}_${BASHPID}.wasm"
+            local wasm_file="$TEMP_DIR/wasm_${category//\//+}+${test_name}_${BASHPID}.wasm"
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
             (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=wasm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$wasm_file" > "$output_file" 2>&1) || exit_code=$?
@@ -376,7 +379,7 @@ PY
             # カテゴリ・ワーカーPIDで修飾する（basenameのみだと同名テスト（basic等）が
             # 並列実行時に同じファイルを取り合い、他テストのコードを実行してしまう。
             # $$は全ワーカー共通の親PIDのため一意にならない。llvm/wasm/svと同じ方式）
-            local js_file="$TEMP_DIR/js_${category//\//_}_${test_name}_${BASHPID}_${RANDOM}.js"
+            local js_file="$TEMP_DIR/js_${category//\//+}+${test_name}_${BASHPID}_${RANDOM}.js"
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
             (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --target=js -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$js_file" > "$output_file" 2>&1) || exit_code=$?
@@ -403,7 +406,7 @@ PY
             ;;
         llvm-uefi)
             # UEFI ターゲットへのコンパイルのみ検証
-            local uefi_obj="$TEMP_DIR/uefi_${category//\//_}_${test_name}_${BASHPID}_${RANDOM}.efi"
+            local uefi_obj="$TEMP_DIR/uefi_${category//\//+}+${test_name}_${BASHPID}_${RANDOM}.efi"
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
             (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=uefi -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$uefi_obj" > "$output_file" 2>&1) || exit_code=$?
@@ -416,14 +419,16 @@ PY
             ;;
         llvm-baremetal)
             # ベアメタルターゲットへのコンパイルのみ検証
-            local baremetal_obj="$TEMP_DIR/baremetal_${category//\//_}_${test_name}_${BASHPID}_${RANDOM}.o"
+            local baremetal_obj="$TEMP_DIR/baremetal_${category//\//+}+${test_name}_${BASHPID}_${RANDOM}.o"
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
-            (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-x86 -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-            # x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため。エラーテストはx86失敗時点で判定される）
-            if [ $exit_code -eq 0 ]; then
-                (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-arm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-            fi
+            # x86、armの順にコンパイルし、x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため。エラーテストはx86失敗時点で判定される）
+            # //! platform: が片方のアーキテクチャだけを許すファイル（baremetal-x86 等）は、そのアーキテクチャだけでコンパイルする
+            local bm_target
+            for bm_target in $(allowed_platform_targets "$test_file" "$BACKEND"); do
+                (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target="$bm_target" -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
+                [ $exit_code -ne 0 ] && break
+            done
             if [ $exit_code -eq 0 ]; then
                 if grep -q "COMPILE_OK" "$expect_file" 2>/dev/null; then
                     echo "COMPILE_OK" > "$output_file"

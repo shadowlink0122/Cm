@@ -1,0 +1,32 @@
+//! platform: !sv
+// 実行時データに含まれる波括弧は出力でも補間でも縮約しない（{{/}}のエスケープは文字列リテラルの字句機能に限る）
+// 従来はnative/jit/wasmのprintlnが出力時に二重波括弧を再度縮約し、jsは補間で挿入した値の}}だけを縮約していた
+import std::io::print;
+import std::io::println;
+
+int main() {
+    string rb = "}";
+    string lb = "{";
+    string s = "a" + rb + rb + "b";
+    string t = "c" + lb + lb + "d";
+    // 波括弧を含む文字列をそのまま出力する
+    println(s);
+    println(t);
+    // 補間で挿入した値の波括弧も縮約しない
+    println("v={s} w={t}");
+    print("p={s} {t}\n");
+    string x = "x={s} {t}";
+    print(x);
+    print("\n");
+    println(x);
+    // 書式文字列のエスケープは1段だけ解除する
+    println("{{{{");
+    print("{{{{\n");
+    string e = "{{{{";
+    println(e);
+    int z = 5;
+    string y = "{{y}}";
+    println("{y} {z}");
+    println("lit={{{z}}}");
+    return 0;
+}

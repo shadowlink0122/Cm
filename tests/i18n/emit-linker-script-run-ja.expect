@@ -1,0 +1,1 @@
+--emit-linker-script は cm compile でのみ使用できます

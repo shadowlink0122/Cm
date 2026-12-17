@@ -1,0 +1,51 @@
+//! platform: !sv
+// moveで値渡しした引数のdtorがcallee退出時に丁度1回走る（callee所有モデル）。
+// 従来は呼び出し側でmove解除・callee側は未登録のため、どこでもdtorが走らずリークしていた
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+
+    void absorb(Res other) {
+        println("absorb {self.id} <- {other.id}");
+    }
+}
+
+void consume(Res r) {
+    println("consume {r.id}");
+}
+
+Res passthrough(Res r) {
+    println("pass {r.id}");
+    return move r;
+}
+
+int main() {
+    // 関数引数: calleeの退出時（after consumeの前）にD1が1回走る
+    Res a(1);
+    consume(move a);
+    println("after consume");
+
+    // メソッド引数: 同様にabsorbの退出時にD2が走る（selfのkeeperは呼び出し側所有のまま）
+    Res keeper(9);
+    Res b(2);
+    keeper.absorb(move b);
+    println("after absorb");
+
+    // パススルー: return moveで所有権が戻るためcallee内では破棄されず、束縛先dのスコープ末尾で破棄される
+    Res c(3);
+    Res d = passthrough(move c);
+    println("after pass");
+    return 0;
+}

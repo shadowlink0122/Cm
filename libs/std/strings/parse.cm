@@ -2,12 +2,14 @@
 // std::io::console::inputに置かれていたparse系を文字列モジュールへ集約し、基数指定版を追加した
 // （std::io側は互換のため再エクスポートを維持する）。
 // 方針: 空文字列・符号のみ・非数字先頭はNone、先頭の数値部分をパースしてSome（M17のOption契約を踏襲）。
+// 整数版は数値部分が戻り値型の表現範囲外ならNoneを返す（2の補数でラップした値のSomeは返さない）。
+// 整数版の累積は負側で行う: 負側の表現範囲は正側より1広いので最小値まで表現でき、桁追加の前に下限を割らないか検査してラップを防ぐ。
 // SVターゲットはOption（タグ付きユニオン）が非合成のため全関数を#[target(!sv)]で除外する
 module std.strings.parse;
 
 import std::strings::chars::{digit_value};
 
-/// 文字列を整数に変換（失敗はNone。先頭の数値部分をパース）
+/// 文字列を整数に変換（失敗・intの表現範囲外はNone。先頭の数値部分をパース）
 #[target(!sv)]
 export Option<int> parse_int(string s) {
     int result = 0;
@@ -32,11 +34,24 @@ export Option<int> parse_int(string s) {
         return Option::None;
     }
 
+    // 負側累積値の下限（負数はintの最小値、それ以外は最大値の符号反転）
+    int limit = -2147483647;
+    if (negative) {
+        limit = limit - 1;
+    }
+    // 掛け算の前の累積値がこれを下回れば、次の桁を追加した時点で必ず下限を割る
+    const int mul_limit = limit / 10;
+
     // 数字を処理
     while (i < len) {
         int c = s[i] as int;
         if (c >= 48 && c <= 57) {
-            result = result * 10 + (c - 48);
+            const int digit = c - 48;
+            // 短絡評価で右辺の掛け算は溢れない範囲でのみ計算される
+            if (result < mul_limit || result * 10 < limit + digit) {
+                return Option::None;
+            }
+            result = result * 10 - digit;
         } else {
             break;
         }
@@ -44,13 +59,13 @@ export Option<int> parse_int(string s) {
     }
 
     if (negative) {
-        result = -result;
+        return Option::Some(result);
     }
-
-    return Option::Some(result);
+    // 正数は符号を戻して返す（単項マイナスでなく0から引くのは、jsで0が-0にならないようにするため）
+    return Option::Some(0 - result);
 }
 
-/// 基数base（2〜36）で文字列を整数に変換（失敗はNone。0x等のプレフィックスは扱わない）
+/// 基数base（2〜36）で文字列を整数に変換（失敗・intの表現範囲外はNone。0x等のプレフィックスは扱わない）
 #[target(!sv)]
 export Option<int> parse_int_radix(string s, int base) {
     if (base < 2 || base > 36) {
@@ -73,27 +88,41 @@ export Option<int> parse_int_radix(string s, int base) {
     }
 
     // 先頭が基数内の数字でなければ失敗
-    if (i >= len || digit_value(s[i], base).is_none()) {
+    // 呼び出し結果に対するOptionメソッドを&&/||の右辺に置くと呼び出し自体が評価されず検査結果が不定になるため、条件を分けて書く
+    if (i >= len) {
         return Option::None;
     }
+    if (digit_value(s[i], base).is_none()) {
+        return Option::None;
+    }
+
+    // 負側累積値の下限と掛け算前の下限（parse_intと同じ検査を基数baseで行う）
+    int limit = -2147483647;
+    if (negative) {
+        limit = limit - 1;
+    }
+    const int mul_limit = limit / base;
 
     while (i < len) {
         Option<int> d = digit_value(s[i], base);
         if (d.is_none()) {
             break;
         }
-        result = result * base + d.unwrap();
+        const int digit = d.unwrap();
+        if (result < mul_limit || result * base < limit + digit) {
+            return Option::None;
+        }
+        result = result * base - digit;
         i = i + 1;
     }
 
     if (negative) {
-        result = -result;
+        return Option::Some(result);
     }
-
-    return Option::Some(result);
+    return Option::Some(0 - result);
 }
 
-/// 基数base（2〜36）で文字列をlongに変換（失敗はNone）
+/// 基数base（2〜36）で文字列をlongに変換（失敗・longの表現範囲外はNone）
 #[target(!sv)]
 export Option<long> parse_long_radix(string s, int base) {
     if (base < 2 || base > 36) {
@@ -115,24 +144,39 @@ export Option<long> parse_long_radix(string s, int base) {
         i = 1;
     }
 
-    if (i >= len || digit_value(s[i], base).is_none()) {
+    // 先頭が基数内の数字でなければ失敗（parse_int_radixと同じ理由で条件を分けて書く）
+    if (i >= len) {
         return Option::None;
     }
+    if (digit_value(s[i], base).is_none()) {
+        return Option::None;
+    }
+
+    // 負側累積値の下限と掛け算前の下限（parse_intと同じ検査をlongと基数baseで行う）
+    long limit = -9223372036854775807;
+    if (negative) {
+        limit = limit - 1;
+    }
+    const long lbase = base as long;
+    const long mul_limit = limit / lbase;
 
     while (i < len) {
         Option<int> d = digit_value(s[i], base);
         if (d.is_none()) {
             break;
         }
-        result = result * (base as long) + (d.unwrap() as long);
+        const long digit = d.unwrap() as long;
+        if (result < mul_limit || result * lbase < limit + digit) {
+            return Option::None;
+        }
+        result = result * lbase - digit;
         i = i + 1;
     }
 
     if (negative) {
-        result = -result;
+        return Option::Some(result);
     }
-
-    return Option::Some(result);
+    return Option::Some(0 - result);
 }
 
 /// 文字列をboolに変換（"true"/"1"/"yes"はtrue、"false"/"0"/"no"はfalse、それ以外はNone）
@@ -147,7 +191,7 @@ export Option<bool> parse_bool(string s) {
     return Option::None;
 }
 
-/// 文字列をlongに変換（失敗はNone）
+/// 文字列をlongに変換（失敗・longの表現範囲外はNone）
 #[target(!sv)]
 export Option<long> parse_long(string s) {
     long result = 0;
@@ -170,10 +214,21 @@ export Option<long> parse_long(string s) {
         return Option::None;
     }
 
+    // 負側累積値の下限と掛け算前の下限（parse_intと同じ検査をlongで行う）
+    long limit = -9223372036854775807;
+    if (negative) {
+        limit = limit - 1;
+    }
+    const long mul_limit = limit / 10;
+
     while (i < len) {
         int c = s[i] as int;
         if (c >= 48 && c <= 57) {
-            result = result * 10 + (c - 48);
+            const long digit = (c - 48) as long;
+            if (result < mul_limit || result * 10 < limit + digit) {
+                return Option::None;
+            }
+            result = result * 10 - digit;
         } else {
             break;
         }
@@ -181,10 +236,9 @@ export Option<long> parse_long(string s) {
     }
 
     if (negative) {
-        result = -result;
+        return Option::Some(result);
     }
-
-    return Option::Some(result);
+    return Option::Some(0 - result);
 }
 
 /// 文字列をdoubleに変換（簡易実装。失敗はNone。指数表記は未対応）

@@ -1,0 +1,91 @@
+// 定数だけで決まるグローバル変数の初期化子（配列・構造体リテラル、キャスト、比較、三項演算子、constの集約の参照）が宣言どおりの値になる
+// これらはデータ領域の初期値になり、入口の関数の先頭で代入しなくても最初から値が揃っている
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+struct Config {
+    ulong base;
+    uint flags;
+    bool enabled;
+    char tag;
+    double scale;
+    Point origin;
+    int[3] lanes;
+    string name;
+}
+
+const int LIMIT = 10;
+const int[4] PRIMES = [2, 3, 5, 7];
+
+Point[2] g_points = [Point { x: 1, y: 2 }, Point { x: -3, y: 4 }];
+int[3][2] g_grid = [[1, 2, 3], [4, 5, 6]];
+Config g_cfg = Config {
+    base: 0xB8000 as ulong,
+    flags: (1 << 4) as uint,
+    enabled: LIMIT > 5,
+    tag: 'Q',
+    scale: 1.5 * 3.0,
+    origin: Point { x: LIMIT * 2, y: -LIMIT },
+    lanes: [LIMIT, LIMIT + 1, LIMIT + 2],
+    name: "cfg"
+};
+// 省いたフィールドはゼロ
+Point g_half = Point { y: 9 };
+bool g_cmp = 3 < 2;
+int g_ternary = LIMIT > 5 ? 100 : 200;
+tiny g_trunc = (LIMIT * 30) as tiny;
+uint g_wrap = (-1) as uint;
+string[3] g_names = ["alpha", "beta", "gamma"];
+bool[3] g_flags = [true, false, true];
+char[3] g_chars = ['a', 'b', 'c'];
+int[4] g_copy = PRIMES;
+
+// 関数越しの読み出しでグローバル変数の実体の値を確かめる
+int sum_lanes() {
+    int total = 0;
+    for (int i = 0; i < 3; i = i + 1) {
+        total = total + g_cfg.lanes[i];
+    }
+    return total;
+}
+
+int main() {
+    println(g_points[1].x);
+    println(g_grid[1][2]);
+
+    // 構造体のフィールド（キャスト・比較・浮動小数の演算・入れ子の構造体と配列・文字列）
+    println(g_cfg.base);
+    println(g_cfg.flags);
+    println(g_cfg.enabled);
+    println(g_cfg.tag);
+    println(g_cfg.scale);
+    println(g_cfg.origin.x);
+    println(g_cfg.origin.y);
+    println(sum_lanes());
+    println(g_cfg.name);
+    println(g_half.x + g_half.y);
+
+    // スカラの比較・三項演算子・切り詰め・符号なしへの変換
+    println(g_cmp);
+    println(g_ternary);
+    println(g_trunc);
+    println(g_wrap);
+
+    // 文字列・bool・charの配列とconstの集約の複製
+    println(g_names[2]);
+    println(g_flags[2]);
+    println(g_chars[1]);
+    println(g_copy[3]);
+
+    // 静的な初期値を持つ変数も書き換えられる（複製元のconstは変わらない）
+    g_cfg.origin.x = g_cfg.origin.x + 1;
+    g_copy[3] = 9;
+    println(g_cfg.origin.x);
+    println(g_copy[3]);
+    println(PRIMES[3]);
+    return 0;
+}

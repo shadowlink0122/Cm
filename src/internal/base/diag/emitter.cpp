@@ -64,16 +64,28 @@ void DiagnosticEmitter::ensure_file_contents() {
     }
 }
 
-void DiagnosticEmitter::emit(const Diagnostic& diag, const std::string& label) {
+bool DiagnosticEmitter::emit(const Diagnostic& diag, const std::string& label) {
     const std::string effective_label = label.empty() ? severity_label(diag.severity) : label;
+    std::string text;
     if (source_map_ && !source_map_->empty()) {
         ensure_file_contents();
-        std::cerr << loc_mgr_.format_error_with_source_map(diag.span, diag.message, *source_map_,
-                                                           file_contents_, effective_label);
+        text = loc_mgr_.format_error_with_source_map(diag.span, diag.message, *source_map_,
+                                                     file_contents_, effective_label);
     } else {
-        std::cerr << loc_mgr_.format_error_location(diag.span,
-                                                    effective_label + ": " + diag.message);
+        text = loc_mgr_.format_error_location(diag.span, effective_label + ": " + diag.message);
     }
+    if (diag.severity == Severity::Note) {
+        if (last_suppressed_) {
+            return false;
+        }
+    } else {
+        last_suppressed_ = !emitted_.insert(text).second;
+        if (last_suppressed_) {
+            return false;
+        }
+    }
+    std::cerr << text;
+    return true;
 }
 
 void DiagnosticEmitter::emit_all(const std::vector<Diagnostic>& diags) {

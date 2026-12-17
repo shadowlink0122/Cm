@@ -1,0 +1,14 @@
+// extern宣言と同名のCm定義の併記はエラー（どちらを実体にするかがバックエンド間で一致しないため）
+import std::io::println;
+
+extern double sin(double x);
+
+double sin(double x) {
+    return 1.25;
+}
+
+int main() {
+    double r = sin(0.5);
+    println("r={r}");
+    return 0;
+}

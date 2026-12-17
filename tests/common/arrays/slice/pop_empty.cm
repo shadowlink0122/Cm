@@ -1,0 +1,12 @@
+//! platform: !sv
+// 空スライスのpop/first/lastは0を返しlen=0を維持する
+import std::io::println;
+
+int main() {
+    int[] s = [];
+    int p = s.pop();
+    int f = s.first();
+    int l = s.last();
+    println("p={p} f={f} l={l} len={s.len()}");
+    return 0;
+}

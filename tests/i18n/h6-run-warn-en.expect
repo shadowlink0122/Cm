@@ -1,0 +1,2 @@
+warning: non-void function 'bad_return'
+!error: non-void function 'bad_return'

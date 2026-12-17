@@ -1,5 +1,5 @@
 import std::io::println;
-// ポインタ→整数キャスト（Bug #16修正テスト）
+// ポインタ→整数キャスト
 // &x as ulong が (&x) as ulong として正しくパースされることを確認
 
 int main() {

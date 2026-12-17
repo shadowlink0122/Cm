@@ -1,0 +1,15 @@
+// 括弧で囲んだ関数型フィールドを呼び出し先にする呼び出し（(h.f)(args)）が型検査され全ターゲットで動くこと
+import std::io::println;
+
+struct Holder {
+    int*(int) f;
+}
+
+int dbl(int x) { return x * 2; }
+
+int main() {
+    Holder h = Holder{f: dbl};
+    println((h.f)(10));
+    println(h.f(11));
+    return 0;
+}

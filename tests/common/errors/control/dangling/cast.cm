@@ -1,0 +1,18 @@
+// ダングリングポインタ：ローカル構造体のフィールドへの参照をポインタキャストして返す
+import std::io::println;
+
+struct P {
+    int x;
+}
+
+uint* bad() {
+    P p;
+    p.x = 42;
+    return &p.x as uint*;
+}
+
+int main() {
+    uint* q = bad();
+    println("deref={*q}");
+    return 0;
+}

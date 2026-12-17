@@ -1,0 +1,18 @@
+//! platform: !sv
+// repeat(負数・0)の挙動統一の回帰。
+// 従来はjsだけ素のString.repeat直写像で、負数カウントが未捕捉RangeErrorになりプロセスがクラッシュしていた（LLVM系はcount <= 0で空文字列）
+import std::io::println;
+
+int main() {
+    string s = "ab";
+    int neg = -1;
+    int zero = 0;
+    string r1 = s.repeat(neg);
+    println("r1=[{r1}]");
+    string r2 = s.repeat(zero);
+    println("r2=[{r2}]");
+    string r3 = s.repeat(3);
+    println("r3=[{r3}]");
+    println("done");
+    return 0;
+}

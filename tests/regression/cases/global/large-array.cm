@@ -1,0 +1,10 @@
+// UEFIのLLVM IRで、要素数の大きい配列の静的な初期値を、要素ごとの定数を並べずに出力する
+// - 全ての要素がゼロの配列は、ゼロの配列の定数（zeroinitializer）になる
+// - 整数の要素の配列は、要素を詰めたデータの定数になる（省いた末尾の要素はゼロ）
+utiny[1048576] g_heap = [0];
+uint[65536] g_table = [1, 2, 3];
+long[4] g_small = [-1, 0, 7];
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return (g_heap[5] as ulong) + (g_table[2] as ulong) + (g_small[2] as ulong);
+}

@@ -251,7 +251,7 @@ ast::ExprPtr Parser::parse_primary() {
                     auto type_arg = parse_type();
                     // parse_type()がトークンを消費しなかった場合はスタック防止
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -260,8 +260,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 // :: とメソッド名を解析
@@ -287,7 +288,7 @@ ast::ExprPtr Parser::parse_primary() {
                     auto type_arg = parse_type();
                     // parse_type()がトークンを消費しなかった場合はスタック防止
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -295,8 +296,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 // ジェネリック関数名を構築: size_of<WorkerArg>
@@ -317,7 +319,7 @@ ast::ExprPtr Parser::parse_primary() {
                     size_t type_parse_pos = pos_;
                     auto type_arg = parse_type();
                     if (pos_ == type_parse_pos) {
-                        if (!is_at_end() && !check(TokenKind::Gt))
+                        if (!is_at_end() && !at_type_args_close())
                             advance();
                         break;
                     }
@@ -325,8 +327,9 @@ ast::ExprPtr Parser::parse_primary() {
                     if (consume_if(TokenKind::Comma)) {
                         type_args_str += ", ";
                     }
-                } while (!check(TokenKind::Gt) && !is_at_end());
-                expect(TokenKind::Gt);
+                } while (!at_type_args_close() && !is_at_end());
+                // ネスト終端の>>はparse_typeが仮想'>'として積むため、生のGt専用のexpectではなくpending対応の消費を使う
+                consume_gt_in_type_context();
                 type_args_str += ">";
 
                 std::string generic_name = name + type_args_str;
@@ -451,6 +454,7 @@ ast::ExprPtr Parser::parse_primary() {
                             error(i18n::msg(i18n::MsgId::PsExpectedFieldNameStructLiteral));
                         }
 
+                        Span name_span{current().start, current().end};
                         std::string field_name(current().get_string());
                         advance();
 
@@ -461,7 +465,7 @@ ast::ExprPtr Parser::parse_primary() {
                         advance();
 
                         auto value = parse_expr();
-                        fields.emplace_back(std::move(field_name), std::move(value));
+                        fields.emplace_back(std::move(field_name), std::move(value), name_span);
                     } while (consume_if(TokenKind::Comma));
                 }
 
@@ -503,6 +507,7 @@ ast::ExprPtr Parser::parse_primary() {
                             error(i18n::msg(i18n::MsgId::PsExpectedFieldNameStructLiteral));
                         }
 
+                        Span name_span{current().start, current().end};
                         std::string field_name(current().get_string());
                         advance();
 
@@ -513,7 +518,7 @@ ast::ExprPtr Parser::parse_primary() {
                         advance();
 
                         auto value = parse_expr();
-                        fields.emplace_back(std::move(field_name), std::move(value));
+                        fields.emplace_back(std::move(field_name), std::move(value), name_span);
                     } while (consume_if(TokenKind::Comma));
                 }
 
@@ -608,6 +613,8 @@ ast::ExprPtr Parser::parse_primary() {
             ast::Param param;
             param.type = param_type;
             param.name = std::string(current().get_string());
+            // 名前の位置を記録する（引数の重複の診断用）
+            param.name_span = Span{current().start, current().end};
             advance();
 
             potential_params.push_back(std::move(param));
