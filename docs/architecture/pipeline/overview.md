@@ -77,7 +77,7 @@ MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mi
 
 ```
 main.cpp:18 main → main.cpp:100 run_build (build.cpp:48)
-  → 前処理 (ImportPreprocessor / ConditionalPreprocessor, build.cpp:179,239)
+  → 前処理 (ImportPreprocessor / ConditionalPreprocessor, build.cpp:179,240)
   → Lexer.tokenize()            build.cpp:272-273  → std::vector<Token>
   → Parser.parse()              build.cpp:282      → ast::Program
   → TargetFilteringVisitor      build.cpp:321
@@ -85,8 +85,8 @@ main.cpp:18 main → main.cpp:100 run_build (build.cpp:48)
   → HirLowering.lower(program)  build.cpp:451      → hir::HirProgram
   → MirLowering.lower(hir)      build.cpp:473      → mir::MirProgram
   → run_optimization_passes     build.cpp:513      （O0/O1/O2）
-  → DCE（Compile時のみ）        build.cpp:547,542
-  → サニタイザMIR計装           build.cpp:669,657
+  → DCE（Compile時のみ）        build.cpp:547,561
+  → サニタイザMIR計装           build.cpp:669,676
   → バックエンド分岐            build.cpp:660-671
       Run     → emit_jit_run (run.cpp:27) → JITEngine.execute → ORC JIT実行
       Compile → emit_llvm (llvm.cpp:26)  → LLVMCodeGen.compile → .o + リンク
