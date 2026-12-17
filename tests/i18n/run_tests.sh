@@ -238,6 +238,71 @@ run_case module-shadow-ja "$CM" check --lang=ja "$DIR/module-shadow/main.cm"
 run_case redefinition-en "$CM" check "$DIR/redefinition.cm"
 run_case redefinition-ja "$CM" check --lang=ja "$DIR/redefinition.cm"
 
+# ---------- ベアメタルARMのリンカスクリプトの雛形（--emit-linker-script） ----------
+# baremetal-arm 以外のターゲットとの組み合わせはエラー
+run_case emit-linker-script-target-en "$CM" compile --target=baremetal-x86 --emit-linker-script "$DIR/firmware.cm" -o /dev/null
+run_case emit-linker-script-target-ja "$CM" compile --lang=ja --target=baremetal-x86 --emit-linker-script "$DIR/firmware.cm" -o /dev/null
+# cm compile 以外のコマンドとの組み合わせはエラー（黙って無視しない）
+run_case emit-linker-script-run-en "$CM" run --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm"
+run_case emit-linker-script-run-ja "$CM" run --lang=ja --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm"
+# 1回目は雛形を書き出し、2回目以降は既にあるファイルを残して警告する（一時ディレクトリで検証）
+TMPDIR_LDS=$(mktemp -d)
+run_case emit-linker-script-written-en "$CM" compile --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/app.o"
+run_case emit-linker-script-kept-en    "$CM" compile --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/app.o"
+run_case emit-linker-script-kept-ja    "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/app.o"
+# 書き出し先を指定した場合は、そのパスへ書き出す
+run_case emit-linker-script-path-en "$CM" compile --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/board.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/app2.o"
+# IRを表示して終わる --lir-opt でも、雛形を書き出したことを表示する
+run_case emit-linker-script-lir-opt-en "$CM" compile --target=baremetal-arm --lir-opt --emit-linker-script="$TMPDIR_LDS/lir.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/lir.o"
+# 書き出し先が出力ファイルと同じ場合と、書き出し先のディレクトリが無い場合は、出力ファイルを書き出す前にエラーにする
+# コマンドの後に一時ディレクトリに残ったファイルを「left: 名前」で出力し、出力ファイルが残らないことを確かめる
+run_and_list_lds() {
+    "$@"
+    local f
+    for f in "$TMPDIR_LDS"/*; do
+        [ -e "$f" ] && echo "left: $(basename "$f")"
+    done
+}
+run_case emit-linker-script-same-output-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/same.ld"
+run_case emit-linker-script-same-output-ja run_and_list_lds "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/same.ld"
+run_case emit-linker-script-no-dir-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/nodir/x.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/nodir-app.o"
+run_case emit-linker-script-no-dir-ja run_and_list_lds "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/nodir/x.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/nodir-app.o"
+# 書き出し先が既存のディレクトリの場合も、出力ファイルを書き出す前にエラーにする（既にあるファイルとして警告するだけにしない）
+mkdir -p "$TMPDIR_LDS/dir"
+run_case emit-linker-script-directory-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/dir" "$DIR/firmware.cm" -o "$TMPDIR_LDS/dir-app.o"
+run_case emit-linker-script-directory-ja run_and_list_lds "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/dir/" "$DIR/firmware.cm" -o "$TMPDIR_LDS/dir-app.o"
+# 書き出せない場合（書き込めないディレクトリ）は日英のエラーにし、出力ファイルを残さない（権限を無視できる root では確かめられない）
+if [ "$(id -u)" != 0 ]; then
+    mkdir -p "$TMPDIR_LDS/ro" && chmod 555 "$TMPDIR_LDS/ro"
+    run_case emit-linker-script-write-failed-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/ro/x.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/ro-app.o"
+    run_case emit-linker-script-write-failed-ja run_and_list_lds "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/ro/x.ld" "$DIR/firmware.cm" -o "$TMPDIR_LDS/ro-app.o"
+    chmod 755 "$TMPDIR_LDS/ro"
+else
+    echo "[SKIP] emit-linker-script-write-failed-en/ja (running as root)"
+fi
+# 大文字小文字を区別しないファイルシステムでは、大文字小文字だけが違う出力ファイルと書き出し先も同じファイルとしてエラーにし、出力ファイルを残さない
+touch "$TMPDIR_LDS/case-probe"
+if [ -e "$TMPDIR_LDS/CASE-PROBE" ]; then
+    run_case emit-linker-script-same-output-case-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script="$TMPDIR_LDS/FW.LD" "$DIR/firmware.cm" -o "$TMPDIR_LDS/fw.ld"
+else
+    echo "[SKIP] emit-linker-script-same-output-case-en (case-sensitive file system)"
+fi
+rm -rf "$TMPDIR_LDS"
+# 書き出し先を空にした指定はエラー
+run_case emit-linker-script-empty-path-en "$CM" compile --target=baremetal-arm --emit-linker-script= "$DIR/firmware.cm" -o /dev/null
+run_case emit-linker-script-empty-path-ja "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script= "$DIR/firmware.cm" -o /dev/null
+
+# ---------- ベアメタルARMのスタートアップコード（mainの仮引数と、_startが呼ぶmemsetの形） ----------
+# _startを定義しないプログラムの仮引数を持つmainは、mainの名前の位置でエラーにする（LLVMの検証エラーにしない）
+run_case baremetal-arm-main-params-en "$CM" compile --target=baremetal-arm "$DIR/firmware-params.cm" -o /dev/null
+run_case baremetal-arm-main-params-ja "$CM" compile --lang=ja --target=baremetal-arm "$DIR/firmware-params.cm" -o /dev/null
+# _startが呼べない形のmemsetは、期待する形を示すエラーにする
+run_case baremetal-arm-memset-signature-en "$CM" compile --target=baremetal-arm "$DIR/firmware-memset.cm" -o /dev/null
+run_case baremetal-arm-memset-signature-ja "$CM" compile --lang=ja --target=baremetal-arm "$DIR/firmware-memset.cm" -o /dev/null
+# 長さを32ビットより狭い整数型で受けるmemcpyも、.dataの大きさを切り詰めて渡さずに、期待する形を示すエラーにする
+run_case baremetal-arm-memcpy-length-en "$CM" compile --target=baremetal-arm "$DIR/firmware-memcpy.cm" -o /dev/null
+run_case baremetal-arm-memcpy-length-ja "$CM" compile --lang=ja --target=baremetal-arm "$DIR/firmware-memcpy.cm" -o /dev/null
+
 # ---------- 言語の決定順序 ----------
 run_case lang-env-ja       env CM_LANG=ja "$CM" nosuchcmd
 run_case lang-cli-over-env env CM_LANG=ja "$CM" nosuchcmd --lang=en

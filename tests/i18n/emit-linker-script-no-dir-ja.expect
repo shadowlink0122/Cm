@@ -1,0 +1,5 @@
+リンカスクリプトの雛形を
+nodir/x.ld
+へ書き出せません
+!LLVM コード生成エラー
+!left: nodir-app.o

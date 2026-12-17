@@ -66,6 +66,8 @@ int emit_jit_run(BuildContext& ctx, mir::MirProgram& mir);
 int emit_sv(BuildContext& ctx, mir::MirProgram& mir);
 int emit_js(BuildContext& ctx, mir::MirProgram& mir);
 int emit_llvm(BuildContext& ctx, mir::MirProgram& mir);
+// --emit-linker-script[=PATH] の組み合わせを検査し、雛形の書き出し先を opts.linker_script_path に確定する（コンパイルの前に呼ぶ。誤りはエラーを表示して非0を返す）
+int resolve_linker_script_template(cli::Options& opts);
 
 // ===== 共有ヘルパー（driver_util.cpp）=====
 struct ReadFileResult {

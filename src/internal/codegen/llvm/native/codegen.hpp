@@ -49,6 +49,7 @@ class LLVMCodeGen {
         bool verifyIR = true;
         bool useCustomOptimizations = false;
         std::string customTriple = "";
+        // ベアメタルARM: リンカスクリプトの雛形の書き出し先（空なら書き出さない。既存のファイルは上書きしない）
         std::string linkerScript = "";
         bool sanitizeAddress =
             false;  // --sanitize=address: ASan計装+ランタイムリンク（native専用）
@@ -69,6 +70,8 @@ class LLVMCodeGen {
     std::unique_ptr<IntrinsicsManager> intrinsicsManager;
     std::unique_ptr<MIRToLLVM> converter;
     bool hasImports = false;
+    LinkerScriptResult linkerScriptResult = LinkerScriptResult::NotRequested;
+    std::string linkerScriptError;  // 雛形を書き出せなかった理由（WriteFailedのときだけ入る）
 
    public:
     /// コンストラクタ
@@ -115,6 +118,13 @@ class LLVMCodeGen {
 
     /// LLVM IR を文字列として取得（デバッグ用）
     std::string getIRString() const;
+
+    /// リンカスクリプトの雛形の書き出し結果（Options::linkerScriptを指定したベアメタルARMのオブジェクト出力の後に確定する）
+    /// WriteFailedのときもオブジェクトファイルは書き出し済みで、失敗として扱うかどうか（出力ファイルを消すかどうか）は呼び出し元が決める
+    LinkerScriptResult getLinkerScriptResult() const { return linkerScriptResult; }
+
+    /// 雛形を書き出せなかった理由（getLinkerScriptResultがWriteFailedのときのOSのエラーの説明）
+    const std::string& getLinkerScriptError() const { return linkerScriptError; }
 
    private:
     /// 初期化

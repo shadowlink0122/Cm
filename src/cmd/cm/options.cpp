@@ -77,6 +77,7 @@ constexpr BoolFlag kBoolFlags[] = {
     {"--emit-llvm", nullptr, &Options::emit_llvm},
     {"--emit-js", nullptr, &Options::emit_js},
     {"--emit-memfile", nullptr, &Options::emit_memfile},
+    {"--emit-linker-script", nullptr, &Options::emit_linker_script},
     {"--sv-strict-lint", nullptr, &Options::sv_strict_lint},
     {"--sv-always-ff", nullptr, &Options::sv_always_ff},
     {"--sv-warn-nba", nullptr, &Options::sv_warn_nba},
@@ -210,6 +211,15 @@ Options parse_options(int argc, char* argv[]) {
                     i18n::msgf(i18n::MsgId::CliInvalidFunrollLoopsValue, arg.substr(16));
                 return opts;
             }
+        } else if (arg.rfind("--emit-linker-script=", 0) == 0) {
+            // --emit-linker-script=PATH: リンカスクリプトの雛形の書き出し先を指定する（値の無い形は真偽フラグの表で扱う）
+            opts.linker_script_path = arg.substr(21);
+            if (opts.linker_script_path.empty()) {
+                opts.has_error = true;
+                opts.error_message = i18n::msg(i18n::MsgId::CliEmitLinkerScriptRequiresPath);
+                return opts;
+            }
+            opts.emit_linker_script = true;
         } else if (arg.substr(0, 9) == "--target=") {
             opts.target = arg.substr(9);
             opts.target_from_cli = true;

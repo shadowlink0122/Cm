@@ -358,6 +358,8 @@ std::vector<LLVMCodeGen::ModuleObjectFile> LLVMCodeGen::compileModules(
             // MIR→LLVM IR変換
             MIRToLLVM mod_converter(*mod_context);
             mod_converter.convert(mod_program);
+            // ターゲットの仕上げ（全体コンパイルのgenerateIRと同じ）
+            mod_target->finalizeModule(mod_context->getModule());
 
             // LLVM IR検証
             if (options.verifyIR) {
@@ -516,17 +518,15 @@ void LLVMCodeGen::initialize(const std::string& moduleName) {
 
     // 変換器
     converter = std::make_unique<MIRToLLVM>(*context);
-
-    // ベアメタルの場合、スタートアップコード生成
-    if (config.target == BuildTarget::Baremetal) {
-        targetManager->generateStartupCode(context->getModule());
-    }
 }
 
 // IR生成
 void LLVMCodeGen::generateIR(const mir::MirProgram& program) {
     cm::debug::codegen::log(cm::debug::codegen::Id::LLVMIRGen, "Generating LLVM IR from MIR");
     converter->convert(program);
+    // ターゲットの仕上げ（ベアメタルARMの_startの合成と、baremetal-x86のnoredzone属性）は変換の後に行う
+    // _startはmainを呼ぶため、利用者の関数が揃ってから合成する（変換前に作ると、mainが無いため呼び出しが抜け、利用者の_startの本体が後ろへ連結される）
+    targetManager->finalizeModule(context->getModule());
     if (options.verbose) {
         llvm::errs() << "=== Generated LLVM IR ===\n";
         context->getModule().print(llvm::errs(), nullptr);

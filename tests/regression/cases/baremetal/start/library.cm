@@ -1,0 +1,5 @@
+// mainを定義しない部品（他のオブジェクトとリンクして使う）
+// エントリポイントはmainを定義するオブジェクトにだけ置くため、_startを合成しない
+export int helper(int x) {
+    return x * 2;
+}

@@ -231,11 +231,18 @@ class TypeChecker {
     // 配列高階関数はネイティブ系では要素幅別ランタイムを使うため非スカラ要素を診断で止めるが、js/tsは要素型に依存しないJS配列メソッドへlowerされるため集約・文字列要素も許可する
     void set_structural_array_lowering(bool enabled) { structural_array_lowering_ = enabled; }
 
+    // コンパイラがスタートアップコード（_start）を生成し、そこからmainを引数なしで呼ぶ出力先（cm compile --target=baremetal-arm）のとき有効化する。
+    // _startを定義していないプログラムで、仮引数を持つmainを位置つきのエラーにする
+    void set_main_called_without_arguments(bool enabled) {
+        main_called_without_arguments_ = enabled;
+    }
+
    private:
     bool sv_platform_ = false;
     // 結合後のソースで各ファイルが占めるバイト範囲（ドライバが設定する。所有しない）
     const std::vector<cm::ModuleRange>* module_ranges_ = nullptr;
     bool structural_array_lowering_ = false;
+    bool main_called_without_arguments_ = false;
     bool in_test_function_ = false;  // #[test]関数本体の検査中か（入力ポート駆動を許可）
     std::unordered_set<std::string> sv_input_ports_;  // #[input]属性つきグローバル（SVポート）
     void register_auto_eq_impl(const ast::StructDecl& st);

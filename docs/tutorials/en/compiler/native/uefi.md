@@ -192,6 +192,8 @@ __asm__(`
 `);
 ```
 
+`pushq` writes below the stack pointer, but functions for UEFI (Win64 ABI) and `--target=baremetal-x86` never keep locals in the area below the stack pointer (the red zone), so locals are not corrupted (see [Bare-Metal Development](baremetal.html)).
+
 ### Automatic clobber detection
 
 Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and adds them to LLVM's clobber list automatically, preventing incorrect register reuse during inlining.
@@ -207,4 +209,4 @@ Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and ad
 ---
 
 <!-- nav -->
-← Prev: [Compiler - LLVM Backend](index.html) | [Contents](index.html) | Next: [Compiler - WASM Backend](../wasm/index.html) →
+← Prev: [Compiler - LLVM Backend](index.html) | [Contents](index.html) | Next: [Bare-Metal Development Tutorial](baremetal.html) →

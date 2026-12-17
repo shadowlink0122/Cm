@@ -56,6 +56,8 @@ entry:
 Cm言語仕様上のmainは無引数だが、ホストOS向けコード生成はシグネチャを`i32 (i32 argc, ptr argv)`へ差し替え、プロローグで`cm_args_init`へargc/argvを保存する（`signature.cpp`の`convertFunctionSignature`）。
 保存された引数はCmコードから`std::env::args()`で取得でき、mainの戻り値型はC標準準拠で常に`i32`に固定される。
 mainは関数IDマングリングの対象外で、シンボル名は常に`@main`のままリンカへ渡る。
+ベアメタル（baremetal-arm・baremetal-x86）とUEFIでは差し替えを行わず、`main`のシグネチャは書いたとおりになる。
+baremetal-armではコンパイラが合成する`_start`が`main`を引数なしで呼ぶため、`_start`を定義しないプログラムの仮引数を持つ`main`は型検査でエラーにする（[ベアメタル向け出力の仕様](../../../design/v0.18.0/baremetal-target-output.md)）。
 
 ### スカラ引数と小さな構造体の値渡し
 

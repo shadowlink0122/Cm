@@ -14,11 +14,15 @@
 
 | ターゲット | リンカコマンドの骨格 |
 |---|---|
-| Baremetal (ARM) | `arm-none-eabi-ld -T link.ld <objs> -o <out>` |
+| Baremetal (ARM) | `arm-none-eabi-ld -T link.ld <objs> -o <out>`（CLIからは使われない。下記） |
 | BaremetalUEFI | `lld-link /subsystem:efi_application /entry:efi_main /out:<out> <objs>` |
 | Wasm | `wasm-ld --entry=_start --allow-undefined -z stack-size=1048576 <objs> <runtime> -o <out>` |
 | Native (macOS) | `/usr/bin/clang++ -mmacosx-version-min=15.0 -Wl,-dead_strip [-arch <arch>] <objs> <runtime> ... -o <out>` |
 | Native (Linux) | `clang -Wl,--gc-sections <objs> <runtime> ... -o <out>` |
+
+ベアメタル（ARM・x86）のCLIはオブジェクトファイルまでを出力し、リンクは利用者が自分のリンカスクリプトで行う。
+ARM向けには、`cm compile` の `--emit-linker-script` で出力ファイルの隣（拡張子 `.ld`）へ、`--emit-linker-script=PATH` で指定したパスへ、リンカスクリプトの雛形を書き出せる（`ld.lld -T app.ld <objs> -o <out>` やGNU ldの `arm-none-eabi-ld -T app.ld <objs> -o <out>` でそのままリンクできる。詳細は [オブジェクトファイル出力](object-emission.md) のベアメタル向けの節）。
+表の `arm-none-eabi-ld -T link.ld` は `emitExecutable` と `linkObjects` に残る経路で、CLIのベアメタル出力は実行可能ファイルを作らないため使われない。
 
 macOSでは `CM_DEFAULT_TARGET_ARCH` により `-arch` を明示してクロスリンクに対応し、`noStd` 構成では `-nostdlib` を付ける（`codegen.cpp:536-541`）。サニタイザ有効時はApple CLTのclang++ではなくHomebrew LLVMのclang++を新しい順に探索してリンクドライバに使う（`findSanitizerLinkDriver` `codegen.cpp:927-940`、理由はLLVM計装のバージョン記号 `__asan_version_mismatch_check_v8` 等をCLTランタイムが持たないため、`codegen.cpp:1100-1105`）。
 
