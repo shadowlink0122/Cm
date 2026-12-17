@@ -35,6 +35,7 @@ Cm言語コンパイラ v{version}
                         uefi:          UEFI Application
                         sv:            SystemVerilog (FPGA向けRTL)
                         bm:            baremetal-arm の短縮形
+                        bm-x86:        baremetal-x86 の短縮形
   --emit-llvm           LLVM IRを生成
   --emit-js             JavaScriptを生成
   --emit-memfile        SV: 配列リテラル初期値を.hexファイルとして書き出す
@@ -42,6 +43,10 @@ Cm言語コンパイラ v{version}
   --sv-always-ff        SV: always_ff/always_comb等を保持（既定はGowin互換のalways @）
   --sv-warn-nba         SV: posedge関数内で代入済み状態変数の参照（前サイクル値）を警告
   --emit-constraints    SV: #[sv::pin]属性から.cst/.tclを生成（Gowin）
+  --emit-linker-script[=PATH]
+                        baremetal-arm: リンカスクリプトの雛形をPATHへ書き出す
+                        （省略時は出力ファイルの隣へ拡張子 .ld で書き出す。
+                         既存のファイルは上書きしない）
   -D <NAME>             条件付きコンパイル定義を追加（#ifdef用）
   --test                #[test] 関数を含めてコンパイル（TESTを自動定義）
   --check               fmt: 整形せず、要整形ファイルがあれば非0終了

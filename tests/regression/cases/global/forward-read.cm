@@ -1,0 +1,12 @@
+// 実行時の初期化子が、後で宣言した定数だけの初期化子を持つグローバル変数を読む
+int first() {
+    return g_table[1] + g_scalar;
+}
+
+int g_sum = first();
+int[3] g_table = [1, 2, 3];
+int g_scalar = 40;
+
+int main() {
+    return g_sum;
+}

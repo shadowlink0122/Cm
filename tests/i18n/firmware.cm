@@ -1,0 +1,4 @@
+// ベアメタル向けの最小のプログラム（--emit-linker-script のメッセージの検証用）
+int main() {
+    return 0;
+}

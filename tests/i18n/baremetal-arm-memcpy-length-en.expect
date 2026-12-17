@@ -1,0 +1,4 @@
+calls 'memcpy', but the parameters of 'memcpy' do not match
+void* memcpy(void* dst, void* src, uint n)
+the length 'n' needs an integer type of 32 bits or more
+!compilation complete

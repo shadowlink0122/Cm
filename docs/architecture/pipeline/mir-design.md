@@ -8,7 +8,7 @@ MIR（Mid-level IR）はCmコンパイラの中核となる基本ブロックCFG
 MIRは「式木を三番地コード風の文に平坦化し、制御フローを基本ブロックと終端命令（terminator）で明示化した」表現である。
 HIRが持つ構文的な入れ子（if/while/match式）をすべてCFGに落とすことで、支配木・ループ解析にもとづく最適化をバックエンド非依存に一度だけ実装できる。
 MIRはSSA形式ではなく、同一ローカルへの再代入を許す通常の命令列であり、各最適化パスは再代入を自前で追跡する。
-サイズ・オフセット・アラインメントといったレイアウト情報はMIRに保持せず、LLVMのDataLayoutを唯一の情報源とする方針が明記されている（`src/internal/mir/nodes.hpp:481-483`）。
+サイズ・オフセット・アラインメントといったレイアウト情報はMIRに保持せず、LLVMのDataLayoutを唯一の情報源とする方針が明記されている（`src/internal/mir/nodes.hpp:485-487`）。
 
 ## データ構造とアルゴリズム
 
@@ -54,7 +54,7 @@ bool no_opt = false;  // 最適化禁止フラグ（must{}ブロック内の文�
 - `mir/analysis/` — CFG解析。支配木 `DominatorTree`（`src/internal/mir/analysis/dominators.cpp:42-192`、反復データフローによる古典的計算）と自然ループ検出 `LoopAnalysis`（`src/internal/mir/analysis/loop.cpp:21-82`、バックエッジ検出とネスト木構築）。利用者はループ系パス（`passes/loop/const_unroll.cpp`・`passes/loop/licm.cpp`）である。
 - `mir/passes/` — 最適化・計装・検証パスの本体。`core/`（基底・パイプライン・パス生成）、`convergence/`（収束判定）、`cleanup/`（dce・dse・simplify_cfg・program_dce・string_reassign_free）、`scalar/`（folding・propagation・sccp）、`redundancy/`（gvn）、`loop/`（const_unroll・licm）、`interprocedural/`（inlining・tail_call_elimination）、`instrumentation/`（bounds・undefined）、`validation/`（no_std_checker）。
 - `mir/optimizations/` — `optimization_pipeline.cpp` のみで、`create_standard_passes` へ委譲する薄いラッパである（`src/internal/mir/optimizations/optimization_pipeline.cpp:8-16`）。
-- `mir/printer.cpp` — MIRテキストダンプ（`MirPrinter`: `src/internal/mir/printer.hpp:20-67`）。CLIの `--mir`（最適化前ダンプ、`src/cmd/cm/build.cpp:465-469`）と `--mir-opt`（最適化後ダンプして終了、`build.cpp:547-552`）から使われる。
+- `mir/printer.cpp` — MIRテキストダンプ（`MirPrinter`: `src/internal/mir/printer.hpp:20-67`）。CLIの `--mir`（最適化前ダンプ、`src/cmd/cm/build.cpp:484-488`）と `--mir-opt`（最適化後ダンプして終了、`build.cpp:547-552`）から使われる。
 - `mir/mir_splitter.cpp` — モジュール分割コンパイル用に `MirProgram` をモジュール別のゼロコピー参照ビュー `ModuleProgram` へ分割する（`src/internal/mir/mir_splitter.hpp:16-69`）。
 
 ### パスの基底クラスと実行機構
@@ -85,12 +85,12 @@ bool no_opt = false;  // 最適化禁止フラグ（must{}ブロック内の文�
 
 ### O0/O1/O2の差
 
-- O0: `optimization_level == 0` なら標準パスは一切追加されず（`manager.cpp:37-39`）、明示指定された `ConstantLoopUnroll` だけが残る。ただし `StringReassignFree` はメモリ健全性パスとしてドライバがO0でも直接実行する（`src/cmd/cm/build.cpp:501-510`）。
+- O0: `optimization_level == 0` なら標準パスは一切追加されず（`manager.cpp:37-39`）、明示指定された `ConstantLoopUnroll` だけが残る。ただし `StringReassignFree` はメモリ健全性パスとしてドライバがO0でも直接実行する（`src/cmd/cm/build.cpp:520-529`）。
 - O1: 上記の標準パス列を1巡分登録し、`run_until_fixpoint` の最大反復回数は3である（`manager.cpp:93-98`）。
 - O2: 標準パス列の末尾に `ConstantFolding` + `CopyPropagation` + `DeadCodeElimination` をもう1巡追加し（`manager.cpp:70-74`）、最大反復回数は5である（`manager.cpp:99-104`）。
 - O3以上: パス構成はO2と同じで最大反復回数のみ7（超過レベルは実験的に100）へ増える（`manager.cpp:105-118`）。
 
-このほか標準パイプライン外に、Compile時のみの関数DCE・プログラムDCE（`src/cmd/cm/build.cpp:528-544`）と、`--sanitize` 時のMIR計装（`instrumentation/`、`build.cpp:650-657`）がドライバから直接駆動される。
+このほか標準パイプライン外に、Compile時のみの関数DCE・プログラムDCE（`src/cmd/cm/build.cpp:547-563`）と、`--sanitize` 時のMIR計装（`instrumentation/`、`build.cpp:650-657`）がドライバから直接駆動される。
 
 ## 実装箇所
 
@@ -109,13 +109,14 @@ bool no_opt = false;  // 最適化禁止フラグ（must{}ブロック内の文�
 
 ## 落とし穴とケア
 
-- `no_opt` フラグの尊重が最重要の不変条件である: `must{}` ブロック由来の文は `MirStatement::no_opt = true`（`nodes.hpp:265`）で、全変換パスがこれをスキップする（例: `passes/scalar/propagation.cpp:109-110`、`passes/cleanup/dse.cpp:32-34`、`passes/scalar/folding.cpp:93-94`、`passes/cleanup/dce.cpp:115-116`、`passes/loop/licm.cpp:83-84`）。新パスを追加するときも必ず `no_opt` を検査し、インライン化のような文複製ではフラグを複製先へ引き継ぐこと（`passes/interprocedural/inlining.cpp:234`）。
+- `no_opt` フラグの尊重が最重要の不変条件である: `must{}` ブロック由来の文は `MirStatement::no_opt = true`（`nodes.hpp` の `MirStatement`）で、全変換パスがこれをスキップする（例: `passes/scalar/propagation.cpp`、`passes/cleanup/dse.cpp`、`passes/scalar/folding.cpp`、`passes/cleanup/dce.cpp`、`passes/loop/licm.cpp`）。新パスを追加するときも必ず `no_opt` を検査し、インライン化や単相化のような文複製ではフラグを複製先へ引き継ぐこと（インライン化は `passes/interprocedural/inlining.cpp` の `FunctionInlining::clone_statement`、単相化は `lowering/mono/utils.cpp` の `clone_statement`）。
+- 単相化はジェネリック関数の文を全て `clone_statement`（`lowering/mono/utils.cpp`）で特殊化した関数へ複製し、ジェネリック関数の原本は単相化の後に削除する。そのため複製で落とした文や `no_opt` フラグはどこにも残らず、特殊化した関数でだけasmが消えたり `must{}` の中の代入が最適化で消えたりする。新しい種類の文を追加するときは、この複製でもデータを引き継ぐこと。
 - MIRはSSAではないため、ローカルへの再代入で解析結果を無効化する処理が各パスに必要である（GVNの値番号無効化など）。SSA前提のアルゴリズムをそのまま移植してはならない。
 - インラインasmの出力オペランド変数は、`no_opt` の有無に関わらず定数・コピー追跡から除外する（`propagation.cpp:97`、`folding.cpp:81`）。asmは実行時に変数を書き換えるため、静的な値追跡が成り立たない。
 - CFGを書き換えるパスは `set_terminator` / `update_successors` / `build_cfg`（`nodes.hpp:398-401`、`nodes.hpp:469`）でpredecessor/successorの整合を保つこと。`Call` 終端の後続は `success` ブロックである点を忘れると支配木・ループ解析が壊れる（`analysis/dominators.cpp:72-77`、`analysis/loop.cpp:45-49`）。
 - パスの実行順には依存関係がある: `StringReassignFree` はloweringが生成した素のMIR形状（`T = concat(...) → X = copy(T)`）を前提に旧バッファ解放位置を分類するため、コピー伝播がこの形状を書き換える前、パイプライン先頭で実行しなければならない（`manager.cpp:41-44` のコメント）。この順序が、旧文字列バッファのリークや二重解放というバグのクラスを防いでいる。
 - `FunctionInlining` は登録されているが、loweringが呼び出し先を `FunctionRef` で発行するのに対して旧形式の文字列定数を期待するため実運用では作動せず、最終的なインライン展開はLLVM側インライナが担う（固定化テスト: `tests/regression/cases/mir_optimization/README.md` と `FunctionInlining_CurrentlyDormant`）。この前提を変える場合は `__lambda_` やクロージャのインライン化禁止判定（`inlining.cpp:118-121`）を維持すること。
-- 共有コードの境界: js/ts/webターゲットは `MirOptimizationOptions::no_aggregate_copy_prop`（`manager.hpp:14-20`、設定は `src/cmd/cm/build.cpp:491-493`）で集約コピー伝播を抑止し、svターゲットは文除去系パスを実行せず保存モードの `ConstantFolding(fold_terminators=false)` のみ通す（`build.cpp:512-521`）。MIRパスを変更するときは、これらの境界フラグの意味論（jsの深いコピー・svのハードウェアロジック保持）を壊さないこと。
+- 共有コードの境界: js/ts/webターゲットは `MirOptimizationOptions::no_aggregate_copy_prop`（`manager.hpp:14-20`、設定は `src/cmd/cm/build.cpp:510-512`）で集約コピー伝播を抑止し、svターゲットは文除去系パスを実行せず保存モードの `ConstantFolding(fold_terminators=false)` のみ通す（`build.cpp:512-521`）。MIRパスを変更するときは、これらの境界フラグの意味論（jsの深いコピー・svのハードウェアロジック保持）を壊さないこと。
 - パス追加の手順: (1) `passes/` 配下の適切なサブディレクトリに `OptimizationPass` 派生を実装し、(2) `create_standard_passes`（`manager.cpp:25`）の適切な位置へ登録し、(3) 制御フラグが必要なら `MirOptimizationOptions`（`manager.hpp:14-20`）へフィールドを追加する。
 - 回帰テスト: 手組みMIRでのパス単体検証は `tests/unit/mir_pass_test.cpp`、パイプライン通過の回帰は `tests/regression/mir_optimization_test.cpp`（ケースは `tests/regression/cases/mir_optimization/`）と `tests/regression/mir_lowering_test.cpp`（ケースは `tests/regression/cases/mir_lowering/`）にある。パス別カバレッジの一覧は `tests/regression/cases/mir_optimization/README.md` が単一情報源である。
 

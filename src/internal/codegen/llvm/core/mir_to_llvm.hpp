@@ -44,6 +44,8 @@ class MIRToLLVM {
 
     // グローバル変数/関数マッピング
     std::unordered_map<std::string, llvm::GlobalVariable*> globals;
+    // プログラムの関数のLLVM関数。キーはMIRの関数名で、LLVMのシンボル名と一致する
+    // 同じ名前のMIRの関数が複数ある場合は先に現れたものを登録し、仮引数か戻り値の型が食い違えば宣言の時点で止める（registerFunctionName）
     std::unordered_map<std::string, llvm::Function*> functions;
 
     // 長さヘッダ付き文字列リテラルを発行し、データ先頭（+16）ポインタを返す（H9第4段）。
@@ -54,13 +56,19 @@ class MIRToLLVM {
     // グローバル変数マッピング（MirGlobalVar名 -> LLVM GlobalVariable）
     std::unordered_map<std::string, llvm::GlobalVariable*> globalVariables;
 
-    // 初期化子をinitializerへ定数畳み込み済みのconstグローバル名（B1修正）。
-    // mainエントリのMIRに残る初期化storeはrodataへの書き込みになるため、convertAssignStatementでこの集合を参照してスキップする
-    std::unordered_set<std::string> constFoldedGlobals;
-
-    // constグローバルの初期化式（HIR）をLLVM定数へ畳み込む（B1修正、translate/program.cpp）。
-    // リテラル・単項マイナス・配列リテラル・構造体リテラルの入れ子を型主導で評価し、畳み込めない場合はnullptrを返す
-    llvm::Constant* foldConstInitExpr(const hir::HirExpr& expr, const hir::TypePtr& type);
+    // グローバル変数の定義と初期値（translate/global.cpp）。
+    // 定義を生成してglobalVariablesへ登録する（初期値はスカラのinit_valueかゼロ。静的な初期値は全変数の生成後にapplyStaticInitで設定する）
+    llvm::GlobalVariable* defineGlobalVariable(const mir::MirGlobalVar& gv,
+                                               llvm::GlobalValue::LinkageTypes linkage);
+    // 他モジュールが定義を持つグローバル変数の宣言（初期化子なし）を生成してglobalVariablesへ登録する
+    llvm::GlobalVariable* declareExternGlobalVariable(const mir::MirGlobalVar& gv);
+    // MIR loweringが評価した静的な初期値（MirGlobalVar::static_init）をinitializerへ設定する
+    void applyStaticInit(const mir::MirGlobalVar& gv);
+    // 静的な初期値をLLVMの型の定数へ変換する（型と食い違う値は内部エラーとして例外を送出し、黙ってゼロにしない）
+    llvm::Constant* convertStaticInit(const mir::MirStaticInit& init, llvm::Type* type,
+                                      const std::string& global_name);
+    // スカラのinit_valueをLLVMの型の定数へ変換する（変換できない値はnullptrでゼロ初期化になる）
+    llvm::Constant* convertGlobalInitValue(const mir::MirGlobalVar& gv, llvm::Type* type);
 
     // static変数マッピング（関数名_変数名 -> グローバル変数）
     std::unordered_map<std::string, llvm::GlobalVariable*> staticVariables;
@@ -106,19 +114,35 @@ class MIRToLLVM {
     /// 型変換（公開：関数シグネチャ生成で使用）
     llvm::Type* convertType(const hir::TypePtr& type);
 
-    /// ポインタ演算の要素サイズをDataLayoutから計算する
+    /// ポインタ演算の要素サイズをDataLayoutから計算する（typeはポインタが指す先の型）
     int64_t getElementAllocSize(const hir::TypePtr& type);
 
    private:
-    /// 関数のユニークIDを生成（オーバーロード対応）
-    std::string generateFunctionId(const mir::MirFunction& func);
-
-    /// 呼び出し時の引数型から関数IDを生成
-    std::string generateCallFunctionId(const std::string& baseName,
-                                       const std::vector<mir::MirOperandPtr>& args);
-
     /// 関数シグネチャ変換
     llvm::Function* convertFunctionSignature(const mir::MirFunction& func);
+
+    /// C ABIの境界でint未満の整数を拡張する属性を関数へ付ける（translate/signature.cpp）。
+    /// extern宣言は仮引数（呼び出す側のCmが拡張する）、本体を持つCmの関数は戻り値（返す側のCmが拡張する）が対象
+    /// returnsFromAsmは関数のアセンブリがret命令で直接戻ることを表し、その場合は戻り値へ付けない
+    void applyNarrowIntAbi(llvm::Function* llvmFunc, const mir::MirFunction& func,
+                           bool returnsFromAsm = false);
+
+    /// 型（typedefは解決する）に対応するC ABIの拡張属性（abi/extension.hpp の narrowIntExtension）
+    llvm::Attribute::AttrKind narrowIntExtensionOf(const hir::TypePtr& type) const;
+
+    /// 直接呼び出しの呼び出し先を、MIRの関数名（LLVMのシンボル名）の完全一致で1つに決める（terminator/invoke.cpp）。
+    /// 実引数の数が仮引数と合わないCmの関数は、別の関数へ差し替えずに診断を出して止める
+    llvm::Function* resolveDirectCallee(const std::string& funcName,
+                                        const mir::MirTerminator::CallData& callData,
+                                        const std::vector<llvm::Value*>& args);
+
+    /// 関数を宣言するループで関数名を登録する（translate/signature.cpp）。最初に現れた名前ならtrueを返す。
+    /// 同じ名前の2つ目以降の関数は宣言も本体も作らないため、仮引数か戻り値の型が最初の関数と食い違う場合（引数の数が同じコンストラクタの多重定義等）は、呼び出しを別の関数へ黙って向けないよう関数名を示す内部エラーで止める
+    bool registerFunctionName(std::unordered_map<std::string, const mir::MirFunction*>& firstByName,
+                              const mir::MirFunction& func) const;
+
+    /// MIRの関数のシグネチャの表記（例: `(*R, int) -> void`。typedefは解決する）。同じ名前の関数の比較と診断に使う
+    std::string signatureText(const mir::MirFunction& func) const;
 
     /// 関数変換
     void convertFunction(const mir::MirFunction& func);
@@ -167,6 +191,31 @@ class MIRToLLVM {
 
     /// Place変換（アドレス取得）
     llvm::Value* convertPlaceToAddress(const mir::MirPlace& place);
+
+    /// デリファレンス直後の添字投影（MIRの p.*[i]）の意味
+    enum class DerefIndexKind {
+        None,  ///< デリファレンス直後の添字ではない、またはこの分類の対象外（指す先がスライス・インターフェース等）
+        PointerArith,  ///< ポインタ演算 p[i] = *(p + i)。指す先の型の大きさで刻み、投影後の型は指す先の型のまま
+        PointeeArray,  ///< 指す先の固定長配列の要素 (*p)[i]。要素型の大きさで刻み、投影後の型は要素型
+        PointeePointer,  ///< 指す先のポインタを読んでからの添字 (*pp)[i]。投影後の型は指す先のポインタの要素型
+    };
+
+    /// place.projections[projIdx]（Index）の意味を分類する（operand.cpp。pointeeTypeは直前のDerefで得た指す先の型）
+    DerefIndexKind classifyDerefIndex(const mir::MirPlace& place, size_t projIdx,
+                                      const hir::TypePtr& pointeeType) const;
+
+    /// 添字投影を適用した後の型（operand.cpp。読み出し・格納の型を求める射影の型追跡で共用する）
+    hir::TypePtr indexProjectionResultType(const mir::MirPlace& place, size_t projIdx,
+                                           const hir::TypePtr& currentType) const;
+
+    /// 添字のローカルの値を読み、型の符号に合わせて64bitへ広げる（operand.cpp。読めなければnullptr）
+    llvm::Value* loadIndexAsI64(mir::LocalId indexLocal);
+
+    /// 添字・ポインタ演算の整数を64bitへ広げる（operators.cpp。typeが符号なしの整数型ならゼロ拡張、それ以外は符号拡張）
+    llvm::Value* widenIndexToI64(llvm::Value* value, const hir::TypePtr& type);
+
+    /// ポインタ演算の刻みを、候補の型のうち最初に見つかったポインタ型の指す先の大きさから求める（operators.cpp。どちらもポインタ型でなければ1）
+    int64_t pointerArithElementSize(const hir::TypePtr& primary, const hir::TypePtr& fallback);
 
     /// 定数値変換
     llvm::Constant* convertConstant(const mir::MirConstant& value);

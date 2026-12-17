@@ -29,14 +29,14 @@ MIR最適化パスでのAsm文と出力オペランド変数の隔離（`no_opt`
 
 ### HIR lowering: `${制約:変数名}` の番号化
 
-`src/internal/hir/lowering/stmt.cpp:519-625` が `__asm__` / `__llvm__` の呼び出し式を検出し、文字列リテラルを走査して `${制約:変数名}` を `$N` へ置換しながら `HirAsm::operands` に `AsmOperand{constraint, var_name}` を積む。
+`src/internal/hir/lowering/stmt.cpp:529-635` が `__asm__` / `__llvm__` の呼び出し式を検出し、文字列リテラルを走査して `${制約:変数名}` を `$N` へ置換しながら `HirAsm::operands` に `AsmOperand{constraint, var_name}` を積む。
 同じ変数名かつ同じ制約の再出現は既存のオペランド番号を再利用し、同じ変数でも制約が異なれば別オペランドとして登録する（`${r:x}` と `${=r:x}` は別番号になる）。
 コロンを含まない `${NAME}` はこの段階では素通しされ、MIR loweringでconst定数の即値へ展開される。
 `HirAsm::is_must` は常にtrueに設定され、生成コードが「実行される」ことを保証する側に倒している。
 
 ### MIR: `AsmData` と定数展開
 
-MIRの文は `MirStatement::Kind::Asm` で表され、データは `src/internal/mir/nodes.hpp:298-303` の `AsmData` が持つ。
+MIRの文は `MirStatement::Kind::Asm` で表され、データは `src/internal/mir/nodes.hpp:302-307` の `AsmData` が持つ。
 
 ```cpp
 struct AsmData {
@@ -107,8 +107,8 @@ export ulong read_byte(ulong addr) {
 |---|---|
 | `__asm__` 引数の型検査・オペランド変数の使用マーク | `src/internal/types/checking/call/function.cpp:24-60` |
 | HIR文ノード（`HirAsm`: code/is_must/clobbers/operands） | `src/internal/hir/nodes.hpp:334-338` |
-| `${制約:変数}` → `$N` 展開とオペランド重複排除 | `src/internal/hir/lowering/stmt.cpp:519-625` |
-| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:280-318`, `nodes.cpp:207-217` |
+| `${制約:変数}` → `$N` 展開とオペランド重複排除 | `src/internal/hir/lowering/stmt.cpp:529-635` |
+| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:284-322`, `nodes.cpp:207-217` |
 | MIR lowering（`${CONST}` 即値展開・i/n制約の定数解決・LocalId解決） | `src/internal/mir/lowering/stmt/asm.cpp` |
 | Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:88`, `lowering/monomorphization_utils.cpp:107` |
 | LLVM `InlineAsm` 変換本体 | `src/internal/codegen/llvm/core/statement/asm.cpp` |

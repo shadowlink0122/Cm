@@ -649,12 +649,40 @@ using MirModulePtr = std::unique_ptr<MirModule>;
 // ============================================================
 // グローバル変数
 // ============================================================
+
+// グローバル変数の静的な初期値（コンパイル時に確定し、データ領域の初期値として出力する値）。
+// 定数だけで決まる初期化子（定数の配列・構造体リテラル、整数のキャスト、比較、グローバル変数のアドレス等）をMIR loweringが評価して設定する。
+// 入口の関数の先頭で代入する方式と違い、入口の関数名やブートコードの経路に依存せず、プログラムの最初の命令より前に値が揃う
+struct MirStaticInit {
+    enum class Kind {
+        // 型のゼロ値（構造体の省略されたフィールド）
+        Zero,
+        // スカラ値（constantに値を持つ。ポインタ型のときは monostate=null、int64=整数のアドレス、string=文字列リテラルの先頭）
+        Scalar,
+        // 固定長配列と構造体（elementsに要素・フィールドを定義順に持つ。配列は要素数より少なくてよく、残りの要素はゼロ）
+        Aggregate,
+        // グローバル変数のアドレス（global_nameの変数全体の先頭）
+        Address,
+    };
+    Kind kind = Kind::Zero;
+    // この値の型（typedef解決済み）
+    hir::TypePtr type;
+    // Scalarの値（型はtypeの値表現へ変換済み）
+    MirConstant constant;
+    // Aggregateの要素・フィールド
+    std::vector<MirStaticInit> elements;
+    // Addressが指すグローバル変数の名前
+    std::string global_name;
+};
+
 struct MirGlobalVar {
     std::string name;
     hir::TypePtr type;
     std::unique_ptr<MirConstant> init_value;  // 初期値（nullptrならゼロ初期化）
     const hir::HirExpr* init_expr =
         nullptr;  // 非定数初期化式（assign文用、SVバックエンド等で使用）
+    // init_exprを静的に評価できた場合の初期値（nullptrなら実行時の初期化関数で評価する）
+    std::unique_ptr<MirStaticInit> static_init;
     bool is_const = false;
     bool is_assign = false;  // SV assign文（連続代入）
     bool is_export = false;
@@ -662,7 +690,16 @@ struct MirGlobalVar {
     // extern struct インスタンスのフィールド初期化値
     // key: フィールド名, value: 初期化値の定数
     std::vector<std::pair<std::string, MirConstant>> struct_field_inits;
+
+    // 初期化子を実行時に評価する必要があるか（初期化関数で代入するグローバル変数か）
+    bool needs_runtime_init() const { return init_expr != nullptr && !static_init; }
 };
+
+// 実行時にしか決まらないグローバル変数の初期化子を宣言順に評価する、MIR loweringが合成する関数の名前。
+// 入口の関数（ホストとベアメタルはmain、UEFIはefi_main、テストは各#[test]関数）の先頭から呼ばれ、実行済みの印（kGlobalInitDoneVar）で2回目以降の呼び出しを素通りする。
+// Cmの識別子に使えない文字を含むため、利用者が定義する関数・変数の名前とは衝突しない
+inline constexpr const char* kGlobalInitFunction = "cm$global_init";
+inline constexpr const char* kGlobalInitDoneVar = "cm$global_init_done";
 
 using MirGlobalVarPtr = std::unique_ptr<MirGlobalVar>;
 

@@ -1,0 +1,12 @@
+//! platform: !js|sv
+// cm test (JITフロー): 否定形のディレクティブは js・ts・sv 以外を表すので、SVの名前を含んでもSVフローにせず、JITで #[test] 関数を実行する
+import std::debug::assert;
+
+#[test]
+void adds() {
+    assert(1 + 1 == 2, "1 + 1 == 2");
+}
+
+int main() {
+    return 0;
+}

@@ -149,6 +149,53 @@ void Monomorphization::collect_struct_specializations(
             }
         }
     }
+
+    // グローバル変数の型（固定長配列は要素型）のジェネリック構造体も特殊化する。
+    // 定数だけの初期化子はデータ領域の初期値になり、その型の値を作るコードが関数の本体に現れないため、局所変数の走査だけでは特殊化が漏れる（関数が1つも無いプログラムや、配列の要素型など）
+    // グローバル変数の型はtypedef名のまま残ることがあるため、typedefの実体へたどる
+    auto resolve_alias = [this](hir::TypePtr t) {
+        for (int i = 0; i < 64 && t; ++i) {
+            if (t->kind == hir::TypeKind::TypeAlias && t->element_type) {
+                t = t->element_type;
+                continue;
+            }
+            if ((t->kind != hir::TypeKind::Struct && t->kind != hir::TypeKind::TypeAlias) ||
+                !t->type_args.empty() || !typedef_defs_) {
+                break;
+            }
+            auto td = typedef_defs_->find(t->name);
+            if (td == typedef_defs_->end() || !td->second) {
+                break;
+            }
+            t = td->second;
+        }
+        return t;
+    };
+    for (const auto& gv : program.global_vars) {
+        if (!gv || !gv->type) {
+            continue;
+        }
+        hir::TypePtr type = resolve_alias(gv->type);
+        while (type && type->kind == hir::TypeKind::Array) {
+            type = resolve_alias(type->element_type);
+        }
+        if (!type ||
+            (type->kind != hir::TypeKind::Struct && type->kind != hir::TypeKind::TypeAlias) ||
+            type->type_args.empty() || generic_structs.count(type->name) == 0 ||
+            tree_has_generic_param(type)) {
+            continue;
+        }
+        std::vector<hir::TypePtr> norm_args;
+        norm_args.reserve(type->type_args.size());
+        for (const auto& a : type->type_args) {
+            norm_args.push_back(normalize_spec_arg_tree(a));
+        }
+        std::string spec_name = struct_symbol_key(type->name, norm_args);
+        if (needed.find(spec_name) == needed.end()) {
+            needed[spec_name] = {type->name, norm_args};
+            debug_msg("MONO", "Need struct specialization for global: " + spec_name);
+        }
+    }
 }
 
 // 特殊化構造体を生成（型引数はhir::Typeツリー。ネストした特殊化も再帰的に生成する）

@@ -1,0 +1,73 @@
+// ポインタへlong・ulong・isize・usizeの整数を足し引きした位置、整数を左に書いた加算、ポインタどうしの差を検証する
+// 従来は二項演算の結果型が整数型やポインタ型に誤って決まり、進めたアドレスではなく途中のメモリの中身がポインタとして返り、差は異常終了していた
+import std::io::println;
+
+struct Pair {
+    long a;
+    int b;
+}
+
+// ulongのカウンタでポインタを進めながら読む
+long sum_by_ulong(long* p, ulong n) {
+    long total = 0;
+    ulong i = 0;
+    while (i < n) {
+        total = total + *(p + i);
+        i = i + 1;
+    }
+    return total;
+}
+
+int main() {
+    long[4] a = [1111, 2222, 3333, 4444];
+    long* p = &a[0];
+    long* e = &a[3];
+
+    // ポインタ + 64bit整数
+    long j = 2;
+    ulong u = 1;
+    isize s = 3;
+    usize z = 2;
+    long by_long = *(p + j);
+    long by_ulong = *(p + u);
+    long by_isize = *(p + s);
+    long by_usize = *(p + z);
+    println("p + long={by_long} ulong={by_ulong} isize={by_isize} usize={by_usize}");
+
+    // ポインタ - 64bit整数
+    long m = 2;
+    ulong n = 3;
+    long back_long = *(e - m);
+    long back_ulong = *(e - n);
+    println("e - long={back_long} ulong={back_ulong}");
+
+    // 整数を左に書いた加算は、ポインタを左に書いた加算と同じ位置になる
+    int k = 1;
+    long* left_int = k + p;
+    long* left_long = j + p;
+    long* left_ulong = u + p;
+    bool same_int = left_int == p + k;
+    bool same_long = left_long == p + j;
+    println("int + p={*left_int} same={same_int}");
+    println("long + p={*left_long} same={same_long}");
+    println("ulong + p={*left_ulong}");
+
+    // ポインタどうしの差は要素数の差（long）
+    long forward = e - p;
+    long backward = p - e;
+    println("e - p={forward} p - e={backward}");
+
+    Pair[3] pairs = [Pair{a: 1, b: 2}, Pair{a: 3, b: 4}, Pair{a: 5, b: 6}];
+    Pair* first = &pairs[0];
+    Pair* last = &pairs[2];
+    long pair_diff = last - first;
+    println("struct diff={pair_diff}");
+
+    println("sum={sum_by_ulong(&a[0], 4)}");
+
+    // 64bit整数の添字
+    long at_long = p[j];
+    long at_ulong = p[u];
+    println("p[long]={at_long} p[ulong]={at_ulong}");
+    return 0;
+}

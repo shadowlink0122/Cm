@@ -85,7 +85,7 @@ println(a + (b + c) + d);    // 括弧の内側も再帰展開されて同じく
 
 ### 一時オブジェクトの寿命: 文一時スコープとの関係
 
-チェーンが生む中間結果（concat結果・`cm_*_to_string`結果・map/filter結果スライス）は、生成時に`note_string_temp`/`note_slice_temp`で文単位一時スコープへ登録される（binary.cpp:101-103, :768-769、`src/internal/mir/lowering/context.hpp:158-183`）。スコープはlet/assign/式文のloweringを囲んで開始・終了し（`src/internal/mir/lowering/stmt/lower.cpp:24-35, :81-88`）、終了時に文のMIR範囲をスキャンするエスケープ解析（`src/internal/mir/lowering/stmt/temp_drop.cpp:106-195`）が、所有権が移動しなかった一時へ`cm_string_free`/`cm_slice_free`を発行する。`cm_string_concat3/4`自体は引数を保持しない呼び出し先のホワイトリストに載っているため（temp_drop.cpp:21-37）、連結チェーンの中間一時は次の連結に消費されても文末で正しく解放される。三項演算子や短絡評価の右辺など条件付きに実行される腕の内側は腕スコープで別管理し、未実行経路の一時を文末で解放してしまう事故を防ぐ（binary.cpp:428-438, :484-494、temp_drop.cpp:199-223）。ユーザー定義デストラクタを持つ値のスコープ終端dropはこの仕組みとは別系統で、[dropパスと所有権](../memory/drop-and-ownership.md)が扱う。
+チェーンが生む中間結果（concat結果・`cm_*_to_string`結果・map/filter結果スライス）は、生成時に`note_string_temp`/`note_slice_temp`で文単位一時スコープへ登録される（binary.cpp:101-103, :768-769、`src/internal/mir/lowering/context.hpp:164-189`）。スコープはlet/assign/式文のloweringを囲んで開始・終了し（`src/internal/mir/lowering/stmt/lower.cpp:24-35, :81-88`）、終了時に文のMIR範囲をスキャンするエスケープ解析（`src/internal/mir/lowering/stmt/temp_drop.cpp:106-195`）が、所有権が移動しなかった一時へ`cm_string_free`/`cm_slice_free`を発行する。`cm_string_concat3/4`自体は引数を保持しない呼び出し先のホワイトリストに載っているため（temp_drop.cpp:21-37）、連結チェーンの中間一時は次の連結に消費されても文末で正しく解放される。三項演算子や短絡評価の右辺など条件付きに実行される腕の内側は腕スコープで別管理し、未実行経路の一時を文末で解放してしまう事故を防ぐ（binary.cpp:428-438, :484-494、temp_drop.cpp:199-223）。ユーザー定義デストラクタを持つ値のスコープ終端dropはこの仕組みとは別系統で、[dropパスと所有権](../memory/drop-and-ownership.md)が扱う。
 
 ## 実装箇所
 
@@ -102,7 +102,7 @@ println(a + (b + c) + d);    // 括弧の内側も再帰展開されて同じく
 | レシーバの場所解決（添字レシーバ含む） | `src/internal/mir/lowering/expr/access.cpp:261-380` |
 | `return self`のデリファレンス | `src/internal/mir/lowering/stmt/control.cpp:25-42` |
 | 文字列連結チェーンの平坦化 | `src/internal/mir/lowering/expr/binary.cpp:17-110` |
-| 文一時スコープとdropパス | `src/internal/mir/lowering/stmt/temp_drop.cpp`・`src/internal/mir/lowering/context.hpp:131-183` |
+| 文一時スコープとdropパス | `src/internal/mir/lowering/stmt/temp_drop.cpp`・`src/internal/mir/lowering/context.hpp:137-189` |
 
 ## 落とし穴とケア
 

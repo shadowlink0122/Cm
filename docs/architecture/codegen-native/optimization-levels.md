@@ -11,8 +11,8 @@ native/jitバックエンドの最適化はMIRパスパイプラインとLLVM Pa
 
 | 観測手段 | 出力内容 | 実装箇所 |
 |---|---|---|
-| `--mir` | MIR最適化前のMIR | `src/cmd/cm/build.cpp:465-468` |
-| `--mir-opt` | MIR最適化後のMIR | `src/cmd/cm/build.cpp:547-552` |
+| `--mir` | MIR最適化前のMIR | `src/cmd/cm/build.cpp:484-487` |
+| `--mir-opt` | MIR最適化後のMIR | `src/cmd/cm/build.cpp:566-571` |
 | `CM_DUMP_IR=1`（compile） | LLVM最適化前のIR（MIR→LLVM変換直後）をstderrへ | `src/internal/codegen/llvm/native/codegen.cpp:67-72` |
 | `CM_DUMP_IR=2`（compile） | LLVM最適化後のIRをstderrへ | `src/internal/codegen/llvm/native/codegen.cpp:91-96` |
 | `--lir-opt`（compile） | LLVM最適化後のIRをstdoutへ | `src/cmd/cm/backend/llvm.cpp:201-207` |
@@ -171,7 +171,7 @@ O3は計算の定数化と呼び出し除去でホットパスを縮める一方
 | `-O<n>` のパース・範囲検証 | `src/cmd/cm/options.cpp:201-210` |
 | 既定レベルO3の定義 | `src/cmd/cm/options.hpp:30` |
 | `.cmconfig.yml` `compile: optimization:` の適用 | `src/cmd/cm/main.cpp:58-60`（読み込みは `src/internal/lint/config.cpp`） |
-| MIR最適化の起動ゲートとO0健全性パス | `src/cmd/cm/build.cpp:479-511` |
+| MIR最適化の起動ゲートとO0健全性パス | `src/cmd/cm/build.cpp:498-530` |
 | レベル別パス構成と反復回数 | `src/internal/mir/passes/core/manager.cpp:25-77,90-123` |
 | native LLVM最適化（O0即return含む） | `src/internal/codegen/llvm/native/codegen.cpp:759-922` |
 | インライン閾値のレベル別前置 | `src/internal/codegen/llvm/optimizations/recursion_limiter.hpp:153-163` |

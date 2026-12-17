@@ -113,23 +113,53 @@ static void coerceFloatTypes(llvm::IRBuilder<>* builder, llvm::Value*& lhs, llvm
     }
 }
 
-// ポインタ演算の要素サイズをDataLayoutから計算する。
+// ポインタ演算の要素サイズをDataLayoutから計算する（typeはポインタが指す先の型）。
 // 従来は構造体名パターン（Vector→16等）のハードコード推定で、wasm32等のポインタ幅が異なるターゲットや未知の構造体で実レイアウトとずれ、隣接要素の読み書き破壊を起こしていた
 int64_t MIRToLLVM::getElementAllocSize(const hir::TypePtr& type) {
     if (!type)
         return 1;
 
-    // ポインタ型の場合、要素型のサイズを返す
-    if (type->kind == ast::TypeKind::Pointer && type->element_type) {
-        return getElementAllocSize(type->element_type);
-    }
-
+    // 指す先がポインタ（int**・void**など）の場合も、その先へは降りずにポインタ自身の大きさを返す。
+    // 従来は最も内側の型まで再帰しており、int**が4バイト、void**が1バイト刻みになってポインタの表の別の位置を指していた
     llvm::Type* llvm_type = convertType(type);
     if (llvm_type && llvm_type->isSized()) {
         return static_cast<int64_t>(module->getDataLayout().getTypeAllocSize(llvm_type));
     }
     // void等のサイズ不定型はバイト単位（void*演算互換）
     return 1;
+}
+
+// ポインタ演算の刻み（指す先の型の大きさ）を、候補の型のうち最初に見つかったポインタ型から求める。
+// 呼び出し側は結果型（MIRがポインタ演算の結果へ付けたポインタ型）を先に、ポインタ側のオペランドの型を後に渡す
+int64_t MIRToLLVM::pointerArithElementSize(const hir::TypePtr& primary,
+                                           const hir::TypePtr& fallback) {
+    for (const auto* candidate : {&primary, &fallback}) {
+        auto resolved = resolveTypeAlias(*candidate);
+        if (resolved && resolved->kind == ast::TypeKind::Pointer && resolved->element_type) {
+            return getElementAllocSize(resolved->element_type);
+        }
+    }
+    return 1;
+}
+
+// 添字・ポインタ演算の整数をポインタ幅の演算に使う64bitへ広げる（typeはその整数のHIR型）。
+// 符号なしの型（utiny・ushort・uint・char等）はゼロ拡張、符号付きの型は符号拡張にする。
+// 従来は符号を見ずに符号拡張しており（8bitと16bitは拡張自体を省いてgetelementptrの符号付き解釈に任せていた）、utinyの200が-56、ushortの40000が-25536の変位になって手前の領域を読み書きしていた
+llvm::Value* MIRToLLVM::widenIndexToI64(llvm::Value* value, const hir::TypePtr& type) {
+    if (!value || !value->getType()->isIntegerTy()) {
+        return value;
+    }
+    const unsigned bits = value->getType()->getIntegerBitWidth();
+    if (bits == 64) {
+        return value;
+    }
+    if (bits > 64) {
+        return builder->CreateTrunc(value, ctx.getI64Type(), "idx_trunc");
+    }
+    // i1（比較結果のbool）は0か1なのでゼロ拡張する
+    const bool zero_extend = bits == 1 || isUnsignedType(resolveTypeAlias(type));
+    return zero_extend ? builder->CreateZExt(value, ctx.getI64Type(), "idx_zext")
+                       : builder->CreateSExt(value, ctx.getI64Type(), "idx_ext");
 }
 
 // 型ツリーが総称パラメータ名への参照を含むか（置換後に未解決の参照が残る場合の判定）
@@ -572,17 +602,9 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
 
             // ポインタ演算: pointer + int
             if (lhsType->isPointerTy() && rhsType->isIntegerTy()) {
-                // 要素サイズを取得
-                int64_t elem_size = 1;
-                if (result_type && result_type->kind == ast::TypeKind::Pointer &&
-                    result_type->element_type) {
-                    elem_size = getElementAllocSize(result_type->element_type);
-                }
-
-                auto idx = rhs;
-                if (rhsType->getIntegerBitWidth() != 64) {
-                    idx = builder->CreateSExt(rhs, ctx.getI64Type(), "idx_ext");
-                }
+                // 要素サイズを取得（結果型はMIRがポインタ型に決めている。決まっていなければポインタ側の型を使う）
+                const int64_t elem_size = pointerArithElementSize(result_type, lhs_type);
+                auto idx = widenIndexToI64(rhs, rhs_type);
 
                 // オフセットを要素サイズで乗算
                 if (elem_size > 1) {
@@ -593,18 +615,10 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 return builder->CreateGEP(ctx.getI8Type(), lhs, idx, "ptr_add");
             }
 
-            // ポインタ演算: int + pointer
+            // ポインタ演算: int + pointer（pointer + int と同じアドレスにする）
             if (lhsType->isIntegerTy() && rhsType->isPointerTy()) {
-                int64_t elem_size = 1;
-                if (result_type && result_type->kind == ast::TypeKind::Pointer &&
-                    result_type->element_type) {
-                    elem_size = getElementAllocSize(result_type->element_type);
-                }
-
-                auto idx = lhs;
-                if (lhsType->getIntegerBitWidth() != 64) {
-                    idx = builder->CreateSExt(lhs, ctx.getI64Type(), "idx_ext");
-                }
+                const int64_t elem_size = pointerArithElementSize(result_type, rhs_type);
+                auto idx = widenIndexToI64(lhs, lhs_type);
 
                 if (elem_size > 1) {
                     auto size_val = llvm::ConstantInt::get(ctx.getI64Type(), elem_size);
@@ -751,16 +765,8 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
 
             // ポインタ演算: pointer - int
             if (lhsType->isPointerTy() && rhsType->isIntegerTy()) {
-                int64_t elem_size = 1;
-                if (result_type && result_type->kind == ast::TypeKind::Pointer &&
-                    result_type->element_type) {
-                    elem_size = getElementAllocSize(result_type->element_type);
-                }
-
-                auto idx = rhs;
-                if (rhsType->getIntegerBitWidth() != 64) {
-                    idx = builder->CreateSExt(rhs, ctx.getI64Type(), "idx_ext");
-                }
+                const int64_t elem_size = pointerArithElementSize(result_type, lhs_type);
+                auto idx = widenIndexToI64(rhs, rhs_type);
 
                 // オフセットを要素サイズで乗算してから負にする
                 if (elem_size > 1) {
@@ -772,11 +778,18 @@ llvm::Value* MIRToLLVM::convertBinaryOp(mir::MirBinaryOp op, llvm::Value* lhs, l
                 return builder->CreateGEP(ctx.getI8Type(), lhs, negIdx, "ptr_sub");
             }
 
-            // ポインタ差分: pointer - pointer (バイト単位の差)
+            // ポインタ差分: pointer - pointer（型検査どおり要素数の差をlongで返す）。
+            // バイト単位の差を要素の大きさで割る（結果型はlongなので、刻みは左辺のポインタ型から求める）
             if (lhsType->isPointerTy() && rhsType->isPointerTy()) {
                 auto lhsInt = builder->CreatePtrToInt(lhs, ctx.getI64Type(), "ptr_to_int");
                 auto rhsInt = builder->CreatePtrToInt(rhs, ctx.getI64Type(), "ptr_to_int");
-                return builder->CreateSub(lhsInt, rhsInt, "ptr_diff");
+                llvm::Value* diff = builder->CreateSub(lhsInt, rhsInt, "ptr_diff");
+                int64_t elem_size = pointerArithElementSize(lhs_type, rhs_type);
+                if (elem_size > 1) {
+                    auto size_val = llvm::ConstantInt::get(ctx.getI64Type(), elem_size);
+                    diff = builder->CreateSDiv(diff, size_val, "ptr_diff_elems");
+                }
+                return diff;
             }
 
             if (lhsType->isFloatingPointTy() || rhsType->isFloatingPointTy()) {

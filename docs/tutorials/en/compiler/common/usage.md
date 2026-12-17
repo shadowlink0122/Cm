@@ -115,7 +115,18 @@ cm compile program.cm --target=wasm -o program.wasm
 
 # JavaScript
 cm compile program.cm --target=js -o program.js
+
+# Bare-metal x86_64 (object file)
+cm compile kernel.cm --target=baremetal-x86 -o kernel.o
 ```
+
+`--target` accepts `native`, `wasm`, `js`, `ts`, `web`, `sv`, `uefi`, `baremetal-arm`, and `baremetal-x86`.
+
+- `bm` is a shorthand for `baremetal-arm`, and `bm-x86` is a shorthand for `baremetal-x86`
+- `verilog` and `systemverilog` are the same target as `sv`
+- `cm run --target=js` (also `ts` and `web`) converts the program to JavaScript and runs it with Node.js
+- `cm run` cannot run `--target=wasm` or `--target=sv` (build with `cm compile` and run the output, or use `cm test` for SV simulation)
+- Declaring the targets of a file (`//! platform:`) and switching individual declarations (`#[target(...)]`) are explained in [Preprocessor](preprocessor.html)
 
 ### Output Formats
 
@@ -177,7 +188,7 @@ gdb ./program_debug
 
 ---
 
-**Last Updated:** 2026-02-10
+**Last Updated:** 2026-12-16
 
 ---
 

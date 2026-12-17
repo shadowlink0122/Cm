@@ -1,0 +1,1 @@
+error: the initializer of global variable 'g_value' must be evaluated at run time, but this target has no entry function 'main' to run it (use an initializer made only of constants, or assign the value at the start of your entry function)

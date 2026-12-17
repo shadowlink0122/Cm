@@ -30,10 +30,10 @@
 
 ### ConstantLoopUnroll
 
-- 実装: `src/internal/mir/passes/loop/const_unroll.cpp:332`（`run`）、`const_unroll.cpp:352`（`try_unroll_one`）、宣言は `const_unroll.hpp:17-38`。
+- 実装: `src/internal/mir/passes/loop/const_unroll.cpp:333`（`run`）、`const_unroll.cpp:352`（`try_unroll_one`）、宣言は `const_unroll.hpp:17-38`。
 - 目的: 初期値・境界・増分がすべて定数のループを、ループ構造を持たない直列ブロック列へ静的展開する。svバックエンドではgenerate/genvar相当の繰り返し構造生成を担う。
 - アルゴリズム: 反復ごとに到達可能集合と支配木（`DominatorTree`）を再計算し、SwitchInt終端を持つヘッダとバックエッジ（ヘッダが支配する先行ブロック）から自然ループを同定する（`const_unroll.cpp:373-414`）。横入り辺のないreducibleなループのみ対象とし、ヘッダの遷移先が本体入口と出口の各1つ、ラッチがヘッダへの無条件Gotoであることを検査する（`const_unroll.cpp:416-474`）。ヘッダの条件式を抽象値 `BlockValue` の連鎖解決で「誘導変数 vs 定数」の比較に還元し、誘導変数の更新を最大 `max_trips_` 回シミュレートしてトリップカウントを確定する（`const_unroll.cpp:476-511`・`const_unroll.cpp:664-686`）。その後ヘッダと本体をトリップカウント回複製して直列接続し、旧ループブロックは到達不能のまま後段のクリーンアップに委ねる（`const_unroll.cpp:710-775`）。展開後の総文数が `max_total_statements_` を超える場合は展開しない。`run` は1ループずつ最大16周繰り返し、外側展開で複製された内側ループを次周で展開する。
-- 実行条件: `--funroll-loops` 指定時のみ `create_standard_passes` の先頭（SCCP/ConstantFoldingより前）に登録され、O0でも有効（`manager.cpp:29-34`）。svターゲットではフラグと無関係に `unroll_constant_loops`（`const_unroll.cpp:780`）がドライバから常時呼ばれる（`src/cmd/cm/build.cpp:512-514`）。
+- 実行条件: `--funroll-loops` 指定時のみ `create_standard_passes` の先頭（SCCP/ConstantFoldingより前）に登録され、O0でも有効（`manager.cpp:29-34`）。svターゲットではフラグと無関係に `unroll_constant_loops`（`const_unroll.cpp:780`）がドライバから常時呼ばれる（`src/cmd/cm/build.cpp:531-533`）。
 - 不変条件: `no_opt` 文を含むループは展開しない（`const_unroll.cpp:556-558`）、誘導変数のアドレスが取られるループは対象外、展開後は `update_successors` と `build_cfg` でCFGを再構築する。ループ同定の前提（単一出口・無条件Gotoラッチ）を緩めると、複製時の飛び先リマップが漏れて誤った制御フロー（反復回数のずれ・無限ループ）を生む。
 
 ### StringReassignFree
@@ -130,7 +130,7 @@
 
 - 実装: `src/internal/mir/passes/cleanup/program_dce.cpp:9`（`run(MirProgram&)`）。基底の `OptimizationPass` ではなく `MirProgram` を直接受ける独立クラスである（`program_dce.hpp`）。
 - 目的: 呼び出しグラフから到達しない関数と、どこからも参照されない構造体をプログラム単位で削除し、特に単相化・自動導出が生成した未使用関数を落とす。
-- アルゴリズム: エントリポイント（`main`・`_start` 等）・組み込みランタイム関数・export関数をルート集合とし、ワークリストで呼び出しグラフを辿って使用関数を収集する。Call終端の呼び出し先（FunctionRef/旧Constant文字列の両対応）、文中のFunctionRefオペランド、呼び出し引数のFunctionRef（クロージャ）を辿り、モジュール修飾名は単純名へのフォールバック解決を行う（`program_dce.cpp:120-134`）。さらに `Type__method` 命名の型が1つでも使用されていれば同型の全メソッドを保持し、vtableエントリの実装関数を無条件に保持する（`program_dce.cpp:208-241`）。構造体は使用関数のローカル・引数・配列要素型から収集し、フィールド型を再帰的に辿って未使用のものを削除する。
+- アルゴリズム: エントリポイント（`main`・`_start` 等）・組み込みランタイム関数・export関数をルート集合とし、ワークリストで呼び出しグラフを辿って使用関数を収集する。Call終端の呼び出し先（FunctionRef/旧Constant文字列の両対応）、文中のFunctionRefオペランド、呼び出し引数のFunctionRef（クロージャ）を辿り、モジュール修飾名は単純名へのフォールバック解決を行う（`program_dce.cpp:120-134`）。さらに `Type__method` 命名の型が1つでも使用されていれば同型の全メソッドを保持し、vtableエントリの実装関数を無条件に保持する（`program_dce.cpp:208-241`）。構造体は使用関数のローカル・引数・配列要素型と、グローバル変数の型（typedefの実体と、ジェネリック構造体の特殊化した名前へ直す）から収集し、フィールド型を再帰的に辿って未使用のものを削除する。グローバル変数の型を含めるのは、定数だけの初期化子がデータ領域の初期値になり、関数の局所変数にその型が現れないことがあるため（関数の無いプログラムなど）。
 - 実行条件: Compileコマンド時のみ、svターゲットを除き常時（`build.cpp:537-544`）。インタプリタ実行では動的ディスパッチがあるため実行しない。svは全関数をハードウェアモジュールとして保持する。
 - 不変条件: 関数参照の収集経路（Call終端・FunctionRefオペランド・引数）を1つでも欠くと、間接的にしか呼ばれない関数が削除されリンクエラーまたは実行時の未定義呼び出しになる。vtable保持を欠くと動的ディスパッチ先が消える。ルート集合の組み込みリストはランタイムのシンボル群と同期が必要である。
 

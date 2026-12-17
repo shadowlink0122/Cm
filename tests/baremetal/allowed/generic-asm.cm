@@ -1,0 +1,31 @@
+// ベアメタル正常テスト: ジェネリック関数とジェネリック構造体のメソッドの中の __asm__
+// x86とarmの両方でコンパイルするため、両方のアセンブラが受け付ける nop だけを使う
+// asm がアセンブラまで届くことは errors/generic-asm.cm で確かめる
+
+<T> T pass_through(T x) {
+    __asm__("nop");
+    return x;
+}
+
+<T> T guarded(T x) {
+    must {
+        __asm__("nop");
+    }
+    return x;
+}
+
+struct Box<T> {
+    T v;
+}
+
+impl<T> Box<T> {
+    T get() {
+        __asm__("nop");
+        return self.v;
+    }
+}
+
+int main() {
+    Box<int> b = Box<int>{v: 3};
+    return pass_through(1) + guarded(2) + b.get();
+}

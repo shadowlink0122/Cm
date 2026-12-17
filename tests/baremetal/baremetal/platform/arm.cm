@@ -1,0 +1,8 @@
+//! platform: baremetal-arm
+// baremetal-arm も //! platform: に書け、別名の --target=bm にも一致する（#807）
+// テストランナーはディレクティブが許す baremetal-arm だけでコンパイルする
+
+int main() {
+    const int x = 7;
+    return x;
+}

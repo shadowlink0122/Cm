@@ -88,7 +88,7 @@ MirRvaluePtr clone_rvalue(const MirRvaluePtr& rv) {
     return result;
 }
 
-// ヘルパー関数：MirStatementのクローン
+// ヘルパー関数：MirStatementのクローン（種類・位置・最適化禁止フラグ・データの全てを複製する）
 MirStatementPtr clone_statement(const MirStatementPtr& stmt) {
     if (!stmt)
         return nullptr;
@@ -96,6 +96,8 @@ MirStatementPtr clone_statement(const MirStatementPtr& stmt) {
     auto result = std::make_unique<MirStatement>();
     result->kind = stmt->kind;
     result->span = stmt->span;
+    // must{}ブロック内の文の最適化禁止フラグも引き継ぐ（落とすと特殊化した関数でだけDSE・定数伝播などの対象になる）
+    result->no_opt = stmt->no_opt;
 
     switch (stmt->kind) {
         case MirStatement::Assign: {
@@ -114,11 +116,10 @@ MirStatementPtr clone_statement(const MirStatementPtr& stmt) {
             result->data = std::monostate{};
             break;
         case MirStatement::Asm:
-            // インラインアセンブリはモノモーフィゼーションでは変更不要
-            // AsmDataはコピー不可（unique_ptrを含む）なので、Nopとして処理
-            // 実際のasm文は元のMIRで保持される
-            result->kind = MirStatement::Nop;
-            result->data = std::monostate{};
+            // AsmDataは文字列・フラグ・ベクタだけからなる値型のため、そのまま複製する
+            // ジェネリック関数の原本は単相化の後に削除されるため、ここで複製しないとasm文がどこにも残らない
+            // オペランドが指すLocalIdは、特殊化がローカル変数を原本と同じ順で複製するため書き換えずに使える
+            result->data = std::get<MirStatement::AsmData>(stmt->data);
             break;
     }
 

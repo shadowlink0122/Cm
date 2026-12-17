@@ -1,0 +1,14 @@
+// cm run は --target=uefi やベアメタルの名前でもホストのJITで実行するので、native の宣言を選ぶ（JITで実行すること自体は #809）
+#[target(native)]
+string which() { return "native variant"; }
+
+#[target(uefi)]
+string which() { return "uefi variant"; }
+
+#[target(bm)]
+string which() { return "baremetal variant"; }
+
+int main() {
+    println(which());
+    return 0;
+}

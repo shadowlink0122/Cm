@@ -1,7 +1,7 @@
 #pragma once
 
 #include "decl.hpp"
-#include "internal/base/target.hpp"
+#include "internal/base/target/condition.hpp"
 #include "module.hpp"
 #include "nodes.hpp"
 #include "typedef.hpp"
@@ -109,62 +109,19 @@ class TargetFilteringVisitor {
 
     bool evaluate_condition(const std::string& arg) {
         bool negated = false;
-        std::string t_str = arg;
-        if (t_str.size() > 1 && t_str[0] == '!') {
+        std::string name = arg;
+        if (name.size() > 1 && name[0] == '!') {
             negated = true;
-            t_str = t_str.substr(1);
+            name = name.substr(1);
         }
 
-        if (t_str == "active") {
+        if (name == "active") {
             return !negated;
         }
 
-        bool match = false;
-        // ターゲット文字列を列挙型にパースするか、単純に文字列比較します
-        // "js", "wasm", "native", "web"
-
-        // マッチ確認用ヘルパー
-
-        // 特殊ケース: "native" は Target::Native と異なる可能性があります
-        Target cond_target = string_to_target_safe(t_str);
-
-        if (cond_target == Target::Native && t_str != "native") {
-            // 未認識のターゲット文字列（string_to_targetはデフォルトでNativeを返す？）
-        }
-
-        // common/target.hpp の string_to_target の実装
-        // if (s == "wasm") return Target::Wasm; ... default Native.
-
-        // "native" が Target::Native にマッチするのは正しいか？
-        // "js" 用にコンパイルする場合、target_ は JS です。"native" (Native) != JS。正しいです。
-
-        match = (string_to_target(t_str) == target_);
-
-        // t_str が標準ターゲットでない場合の追加処理
-        // "web" は純粋なWebを意味します。"js" を使用するとNodeまたはWebを意味する可能性があります
-        // 設計上: "target(js)" はJSバックエンド（NodeまたはWeb）にマッチします。
-        // "target(web)" はWebにのみマッチします。
-
-        if (t_str == "js") {
-            match = (target_ == Target::JS || target_ == Target::Web);
-        }
-
+        // 名前の解釈（別名の正規化と、js が web にも一致する規則）は base/target/condition.hpp にまとめてある
+        const bool match = target_attribute_matches(name, target_);
         return negated ? !match : match;
-    }
-
-    Target string_to_target_safe(const std::string& s) {
-        // commonターゲット関数への依存を回避（デフォルトの場合）
-        if (s == "wasm")
-            return Target::Wasm;
-        if (s == "js")
-            return Target::JS;
-        if (s == "web")
-            return Target::Web;
-        if (s == "baremetal" || s == "baremetal-arm" || s == "baremetal-x86" || s == "bm")
-            return Target::Baremetal;
-        if (s == "uefi")
-            return Target::UEFI;
-        return Target::Native;
     }
 
     void process_recursion(Decl& d) {

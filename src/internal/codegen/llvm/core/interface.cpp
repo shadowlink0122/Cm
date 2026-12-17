@@ -197,14 +197,14 @@ void MIRToLLVM::generateInterfaceBoxDrop(const std::string& interfaceName, llvm:
 
 // vtable生成
 void MIRToLLVM::generateVTables(const mir::MirProgram& program) {
-    // 具象型のdtor（MIR名 Type__dtor）→ LLVM関数（引数型サフィックス付きの関数IDで宣言されている）
+    // 具象型のdtor（MIR名 Type__dtor）→ LLVM関数（関数表のキーはMIRの関数名）
     std::unordered_map<std::string, llvm::Function*> dtorFunctions;
     for (const auto& func : program.functions) {
         if (!func || func->name.size() < 6 ||
             func->name.compare(func->name.size() - 6, 6, "__dtor") != 0) {
             continue;
         }
-        auto it = functions.find(generateFunctionId(*func));
+        auto it = functions.find(func->name);
         if (it != functions.end() && it->second) {
             dtorFunctions[func->name] = it->second;
         }
@@ -220,27 +220,14 @@ void MIRToLLVM::generateVTables(const mir::MirProgram& program) {
         std::vector<llvm::Constant*> vtableEntries;
 
         for (const auto& entry : vtable->entries) {
-            // 実装関数を検索
-            llvm::Function* implFunc = nullptr;
-
-            // まず直接名前で検索
+            // 実装関数をMIRの関数名の完全一致で検索する
+            // 前方一致（impl関数名 + "_"）で探すと、別のメソッド（allocに対するalloc_zeroed等）を黙ってvtableへ入れてしまう
             auto funcIt = functions.find(entry.impl_function_name);
-            if (funcIt != functions.end()) {
-                implFunc = funcIt->second;
+            if (funcIt != functions.end() && funcIt->second) {
+                vtableEntries.push_back(funcIt->second);
             } else {
-                // サフィックス付きの名前で検索（例: Point__print_SPoint）
-                for (const auto& [funcName, func] : functions) {
-                    if (funcName.find(entry.impl_function_name + "_") == 0) {
-                        implFunc = func;
-                        break;
-                    }
-                }
-            }
-
-            if (implFunc) {
-                vtableEntries.push_back(implFunc);
-            } else {
-                // 関数がまだ宣言されていない場合は、後で解決するためにnullを入れる
+                // 同じ名前の関数が無い枠はnullにし、名前の似た別の関数で埋めない
+                // 例: ジェネリック型の特殊化前のvtable（Container<T>等）は、実装関数（Container<T>__get等）がMIRに無いため全ての枠がnullになる
                 vtableEntries.push_back(llvm::Constant::getNullValue(ctx.getPtrType()));
             }
         }

@@ -43,6 +43,63 @@ void cm_flatten_string_concat(const hir::HirExpr& e, std::vector<const hir::HirE
 
 }  // namespace
 
+// 算術の二項演算の結果型を被演算子の型から決める（比較の結果型はboolで、呼び出し側が扱う）。
+// 式のlowering（cm_binary_result_type）と、グローバル変数の初期化子の静的な評価が同じ規則を使うために共有する
+hir::TypePtr cm_arithmetic_result_type(const hir::TypePtr& lhs_type, const hir::TypePtr& rhs_type) {
+    if (lhs_type && rhs_type) {
+        // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
+        // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
+        if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
+            return bit_vector_type;
+        }
+        // doubleがあればdouble
+        if (lhs_type->kind == hir::TypeKind::Double || rhs_type->kind == hir::TypeKind::Double) {
+            return hir::make_double();
+        }
+        // floatがあればfloat
+        if (lhs_type->kind == hir::TypeKind::Float || rhs_type->kind == hir::TypeKind::Float) {
+            return hir::make_float();
+        }
+        // longがあればlong（unsigned区別）
+        if (lhs_type->kind == hir::TypeKind::Long || rhs_type->kind == hir::TypeKind::Long ||
+            lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+            // 片方でもULongならulong型を維持
+            if (lhs_type->kind == hir::TypeKind::ULong || rhs_type->kind == hir::TypeKind::ULong) {
+                return hir::make_ulong();
+            }
+            return hir::make_long();
+        }
+        // 整数型のinteger promotion: 大きい方の型に昇格
+        // 型のサイズ優先度を求めるヘルパー
+        // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
+        auto type_rank = [](hir::TypeKind kind) -> int {
+            switch (kind) {
+                case hir::TypeKind::Int:
+                case hir::TypeKind::UInt:
+                    return 3;
+                case hir::TypeKind::Short:
+                case hir::TypeKind::UShort:
+                    return 2;
+                case hir::TypeKind::Tiny:
+                case hir::TypeKind::UTiny:
+                    return 1;
+                default:
+                    return 3;  // デフォルトはint相当
+            }
+        };
+        int lhs_rank = type_rank(lhs_type->kind);
+        int rhs_rank = type_rank(rhs_type->kind);
+        return lhs_rank >= rhs_rank ? lhs_type : rhs_type;
+    }
+    if (lhs_type) {
+        return lhs_type;
+    }
+    if (rhs_type) {
+        return rhs_type;
+    }
+    return hir::make_int();
+}
+
 // ユニオンの等値比較を「タグ一致＋アクティブ変種のペイロード比較」のCFGへ脱糖する。
 // 従来は生表現のMIR Eqへ落ち、native/jitはタグのみ比較（1==2がtrue）、jsはオブジェクト参照比較（1==1がfalse）と全バックエンドで誤値だった。
 // 既存のis（Cast check_only=タグ比較）・as（Cast=ペイロード抽出）・型付きEq（string=内容比較等はバックエンドがオペランド型で解決）のみで構築するため、バックエンド個別対応は不要。
@@ -421,9 +478,43 @@ std::optional<LocalId> cm_check_float_int_mix(const hir::HirBinary& bin, LocalId
     return std::nullopt;
 }
 
+// lower_binaryの腕: ポインタ演算の結果型（ポインタ演算でなければnullptr）
+// 型検査（infer_binary）と同じ規則にする
+// ポインタ ± 整数 -> ポインタ型（整数の型はtinyからulong、isize、usizeのどれでもよい）
+// 整数 + ポインタ -> ポインタ型
+// ポインタ - ポインタ -> long（要素数の差）
+hir::TypePtr cm_pointer_arith_result_type(hir::HirBinaryOp op, const hir::TypePtr& lhs_type,
+                                          const hir::TypePtr& rhs_type, LoweringContext& ctx) {
+    if (op != hir::HirBinaryOp::Add && op != hir::HirBinaryOp::Sub) {
+        return nullptr;
+    }
+    if (!lhs_type || !rhs_type) {
+        return nullptr;
+    }
+    // typedefの別名はコード生成がポインタ型と認識できるよう実体へ解決して返す
+    hir::TypePtr lt = ctx.resolve_typedef(lhs_type);
+    hir::TypePtr rt = ctx.resolve_typedef(rhs_type);
+    if (!lt || !rt) {
+        return nullptr;
+    }
+    const bool lhs_pointer = lt->kind == hir::TypeKind::Pointer;
+    const bool rhs_pointer = rt->kind == hir::TypeKind::Pointer;
+    if (lhs_pointer && rt->is_integer()) {
+        return lt;
+    }
+    if (op == hir::HirBinaryOp::Add && lt->is_integer() && rhs_pointer) {
+        return rt;
+    }
+    if (op == hir::HirBinaryOp::Sub && lhs_pointer && rhs_pointer) {
+        return hir::make_long();
+    }
+    return nullptr;
+}
+
 // lower_binaryの腕: 二項演算の結果型を決定する
 // 結果型を決定
 // 比較演算子 -> bool
+// ポインタ演算 -> ポインタ型（ポインタどうしの差はlong）
 // 算術演算子 -> 左辺の型（または型昇格）
 hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, LocalId rhs,
                                    bool is_comparison, LoweringContext& ctx) {
@@ -443,6 +534,11 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
         if ((!rhs_type || rhs_type->is_error()) && rhs < ctx.func->locals.size()) {
             rhs_type = ctx.func->locals[rhs].type;
         }
+        // ポインタ演算の結果型は型検査（infer_binary）と同じ規則で決め、整数の昇格規則より先に判定する。
+        // 昇格規則に任せると、long・ulongを足した結果と整数を左に書いた結果が整数型に、ポインタどうしの差がポインタ型になり、コード生成が要素の大きさを掛けず差も要素数へ割らない
+        if (auto pointer_result = cm_pointer_arith_result_type(bin.op, lhs_type, rhs_type, ctx)) {
+            return pointer_result;
+        }
         // ローカルの型もエラー型の場合は「不明」として扱い、エラー型が結果型に伝播しないようにする（int既定へフォールバック）。
         // 文字列補間式のパース経由など、型チェッカを通らないHIRで発生する
         if (lhs_type && lhs_type->is_error()) {
@@ -452,69 +548,7 @@ hir::TypePtr cm_binary_result_type(const hir::HirBinary& bin, LocalId lhs, Local
             rhs_type = nullptr;
         }
 
-        if (lhs_type && rhs_type) {
-            // SVのbitベクタ（bit[N]）を含む演算は型検査と同一の規則で結果型を決める（bit[N]同士は広い側、bit[N]と整数はbit[N]）。
-            // 整数のランク比較・long優先を当てるとu + a8がuint、a8 + b16がbit[8]になり、一時変数の宣言幅（SVの評価幅）が型検査の型と食い違う
-            if (auto bit_vector_type = hir::bit_vector_binary_result(lhs_type, rhs_type)) {
-                result_type = bit_vector_type;
-            }
-            // doubleがあればdouble
-            else if (lhs_type->kind == hir::TypeKind::Double ||
-                     rhs_type->kind == hir::TypeKind::Double) {
-                result_type = hir::make_double();
-            }
-            // floatがあればfloat
-            else if (lhs_type->kind == hir::TypeKind::Float ||
-                     rhs_type->kind == hir::TypeKind::Float) {
-                result_type = hir::make_float();
-            }
-            // longがあればlong（unsigned区別）
-            else if (lhs_type->kind == hir::TypeKind::Long ||
-                     rhs_type->kind == hir::TypeKind::Long ||
-                     lhs_type->kind == hir::TypeKind::ULong ||
-                     rhs_type->kind == hir::TypeKind::ULong) {
-                // 片方でもULongならulong型を維持
-                if (lhs_type->kind == hir::TypeKind::ULong ||
-                    rhs_type->kind == hir::TypeKind::ULong) {
-                    result_type = hir::make_ulong();
-                } else {
-                    result_type = hir::make_long();
-                }
-            }
-            // 整数型のinteger promotion: 大きい方の型に昇格
-            else {
-                // 型のサイズ優先度を求めるヘルパー
-                // int/uint(32bit) > short/ushort(16bit) > tiny/utiny(8bit)
-                auto type_rank = [](hir::TypeKind kind) -> int {
-                    switch (kind) {
-                        case hir::TypeKind::Int:
-                        case hir::TypeKind::UInt:
-                            return 3;
-                        case hir::TypeKind::Short:
-                        case hir::TypeKind::UShort:
-                            return 2;
-                        case hir::TypeKind::Tiny:
-                        case hir::TypeKind::UTiny:
-                            return 1;
-                        default:
-                            return 3;  // デフォルトはint相当
-                    }
-                };
-                int lhs_rank = type_rank(lhs_type->kind);
-                int rhs_rank = type_rank(rhs_type->kind);
-                if (lhs_rank >= rhs_rank) {
-                    result_type = lhs_type;
-                } else {
-                    result_type = rhs_type;
-                }
-            }
-        } else if (lhs_type) {
-            result_type = lhs_type;
-        } else if (rhs_type) {
-            result_type = rhs_type;
-        } else {
-            result_type = hir::make_int();
-        }
+        result_type = cm_arithmetic_result_type(lhs_type, rhs_type);
     }
     return result_type;
 }

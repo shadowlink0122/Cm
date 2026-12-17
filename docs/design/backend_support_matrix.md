@@ -75,6 +75,9 @@
 | `module NAME;` トップモジュール名宣言 | SVのみ | 他バックエンドではnamespace相当 |
 | Boot Services（uefi::table等） | UEFIのみ | |
 | `__NO_STD__`/`__BAREMETAL__`/`__UEFI__` 定義 | UEFI/baremetal | no_std検査（println/malloc/ファイルIO/スレッド等の禁止）と対 |
+| スタートアップコード `_start` の合成 | baremetal-armのみ | `main` を定義し `_start` を定義しないプログラムに合成し、`.data` と `.bss` を初期化して `main` を引数なしで呼ぶ。このとき仮引数を持つ `main` は型検査のエラー（`_start` を定義すれば書ける）。設計は [baremetal-target-output.md](v0.18.0/baremetal-target-output.md) |
+| リンカスクリプトの雛形の書き出し（`--emit-linker-script[=PATH]`） | baremetal-armのみ | `cm compile` でだけ使える。指定したときだけ新しいファイルとして書き出し、既存のファイルは上書きしない |
+| レッドゾーンを使わない関数（`noredzone`） | baremetal-x86のみ | 割り込みと `__asm__` の `push` で局所変数が壊れないよう、全ての関数定義に付ける（UEFIはWin64 ABIでもともとレッドゾーンが無い） |
 
 ## SVバックエンドの非対応宣言（対象外）
 
@@ -103,7 +106,6 @@
 |---|---|---|
 | LLVM O3 + Linux x86_64 で到達不能コードの `ud2` によるSIGILL | common/functions/recursive_function、common/interface/operator_explicit をskip | mir_to_llvm.cpp に到達可能性解析の回避策実装済み。macOS/ARM64は影響なし |
 | exportリスト型モジュールの選択的import抽出（`import ./mod::{A, f}` のトップレベルエイリアス生成・export選択コピー時の非公開依存関数の同伴）が未対応 | common/advanced_modules/import_features をskip | namespace内の構造体型・非修飾呼び出しの解決は2026-07-15修正済み（回帰: namespace_struct_resolution）。残りはプリプロセッサのモジュール機能として次バージョン以降 |
-| グローバル配列の初期化子（`const uint[4] T = [5, 6, 7, 8];` 等のトップレベル宣言）がソフトウェア系バックエンド（JITで確認）で反映されず、要素の読み出しが0になる | SVターゲットではinitialブロックとして機能する（CmCPUのprog_rom等）。ソフトウェア系で必要な場合は関数内ローカル配列を使う | 全バックエンド共通のグローバル初期化経路の実装が必要。既存テストにトップレベル配列初期化子のケースはなく未検出だった |
 | 推移的importでexport再宣言が重複して出力される（同一シンボルの宣言が複数回現れる） | コンパイラ側の重複許容・名前デデュープで実害は出ていない | export再宣言の複数行初期化子切り詰め（コメント・文字列リテラル内の `;` `{` `}` 誤検出）は修正済み（回帰: tests/sv/import/multiline_export_array・multiline_export_string） |
 | SVターゲットで要素長が不揃いの文字列配列の文字インデックス（`ARR[i][j]`）が誤った文字を返す（格納幅と実要素長の不一致。要素長が全て同じ場合は正常） | 文字インデックスを使う文字列配列は要素長を揃える（実例: CmCPUのCTRL_ABBREVSは全要素3文字で正常動作） | 文字列配列の格納幅と要素長情報の管理を見直す必要がある。tests/sv/import/multiline_export_string はこの問題を避けてコンパイル検証のみとしている |
 | std::fs（read_dir/read_bytes/write_bytes含む）・std::env（get/set/args/current_exe）・std::process はJS/WASM未対応（ネイティブランタイムのcm_file_*・cm_dir_*・cm_arg_*等に依存） | common/fs・common/file_io・common/env・common/process はjs/llvm-wasmのみskip（native/JITは有効）。std::path/std::bytes/strings::split は純Cmのため全バックエンド共通 | WASM対応はWASIのfd系API実装が必要。JSはNode fs委譲を別途検討 |

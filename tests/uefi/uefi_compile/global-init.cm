@@ -1,0 +1,35 @@
+//! platform: uefi
+// UEFIのグローバル変数の初期化子
+// 定数だけの初期化子（配列・構造体リテラル・キャスト・アドレス・ufloatの演算・ジェネリック構造体）はデータ領域の初期値になり、関数呼び出しの初期化子はefi_mainの先頭で1回だけ評価される
+
+struct Config {
+    ulong base;
+    uint flags;
+}
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef WidePair = Pair<ulong>;
+
+const ufloat SCALE = 1.5;
+
+ulong compute() {
+    return 4242;
+}
+
+ulong g_counter = 0;
+ulong[3] g_table = [1, 2, 3];
+Config g_cfg = Config { base: 0xB8000 as ulong, flags: 0x3FC };
+ushort* g_vga = 0xB8000 as ushort*;
+ulong* g_counter_ptr = &g_counter;
+ulong g_value = compute();
+WidePair g_pair = WidePair { first: 1 as ulong, second: 2 as ulong };
+ufloat[2] g_scale = [SCALE * 2.0, SCALE / 3.0];
+
+ulong efi_main(void* image_handle, void* system_table) {
+    *g_counter_ptr = g_table[2] + g_cfg.base + g_value + g_pair.second + (g_scale[0] as ulong);
+    return g_counter;
+}
