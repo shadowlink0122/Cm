@@ -60,7 +60,7 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 - インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:100-103`）
 - 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:107-114`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
 - 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:131-137`・`177-182`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
-- ASM文を含む関数は `NoInline`、本体がASM文だけで命令の位置に戻り命令（`ret`・`iret` 系など）を含む関数は `Naked` を付与する（`signature.cpp:197-236`。ラベル名や注釈の `ret` は数えない）。`Naked` の関数は `translate/naked.cpp` の `convertNakedFunction` が変換し、オペランドを仮引数の引数レジスタの名前へ置き換える（[インラインアセンブリのlowering](../lowering/inline-asm.md)）
+- ASM文を含む関数は `NoInline`、本体がASM文だけで命令の位置に戻り命令（`ret`・`iret` 系など）を含む関数は `Naked` を付与する（`signature.cpp:197-235`。ラベル名や注釈の `ret` は数えない）。`Naked` の関数は `translate/naked.cpp` の `convertNakedFunction` が変換し、オペランドを仮引数の引数レジスタの名前へ置き換える（[インラインアセンブリのlowering](../lowering/inline-asm.md)）
 - intより狭い整数（`tiny`・`short`・`utiny`・`ushort`・`char`・`bool`）は、C ABIの境界で渡す側が拡張し、受け取る側は拡張済みを仮定しない（`applyNarrowIntAbi`、`signature.cpp:34`）
   - `extern "C"` の関数の仮引数と、本体を持つCmの関数の戻り値に `signext`（`tiny`・`short`）か `zeroext`（それ以外）を付ける
   - 直接呼び出しの命令には呼び出し先と同じ属性を写し（`abi::copyExtensionAttrs`）、関数ポインタ経由の呼び出しには関数ポインタの型の仮引数から属性を付ける
