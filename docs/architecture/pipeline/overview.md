@@ -55,8 +55,8 @@ MIR最適化は `mir::opt::run_optimization_passes(mir, opts.optimization_level,
 
 ### MIR→LLVM IR: codegen/llvm/core
 
-MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mir_to_llvm.hpp:26`）で、入口は `void convert(const mir::MirProgram&)`（宣言 `mir_to_llvm.hpp:87`、実装 `src/internal/codegen/llvm/core/translate/program.cpp:25`）である。
-変換は構造体型の2パス定義の後、関数ごとに `convertFunctionSignature`（実装 `src/internal/codegen/llvm/core/translate/signature.cpp:75`）→ `convertFunction`（`core/translate/function.cpp:25`）→ `convertBasicBlock`（`function.cpp:720`）→ `convertStatement`（`core/statement.cpp:24`）/ `convertTerminator`（`core/terminator.cpp:13`）と降りていく。
+MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mir_to_llvm.hpp:26`）で、入口は `void convert(const mir::MirProgram&)`（宣言 `mir_to_llvm.hpp:95`、実装 `src/internal/codegen/llvm/core/translate/program.cpp:25`）である。
+変換は構造体型の2パス定義の後、関数ごとに `convertFunctionSignature`（実装 `src/internal/codegen/llvm/core/translate/signature.cpp:75`）→ `convertFunction`（`core/translate/function.cpp:26`）→ `convertBasicBlock`（`function.cpp:617`）→ `convertStatement`（`core/statement.cpp:24`）/ `convertTerminator`（`core/terminator.cpp:13`）と降りていく。
 このcoreはnativeとjitで完全共有であり、差分コンパイル用にモジュール単位版 `convert(const mir::ModuleProgram&)`（`translate/program.cpp:498`）も持つ。
 
 ### native出力: codegen/llvm/native
@@ -69,7 +69,7 @@ MIR→LLVM IR変換器は `class MIRToLLVM`（`src/internal/codegen/llvm/core/mi
 ### jit実行: codegen/llvm/jit
 
 `cm run` は `emit_jit_run`（`src/cmd/cm/backend/run.cpp:27`）から `cm::codegen::jit::JITEngine`（`src/internal/codegen/llvm/jit/jit_engine.hpp:29`）を生成し（`run.cpp:136`）、`jit.execute(mir, "main", opts.optimization_level, sanitize_bounds)`（`run.cpp:143`）で実行する。
-`JITEngine::execute`（宣言 `jit_engine.hpp:44`、実装 `jit_engine.cpp:182`）は、LLVM ORCの `LLJIT` を初期化（`initializeJIT`: `jit_engine.cpp:54`、ホストCPU検出: `jit_engine.cpp:57`）した後、共通の `MIRToLLVM converter(llvmCtx); converter.convert(program);`（`jit_engine.cpp:197-198`）でIRを得て、`optimizeModule`（`jit_engine.cpp:102`、O1〜O3を `PassBuilder` の `OptimizationLevel` にマップ: `jit_engine.cpp:163-175`）を通し、`jit_->addIRModule`（`jit_engine.cpp:240`）→ `jit_->lookup(entryPoint)`（`jit_engine.cpp:247`）で得た関数ポインタを直接呼ぶ（`jit_engine.cpp:267`）。
+`JITEngine::execute`（宣言 `jit_engine.hpp:44`、実装 `jit_engine.cpp:182`）は、LLVM ORCの `LLJIT` を初期化（`initializeJIT`: `jit_engine.cpp:54`、ホストCPU検出: `jit_engine.cpp:57`）した後、共通の `MIRToLLVM converter(llvmCtx); converter.convert(program);`（`jit_engine.cpp:197-198`）でIRを得て、`optimizeModule`（`jit_engine.cpp:102`、O1〜O3を `PassBuilder` の `OptimizationLevel` にマップ: `jit_engine.cpp:163-175`）を通し、`jit_->addIRModule`（`jit_engine.cpp:247`）→ `jit_->lookup(entryPoint)`（`jit_engine.cpp:254`）で得た関数ポインタを直接呼ぶ（`jit_engine.cpp:274`）。
 ランタイム関数のシンボルはホストプロセスから `DynamicLibrarySearchGenerator::GetForCurrentProcess` で動的解決される（`jit_engine.cpp:88`）。
 `cm test`（Runベース）は `#[test]` 属性関数を収集し、関数ごとに独立した `JITEngine` を生成して実行する（`src/cmd/cm/backend/run.cpp:78-116`）。
 

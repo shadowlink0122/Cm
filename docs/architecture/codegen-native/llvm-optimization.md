@@ -4,7 +4,7 @@ native/jitバックエンドのLLVM IR最適化は、いずれも新PassManager�
 
 ## 概要
 
-PassBuilderによるパイプライン構築は3箇所にある。native全体経路は `LLVMCodeGen::optimize()`（`src/internal/codegen/llvm/native/codegen.cpp:759-922`）、native分割経路（`CM_MODULE_CODEGEN=1`）はワーカ内の最適化ブロック（`codegen.cpp:380-409`）、JITは `JITEngine::optimizeModule()`（`src/internal/codegen/llvm/jit/jit_engine.cpp:102-180`）である。これらとは別に、サニタイザ計装専用のパイプラインをnativeは `instrumentSanitizers()`（`codegen.cpp:945-1002`）、JITはbounds専用ブロック（`jit_engine.cpp:224-238`）として最適化後に実行する。
+PassBuilderによるパイプライン構築は3箇所にある。native全体経路は `LLVMCodeGen::optimize()`（`src/internal/codegen/llvm/native/codegen.cpp:759-922`）、native分割経路（`CM_MODULE_CODEGEN=1`）はワーカ内の最適化ブロック（`codegen.cpp:380-409`）、JITは `JITEngine::optimizeModule()`（`src/internal/codegen/llvm/jit/jit_engine.cpp:102-180`）である。これらとは別に、サニタイザ計装専用のパイプラインをnativeは `instrumentSanitizers()`（`codegen.cpp:945-1002`）、JITはbounds専用ブロック（`jit_engine.cpp:231-245`）として最適化後に実行する。
 
 native全体経路のコンパイル手順は `LLVMCodeGen::compile()`（`codegen.cpp:35-105`）に一本道で並ぶ: MIRパターン検出→初期化（TargetMachine生成）→IR変換→verifyModule→`CM_DUMP_IR=1` ダンプ→IRパターン検出→optimize()→`CM_DUMP_IR=2` ダンプ→サニタイザ計装→emit。IR最適化（PassBuilder）とコード生成最適化（TargetMachineの `CodeGenOptLevel`）は同じ `options.optimizationLevel` から導出され、前者はIR変形、後者はISel・レジスタ割り付け・スケジューリングの積極度を決める。オブジェクト出力そのもの（fork隔離・タイムアウト）は[オブジェクトファイル出力](object-emission.md)、JITの実行系全体は[LLJITエンジン](../codegen-jit/lljit-engine.md)、分割経路のキャッシュ・並列化は[インクリメンタルビルドと並列コード生成](../build/incremental-and-parallel-codegen.md)を参照。
 
@@ -89,7 +89,7 @@ ASan/TSan/MSanは計装パス実行前に本体を持つ各関数へ `SanitizeAd
 
 上記3層が守る最適化パイプラインより前段の、MIR→LLVM変換そのものにも変換ループの暴走を検出する動的モニタ群がある。`CompilationGuard`（`src/internal/codegen/llvm/monitoring/compilation_guard.hpp:13-69`）は `CodeGenMonitor`・`BlockMonitor`・`OutputMonitor` を束ねるスレッドローカルの統合ガード（`compilation_guard.cpp:158-164`）で、RAIIの `ScopedFunctionGuard`/`ScopedBlockGuard`（`compilation_guard.hpp:75-100`）として変換コードへ組み込まれている。
 
-- **組み込み位置**: 関数変換 `MIRToLLVM::convertFunction` の冒頭が関数名とブロック数から求めたハッシュで `ScopedFunctionGuard` を張り（`src/internal/codegen/llvm/core/translate/function.cpp:32-40`）、各ブロックの変換ループを `try` で包んで検出例外を `handle_infinite_loop_error`（統計印字と `-O0`/`--debug` を案内するヒント表示、`compilation_guard.cpp:114-126`）へ通してから再送出する（`function.cpp:700-723`）。ブロック変換 `convertBasicBlock` は `ScopedBlockGuard` で訪問を記録し（`function.cpp:751-755`）、文・ターミネータごとに種別と代入先ローカル・呼び出し先関数名を織り込んだ命令記述を `add_instruction` へ流す（`function.cpp:806, 849`）。
+- **組み込み位置**: 関数変換 `MIRToLLVM::convertFunction` の冒頭が関数名とブロック数から求めたハッシュで `ScopedFunctionGuard` を張り（`src/internal/codegen/llvm/core/translate/function.cpp:32-40`）、各ブロックの変換ループを `try` で包んで検出例外を `handle_infinite_loop_error`（統計印字と `-O0`/`--debug` を案内するヒント表示、`compilation_guard.cpp:114-126`）へ通してから再送出する（`function.cpp:597-620`）。ブロック変換 `convertBasicBlock` は `ScopedBlockGuard` で訪問を記録し（`function.cpp:648-652`）、文・ターミネータごとに種別と代入先ローカル・呼び出し先関数名を織り込んだ命令記述を `add_instruction` へ流す（`function.cpp:703, 746`）。
 - **CodeGenMonitor（同一関数の過剰再生成）**: 関数ごとの生成回数が上限を超えると例外を送出し（`monitoring/codegen_monitor.cpp:17-21`）、コードハッシュの履歴に周期2〜5の繰り返しパターンが規定回数現れた場合も無限ループとして検出する（`codegen_monitor.cpp:41-74`）。
 - **BlockMonitor（同一ブロックの過剰訪問）**: ブロックごとの訪問回数・命令数の上限検査と、直前命令とのハッシュ比較による同一命令の連続生成検査を行う（`monitoring/block_monitor.cpp:21-25, 42-60`）。かつての周期的命令パターン検出はループ展開や手書きの反復コードなど正当な繰り返しを誤検出するため撤去され、命令数上限が暴走対策を担う旨がコメントに明記されている（`block_monitor.cpp:72-73`）。
 - **OutputMonitor（出力サイズ異常）**: ファイル別・全体の出力バイト数上限と書き込み速度の異常を検査する（`monitoring/output_monitor.cpp:26-70`）が、記録フック（`ScopedOutputGuard`/`write_output`）を呼ぶ出力経路が現在はなく、実効的な出力サイズ防御はfork隔離側の書きかけファイル監視が担う（[オブジェクトファイル出力](object-emission.md)）。
@@ -104,7 +104,7 @@ ASan/TSan/MSanは計装パス実行前に本体を持つ各関数へ `SanitizeAd
 
 `JITEngine::optimizeModule()` はLLVMバージョンで分岐する。LLVM 17以降は `JITTargetMachineBuilder::detectHost()` で作ったホストCPU向けTargetMachineをPassBuilderへ渡し、`1→O1`・`2→O2`・それ以外（3含む）→`O3` の写像で `buildPerModuleDefaultPipeline` を実行する（`jit_engine.cpp:136-179`）。LLVM 14〜16はレガシー `PassManagerBuilder` で関数パス・モジュールパスを構成し、O2以上でインライナを設定する互換経路を持つ（`jit_engine.cpp:106-135`）。`optLevel <= 0` は無変換で返す（`jit_engine.cpp:103-104`）。
 
-JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFunctionsは有効化されず、`Oz`/`Os` やターゲット別上書きも持たない。最適化対象は `CloneModule` した複製であり、`--sanitize=bounds` 時は最適化後に別のPassBuilderで `BoundsCheckingPass` だけを追加実行する（`jit_engine.cpp:217-238`）。ここでも「検査挿入は最適化パイプラインの後」という順序不変条件はnativeと共通である。
+JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFunctionsは有効化されず、`Oz`/`Os` やターゲット別上書きも持たない。最適化対象は `CloneModule` した複製であり、`--sanitize=bounds` 時は最適化後に別のPassBuilderで `BoundsCheckingPass` だけを追加実行する（`jit_engine.cpp:224-245`）。ここでも「検査挿入は最適化パイプラインの後」という順序不変条件はnativeと共通である。
 
 ### verifyModuleの位置づけ
 
@@ -112,7 +112,7 @@ JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFun
 
 - native全体経路: `LLVMCodeGen::verifyModule()`（`codegen.cpp:745-756`）が失敗時にIR全文をstderrへ印字してから `std::runtime_error` を送出する。`options.verifyIR` はドライバが常にtrueを設定する（`src/cmd/cm/backend/llvm.cpp` のオプション転写）。
 - native分割経路: ワーカ内でモジュール名付きのエラーメッセージとして送出し、`exception_ptr` 経由でjoin後に再送出される（`codegen.cpp:367-374`）。
-- JIT: 例外ではなく `JITResult.errorMessage` に検証エラーを載せて返す（`jit_engine.cpp:211-215`）。
+- JIT: 例外ではなく `JITResult.errorMessage` に検証エラーを載せて返す（`jit_engine.cpp:218-222`）。
 
 ### CM_DUMP_IRデバッグダンプ経路
 
@@ -120,7 +120,7 @@ JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFun
 
 - native全体経路: `CM_DUMP_IR=1` で最適化前（verify直後）、`CM_DUMP_IR=2` で最適化後のIRをダンプする（`codegen.cpp:67-72, 91-96`、実体は `LLVMContext::dumpIRToStderr`）。
 - native分割経路: `1`/`2` いずれでも `;; ===== module: <名前> =====` ヘッダ付きでモジュール別に最適化後IRをダンプする（`codegen.cpp:411-417`）。
-- JIT: 値を問わず設定されていれば実行直前（verify前・最適化前）のIRをダンプする（`jit_engine.cpp:207-210`）。
+- JIT: 値を問わず設定されていれば実行直前（verify前・最適化前）のIRをダンプする（`jit_engine.cpp:214-217`）。
 
 このほかCLIの `--lir-opt` が最適化後IRをstdoutへ表示して終了し（`llvm.cpp:200-206`）、`--verbose` は生成直後と最適化後のIRを両方stderrへ印字する（`codegen.cpp:737-741, 915-919`）。ターゲット構成の調査は `CM_DUMP_TARGET=1`（[オブジェクトファイル出力](object-emission.md)）。
 
@@ -163,7 +163,7 @@ JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFun
 - **ICF条件は2箇所同期**: `MergeFunctions = (optimizationLevel >= 2)` は全体経路（`codegen.cpp:841`）と分割経路（`codegen.cpp:387`）の両方にあり、片方だけ変更すると `CM_MODULE_CODEGEN` の有無で成果物のサイズ・シンボル構成が乖離する。ICFの正当性は tests/common/generics/layout_equal_specialization_test.cm が全バックエンドで検証する。
 - **UEFI分岐の到達不能コード**: `optimize()` はUEFIで冒頭returnするため、パイプライン選択部のUEFI向けO2分岐（`codegen.cpp:907-908`）には到達しない。UEFIの最適化を再有効化する際は冒頭return・`initialize()` の `optLevel=0` 強制・分割経路の `isUefiModule` スキップ（`codegen.cpp:377-379`）の3箇所を併せて見直すこと。
 - **計装は必ず最適化の後**: サニタイザ計装を `optimize()` より前へ移すと、挿入した検査が最適化で重複・削除され計装漏れや冗長化を起こす。またO0時に `optimize()` が早期returnしても計装される現在の分離構造（`codegen.cpp:98-99`）を壊さないこと。
-- **verifyは最適化の前**: 不正IRを最適化パスへ入れるとパス内部のクラッシュとして現れ原因究明が難しくなる。JIT側では例外でなく `JITResult` で返す境界（`jit_engine.cpp:211-215`）も維持する。
+- **verifyは最適化の前**: 不正IRを最適化パスへ入れるとパス内部のクラッシュとして現れ原因究明が難しくなる。JIT側では例外でなく `JITResult` で返す境界（`jit_engine.cpp:218-222`）も維持する。
 - **暗黙ダウングレード禁止のポリシー**: `adjustOptimizationLevel` 系を「調整あり」へ戻すと、ユーザー指定の `-O` と実際の成果物が黙って乖離する。ポリシーコメント（`pass_limiter.hpp:25-26`・`mir_pattern_detector.hpp:13-14`）を変更理由なしに覆さないこと。成果物へ影響してよい自動変更はUEFIのO0化とverbose時のO1フォールバックのみという現状を保つ。
 - **RecursionLimiterは名前パターン依存**: クロージャ・イテレータの特別処理は関数名の部分一致（`closure`/`iter`/`lambda`/`$_`）で判定するため、[ラムダの命名規約](../lowering/closures.md)を変更するとインライン抑制の対象が黙って変わる。また再帰関数への `OptimizeNone` は当該関数の最適化を丸ごと止めるため、再帰ホットループの性能問題を調査する際はまずこの属性付与を疑う。
 - **生成前バリデーションの自己ループ検出**: 無条件自己分岐の検出（`loop_detector.cpp:65-79`）は最適化でブロックが畳まれた後のIR形状に反応するため、O0では通るコードがO2で拒否されることがある（エラーメッセージが `-O1`/`-O0` を案内する理由）。正当な無限ループを持つベアメタル/UEFIはtriple判定でスキップされる不変条件（`safe_codegen.hpp:276-284`）を崩さないこと。

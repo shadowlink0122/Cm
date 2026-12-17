@@ -74,7 +74,7 @@ moved-out変数の読み出しをloweringする際、`is_moved_from`が立って
 
 ### 未初期化フィールドの扱い
 
-構造体・ユニオン・固定長配列のローカルは、LLVMコード生成の`alloca`直後に`CreateMemSet`でゼロ初期化される（`src/internal/codegen/llvm/core/translate/function.cpp:398`の`zeroInitAggregate`判定と`:514`のmemset発行）。
+構造体・ユニオン・固定長配列のローカルは、LLVMコード生成の`alloca`直後に`CreateMemSet`でゼロ初期化される（`src/internal/codegen/llvm/core/translate/function.cpp:398`の`zeroInitAggregate`判定と`:411`のmemset発行）。
 これによりnative/jitの未初期化フィールド読み取りがスタックゴミではなくゼロに確定し、もともとゼロ初期化されるwasm/js/tsと挙動が揃う（背景は[archive設計文書](../../archive/v0.17.0/memory/uninitialized-struct-fields.md)）。
 特にstring型フィールドではゴミポインタのデリファレンスによるクラッシュを防ぎ、dropパスがNULL（未設定）を安全に無視できる前提を作る。
 余分なゼロストアはO1以上のmem2reg/DSEが除去する。

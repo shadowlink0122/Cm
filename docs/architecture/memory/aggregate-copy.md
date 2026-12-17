@@ -45,8 +45,8 @@ Tagged Unionペイロードへの書き込みと配列要素への構造体格�
 判定はLLVM DataLayoutの`getTypeAllocSize`で16バイト以下かを見る正確なサイズ計算であり、手計算のフィールド見積り（Arrayをdefault 8バイト扱いする類）を使わない。
 これは`int[16384]`のような大配列フィールド構造体を「小」と誤判定して第一級集約の値渡しに落とすと、SROA全展開でO2/Ozのコンパイル時間が爆発するためである。
 
-シグネチャ構築では16バイト以下を値渡し、16バイト超をポインタ渡しにする（`src/internal/codegen/llvm/core/translate/signature.cpp:107`〜`:113`）。
-ポインタ渡しはそのままでは呼び出し先の変更が呼び出し元へ波及して値セマンティクスが壊れるため、呼び出し先の関数エントリでローカルコピーを作る（`src/internal/codegen/llvm/core/translate/function.cpp:161`〜`:299`、`byval_copy`のmemcpy）。
+シグネチャ構築では16バイト以下を値渡し、16バイト超をポインタ渡しにする（`src/internal/codegen/llvm/core/translate/signature.cpp:107`〜`:114`）。
+ポインタ渡しはそのままでは呼び出し先の変更が呼び出し元へ波及して値セマンティクスが壊れるため、呼び出し先の関数エントリでローカルコピーを作る（`src/internal/codegen/llvm/core/translate/function.cpp:161`〜`:175`、`byval_copy`のmemcpy）。
 `self`はMIR型がPointerなのでこの分岐に入らず、従来どおり参照渡しである。
 LLVMの`byval`属性は「呼び出し側がコピーする」意味論であり、この呼び出し先コピー方式と一致しないため意図的に付与していない。
 
@@ -59,8 +59,8 @@ LLVMの`byval`属性は「呼び出し側がコピーする」意味論であり
 
 変換は3箇所が同一の述語を再計算して整合させる（決定的な計算のため別途メタデータは持たない）。
 
-- シグネチャ: 戻り値をvoidにし、先頭へポインタパラメータを挿入して`StructRet`+`NoAlias`属性を付与する（`src/internal/codegen/llvm/core/translate/signature.cpp:131`〜`:136`・`:176`〜`:181`）
-- 関数本体: LLVM引数とMIR引数の対応を1つずらし（`src/internal/codegen/llvm/core/translate/function.cpp:138`〜`:270`）、Return終端でreturn_local allocaの内容をsretポインタへmemcpyして`ret void`する（`src/internal/codegen/llvm/core/terminator.cpp:38`〜`:50`、フォールバック終端は`src/internal/codegen/llvm/core/terminator/invoke.cpp:800`）
+- シグネチャ: 戻り値をvoidにし、先頭へポインタパラメータを挿入して`StructRet`+`NoAlias`属性を付与する（`src/internal/codegen/llvm/core/translate/signature.cpp:131`〜`:137`・`:177`〜`:182`）
+- 関数本体: LLVM引数とMIR引数の対応を1つずらし（`src/internal/codegen/llvm/core/translate/function.cpp:138`〜`:146`）、Return終端でreturn_local allocaの内容をsretポインタへmemcpyして`ret void`する（`src/internal/codegen/llvm/core/terminator.cpp:38`〜`:50`、フォールバック終端は`src/internal/codegen/llvm/core/terminator/invoke.cpp:800`）
 - 呼び出し側: 呼び出し先の第0パラメータに`StructRet`属性があれば、格納先placeのalloca（無ければ`sret_discard`のダミーalloca）を引数先頭へ挿入する（`src/internal/codegen/llvm/core/terminator/invoke.cpp:326`〜`:342`）。引数個数の整合チェックもsret分を+1補正する（`:203`〜`:206`）
 
 呼び出し側の格納先allocaを直接渡すため、戻り値のコピーは0回になる（関数本体が呼び出し元バッファへ直接書く）。

@@ -112,7 +112,7 @@ native/jitで現実に使える並行処理は、非同期エグゼキュータ�
 ## 落とし穴とケア
 
 - **async/awaitをnativeで「動くはず」と誤解しない**: 構文・AST・HIR・MIRまで全段が受理するため一見サポート済みに見えるが、実行意味論を持つのはJSバックエンドだけである。native/jit/wasmではMIR検証がエラーにするので、非同期処理が必要なら `native::thread`+`native::sync` へ設計を寄せるか `--target=js` を使う。
-- **runtime/async.c / runtime/event_loop.c はリンクされていない**: これらに関数を追加してもcm_runtime.oには入らず、externしたCmコードはJITのシンボルlookupまたはAOTリンクで未解決になる。実際に `libs/std/core/async/mod.cm` の `now_ms()` が依存する `cm_now_ms` はruntime/event_loop.cにしか定義がなく、リンク経路が存在しない。async実行機構をnativeへ導入する際は、runtime.cのinclude連結とCMakeのDEPENDS（CMakeLists.txt:606-624）への追加が前提条件になる。
+- **runtime/async.c / runtime/event_loop.c はリンクされていない**: これらに関数を追加してもcm_runtime.oには入らず、externしたCmコードはJITのシンボルlookupまたはAOTリンクで未解決になる。実際に `libs/std/core/async/mod.cm` の `now_ms()` が依存する `cm_now_ms` はruntime/event_loop.cにしか定義がなく、リンク経路が存在しない。async実行機構をnativeへ導入する際は、runtime.cのinclude連結とCMakeのDEPENDS（CMakeLists.txt:607-625）への追加が前提条件になる。
 - **`cm_block_on` はビジーウェイトである**: WakerがダミーのためPENDINGのFutureを待つ手段がポーリング再試行しかなく、そのままリンクして使うとCPUを100%消費する。イベントループ統合（`cm_event_loop_run` の10msタイムアウト待機）かWakerの実装が先に必要で、これがこのランタイムを既定リンクに含めていない理由でもある。
 - **SVターゲットの `async` は別物**: 同じ `is_async` フラグをSVバックエンドはノンブロッキング代入・エッジセンシティブなプロセス生成の指示として解釈する。このためasync拒否バリデーションはSVターゲットを除外しており、SV向けコードをnativeへ流用すると同じ構文が今度はエラーになる。
 - **エグゼキュータのタスク順序はLIFO**: `cm_spawn` はリンクドリスト先頭への挿入のため、実行順はspawn順の逆になる。順序に依存するテストや設計をこの上に載せないこと。

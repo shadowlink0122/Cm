@@ -4,7 +4,7 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 
 ## 概要
 
-変換器の本体は `src/internal/codegen/llvm/core/mir_to_llvm.hpp:26` の `MIRToLLVM` クラスで、`LLVMContext`（`src/internal/codegen/llvm/core/context.hpp:94`）からModule/IRBuilderを借用し、ローカル変数・基本ブロック・関数・構造体型・enum型・インターフェースfat pointer・vtableのマッピングテーブルを保持する（`mir_to_llvm.hpp:29-79`）。
+変換器の本体は `src/internal/codegen/llvm/core/mir_to_llvm.hpp:26` の `MIRToLLVM` クラスで、`LLVMContext`（`src/internal/codegen/llvm/core/context.hpp:94`）からModule/IRBuilderを借用し、ローカル変数・基本ブロック・関数・構造体型・enum型・インターフェースfat pointer・vtableのマッピングテーブルを保持する（`mir_to_llvm.hpp:37-87`）。
 
 実装は責務ごとにファイル分割されている。
 
@@ -68,7 +68,7 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 
 ### エントリポイントの特別扱い
 
-`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:133-134`）・retval allocaのi32強制と0初期化（`translate/function.cpp:588-595`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:241-255`）。
+`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:133-134`）・retval allocaのi32強制と0初期化（`translate/function.cpp:485-492`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:241-255`）。
 
 ### 型マッピング（types.cpp）
 
@@ -89,9 +89,9 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 
 ### 関数本体・文・終端の変換
 
-`convertFunction`（`translate/function.cpp:25`）はローカルごとにallocaを配置し、スライス型は `cm_slice_new` 呼び出しで初期化（`function.cpp:392-436`）、構造体・ユニオン・固定長配列のallocaはmemsetでゼロ初期化して全バックエンドの未初期化挙動を統一する（`function.cpp:496-517`）。その後エントリブロックからの到達可能性をBFSで解析し、到達可能ブロックのみをLLVM基本ブロック化する（到達不能ブロックがO3で `unreachable`→`ud2` に化けてSIGILLになるのを防ぐ、`function.cpp:612-691`）。
+`convertFunction`（`translate/function.cpp:26`）はローカルごとにallocaを配置し、スライス型は `cm_slice_new` 呼び出しで初期化（`function.cpp:289-333`）、構造体・ユニオン・固定長配列のallocaはmemsetでゼロ初期化して全バックエンドの未初期化挙動を統一する（`function.cpp:393-414`）。その後エントリブロックからの到達可能性をBFSで解析し、到達可能ブロックのみをLLVM基本ブロック化する（到達不能ブロックがO3で `unreachable`→`ud2` に化けてSIGILLになるのを防ぐ、`function.cpp:509-588`）。
 
-文の変換は `convertStatement`（`statement.cpp:24`）がAssign/Asmを `statement/assign.cpp`・`statement/asm.cpp` へ委譲し、終端は `convertTerminator`（`terminator.cpp:13`）がGoto/SwitchInt/Return/Unreachable/Callを処理する。sret関数のReturnはretval allocaの内容を第1引数の呼び出し元バッファへmemcpyして `ret void` する（`terminator.cpp:38-52`）。Call終端は `terminator/call.cpp` を入口に、インターフェース/プリミティブimplのメソッドディスパッチを `terminator/dispatch.cpp`、通常の直接/間接呼び出しと高階クロージャの環境化を `terminator/invoke.cpp` が担当する（宣言は `mir_to_llvm.hpp:128-144`）。
+文の変換は `convertStatement`（`statement.cpp:24`）がAssign/Asmを `statement/assign.cpp`・`statement/asm.cpp` へ委譲し、終端は `convertTerminator`（`terminator.cpp:13`）がGoto/SwitchInt/Return/Unreachable/Callを処理する。sret関数のReturnはretval allocaの内容を第1引数の呼び出し元バッファへmemcpyして `ret void` する（`terminator.cpp:38-52`）。Call終端は `terminator/call.cpp` を入口に、インターフェース/プリミティブimplのメソッドディスパッチを `terminator/dispatch.cpp`、通常の直接/間接呼び出しと高階クロージャの環境化を `terminator/invoke.cpp` が担当する（宣言は `mir_to_llvm.hpp:136-152`）。
 
 未解決の関数名は `declareExternalFunction`（`utils.cpp:14`）が、functionsテーブル完全一致→組み込みランタイム宣言（`runtime/builtins.cpp:13`）→システムランタイム宣言（`runtime/system.cpp:13`）→MIRプログラム/allModuleFunctionsの同名の関数からのシグネチャ復元、の順で解決する（どの段階も名前の完全一致で引き、前方一致では探さない）。
 
@@ -119,7 +119,7 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 - sret変換の対象からextern関数（FFIのABI互換）とアドレス取得された関数（間接呼び出しのシグネチャ不一致）を除外する不変条件を維持すること（`mir_to_llvm.cpp:83-109`）。除外判定はプログラム全体から計算し、モジュール分割時も全モジュールで同一判定にする（`program.cpp:511-514`）。
 - モジュール分割時のextern宣言はMIR由来の正しいシグネチャで事前登録する（`program.cpp:710-725`）。漏れると `declareExternalFunction` のフォールバックが誤推測し、構造体値渡しの呼び出しが壊れる。
 - `main` のi32はシグネチャ・alloca・Returnの3箇所で強制しており、片側だけ変更すると型不一致のIRになる。
-- 到達不能ブロックをLLVMへ渡さないこと（`function.cpp:612-691`）。渡すとO3が `unreachable` を実コードパスへ伝播させ、x86_64で `ud2`（SIGILL）が実行される。
+- 到達不能ブロックをLLVMへ渡さないこと（`function.cpp:509-588`）。渡すとO3が `unreachable` を実コードパスへ伝播させ、x86_64で `ud2`（SIGILL）が実行される。
 - 回帰テスト: バックエンドスイート（`make test-llvm` 等、`tests/common/` 配下を unified_test_runner.sh で実行）が変換全体の回帰を担い、プロセス内のコード生成回帰は `tests/regression/` のgtestが担う。
 
 ## 関連資料

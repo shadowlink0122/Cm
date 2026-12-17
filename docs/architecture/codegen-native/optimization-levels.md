@@ -176,7 +176,7 @@ O3は計算の定数化と呼び出し除去でホットパスを縮める一方
 | native LLVM最適化（O0即return含む） | `src/internal/codegen/llvm/native/codegen.cpp:759-922` |
 | インライン閾値のレベル別前置 | `src/internal/codegen/llvm/optimizations/recursion_limiter.hpp:153-163` |
 | jit LLVM最適化（O0無変換含む） | `src/internal/codegen/llvm/jit/jit_engine.cpp:102-180` |
-| IRダンプ（`CM_DUMP_IR`/`--lir-opt`） | `codegen.cpp:67-96`、`jit_engine.cpp:207-210`、`src/cmd/cm/backend/llvm.cpp:201-207` |
+| IRダンプ（`CM_DUMP_IR`/`--lir-opt`） | `codegen.cpp:67-96`、`jit_engine.cpp:214-217`、`src/cmd/cm/backend/llvm.cpp:201-207` |
 
 ## 落とし穴とケア
 
