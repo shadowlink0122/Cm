@@ -1,0 +1,20 @@
+// __asm__ のオペランドの誤り6種類を、型検査がそれぞれの文言で診断する
+struct Regs {
+    long a;
+}
+
+void helper() {
+}
+
+int main() {
+    int x = 1;
+    int count = 3;
+    Regs regs = Regs{a: 1};
+    __asm__("nop ${:x}");
+    __asm__("nop ${r:regs.a}");
+    __asm__("nop ${r:helper}");
+    __asm__("nop ${count}");
+    __asm__("nop ${MISSING_CONST}");
+    __asm__("nop ${+r:valeu}");
+    return 0;
+}

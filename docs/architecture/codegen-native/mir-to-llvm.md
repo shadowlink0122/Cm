@@ -4,7 +4,7 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 
 ## 概要
 
-変換器の本体は `src/internal/codegen/llvm/core/mir_to_llvm.hpp:18` の `MIRToLLVM` クラスで、`LLVMContext`（`src/internal/codegen/llvm/core/context.hpp:94`）からModule/IRBuilderを借用し、ローカル変数・基本ブロック・関数・構造体型・enum型・インターフェースfat pointer・vtableのマッピングテーブルを保持する（`mir_to_llvm.hpp:29-79`）。
+変換器の本体は `src/internal/codegen/llvm/core/mir_to_llvm.hpp:26` の `MIRToLLVM` クラスで、`LLVMContext`（`src/internal/codegen/llvm/core/context.hpp:94`）からModule/IRBuilderを借用し、ローカル変数・基本ブロック・関数・構造体型・enum型・インターフェースfat pointer・vtableのマッピングテーブルを保持する（`mir_to_llvm.hpp:37-87`）。
 
 実装は責務ごとにファイル分割されている。
 
@@ -12,6 +12,7 @@ MIRToLLVMクラスはMIR（中位中間表現）をLLVM IRへ変換する唯一�
 - `translate/signature.cpp` — 関数シグネチャ変換（sret・呼出規約・C ABIの整数の拡張属性）と、同じ名前の関数のシグネチャの照合
 - `abi/extension.cpp` — int未満の整数をC ABIの境界で拡張する属性の規則
 - `translate/function.cpp` — 関数本体（alloca配置・到達可能ブロック解析・基本ブロック変換）
+- `translate/naked.cpp` — プロローグ無しで出力する関数（本体がASM文だけで戻り命令を含む関数）の変換
 - `statement.cpp` → `statement/assign.cpp`・`statement/asm.cpp` — 文の変換
 - `terminator.cpp` → `terminator/call.cpp`・`terminator/dispatch.cpp`・`terminator/invoke.cpp` — 終端命令の変換
 - `operand.cpp`・`rvalue.cpp` — オペランド/右辺値の変換とPlaceのアドレス計算
@@ -53,21 +54,21 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
   - 同じ名前の関数が無い枠はnullにし、名前の似た別のメソッドでは埋めない（ジェネリック型の特殊化前のvtable等）
 - 名前の前方一致で関数を探す処理は持たない（かつては引数型サフィックス付きの関数IDをキーにしていたため、IDが一致しない呼び出しが「関数名 + `_`」で始まる別の関数へ結び付いていた。経緯は[設計文書](../../design/v0.18.0/callee-resolution-narrow-int-abi.md)を参照）
 
-`convertFunctionSignature`（`signature.cpp:74`）でのシグネチャ確定には次の規則がある。
+`convertFunctionSignature`（`signature.cpp:75`）でのシグネチャ確定には次の規則がある。
 
-- `cm_*` ランタイム関数は既存宣言を再利用し、なければ `declareExternalFunction` に委譲する（`signature.cpp:76-83`）
-- インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:99-102`）
-- 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:106-113`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
-- 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:130-136`・`176-181`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
-- ASM文を含む関数は `NoInline`、ret/iretのみの純ASM関数は `Naked` を付与する（`signature.cpp:196-253`）
-- intより狭い整数（`tiny`・`short`・`utiny`・`ushort`・`char`・`bool`）は、C ABIの境界で渡す側が拡張し、受け取る側は拡張済みを仮定しない（`applyNarrowIntAbi`、`signature.cpp:33`）
+- `cm_*` ランタイム関数は既存宣言を再利用し、なければ `declareExternalFunction` に委譲する（`signature.cpp:77-84`）
+- インターフェース型引数はfat pointer構造体 `{ptr data, ptr vtable}` の値渡し（`signature.cpp:100-103`）
+- 構造体引数はDataLayout実測16バイト以下なら値渡し、超なら `ptr` 渡し（`signature.cpp:107-114`、判定は `isSmallStruct` `mir_to_llvm.cpp:58-77`）
+- 16バイト超の構造体戻り値は非extern・非main・アドレス未取得の関数に限りsret（先頭の隠し出力ポインタ+`StructRet`/`NoAlias`属性）へ変換する（`signature.cpp:131-137`・`177-182`、判定は `needsSretReturn` `mir_to_llvm.cpp:83-109`）
+- ASM文を含む関数は `NoInline`、本体がASM文だけで命令の位置に戻り命令（`ret`・`iret` 系など）を含む関数は `Naked` を付与する（`signature.cpp:197-235`。ラベル名や注釈の `ret` は数えない）。`Naked` の関数は `translate/naked.cpp` の `convertNakedFunction` が変換し、オペランドを仮引数の引数レジスタの名前へ置き換える（[インラインアセンブリのlowering](../lowering/inline-asm.md)）
+- intより狭い整数（`tiny`・`short`・`utiny`・`ushort`・`char`・`bool`）は、C ABIの境界で渡す側が拡張し、受け取る側は拡張済みを仮定しない（`applyNarrowIntAbi`、`signature.cpp:34`）
   - `extern "C"` の関数の仮引数と、本体を持つCmの関数の戻り値に `signext`（`tiny`・`short`）か `zeroext`（それ以外）を付ける
   - 直接呼び出しの命令には呼び出し先と同じ属性を写し（`abi::copyExtensionAttrs`）、関数ポインタ経由の呼び出しには関数ポインタの型の仮引数から属性を付ける
   - アセンブリのret命令で直接戻る関数の戻り値には付けない
 
 ### エントリポイントの特別扱い
 
-`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:132-133`）・retval allocaのi32強制と0初期化（`translate/function.cpp:588-595`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:259-273`）。
+`main` はC標準準拠で常に `i32` を返す。シグネチャ（`signature.cpp:133-134`）・retval allocaのi32強制と0初期化（`translate/function.cpp:485-492`）・Return終端でのi32ロード（`terminator.cpp:54-70`）の3箇所で一貫させる。`noMain` ターゲットでは `setupEntryPoint` がmainを `_start` にリネームする（`context.cpp:254-266`）。UEFIターゲットでは全関数にWin64呼出規約と `NoInline`・スタックプローブ無効化を適用し、`efi_main` にはさらに `DLLExport` と `OptimizeNone` を与えて最適化除去を防ぐ（`signature.cpp:241-255`）。
 
 ### 型マッピング（types.cpp）
 
@@ -88,9 +89,9 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 
 ### 関数本体・文・終端の変換
 
-`convertFunction`（`translate/function.cpp:25`）はローカルごとにallocaを配置し、スライス型は `cm_slice_new` 呼び出しで初期化（`function.cpp:392-436`）、構造体・ユニオン・固定長配列のallocaはmemsetでゼロ初期化して全バックエンドの未初期化挙動を統一する（`function.cpp:496-517`）。その後エントリブロックからの到達可能性をBFSで解析し、到達可能ブロックのみをLLVM基本ブロック化する（到達不能ブロックがO3で `unreachable`→`ud2` に化けてSIGILLになるのを防ぐ、`function.cpp:612-691`）。
+`convertFunction`（`translate/function.cpp:26`）はローカルごとにallocaを配置し、スライス型は `cm_slice_new` 呼び出しで初期化（`function.cpp:289-333`）、構造体・ユニオン・固定長配列のallocaはmemsetでゼロ初期化して全バックエンドの未初期化挙動を統一する（`function.cpp:393-414`）。その後エントリブロックからの到達可能性をBFSで解析し、到達可能ブロックのみをLLVM基本ブロック化する（到達不能ブロックがO3で `unreachable`→`ud2` に化けてSIGILLになるのを防ぐ、`function.cpp:509-588`）。
 
-文の変換は `convertStatement`（`statement.cpp:24`）がAssign/Asmを `statement/assign.cpp`・`statement/asm.cpp` へ委譲し、終端は `convertTerminator`（`terminator.cpp:13`）がGoto/SwitchInt/Return/Unreachable/Callを処理する。sret関数のReturnはretval allocaの内容を第1引数の呼び出し元バッファへmemcpyして `ret void` する（`terminator.cpp:38-52`）。Call終端は `terminator/call.cpp` を入口に、インターフェース/プリミティブimplのメソッドディスパッチを `terminator/dispatch.cpp`、通常の直接/間接呼び出しと高階クロージャの環境化を `terminator/invoke.cpp` が担当する（宣言は `mir_to_llvm.hpp:128-144`）。
+文の変換は `convertStatement`（`statement.cpp:24`）がAssign/Asmを `statement/assign.cpp`・`statement/asm.cpp` へ委譲し、終端は `convertTerminator`（`terminator.cpp:13`）がGoto/SwitchInt/Return/Unreachable/Callを処理する。sret関数のReturnはretval allocaの内容を第1引数の呼び出し元バッファへmemcpyして `ret void` する（`terminator.cpp:38-52`）。Call終端は `terminator/call.cpp` を入口に、インターフェース/プリミティブimplのメソッドディスパッチを `terminator/dispatch.cpp`、通常の直接/間接呼び出しと高階クロージャの環境化を `terminator/invoke.cpp` が担当する（宣言は `mir_to_llvm.hpp:136-152`）。
 
 未解決の関数名は `declareExternalFunction`（`utils.cpp:14`）が、functionsテーブル完全一致→組み込みランタイム宣言（`runtime/builtins.cpp:13`）→システムランタイム宣言（`runtime/system.cpp:13`）→MIRプログラム/allModuleFunctionsの同名の関数からのシグネチャ復元、の順で解決する（どの段階も名前の完全一致で引き、前方一致では探さない）。
 
@@ -118,7 +119,7 @@ Cmは自由関数とメソッドのオーバーロードを持たないため、
 - sret変換の対象からextern関数（FFIのABI互換）とアドレス取得された関数（間接呼び出しのシグネチャ不一致）を除外する不変条件を維持すること（`mir_to_llvm.cpp:83-109`）。除外判定はプログラム全体から計算し、モジュール分割時も全モジュールで同一判定にする（`program.cpp:511-514`）。
 - モジュール分割時のextern宣言はMIR由来の正しいシグネチャで事前登録する（`program.cpp:710-725`）。漏れると `declareExternalFunction` のフォールバックが誤推測し、構造体値渡しの呼び出しが壊れる。
 - `main` のi32はシグネチャ・alloca・Returnの3箇所で強制しており、片側だけ変更すると型不一致のIRになる。
-- 到達不能ブロックをLLVMへ渡さないこと（`function.cpp:612-691`）。渡すとO3が `unreachable` を実コードパスへ伝播させ、x86_64で `ud2`（SIGILL）が実行される。
+- 到達不能ブロックをLLVMへ渡さないこと（`function.cpp:509-588`）。渡すとO3が `unreachable` を実コードパスへ伝播させ、x86_64で `ud2`（SIGILL）が実行される。
 - 回帰テスト: バックエンドスイート（`make test-llvm` 等、`tests/common/` 配下を unified_test_runner.sh で実行）が変換全体の回帰を担い、プロセス内のコード生成回帰は `tests/regression/` のgtestが担う。
 
 ## 関連資料

@@ -615,6 +615,257 @@ TEST_F(MirLoweringTest, InterfaceSizeofIsFatPointer) {
 }
 
 // ============================================================
+// インラインアセンブリのオペランド
+// ============================================================
+namespace {
+
+// 関数内の最初の __asm__ 文を返す
+const mir::MirStatement* find_asm_statement(const mir::MirFunction& func) {
+    for (const auto& block : func.basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (stmt && stmt->kind == mir::MirStatement::Asm) {
+                return stmt.get();
+            }
+        }
+    }
+    return nullptr;
+}
+
+// 型検査・HIR・MIRへの変換を順に通した結果（型検査とMIRへの変換のそれぞれの診断を含む）
+struct AsmPipelineResult {
+    bool checked = false;
+    std::vector<Diagnostic> check_diagnostics;
+    std::unique_ptr<mir::MirProgram> program;
+    std::vector<Diagnostic> mir_diagnostics;
+};
+
+// 型検査が失敗した場合はloweringせず、型検査の診断だけを返す
+AsmPipelineResult run_asm_pipeline(const std::string& code) {
+    AsmPipelineResult result;
+    Lexer lex(code);
+    std::vector<Token> tokens = lex.tokenize();
+    Parser p(tokens);
+    auto ast = p.parse();
+
+    TypeChecker checker;
+    result.checked = checker.check(ast);
+    result.check_diagnostics = checker.diagnostics();
+    if (!result.checked) {
+        return result;
+    }
+
+    hir::HirLowering hir_lowering;
+    auto hir = hir_lowering.lower(ast);
+
+    mir::MirLowering mir_lowering;
+    result.program = std::make_unique<mir::MirProgram>(mir_lowering.lower(hir));
+    result.mir_diagnostics = mir_lowering.mir_diagnostics();
+    return result;
+}
+
+// 診断のうちエラーの文言を順に集め、どれも __asm__ の呼び出しの位置を指すことを確かめる
+std::vector<std::string> asm_error_messages(const std::string& code,
+                                            const std::vector<Diagnostic>& diagnostics) {
+    std::vector<std::string> messages;
+    for (const auto& d : diagnostics) {
+        if (d.severity == Severity::Error) {
+            messages.push_back(d.message);
+            EXPECT_EQ(code.substr(d.span.start, 7), "__asm__") << d.message;
+        }
+    }
+    return messages;
+}
+
+}  // namespace
+
+// オペランドは初めて現れた順に $0, $1, ... へ置き換わり、同じ変数・同じ制約の2回目以降は同じ番号を使う。
+// ${NAME} の定数は即値へ展開し、"$$" はそのまま残す。__asm__ 文の位置はMIRの文まで引き継がれる
+TEST_F(MirLoweringTest, AsmOperandsAreNumberedByFirstAppearance) {
+    auto code = load_case("asm/operands");
+    auto mir = check_and_lower(code);
+    const auto* func = find_function(*mir, "add");
+    ASSERT_NE(func, nullptr);
+    const auto* stmt = find_asm_statement(*func);
+    ASSERT_NE(stmt, nullptr);
+    const auto& data = std::get<mir::MirStatement::AsmData>(stmt->data);
+
+    EXPECT_EQ(data.code, "addq $0, $1; movq $1, $2; shlq $$0x2a, $2; movq $$1, %rax");
+    ASSERT_EQ(data.operands.size(), 3u);
+    const std::vector<std::pair<std::string, std::string>> expected = {
+        {"r", "value"}, {"+r", "acc"}, {"=r", "out"}};
+    for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(data.operands[i].constraint, expected[i].first) << "operand " << i;
+        EXPECT_FALSE(data.operands[i].is_constant) << "operand " << i;
+        ASSERT_LT(data.operands[i].local_id, func->locals.size());
+        EXPECT_EQ(func->locals[data.operands[i].local_id].name, expected[i].second)
+            << "operand " << i;
+    }
+
+    // 文の位置は __asm__ の呼び出しを指す（MIR段階の診断が位置を示すため）
+    ASSERT_FALSE(stmt->span.is_empty());
+    EXPECT_EQ(code.substr(stmt->span.start, 7), "__asm__");
+}
+
+// 型検査を経ずにloweringしても、解決できないオペランドを黙って捨てずに位置つきのエラーにする。
+// 従来は捨てたオペランドより後ろの番号がずれ、+r の入力側の番号へ黙って結び付いていた
+TEST_F(MirLoweringTest, AsmUnresolvedOperandIsReportedNotDropped) {
+    auto code = load_case("asm/unresolved-operand");
+    Lexer lex(code);
+    std::vector<Token> tokens = lex.tokenize();
+    Parser p(tokens);
+    auto ast = p.parse();
+    ASSERT_FALSE(p.has_errors());
+
+    hir::HirLowering hir_lowering;
+    auto hir = hir_lowering.lower(ast);
+
+    mir::MirLowering mir_lowering;
+    auto program = mir_lowering.lower(hir);
+
+    int unresolved_errors = 0;
+    for (const auto& d : mir_lowering.mir_diagnostics()) {
+        if (d.severity == Severity::Error && d.message.find("${r:valeu}") != std::string::npos) {
+            ++unresolved_errors;
+            EXPECT_EQ(code.substr(d.span.start, 7), "__asm__");
+        }
+    }
+    EXPECT_EQ(unresolved_errors, 1);
+}
+
+// 型検査は、オペランドの誤り6種類をそれぞれの文言で __asm__ の位置に報告する。
+// 統合テストの .error は終了コードだけで合否を決めるため、文言はここで照合する
+TEST_F(MirLoweringTest, AsmOperandErrorsHaveTheirOwnMessages) {
+    auto code = load_case("asm/operand-errors");
+    auto result = run_asm_pipeline(code);
+    EXPECT_FALSE(result.checked);
+    const std::vector<std::string> expected = {
+        "Inline asm operand '${:x}' has an empty constraint (write a constraint such as 'r' "
+        "before ':')",
+        "Inline asm operand '${r:regs.a}' must name a variable: fields, elements and expressions "
+        "cannot be written in an operand (assign the value to a local variable first)",
+        "'helper' in inline asm operand '${r:helper}' is not a variable",
+        "'count' in '${count}' is not a constant: '${NAME}' embeds the value of a constant or "
+        "macro (write '${r:count}' to pass a variable)",
+        "Undefined variable 'MISSING_CONST'",
+        "Undefined variable 'valeu'",
+    };
+    EXPECT_EQ(asm_error_messages(code, result.check_diagnostics), expected);
+}
+
+// 名前空間の中の非修飾名（K・g）は、型検査が解決した修飾名（hw::K・hw::g）で命令列へ渡り、MIRへの変換も同じ名前で解決する。
+// 従来は型検査が受理したのに、MIRへの変換が書かれたままの名前で探して解決できずにエラーになっていた
+TEST_F(MirLoweringTest, AsmNamespaceOperandUsesResolvedName) {
+    auto code = load_case("asm/namespace-operand");
+    auto result = run_asm_pipeline(code);
+    ASSERT_TRUE(result.checked);
+    ASSERT_NE(result.program, nullptr);
+    EXPECT_TRUE(asm_error_messages(code, result.mir_diagnostics).empty());
+
+    const auto* func = find_function(*result.program, "hw::read");
+    ASSERT_NE(func, nullptr);
+    const auto* stmt = find_asm_statement(*func);
+    ASSERT_NE(stmt, nullptr);
+    const auto& data = std::get<mir::MirStatement::AsmData>(stmt->data);
+    EXPECT_EQ(data.code, "nop $0 $1 $2 $$0x5");
+    ASSERT_EQ(data.operands.size(), 3u);
+    EXPECT_FALSE(data.operands[0].is_constant);
+    EXPECT_TRUE(data.operands[1].is_constant);
+    EXPECT_EQ(data.operands[1].const_value, 5);
+    EXPECT_FALSE(data.operands[2].is_constant);
+    ASSERT_LT(data.operands[2].local_id, func->locals.size());
+    EXPECT_EQ(func->locals[data.operands[2].local_id].name, "hw::g");
+}
+
+// ラムダの中の __asm__ のレジスタのオペランドに書いた外側の関数の変数（outer）は、識別子と同じくキャプチャとしてラムダへ渡る。
+// 従来はキャプチャの解析が命令列の名前を見ず、型検査を通ったあとMIRへの変換で解決できなくなっていた
+TEST_F(MirLoweringTest, AsmOperandInLambdaCapturesOuterVariable) {
+    auto code = load_case("asm/lambda-capture");
+    auto result = run_asm_pipeline(code);
+    ASSERT_TRUE(result.checked);
+    ASSERT_NE(result.program, nullptr);
+    EXPECT_TRUE(asm_error_messages(code, result.mir_diagnostics).empty());
+
+    // ラムダを持ち上げた関数の __asm__ 文
+    const mir::MirFunction* lambda_fn = nullptr;
+    const mir::MirStatement* stmt = nullptr;
+    for (const auto& func : result.program->functions) {
+        if (func && func->name != "main") {
+            if (const auto* found = find_asm_statement(*func)) {
+                lambda_fn = func.get();
+                stmt = found;
+            }
+        }
+    }
+    ASSERT_NE(lambda_fn, nullptr);
+    const auto& data = std::get<mir::MirStatement::AsmData>(stmt->data);
+    EXPECT_EQ(data.code, "nop $0 $1 $2 $3 $4 $5");
+    ASSERT_EQ(data.operands.size(), 6u);
+    const std::vector<std::string> names = {"r", "outer", "a", "local", "g_base"};
+    for (size_t i = 0; i < names.size(); ++i) {
+        EXPECT_FALSE(data.operands[i].is_constant) << "operand " << i;
+        ASSERT_LT(data.operands[i].local_id, lambda_fn->locals.size());
+        EXPECT_EQ(lambda_fn->locals[data.operands[i].local_id].name, names[i]) << "operand " << i;
+    }
+    EXPECT_TRUE(data.operands[5].is_constant);
+    EXPECT_EQ(data.operands[5].const_value, 3);
+
+    // outer はラムダの引数（キャプチャ）として渡る
+    bool outer_is_arg = false;
+    for (auto id : lambda_fn->arg_locals) {
+        outer_is_arg = outer_is_arg || id == data.operands[1].local_id;
+    }
+    EXPECT_TRUE(outer_is_arg);
+}
+
+// ラムダの中の __asm__ は、外側の関数の定数を即値・埋め込みに使えない（キャプチャはコンパイル時の値を持たない）。
+// 外側の関数の変数への書き込み（=・+）は、代入と同じく値キャプチャへの書き込みとして拒否する。
+// 本体の式でも読むグローバル変数（g_read）は値キャプチャになるため、同じく拒否する（従来は複製へ黙って書き込んでいた）。
+// 命令列だけで使うグローバル変数（g_asm_only）はキャプチャされず、直接書き込めるのでエラーにしない
+TEST_F(MirLoweringTest, AsmOperandInLambdaRejectsOuterImmediateAndWrite) {
+    auto code = load_case("asm/lambda-outer-constant");
+    auto result = run_asm_pipeline(code);
+    EXPECT_FALSE(result.checked);
+    std::vector<std::string> messages;
+    for (const auto& d : result.check_diagnostics) {
+        if (d.severity == Severity::Error) {
+            messages.push_back(d.message);
+        }
+    }
+    ASSERT_EQ(messages.size(), 5u);
+    EXPECT_EQ(messages[0].rfind("'OUTER_K' in '${i:OUTER_K}' is declared outside the lambda", 0),
+              0u)
+        << messages[0];
+    EXPECT_EQ(messages[1].rfind("'OUTER_K' in '${OUTER_K}' is declared outside the lambda", 0), 0u)
+        << messages[1];
+    EXPECT_EQ(messages[2].rfind("Cannot assign to captured variable 'outer'", 0), 0u)
+        << messages[2];
+    EXPECT_EQ(messages[3].rfind("Cannot assign to captured variable 'g_read'", 0), 0u)
+        << messages[3];
+    EXPECT_EQ(messages[4].rfind("Cannot assign to captured variable 'g_read'", 0), 0u)
+        << messages[4];
+}
+
+// ジェネリック関数の中で型引数に依存する定数（__sizeof__(T) から求めた値）を即値に使うと、MIRへの変換が位置つきのエラーにする。
+// 従来はジェネリック関数の原本での暫定値（8）が全ての特殊化へ複製され、黙って誤った即値になっていた。
+// レジスタのオペランドと、型引数に依存しない定数は受理する
+TEST_F(MirLoweringTest, AsmTypeDependentConstantIsNotImmediate) {
+    auto code = load_case("asm/generic-sizeof");
+    auto result = run_asm_pipeline(code);
+    ASSERT_TRUE(result.checked);
+    const auto messages = asm_error_messages(code, result.mir_diagnostics);
+    ASSERT_EQ(messages.size(), 2u);
+    EXPECT_EQ(messages[0].rfind("'${i:SZ}' in inline asm cannot embed 'SZ' as an immediate", 0), 0u)
+        << messages[0];
+    EXPECT_EQ(messages[1].rfind(
+                  "'${DOUBLE_SZ}' in inline asm cannot embed 'DOUBLE_SZ' as an immediate", 0),
+              0u)
+        << messages[1];
+}
+
+// ============================================================
 // クロージャのキャプチャ由来パラメータの所有権
 // ============================================================
 TEST_F(MirLoweringTest, ClosureCaptureParamIsBorrowedNotDestroyed) {

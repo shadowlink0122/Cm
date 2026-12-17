@@ -1,0 +1,25 @@
+// ジェネリック関数の中で型引数に依存する定数は、__asm__ の即値にできない（全ての特殊化がジェネリック関数の原本での暫定値を使ってしまう）
+<T> ulong size_imm(T unused) {
+    const long SZ = __sizeof__(T);
+    const long DOUBLE_SZ = SZ * 2;
+    ulong r = 0;
+    __asm__("nop ${=r:r} ${i:SZ}");
+    __asm__("nop ${=r:r} ${DOUBLE_SZ}");
+    // レジスタのオペランドなら、特殊化ごとの値を実行時に渡せる
+    __asm__("nop ${=r:r} ${r:SZ} ${r:DOUBLE_SZ}");
+    return r;
+}
+
+// 型引数に依存しない定数は、ジェネリック関数の中でも即値にできる
+<T> ulong fixed_imm(T unused) {
+    const long WIDTH = 4;
+    ulong r = 0;
+    __asm__("nop ${=r:r} ${i:WIDTH} ${WIDTH}");
+    return r;
+}
+
+int main() {
+    size_imm(1);
+    fixed_imm(1);
+    return 0;
+}

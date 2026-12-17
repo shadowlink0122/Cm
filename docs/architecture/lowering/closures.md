@@ -16,9 +16,9 @@ Cmのラムダは「独立関数への切り出し + キャプチャ変数の先
 ### AST・型検査: キャプチャの解析
 
 ラムダは `struct LambdaExpr`（`src/internal/syntax/ast/expr.hpp:379-393`）で、パラメータ・本体に加えて入れ子構造体 `struct Capture { std::string name; TypePtr type; bool by_ref; }` のリスト `captures` を持つ（`expr.hpp:385-390`）。
-キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:20`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:159-181`）。
-キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:174`）。
-ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:184-188`）。
+キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:21`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:202-225`）。
+キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:218`）。
+ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:228-232`）。
 
 ### HIR lowering: 独立関数への切り出しと __lambda_ 命名
 
