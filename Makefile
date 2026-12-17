@@ -777,11 +777,12 @@ format:
 .PHONY: format-check
 format-check:
 	@echo "Checking code formatting..."
-	@find src tests -type f \( -name "*.cpp" -o -name "*.hpp" -o -name "*.h" \) \
-		-exec clang-format -style=file -dry-run -Werror {} \; 2>&1 && \
+	@# CIと同じスクリプトで検査する（find -exec ... \; は違反があっても終了コード0になるため使わない）
+	@scripts/ci/check_cpp_format.sh 2>&1 && \
 		echo "✅ C++ format check passed!" || \
 		(echo "❌ C++ format check failed! Run 'make format' to fix." && exit 1)
 	@echo "Checking Cm code formatting..."
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
 	@find tests/common libs -type f -name "*.cm" | xargs ./cm fmt --check -q && \
 		echo "✅ Cm format check passed!" || \
 		(echo "❌ Cm format check failed! Run 'make format' to fix." && exit 1)
