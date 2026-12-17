@@ -1,0 +1,8 @@
+// ファイルの対象を宣言するディレクティブと同じ名前（--target の別名、ts、jit、baremetal）は #[target(...)] に書いても警告されない（#828）
+#[target(native, jit, ts, "bm-x86", baremetal, "baremetal-arm", verilog, active)]
+int pick() { return 0; }
+
+int main() {
+    println("pick = {pick()}");
+    return 0;
+}

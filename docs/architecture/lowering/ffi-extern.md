@@ -51,7 +51,7 @@ extern関数は本体を持たないため、MIRでは引数ローカルだけ�
 
 型検査のPass 1で `ExternBlockDecl` と `FFIUse` の各関数がグローバルスコープへ関数シンボルとして登録される（`src/internal/types/checking/decl.cpp:481-502`）。
 以降、呼び出し側は通常の関数呼び出しと同じ検査を受ける: 引数個数の一致、宣言されたパラメータ型と実引数型の適合である。
-可変長引数関数は固定部分の個数を下限として検査し、固定部分のみ型を照合する（`src/internal/types/checking/call/function.cpp:563-575`）。
+可変長引数関数は固定部分の個数を下限として検査し、固定部分のみ型を照合する（`src/internal/types/checking/call/function.cpp:623-635`）。
 一方、宣言シグネチャそのものがCライブラリの実際のプロトタイプと一致しているかは検査されない（コンパイラはCヘッダを読まない）。
 `long read(int fd, void* buf, long count)` を誤って `int read(...)` と書いてもコンパイルは通り、ABI不一致による誤動作は実行時に現れるため、宣言の正しさはユーザー責任である。
 また、extern関数は本体を持たないため、戻り値パスの検査や到達性検査などの本体検査から除外される（`decl.cpp:288`、`decl.cpp:1086`）。
@@ -68,27 +68,19 @@ Cm型とC型の対応はLLVM型変換 `convertType`（`src/internal/codegen/llvm
 
 `string` を直接 `char*` として渡せるのは、ランタイム文字列がchar*互換のSDSヘッダ方式（ポインタの手前にメタデータを置き、ポインタ自体はNUL終端バイト列を指す）だからである（詳細は[文字列のランタイム表現](../strings/representation.md)）。
 
-### MIR lowering: 空関数化とマングリング除外
+### MIR lowering: 空関数化と素の名前
 
 `MirLowering::lower_functions`（`src/internal/mir/lowering/auto_impl.cpp:890-937`）は事前パスで `HirExternBlock` 内の関数も関数マップへ登録し（`auto_impl.cpp:896-899`）、本パスでブロックを展開して各関数を個別の `MirFunction` にし、`package_name` を引き継ぐ（`auto_impl.cpp:926-937`）。
 `lower_function`（`src/internal/mir/lowering/impl.cpp:150-202`）は `is_extern`/`is_variadic` を `MirFunction`（`src/internal/mir/nodes.hpp:439-441`）へ設定し、extern関数については引数ローカルの記録だけで基本ブロックを一切作らずに早期returnする（`impl.cpp:191-202`）。
 
-extern関数はシンボル名がCライブラリ側の名前と厳密に一致しなければならないため、オーバーロード用の型サフィックスマングリングから除外される。
-
-```cpp
-// src/internal/codegen/llvm/core/translate/signature.cpp:41-44
-// 外部関数（extern）はそのまま
-if (func.is_extern) {
-    return func.name;
-}
-```
-
-これにより `open` や `pthread_mutex_lock` はCm内部のマングリング規約（`関数名_型サフィックス`）を受けず、素の名前でLLVMモジュールに現れる。
+extern関数はシンボル名がCライブラリ側の名前と厳密に一致しなければならない。
+Cmの関数名はマングリングせずにそのままLLVMのシンボル名になるため、`open` や `pthread_mutex_lock` も素の名前でLLVMモジュールに現れる。
 
 ### LLVMコード生成: 宣言のみのllvm::Function
 
-関数シグネチャ変換（`signature.cpp:316-328`）では `llvm::FunctionType::get(returnType, paramTypes, func.is_variadic)` で可変長引数を含む関数型を構築し、extern関数は `module->getOrInsertFunction` で宣言のみを作成する（既存宣言があれば再利用して重複を防ぐ）。
-関数本体の変換 `convertFunction`（`src/internal/codegen/llvm/core/translate/function.cpp:25-29`）はextern関数を先頭で弾き、基本ブロックを生成しない。
+関数シグネチャ変換（`src/internal/codegen/llvm/core/translate/signature.cpp:148-161`）では `llvm::FunctionType::get(returnType, paramTypes, func.is_variadic)` で可変長引数を含む関数型を構築し、extern関数は `module->getOrInsertFunction` で宣言のみを作成する（既存宣言があれば再利用して重複を防ぐ）。
+intより狭い整数の仮引数（`tiny`・`short` は `signext`、`utiny`・`ushort`・`char`・`bool` は `zeroext`）には、呼び出す側のCmが拡張することを表す属性を付ける（`applyNarrowIntAbi`）。
+関数本体の変換 `convertFunction`（`src/internal/codegen/llvm/core/translate/function.cpp:26-30`）はextern関数を先頭で弾き、基本ブロックを生成しない。
 結果としてLLVM IRには `declare i64 @read(i32, ptr, i64)` のような外部リンケージの宣言だけが載り、呼び出しは通常の `call` 命令になる。
 また、到達可能性ベースの関数削減ではextern関数がエントリポイント扱いでルート集合に入り（`src/internal/codegen/llvm/core/translate/program.cpp:396-402`）、宣言が誤って刈られることはない。
 `printf` のような可変長引数関数の呼び出しは `use` ブロックの `...` 宣言経由でC可変長引数ABIのままcallされ、コンパイラ側でのva_list構築や引数昇格の追加処理は行わない。
@@ -125,9 +117,9 @@ cmバイナリ自体がlibcとCmランタイムをリンク済みであるため
 | `src/internal/syntax/ast/decl.hpp:381-388`、`src/internal/syntax/ast/module.hpp:192-245` | `ExternBlockDecl`・`FFIFunctionDecl`・`UseDecl`（`package_name`/`is_variadic`）のAST表現 |
 | `src/internal/hir/lowering/decl.cpp:46-61,428-468` | `HirExternBlock` への合流、`is_extern`/`is_variadic`/`package_name` 伝搬、エイリアス登録 |
 | `src/internal/types/checking/decl.cpp:481-502` | extern関数のグローバル関数シンボル登録（Pass 1） |
-| `src/internal/types/checking/call/function.cpp:563-575` | 可変長引数呼び出しの下限個数・固定部分型検査 |
+| `src/internal/types/checking/call/function.cpp:623-635` | 可変長引数呼び出しの下限個数・固定部分型検査 |
 | `src/internal/mir/lowering/auto_impl.cpp:890-937`、`src/internal/mir/lowering/impl.cpp:150-202` | externブロック展開と本体なし `MirFunction` 生成 |
-| `src/internal/codegen/llvm/core/translate/signature.cpp:41-44,316-328` | マングリング除外と宣言のみの `llvm::Function` 発行（variadic対応） |
+| `src/internal/codegen/llvm/core/translate/signature.cpp:148-161` | 宣言のみの `llvm::Function` 発行（variadic対応）とint未満の整数の拡張属性 |
 | `src/internal/codegen/llvm/core/context.cpp` | 標準モードでのlibc関数の事前宣言（`setupStd`。`open` は可変長引数） |
 | `src/internal/codegen/llvm/jit/jit_engine.cpp:83-97` | `DynamicLibrarySearchGenerator` によるホストプロセスからのシンボル解決 |
 | `src/internal/codegen/llvm/native/codegen.cpp:477-609` | システムリンカ起動とランタイム・pthread等の自動リンク |

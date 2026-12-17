@@ -98,6 +98,20 @@ void TypeChecker::check_function(ast::FunctionDecl& func) {
         }
     }
 
+    // コンパイラが生成するスタートアップコード（_start）はmainを引数なしで呼ぶため、その出力先では仮引数を持つmainを拒否する（baremetal-arm）
+    // 渡す値が無い仮引数へ0やnullを渡すと、スライスやポインタ、ポインタで渡す大きな構造体の仮引数はアドレス0を読むため、黙って誤った値になる
+    // プログラムが_startを定義した場合は生成しない（利用者の_startがmainを呼ぶ）ため対象外
+    if (main_called_without_arguments_ && func.name == "main" && !func.is_extern &&
+        !func.params.empty()) {
+        auto start_sites = function_decl_sites_.find("_start");
+        const bool defines_start = start_sites != function_decl_sites_.end() &&
+                                   !start_sites->second.definition_origins.empty();
+        if (!defines_start) {
+            error(func.name_span,
+                  i18n::msg(i18n::MsgId::TypeMainCannotTakeParametersOnBaremetalArm));
+        }
+    }
+
     scopes_.push();
 
     generic_context_.clear();

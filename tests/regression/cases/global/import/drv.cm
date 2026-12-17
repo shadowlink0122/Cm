@@ -1,0 +1,6 @@
+// 実行時の初期化子を持つ変数をexportするモジュール（kern.cmがimportする）
+ulong probe() {
+    return 42;
+}
+
+export ulong g_dev = probe();

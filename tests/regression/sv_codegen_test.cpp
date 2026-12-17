@@ -39,6 +39,14 @@ class SVCodegenTest : public ::testing::Test {
         return buf.str();
     }
 
+    // 本番のSVパイプラインと同じグローバル変数の初期化子の扱い（初期値はSVのコード生成が初期化式から出力し、初期化関数は合成しない）
+    static mir::GlobalInitPolicy sv_global_init_policy() {
+        mir::GlobalInitPolicy policy;
+        policy.static_data = false;
+        policy.runtime_function = false;
+        return policy;
+    }
+
     // Cmソース → 生成SV文字列
     std::string compile_to_sv(const std::string& code, bool emit_memfile = false,
                               bool unroll_loops = false, bool strict_lint = false,
@@ -57,6 +65,7 @@ class SVCodegenTest : public ::testing::Test {
         auto hir = hir_lowering.lower(ast);
 
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         // SVターゲットの本番パイプラインと同じ定数ループ展開（オプトイン）
@@ -96,6 +105,7 @@ class SVCodegenTest : public ::testing::Test {
         hir_lowering.set_sv_target(true);
         auto hir = hir_lowering.lower(ast);
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         codegen::sv::SVCodeGenOptions options;
@@ -123,6 +133,7 @@ class SVCodegenTest : public ::testing::Test {
         hir_lowering.set_sv_target(true);
         auto hir = hir_lowering.lower(ast);
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         codegen::sv::SVCodeGenOptions options;
@@ -363,6 +374,18 @@ TEST_F(SVCodegenTest, ReservedIdentifierRejected) {
 TEST_F(SVCodegenTest, InlineAsmRejectedWithSV007) {
     const std::string code = load_case("errors/sv007_inline_asm");
     EXPECT_THROW(compile_to_sv(code), std::runtime_error);
+}
+
+// ジェネリック関数の中のインラインアセンブリも同じくSV007で明示エラーになる
+// （従来は単相化でasm文がNopに置き換わり、asmを黙って捨てたSVが生成されていた）
+TEST_F(SVCodegenTest, InlineAsmInGenericRejectedWithSV007) {
+    const std::string code = load_case("errors/generic-inline-asm");
+    try {
+        const std::string sv = compile_to_sv_checked(code);
+        ADD_FAILURE() << "SV007で停止せずにSVが生成されました:\n" << sv;
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("SV007"), std::string::npos) << e.what();
+    }
 }
 
 // #[test] 内の未対応呼び出し（ユーザー関数）はSV007で明示エラーになる（従来はコメントとして静かに握り潰されていた）

@@ -1,0 +1,41 @@
+//! platform: uefi
+// UEFIコンパイルテスト: 呼び出し先の解決とC ABIの境界でのint未満の整数
+// 実引数の型が仮引数の型と違う呼び出しは、名前が「関数名_」で始まる別の関数ではなく名前の一致する関数を呼ぶ
+// 従来は item(5) が構造体を受け取る item_view を呼び出し先に選び、LLVMの検証で失敗してコンパイルできなかった
+// int未満の整数を受け取る関数ポインタの呼び出しと、int未満の整数を返すCmの関数もコンパイルできる
+
+struct Point {
+    int x;
+    int y;
+}
+
+ulong g_last = 0;
+
+void item(ulong a) {
+    g_last = a;
+}
+
+void item_view(Point p) {
+    g_last = (p.x + p.y) as ulong;
+}
+
+tiny narrow(int x) {
+    return x as tiny;
+}
+
+int widen(short v) {
+    return v as int;
+}
+
+int call_ptr(int*(short) f, short v) {
+    return f(v);
+}
+
+ulong efi_main(void* image_handle, void* system_table) {
+    const Point p = Point { x: 1, y: 2 };
+    item_view(p);
+    item(5);
+    const tiny a = narrow(-100);
+    const int w = call_ptr(widen, -30000);
+    return g_last + (a as int + w) as ulong;
+}

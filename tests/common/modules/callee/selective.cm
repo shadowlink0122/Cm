@@ -1,0 +1,13 @@
+// 選択importした関数の呼び出しで実引数の型が仮引数の型と違っても、名前が「関数名_」で始まる別の関数を呼ばないこと
+// 正しく呼ばれればどの行も1になる（_allの関数は2を返す）
+import std::io::println;
+import ./lib::{put, put_all, show, show_all};
+
+int main() {
+    ulong u = 3;
+    int keep = put_all(u) + show_all(u);
+    println("put(7) = {put(7)}");
+    println("show(7) = {show(7)}");
+    println("keep = {keep}");
+    return 0;
+}

@@ -75,7 +75,7 @@ wasmランタイムにも同名関数があり（`src/internal/codegen/llvm/wasm
 
 ### 固定長配列（LLVM BoundsCheckingPass）
 
-固定長配列（alloca上の`[N x T]`）へのアクセスはGEPとして静的にサイズが見えるため、LLVMの`BoundsCheckingPass`で検査する。nativeでは`instrumentSanitizers`（`src/internal/codegen/llvm/native/codegen.cpp:945-990`）が`options.sanitizeBounds`のときパスを追加し、JITでは`JITEngine::execute`が最適化後に同じパスを適用する（`src/internal/codegen/llvm/jit/jit_engine.cpp:222-237`）。違反時は`llvm.trap`による即時停止で、ランタイム関数を必要としないためnative/jit両対応である。
+固定長配列（alloca上の`[N x T]`）へのアクセスはGEPとして静的にサイズが見えるため、LLVMの`BoundsCheckingPass`で検査する。nativeでは`instrumentSanitizers`（`src/internal/codegen/llvm/native/codegen.cpp:945-990`）が`options.sanitizeBounds`のときパスを追加し、JITでは`JITEngine::execute`が最適化後に同じパスを適用する（`src/internal/codegen/llvm/jit/jit_engine.cpp:229-244`）。違反時は`llvm.trap`による即時停止で、ランタイム関数を必要としないためnative/jit両対応である。
 
 スライスがこのパスの対象外である理由は、データバッファが`cm_alloc`による不透明なヒープ確保であり、アクセスが関数呼び出し越しのためLLVMから割り当てサイズが見えないことにある。この「見えない」領域をMIR計装パスが埋める、という役割分担である。
 

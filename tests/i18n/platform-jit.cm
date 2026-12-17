@@ -1,0 +1,3 @@
+//! platform: jit
+// 名前の表に無い --target（jit、baremetal など）は、//! platform: の不一致より先に未知のターゲットとして診断する（#807）
+int main() { return 0; }

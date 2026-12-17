@@ -422,12 +422,15 @@ PY
             local baremetal_obj="$TEMP_DIR/baremetal_${category//\//+}+${test_name}_${BASHPID}_${RANDOM}.o"
             local test_dir="$(dirname "$test_file")"
             local test_basename="$(basename "$test_file")"
-            (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-x86 -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-            # x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため）
-            # エラーテストはx86の結果だけで判定する（x86で受理されたコードがarmのアセンブルで失敗しても、x86での誤った受理を合格扱いにしない）
-            if [ $exit_code -eq 0 ] && [ "$is_error_test" != true ]; then
-                (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-arm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-            fi
+            # x86、armの順にコンパイルし、x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため）
+            # //! platform: が片方のアーキテクチャだけを許すファイル（baremetal-x86 等）は、そのアーキテクチャだけでコンパイルする
+            # エラーテストは最初のアーキテクチャの結果だけで判定する（x86で受理されたコードがarmのアセンブルで失敗しても、x86での誤った受理を合格扱いにしない）
+            local bm_target
+            for bm_target in $(allowed_platform_targets "$test_file" "$BACKEND"); do
+                (cd "$test_dir" && run_with_timeout_silent "$CM_EXECUTABLE" compile --emit-llvm --target="$bm_target" -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
+                [ $exit_code -ne 0 ] && break
+                [ "$is_error_test" = true ] && break
+            done
             if [ $exit_code -eq 0 ]; then
                 if grep -q "COMPILE_OK" "$expect_file" 2>/dev/null; then
                     echo "COMPILE_OK" > "$output_file"

@@ -1,0 +1,33 @@
+// ポインタへのポインタの添字を重ねた読み出し（pp[i][j]）と、指す先のポインタへの添字（(*pp)[i]）の読み書きを検証する
+// 従来は pp[i] の刻みが指す先の先の型の大きさになり、(*pp)[i] への書き込みは指す先のポインタを読まずにポインタの表そのものを書き換えていた
+import std::io::println;
+
+// 仮引数のポインタへのポインタを通して、指す先の配列へ書き込む
+void fill(int** dst) {
+    (*dst)[0] = 100;
+    (*dst)[1] = 200;
+    (*dst)[3] = 400;
+}
+
+int main() {
+    int[3] row0 = [1, 2, 3];
+    int[3] row1 = [4, 5, 6];
+    int*[2] rows = [&row0[0], &row1[0]];
+    int** pp = &rows[0];
+
+    // 添字を重ねた読み出し
+    int v = pp[1][2];
+    int w = pp[0][1];
+    println("pp[1][2]={v} pp[0][1]={w}");
+
+    // 指す先のポインタへの添字
+    int r = (*pp)[2];
+    (*pp)[1] = 77;
+    println("(*pp)[2]={r} row0[1]={row0[1]} rows[0] unchanged: {rows[0] == &row0[0]}");
+
+    int[4] buf = [0, 0, 0, 0];
+    int* head = &buf[0];
+    fill(&head);
+    println("buf={buf[0]},{buf[1]},{buf[2]},{buf[3]}");
+    return 0;
+}

@@ -46,7 +46,7 @@ if (v is int) {
 }
 ```
 
-`is`による自動的な型絞り込み（フロー型付け）は行わない設計で、取り出しには明示の`as`が必要だが、不一致時はタグ検査パニックが安全網になる。matchの型パターン（`MatchPatternKind::Type` `src/internal/syntax/ast/expr.hpp:408`）はこの2つの合成として脱糖される: アーム条件は`is`相当の`check_only`キャスト（`src/internal/hir/lowering/expr_match.cpp:230-237`）、束縛変数は`as`キャストの`HirLet`（`src/internal/hir/lowering/stmt.cpp:777-791`）である。型検査側はscrutineeがユニオンであることとパターン型が変種であることを検査し、束縛変数をパターン型で定義する（`src/internal/types/checking/expr/match.cpp:407-436`）。
+`is`による自動的な型絞り込み（フロー型付け）は行わない設計で、取り出しには明示の`as`が必要だが、不一致時はタグ検査パニックが安全網になる。matchの型パターン（`MatchPatternKind::Type` `src/internal/syntax/ast/expr.hpp:408`）はこの2つの合成として脱糖される: アーム条件は`is`相当の`check_only`キャスト（`src/internal/hir/lowering/expr_match.cpp:230-237`）、束縛変数は`as`キャストの`HirLet`（`src/internal/hir/lowering/stmt.cpp:733-747`）である。型検査側はscrutineeがユニオンであることとパターン型が変種であることを検査し、束縛変数をパターン型で定義する（`src/internal/types/checking/expr/match.cpp:407-436`）。
 
 ```cm
 match (v) {
@@ -79,7 +79,7 @@ match (v) {
 | `src/internal/types/checking/utils/compat.cpp:101-128`・`:306-332` | ユニオンへの代入互換とリテラルユニオン互換 |
 | `src/internal/types/checking/expr/primary.cpp:118-140` | `is`の型検査（ユニオン限定・変種検査） |
 | `src/internal/types/checking/expr/match.cpp:407-436` | matchの型パターン検査と束縛変数の型付け |
-| `src/internal/hir/lowering/expr_match.cpp:230-237` / `src/internal/hir/lowering/stmt.cpp:777-791` | 型パターンの`is`条件と`as`束縛への脱糖 |
+| `src/internal/hir/lowering/expr_match.cpp:230-237` / `src/internal/hir/lowering/stmt.cpp:733-747` | 型パターンの`is`条件と`as`束縛への脱糖 |
 | `src/internal/codegen/llvm/core/types.cpp:531-623` | `{i32, [N x i8]}`レイアウト生成とキャッシュ |
 | `src/internal/codegen/llvm/core/rvalue.cpp:181-294`・`:336-496` | ユニオン構築・タグ検査・取り出し・`is`のタグ比較 |
 

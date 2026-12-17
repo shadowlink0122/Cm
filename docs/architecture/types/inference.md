@@ -54,7 +54,7 @@ const double d = max(1.5, 2.5);   // T=double（呼び出しごとに独立に�
 
 ### 戻り値・for-in・ラムダへの伝播
 
-宣言済みの関数戻り値型は`current_return_type_`として保持され、`check_return`が`return`式の推論型と突き合わせる（`src/internal/types/checking/stmt.cpp:455-462`）。ここでも`return Option::None`のようなenumバリアントは戻り値型へ強制するcoercionがある（`stmt.cpp:463` 以降）。for-in文はイテレート対象の配列要素型を取り出し、ループ変数が`auto`（`Inferred`）なら要素型をそのまま採用し、明示型なら互換検査する（`stmt.cpp:669-680`）。ラムダ式は`infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:20-185`）が本体を推論して戻り値型を決める: 式本体ならその式の型（`lambda.cpp:127`）、ブロック本体なら最初の`return`文の値の型（`lambda.cpp:141`）を採用し、パラメータ型と合わせた`Function`型を返す。
+宣言済みの関数戻り値型は`current_return_type_`として保持され、`check_return`が`return`式の推論型と突き合わせる（`src/internal/types/checking/stmt.cpp:455-462`）。ここでも`return Option::None`のようなenumバリアントは戻り値型へ強制するcoercionがある（`stmt.cpp:463` 以降）。for-in文はイテレート対象の配列要素型を取り出し、ループ変数が`auto`（`Inferred`）なら要素型をそのまま採用し、明示型なら互換検査する（`stmt.cpp:669-680`）。ラムダ式は`infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:21-229`）が本体を推論して戻り値型を決める: 式本体ならその式の型（`lambda.cpp:127`）、ブロック本体なら最初の`return`文の値の型（`lambda.cpp:141`）を採用し、パラメータ型と合わせた`Function`型を返す。
 
 ```cm
 int[3] xs = [1, 2, 3];
@@ -79,7 +79,7 @@ const int*(int, int) add = (int a, int b) => { return a + b; };  // 本体のret
 | `src/internal/types/checking/expr/match.cpp:23-167` | match式の合流型とアーム互換検査 |
 | `src/internal/types/checking/utils/compat.cpp:83-335`・`:442-457` | `types_compatible`（暗黙互換）と`common_type`（数値合成） |
 | `src/internal/types/checking/generic/infer.cpp:16-181` | 実引数からの型引数推論（単一化）と制約検査 |
-| `src/internal/types/checking/expr/lambda.cpp:20-185` | ラムダ本体からの戻り値型推論と`Function`型の構築 |
+| `src/internal/types/checking/expr/lambda.cpp:21-229` | ラムダ本体からの戻り値型推論と`Function`型の構築 |
 | `src/internal/types/checking/stmt.cpp:455-462`・`:669-680` | return値の突き合わせとfor-inループ変数の要素型推論 |
 | `src/internal/hir/lowering/expr.cpp:37` | HIR loweringによる`expr.type`の参照（消費境界） |
 

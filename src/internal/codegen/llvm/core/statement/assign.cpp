@@ -51,6 +51,10 @@ hir::TypePtr MIRToLLVM::taggedUnionOfPayloadPlace(const mir::MirPlace& place) {
             continue;
         }
         if (proj.kind == mir::ProjectionKind::Index) {
+            // デリファレンス直後のポインタ演算の添字（p[i] = *(p + i)）は指す先の型のまま（convertPlaceToAddressと同じ分類）
+            if (classifyDerefIndex(place, i, t) == DerefIndexKind::PointerArith) {
+                continue;
+            }
             const bool indexable =
                 t->kind == hir::TypeKind::Array || t->kind == hir::TypeKind::Pointer;
             t = indexable ? t->element_type : nullptr;
@@ -98,15 +102,6 @@ hir::TypePtr MIRToLLVM::taggedUnionOfPayloadPlace(const mir::MirPlace& place) {
 
 /// Assign文の変換本体（分離元のswitch脱出用breakはreturnに置換済み）
 void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assign) {
-    // 初期化子をinitializerへ畳み込み済みのconstグローバルにはmainエントリの初期化storeを発行しない（B1修正）。
-    // rodataに配置されたconstantへのstoreはO0でSIGBUS、最適化時は読み出しとの順序保証がなく誤値になる。
-    // constグローバルへの代入は型検査で拒否されるため、ここへ到達するstoreは初期化経路のみでありrvalueは副作用を持たない
-    if (currentMIRFunction && assign.place.local < currentMIRFunction->locals.size()) {
-        const auto& destLocal = currentMIRFunction->locals[assign.place.local];
-        if (destLocal.is_global && constFoldedGlobals.count(destLocal.name) > 0) {
-            return;
-        }
-    }
     // interface値のアドレス取得（&sh）: fat pointerのコピーとして扱う。
     // 具象→interfaceのupcast（fat pointer構築）はMIRのiface_upcast Cast構築物へ一元化済みのため、
     // 旧来のassign認識（値upcast・ポインタupcast・射影スロットupcast）はここには存在しない（coercion第2段）
@@ -216,7 +211,15 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
         // 関数参照の特別処理
         // 投影がある場合（構造体の関数型フィールドへの代入 ops.apply = f 等）はこのショートカットを使わず、
         // 通常のstore経路で関数ポインタをフィールドへ書き込む（ここでlocalsを上書きすると構造体ローカルのスロット自体が関数値に化けて後続のフィールドアクセスが壊れる）
-        if (llvm::isa<llvm::Function>(rvalue) && assign.place.projections.empty()) {
+        // 格納先がグローバル変数とstatic変数の場合も通常のstore経路で書き込む。
+        // localsの差し替えはこの関数の中でしか見えないため、初期化関数（cm$global_init）で代入した関数参照を入口の関数や他の関数が読むとヌルのままになる
+        bool storesToStorage = false;
+        if (currentMIRFunction && assign.place.local < currentMIRFunction->locals.size()) {
+            const auto& dest = currentMIRFunction->locals[assign.place.local];
+            storesToStorage = dest.is_global || dest.is_static;
+        }
+        if (llvm::isa<llvm::Function>(rvalue) && assign.place.projections.empty() &&
+            !storesToStorage) {
             // Function*の場合、直接localsに格納（allocaせずにSSA形式で扱う）
             locals[assign.place.local] = rvalue;
             // 確認: 実際に格納されたか
@@ -282,13 +285,23 @@ void MIRToLLVM::convertAssignStatement(const mir::MirStatement::AssignData& assi
                     auto& local = currentMIRFunction->locals[assign.place.local];
                     // プロジェクションチェーンを辿って最終的なターゲット型を取得
                     hir::TypePtr currentType = local.type;
-                    for (const auto& proj : assign.place.projections) {
+                    for (size_t projIdx = 0; projIdx < assign.place.projections.size(); ++projIdx) {
+                        const auto& proj = assign.place.projections[projIdx];
                         if (!currentType)
                             break;
                         if (proj.kind == mir::ProjectionKind::Deref) {
                             if (currentType->kind == hir::TypeKind::Pointer &&
                                 currentType->element_type) {
                                 currentType = currentType->element_type;
+                            }
+                        } else if (proj.kind == mir::ProjectionKind::Index) {
+                            // デリファレンス直後の添字は格納先の要素型へ進める（(*pp)[i]・指す先の固定長配列の要素）。
+                            // ポインタ演算の添字（p[i] = *(p + i)）は指す先の型のまま。それ以外の添字は従来どおり型を変えない
+                            const auto derefIndex =
+                                classifyDerefIndex(assign.place, projIdx, currentType);
+                            if (derefIndex == DerefIndexKind::PointeeArray ||
+                                derefIndex == DerefIndexKind::PointeePointer) {
+                                currentType = resolveTypeAlias(currentType)->element_type;
                             }
                         } else if (proj.kind == mir::ProjectionKind::Field) {
                             if (currentType->kind == hir::TypeKind::Struct) {

@@ -143,6 +143,47 @@ error: function 'sin' is defined with a body but is also declared as an external
 - Renaming the Cm function (for example to `my_sin`) resolves it.
 - Declaring the same external function more than once is not an error.
 
+### Passing integers narrower than int
+
+When you pass integers narrower than `int` (`tiny`, `short`, `utiny`, `ushort`, `char`, `bool`) to or from an `extern "C"` function, declare the C side with a type of the same width and signedness.
+
+| Cm type | C type |
+|---|---|
+| `tiny` | `signed char` (`int8_t`) |
+| `short` | `short` (`int16_t`) |
+| `utiny` | `unsigned char` (`uint8_t`) |
+| `ushort` | `unsigned short` (`uint16_t`) |
+| `char` | `unsigned char` (Cm's `char` is unsigned) |
+| `bool` | `bool` |
+
+```c
+// narrow.c
+int c_sum(signed char a, short b, unsigned char c, unsigned short d) {
+    return a + b + c + d;
+}
+```
+
+```cm
+extern "C" {
+    int c_sum(tiny a, short b, utiny c, ushort d);
+}
+
+int main() {
+    tiny a = -100;
+    short b = -30000;
+    utiny c = 200;
+    ushort d = 60000;
+    println("c_sum = {c_sum(a, b, c, d)}");  // c_sum = 30100
+    return 0;
+}
+```
+
+- Since v0.18.0, Cm extends these values as the C calling convention requires before passing them (`tiny` and `short` are sign-extended, the others are zero-extended).
+- A Cm function that returns one of these types extends the value in the same way before returning it, so functions you `export` or pass to C as function pointers also return correct values when called from C.
+- Previously the values were passed without extension, so on arm64 macOS, x86_64, bare-metal ARM and other targets a C function could receive a wrong value, such as `35536` for `-30000`.
+- Values received from C are extended again on the Cm side before use, so they are correct regardless of the C compiler or calling convention.
+- The signedness of C's `char` differs between targets, so when you pass negative values, use `signed char` on the C side and `tiny` on the Cm side.
+
 ---
 
 ## Support by target

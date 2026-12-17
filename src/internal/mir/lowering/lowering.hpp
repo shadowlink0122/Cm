@@ -102,8 +102,9 @@ class MirLowering : public MirLoweringBase {
     // モノモーフィゼーションを実行
     void perform_monomorphization();
 
-    // 関数のlowering
-    std::unique_ptr<MirFunction> lower_function(const hir::HirFunction& func);
+    // 関数のlowering（is_top_levelはトップレベルの関数宣言か。implのメソッドと区別し、入口の関数の判定に使う）
+    std::unique_ptr<MirFunction> lower_function(const hir::HirFunction& func,
+                                                bool is_top_level = false);
 
     // 演算子実装のlowering
     std::unique_ptr<MirFunction> lower_operator(
@@ -131,6 +132,19 @@ class MirLowering : public MirLoweringBase {
     std::vector<std::string> drop_glue_structs_;
     std::vector<std::string> drop_chain_structs_;
     std::vector<std::string> drop_glue_enums_;
+
+    // グローバル変数の実行時の初期化（実装は global/runtime.cpp）
+    // 入口の関数（出力先の入口と#[test]関数）なら、本体の前に初期化関数（kGlobalInitFunction）の呼び出しを置く
+    void emit_global_init_call(const hir::HirFunction& func, LoweringContext& ctx,
+                               bool is_top_level);
+    // 実行時にしか決まらない初期化子を宣言順に評価する初期化関数を合成する（入口の関数が無い出力先では位置付きのエラーを報告する）
+    void synthesize_global_init_function();
+    // synthesize_global_init_functionの本体（初期化関数の生成と、入口の関数が無いときの診断）
+    void build_global_init_function();
+    // 1つのグローバル変数の初期化子を評価して格納する
+    void emit_global_initializer(LoweringContext& ctx, const MirGlobalVar& gv);
+    // 出力先の入口の関数（GlobalInitPolicy::entry_function）をloweringしたか
+    bool global_init_entry_found_ = false;
 };
 
 }  // namespace cm::mir

@@ -89,7 +89,7 @@ ASan/TSan/MSanは計装パス実行前に本体を持つ各関数へ `SanitizeAd
 
 上記3層が守る最適化パイプラインより前段の、MIR→LLVM変換そのものにも変換ループの暴走を検出する動的モニタ群がある。`CompilationGuard`（`src/internal/codegen/llvm/monitoring/compilation_guard.hpp:13-69`）は `CodeGenMonitor`・`BlockMonitor`・`OutputMonitor` を束ねるスレッドローカルの統合ガード（`compilation_guard.cpp:158-164`）で、RAIIの `ScopedFunctionGuard`/`ScopedBlockGuard`（`compilation_guard.hpp:75-100`）として変換コードへ組み込まれている。
 
-- **組み込み位置**: 関数変換 `MIRToLLVM::convertFunction` の冒頭が関数名とブロック数から求めたハッシュで `ScopedFunctionGuard` を張り（`src/internal/codegen/llvm/core/translate/function.cpp:31-39`）、各ブロックの変換ループを `try` で包んで検出例外を `handle_infinite_loop_error`（統計印字と `-O0`/`--debug` を案内するヒント表示、`compilation_guard.cpp:114-126`）へ通してから再送出する（`function.cpp:700-723`）。ブロック変換 `convertBasicBlock` は `ScopedBlockGuard` で訪問を記録し（`function.cpp:751-755`）、文・ターミネータごとに種別と代入先ローカル・呼び出し先関数名を織り込んだ命令記述を `add_instruction` へ流す（`function.cpp:806, 849`）。
+- **組み込み位置**: 関数変換 `MIRToLLVM::convertFunction` の冒頭が関数名とブロック数から求めたハッシュで `ScopedFunctionGuard` を張り（`src/internal/codegen/llvm/core/translate/function.cpp:32-40`）、各ブロックの変換ループを `try` で包んで検出例外を `handle_infinite_loop_error`（統計印字と `-O0`/`--debug` を案内するヒント表示、`compilation_guard.cpp:114-126`）へ通してから再送出する（`function.cpp:700-723`）。ブロック変換 `convertBasicBlock` は `ScopedBlockGuard` で訪問を記録し（`function.cpp:751-755`）、文・ターミネータごとに種別と代入先ローカル・呼び出し先関数名を織り込んだ命令記述を `add_instruction` へ流す（`function.cpp:806, 849`）。
 - **CodeGenMonitor（同一関数の過剰再生成）**: 関数ごとの生成回数が上限を超えると例外を送出し（`monitoring/codegen_monitor.cpp:17-21`）、コードハッシュの履歴に周期2〜5の繰り返しパターンが規定回数現れた場合も無限ループとして検出する（`codegen_monitor.cpp:41-74`）。
 - **BlockMonitor（同一ブロックの過剰訪問）**: ブロックごとの訪問回数・命令数の上限検査と、直前命令とのハッシュ比較による同一命令の連続生成検査を行う（`monitoring/block_monitor.cpp:21-25, 42-60`）。かつての周期的命令パターン検出はループ展開や手書きの反復コードなど正当な繰り返しを誤検出するため撤去され、命令数上限が暴走対策を担う旨がコメントに明記されている（`block_monitor.cpp:72-73`）。
 - **OutputMonitor（出力サイズ異常）**: ファイル別・全体の出力バイト数上限と書き込み速度の異常を検査する（`monitoring/output_monitor.cpp:26-70`）が、記録フック（`ScopedOutputGuard`/`write_output`）を呼ぶ出力経路が現在はなく、実効的な出力サイズ防御はfork隔離側の書きかけファイル監視が担う（[オブジェクトファイル出力](object-emission.md)）。
@@ -148,7 +148,7 @@ JITはnativeと異なり、`PipelineTuningOptions` を渡さないためMergeFun
 | `src/internal/codegen/llvm/native/codegen.cpp:945-1002` | `instrumentSanitizers()`（属性付与+ASan/TSan/MSan/BoundsCheckingの明示追加） |
 | `src/internal/codegen/llvm/native/codegen.cpp:745-756` | native側verifyModule（失敗時IR印字+例外） |
 | `src/internal/codegen/llvm/jit/jit_engine.cpp:102-180` | JIT側 `optimizeModule()`（LLVMバージョン分岐・detectHost TargetMachine） |
-| `src/internal/codegen/llvm/jit/jit_engine.cpp:205-238` | JIT側verify・CM_DUMP_IR・bounds計装 |
+| `src/internal/codegen/llvm/jit/jit_engine.cpp:212-245` | JIT側verify・CM_DUMP_IR・bounds計装 |
 | `src/internal/codegen/llvm/native/target.cpp:94-146` | Cmレベル→`CodeGenOptLevel` 写像とTargetMachine生成 |
 | `src/internal/codegen/llvm/optimizations/recursion_limiter.hpp` | 再帰検出とNoInline/OptimizeNone前置・インライン閾値 |
 | `src/internal/codegen/llvm/optimizations/pass_limiter.hpp` | IR複雑度の情報収集（暗黙ダウングレードなし） |

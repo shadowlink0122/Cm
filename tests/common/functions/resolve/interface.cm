@@ -1,0 +1,30 @@
+// 同じインターフェースのメソッドの名前が「別のメソッド名_」で始まっても、vtableのそれぞれの枠に名前の一致する実装が入ること
+// vtableへ入れる実装関数を名前の前方一致で探すと、size()の枠にsize_all()が入っていた
+import std::io::println;
+
+interface Shape {
+    int size(int k);
+    int size_all(int k);
+}
+
+struct Box {
+    int n;
+}
+
+impl Box for Shape {
+    int size(int k) { return self.n + k; }
+    int size_all(int k) { return self.n * 100 + k; }
+}
+
+int total(Shape s) {
+    return s.size(1) + s.size_all(1);
+}
+
+int main() {
+    Box b = Box{n: 3};
+    Shape s = b;
+    println("s.size(1) = {s.size(1)}");
+    println("s.size_all(1) = {s.size_all(1)}");
+    println("total(b) = {total(b)}");
+    return 0;
+}

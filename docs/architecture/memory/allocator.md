@@ -64,7 +64,7 @@ reset_allocator();  // 既定（libc委譲）へ戻す
 - native: `findRuntimeLibrary`（`src/internal/codegen/llvm/native/codegen.cpp:1270`）が`CM_RUNTIME_PATH`（ビルド埋め込み）→`~/.cm/lib/cm_runtime.o`（make install）→相対パスの順に`cm_runtime.o`を探し、生成オブジェクトとともにリンクする
 
 つまりnative/jitは同一のランタイムソース・同一の既定アロケータ（libc委譲）を共有し、確保・解放の挙動が分裂しない。
-なお、名前に`alloc`/`dealloc`/`reallocate`を含むCm関数にはLLVM関数属性`NoInline`が付与され（`src/internal/codegen/llvm/core/translate/signature.cpp:350`）、カスタムアロケータ関数が最適化でインライン展開後に消えて関数ポインタ登録が壊れることを防ぐ。
+なお、名前に`alloc`/`dealloc`/`reallocate`を含むCm関数にはLLVM関数属性`NoInline`が付与され（`src/internal/codegen/llvm/core/translate/signature.cpp:191`〜`:194`）、カスタムアロケータ関数が最適化でインライン展開後に消えて関数ポインタ登録が壊れることを防ぐ。
 
 ### 他バックエンドとの境界
 

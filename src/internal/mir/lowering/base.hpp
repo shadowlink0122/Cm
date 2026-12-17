@@ -11,10 +11,26 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 #include <vector>
 
 namespace cm::mir {
+
+// グローバル変数の初期化子の扱い（出力先ごとの違い）。
+// ドライバが出力先から決めてMIR loweringへ渡す（既定はホストのネイティブ実行と同じ）
+struct GlobalInitPolicy {
+    // 定数だけで決まる初期化子を静的な初期値（MirGlobalVar::static_init）へ評価するか。
+    // データ領域の初期値を出力できるLLVM系の出力先だけが行い、JSとSVは行わない
+    bool static_data = true;
+    // 実行時にしか決まらない初期化子を初期化関数（kGlobalInitFunction）で評価するか（SVはハードウェア記述のため合成しない）
+    bool runtime_function = true;
+    // 初期化関数を先頭で呼び出す入口の関数の名前（#[test]関数は常に入口として扱う）
+    std::string entry_function = "main";
+    // 入口の関数が無いとき、実行時の初期化子をコンパイルエラーにするか。
+    // OSの無い出力先は入口の関数を呼ぶブートコードを利用者が書くため、初期化子を黙って実行しないままにしない
+    bool require_entry = false;
+};
 
 // ============================================================
 // MIR Lowering 基底クラス
@@ -78,12 +94,22 @@ class MirLoweringBase {
     std::vector<Diagnostic> mir_diagnostics_;
     std::vector<Diagnostic>* shared_diagnostics_ = nullptr;
 
+    // グローバル変数の初期化子の扱い（出力先ごとの違い）
+    GlobalInitPolicy global_init_policy_;
+    // 実行時の初期化関数（kGlobalInitFunction）を合成し、入口の関数から呼び出すか（evaluate_global_initsが決める）
+    bool global_init_function_needed_ = false;
+
    public:
     MirLoweringBase() = default;
     virtual ~MirLoweringBase() = default;
 
     // モジュール範囲情報を設定（ソースファイルベースの分割用）
     void set_module_ranges(const std::vector<cm::ModuleRange>* ranges) { module_ranges_ = ranges; }
+
+    // グローバル変数の初期化子の扱いを設定する（lowerの前に呼ぶ）
+    void set_global_init_policy(GlobalInitPolicy policy) {
+        global_init_policy_ = std::move(policy);
+    }
 
     // 診断ベクタを共有（MirLoweringのctorでexpr/stmt loweringへ配線する）
     void set_shared_diagnostics(std::vector<Diagnostic>* diags) { shared_diagnostics_ = diags; }
@@ -157,6 +183,10 @@ class MirLoweringBase {
 
     // ソースファイルパスの解決（module_rangesから）
     std::string resolve_source_file(uint32_t offset) const;
+
+    // グローバル変数の初期化子のうち定数だけで決まるものを静的な初期値へ評価し、実行時の初期化関数の要否を決める（実装は global/static.cpp）。
+    // 構造体・typedef・enumの登録後、関数のloweringより前に呼ぶ
+    void evaluate_global_inits();
 
    private:
     // グローバルconst用のコンパイル時定数評価

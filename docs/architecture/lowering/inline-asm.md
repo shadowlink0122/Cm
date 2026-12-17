@@ -145,7 +145,7 @@ export ulong read_byte(ulong addr) {
 | Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:88`, `lowering/monomorphization_utils.cpp:107` |
 | LLVM `InlineAsm` 変換本体 | `src/internal/codegen/llvm/core/statement/asm.cpp` |
 | プロローグ無しの関数の判定と変換 | `src/internal/codegen/llvm/core/translate/signature.cpp`, `translate/naked.cpp` |
-| `__asm__` が書き込む仮引数とメモリのオペランドの仮引数のallocaへの退避 | `src/internal/codegen/llvm/core/translate/function.cpp:149-168` |
+| `__asm__` が書き込む仮引数とメモリのオペランドの仮引数のallocaへの退避 | `src/internal/codegen/llvm/core/translate/function.cpp:183-202` |
 | 変換ディスパッチ（`MirStatement::Asm` ケース） | `src/internal/codegen/llvm/core/statement.cpp:59` |
 | ランタイム補助関数（`cm_asm_*`） | `src/internal/codegen/llvm/native/runtime/asm.c`（`runtime.c` 経由で `cm_runtime.o` に含まれる） |
 | jit実行エンジン（同一IRをLLJITで実行、AsmParser初期化） | `src/internal/codegen/llvm/jit/jit_engine.cpp:41-42,198` |
@@ -187,5 +187,5 @@ LLJITがホストトリプル向けに機械語化する際にasm文字列をア
 - [LLJITエンジン](../codegen-jit/lljit-engine.md) — jit実行の初期化とシンボル解決
 - [コンパイルパイプライン全体像](../pipeline/overview.md)
 - [インラインアセンブリのオペランド解決とプロローグ無し関数の引数レジスタ](../../design/v0.18.0/inline-asm-operands-and-naked.md) — 本書の命令列の解析・プロローグ無しの関数の設計判断
-- [言語仕様 10.19節](../../design/CANONICAL_SPEC.md) — オペランドの名前の解決・オペランドが渡す値・プロローグ無しの関数の言語仕様としての規則
+- [言語仕様 10.20節](../../design/CANONICAL_SPEC.md) — オペランドの名前の解決・オペランドが渡す値・プロローグ無しの関数の言語仕様としての規則
 - チュートリアル: `docs/tutorials/ja/advanced/inline-asm.md`

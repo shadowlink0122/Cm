@@ -9,6 +9,9 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace cm;
 
@@ -911,6 +914,64 @@ TEST_F(MirLoweringTest, ClosureCaptureAggregateIsBorrowedNotDestroyed) {
 }
 
 // ============================================================
+// ポインタ演算の結果型
+// ============================================================
+// MIRの二項演算の結果型は型検査（infer_binary）と同じ規則で決める。
+// 従来は整数の昇格規則で決め直しており、long・ulongを足した結果と整数を左に書いた結果が整数型、ポインタどうしの差がポインタ型になって、コード生成が要素の大きさを掛けず、差も要素数へ割らなかった
+namespace {
+// 関数内の最初の二項演算（指定した演算子）の結果型を返す
+hir::TypePtr first_binary_result_type(const mir::MirFunction& func, mir::MirBinaryOp op) {
+    for (const auto& block : func.basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (!stmt || stmt->kind != mir::MirStatement::Assign) {
+                continue;
+            }
+            const auto* ad = std::get_if<mir::MirStatement::AssignData>(&stmt->data);
+            if (!ad || !ad->rvalue || ad->rvalue->kind != mir::MirRvalue::BinaryOp) {
+                continue;
+            }
+            const auto& bin = std::get<mir::MirRvalue::BinaryOpData>(ad->rvalue->data);
+            if (bin.op == op) {
+                return bin.result_type;
+            }
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+TEST_F(MirLoweringTest, PointerArithmeticResultTypeMatchesTypeChecker) {
+    auto mir = check_and_lower_case("pointer-arith/result-type");
+
+    // ポインタ ± 整数と整数 + ポインタは、整数の型に関係なく long* になる
+    const std::vector<std::pair<std::string, mir::MirBinaryOp>> pointer_results = {
+        {"add_int", mir::MirBinaryOp::Add},      {"add_long", mir::MirBinaryOp::Add},
+        {"add_ulong", mir::MirBinaryOp::Add},    {"sub_long", mir::MirBinaryOp::Sub},
+        {"add_left_int", mir::MirBinaryOp::Add}, {"add_left_ulong", mir::MirBinaryOp::Add},
+    };
+    for (const auto& [name, op] : pointer_results) {
+        const auto* func = find_function(*mir, name);
+        ASSERT_NE(func, nullptr) << name;
+        auto result_type = first_binary_result_type(*func, op);
+        ASSERT_NE(result_type, nullptr) << name;
+        EXPECT_EQ(result_type->kind, hir::TypeKind::Pointer)
+            << name << " の結果型がポインタではありません";
+        ASSERT_NE(result_type->element_type, nullptr) << name;
+        EXPECT_EQ(result_type->element_type->kind, hir::TypeKind::Long) << name;
+    }
+
+    // ポインタどうしの差は要素数の差（long）になる
+    const auto* distance = find_function(*mir, "distance");
+    ASSERT_NE(distance, nullptr);
+    auto diff_type = first_binary_result_type(*distance, mir::MirBinaryOp::Sub);
+    ASSERT_NE(diff_type, nullptr);
+    EXPECT_EQ(diff_type->kind, hir::TypeKind::Long);
+}
+
+// ============================================================
 // 構造体リテラルの未知フィールドの防御
 // ============================================================
 // 定義に無いフィールド名は格納先を名前から引けないため、仮の位置（先頭フィールド）へ書かずにエラー診断として報告する。
@@ -962,4 +1023,128 @@ TEST_F(MirLoweringTest, StructLiteralUnknownFieldDoesNotOverwriteFirstField) {
     EXPECT_EQ(stores_by_field[0], 1)
         << "先頭フィールドxへの格納が未知フィールドの分だけ増えています";
     EXPECT_EQ(stores_by_field[1], 1);
+}
+
+// ============================================================
+// 単相化でのインラインasmの複製
+// ============================================================
+namespace {
+// 関数の全ての基本ブロックからasm文を集める
+std::vector<const mir::MirStatement*> collect_asm_statements(const mir::MirFunction& func) {
+    std::vector<const mir::MirStatement*> result;
+    for (const auto& block : func.basic_blocks) {
+        if (!block) {
+            continue;
+        }
+        for (const auto& stmt : block->statements) {
+            if (stmt && stmt->kind == mir::MirStatement::Asm) {
+                result.push_back(stmt.get());
+            }
+        }
+    }
+    return result;
+}
+}  // namespace
+
+TEST_F(MirLoweringTest, MonomorphizationKeepsInlineAsm) {
+    // 単相化の全ての経路で、特殊化した関数にasm文が命令列・オペランド・最適化禁止フラグごと複製される
+    // （複製でNopに置き換えると、ジェネリック関数の原本は単相化の後に削除されるためasmがどこにも残らない）
+    auto mir = check_and_lower_case("mono/asm");
+
+    struct Expected {
+        const char* function;
+        const char* code;
+        const char* constraint;
+        const char* operand_name;
+        bool in_must;
+    };
+    const Expected cases[] = {
+        // 比較の基準となるジェネリックでない関数
+        {"answer_plain", "plain $0", "=r", "r", false},
+        // ジェネリック関数の型引数ごとの特殊化
+        {"answer_generic__int", "generic $0", "=r", "r", false},
+        {"answer_generic__string", "generic $0", "=r", "r", false},
+        // ジェネリック関数から呼ばれ、単相化の2回目以降の反復で特殊化される関数
+        {"answer_chain__double", "chain $0", "=r", "r", false},
+        {"answer_generic__double", "generic $0", "=r", "r", false},
+        // 型パラメータの型を持つオペランド
+        {"twice__int", "twice $0", "+r", "v", false},
+        {"twice__long", "twice $0", "+r", "v", false},
+        // must{} の中のasm
+        {"guarded__bool", "guarded $0", "=r", "r", true},
+        // ジェネリック構造体のコンストラクタ、デストラクタ、メソッド
+        {"Box__int__ctor", "ctor $0", "=r", "r", false},
+        {"Box__int__dtor", "dtor $0", "=r", "r", false},
+        {"Box__int__method", "method $0", "=r", "r", false},
+        // ジェネリック構造体へのインターフェースと演算子の実装
+        {"Box__int__answer", "iface $0", "=r", "r", false},
+        {"Box__int__op_eq", "op_eq $0", "=r", "r", false},
+    };
+    for (const auto& expected : cases) {
+        SCOPED_TRACE(expected.function);
+        const auto* func = find_function(*mir, expected.function);
+        ASSERT_NE(func, nullptr);
+        const auto asm_stmts = collect_asm_statements(*func);
+        ASSERT_EQ(asm_stmts.size(), 1u) << "asm文が関数に残っていません";
+        const auto* stmt = asm_stmts[0];
+        EXPECT_EQ(stmt->no_opt, expected.in_must);
+        const auto* data = std::get_if<mir::MirStatement::AsmData>(&stmt->data);
+        ASSERT_NE(data, nullptr);
+        EXPECT_EQ(data->code, expected.code);
+        EXPECT_TRUE(data->is_must);
+        ASSERT_EQ(data->operands.size(), 1u);
+        const auto& operand = data->operands[0];
+        EXPECT_EQ(operand.constraint, expected.constraint);
+        EXPECT_FALSE(operand.is_constant);
+        // オペランドは特殊化した関数自身のローカル変数を指す
+        ASSERT_LT(operand.local_id, func->locals.size());
+        EXPECT_EQ(func->locals[operand.local_id].name, expected.operand_name);
+    }
+
+    // 型パラメータの型を持つオペランドは、特殊化した関数では型引数の型のローカル変数を指す
+    const std::pair<const char*, hir::TypeKind> typed_operands[] = {
+        {"twice__int", hir::TypeKind::Int},
+        {"twice__long", hir::TypeKind::Long},
+    };
+    for (const auto& [name, kind] : typed_operands) {
+        SCOPED_TRACE(name);
+        const auto* func = find_function(*mir, name);
+        ASSERT_NE(func, nullptr);
+        const auto asm_stmts = collect_asm_statements(*func);
+        ASSERT_EQ(asm_stmts.size(), 1u);
+        const auto& data = std::get<mir::MirStatement::AsmData>(asm_stmts[0]->data);
+        ASSERT_EQ(data.operands.size(), 1u);
+        ASSERT_LT(data.operands[0].local_id, func->locals.size());
+        const auto& local = func->locals[data.operands[0].local_id];
+        ASSERT_NE(local.type, nullptr);
+        EXPECT_EQ(local.type->kind, kind);
+    }
+}
+
+TEST_F(MirLoweringTest, MonomorphizationKeepsMustFlag) {
+    // must{} の中の代入の最適化禁止フラグ（no_opt）も特殊化した関数へ引き継がれる
+    // （落とすと特殊化した関数でだけ must{} の中の代入がDSEや定数伝播で消える）
+    auto mir = check_and_lower_case("mono/must");
+
+    const auto count_no_opt = [](const mir::MirFunction& func) {
+        int count = 0;
+        for (const auto& block : func.basic_blocks) {
+            if (!block) {
+                continue;
+            }
+            for (const auto& stmt : block->statements) {
+                if (stmt && stmt->no_opt) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    const auto* plain = find_function(*mir, "keep_plain");
+    ASSERT_NE(plain, nullptr);
+    const auto* specialized = find_function(*mir, "keep_generic__int");
+    ASSERT_NE(specialized, nullptr);
+    // must{} の中には代入が2つあるため、基準の関数にも最適化禁止の文が2つ以上ある
+    EXPECT_GE(count_no_opt(*plain), 2);
+    EXPECT_EQ(count_no_opt(*specialized), count_no_opt(*plain));
 }

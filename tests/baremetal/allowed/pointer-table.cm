@@ -1,0 +1,49 @@
+// ベアメタル正常テスト: ポインタの表とアドレス・オフセットの計算
+// void** の添字でコンパイラが異常終了せず、ulong・utinyの変位、整数を左に書いた加算、ポインタどうしの差、仮引数のアドレスがコンパイルできることを確かめる
+
+// ハンドラの表を void** の添字でたどる
+void* handler_at(void** table, int index) {
+    return table[index];
+}
+
+// ulongのオフセットでレジスタ領域を進める
+ulong* register_at(ulong* base, ulong offset) {
+    return base + offset;
+}
+
+// バイト値の添字で変換表を引く
+utiny translate(utiny* table, utiny code) {
+    return table[code];
+}
+
+long count_between(ulong* first, ulong* last) {
+    return last - first;
+}
+
+ulong read_value(ulong* p) {
+    return *p;
+}
+
+// 値渡しの仮引数のアドレスを渡す
+ulong pass_address(ulong value) {
+    return read_value(&value);
+}
+
+int main() {
+    ulong[4] regs = [1, 2, 3, 4];
+    ulong* base = &regs[0];
+    void*[2] handlers = [base as void*, &regs[1] as void*];
+    void* h = handler_at(&handlers[0], 1);
+    ulong* r = register_at(base, 2);
+    int k = 1;
+    ulong* left = k + base;
+    utiny[256] table;
+    table[200] = 7;
+    const utiny t = translate(&table[0], 200);
+    const long n = count_between(base, &regs[3]);
+    const ulong v = pass_address(*r);
+    if (h == (&regs[1] as void*) && *left == 2 && t == 7 && n == 3 && v == 3) {
+        return 0;
+    }
+    return 1;
+}

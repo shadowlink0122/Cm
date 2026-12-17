@@ -1,0 +1,32 @@
+// ベアメタル正常テスト: isize・usizeの演算、ジェネリック構造体、条件が定数の三項演算子の初期化子
+// mainの無いカーネル（ブートコードがkmainを呼ぶ）でも、定数どうしの演算で決まる初期化子はデータ領域の初期値になる
+
+struct Region {
+    usize start;
+    usize size;
+}
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef PagePair = Pair<usize>;
+
+const usize PAGE = 4096;
+const isize OFF = -8;
+const int K = 3;
+
+Region g_region = Region { start: PAGE, size: PAGE * 4 };
+usize[3] g_pages = [PAGE * 2, (64 as usize) * 1024, PAGE << 20];
+isize[2] g_offsets = [OFF * 2, OFF >> 1];
+PagePair g_pair = PagePair { first: PAGE, second: PAGE * 256 };
+usize[2] g_pick = K > 2 ? [PAGE, PAGE * 2] : [0 as usize, 0 as usize];
+bool g_ready = PAGE > 1024 && OFF < 0;
+
+export void kmain() {
+    g_region.size = g_region.size + g_pages[1] + g_pair.second + g_pick[1];
+    if (g_ready) {
+        g_offsets[0] = g_offsets[1];
+    }
+}
