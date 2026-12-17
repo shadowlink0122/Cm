@@ -1,0 +1,34 @@
+// 関数の外のインターフェース値をselfへ写すメソッドを、グローバル変数を受け手にして呼ぶ（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+impl Box {
+    void pull() {
+        Box* p = g_addr as Box*;
+        self.sh = p->sh;
+    }
+}
+
+Box g_box = Box{sh: Sq{s: 1}};
+long g_addr = 0;
+
+void share(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    g_addr = &local as long;
+    g_box.pull();  // <- 検出位置
+}
+
+int main() {
+    share(7);
+    return g_box.sh.area() as int;
+}

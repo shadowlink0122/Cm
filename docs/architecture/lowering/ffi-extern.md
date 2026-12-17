@@ -71,7 +71,7 @@ Cm型とC型の対応はLLVM型変換 `convertType`（`src/internal/codegen/llvm
 ### MIR lowering: 空関数化と素の名前
 
 `MirLowering::lower_functions`（`src/internal/mir/lowering/auto_impl.cpp:890-937`）は事前パスで `HirExternBlock` 内の関数も関数マップへ登録し（`auto_impl.cpp:896-899`）、本パスでブロックを展開して各関数を個別の `MirFunction` にし、`package_name` を引き継ぐ（`auto_impl.cpp:926-937`）。
-`lower_function`（`src/internal/mir/lowering/impl.cpp:150-202`）は `is_extern`/`is_variadic` を `MirFunction`（`src/internal/mir/nodes.hpp:439-441`）へ設定し、extern関数については引数ローカルの記録だけで基本ブロックを一切作らずに早期returnする（`impl.cpp:191-202`）。
+`lower_function`（`src/internal/mir/lowering/impl.cpp:150-202`）は `is_extern`/`is_variadic` を `MirFunction`（`src/internal/mir/nodes.hpp:443-445`）へ設定し、extern関数については引数ローカルの記録だけで基本ブロックを一切作らずに早期returnする（`impl.cpp:191-202`）。
 
 extern関数はシンボル名がCライブラリ側の名前と厳密に一致しなければならない。
 Cmの関数名はマングリングせずにそのままLLVMのシンボル名になるため、`open` や `pthread_mutex_lock` も素の名前でLLVMモジュールに現れる。

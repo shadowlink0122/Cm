@@ -11,8 +11,8 @@ native/jitバックエンドの最適化はMIRパスパイプラインとLLVM Pa
 
 | 観測手段 | 出力内容 | 実装箇所 |
 |---|---|---|
-| `--mir` | MIR最適化前のMIR | `src/cmd/cm/build.cpp:465-468` |
-| `--mir-opt` | MIR最適化後のMIR | `src/cmd/cm/build.cpp:547-552` |
+| `--mir` | MIR最適化前のMIR | `src/cmd/cm/build.cpp:484-487` |
+| `--mir-opt` | MIR最適化後のMIR | `src/cmd/cm/build.cpp:566-571` |
 | `CM_DUMP_IR=1`（compile） | LLVM最適化前のIR（MIR→LLVM変換直後）をstderrへ | `src/internal/codegen/llvm/native/codegen.cpp:67-72` |
 | `CM_DUMP_IR=2`（compile） | LLVM最適化後のIRをstderrへ | `src/internal/codegen/llvm/native/codegen.cpp:91-96` |
 | `--lir-opt`（compile） | LLVM最適化後のIRをstdoutへ | `src/cmd/cm/backend/llvm.cpp:201-207` |
@@ -25,8 +25,8 @@ O3はMIR段で最大7回の固定点反復（O1は3回・O2は5回、`manager.cp
 ## O0の生成過程
 
 MIR段では最適化パスが1つも走らないが、正当性のための処理だけはレベル非依存で実行される。
-文字列再代入時の旧バッファ解放（`StringReassignFree`）は最適化ではなくメモリ健全性のパスなので、ドライバがO0でも直接実行する（`build.cpp:503-511`）。
-`compile` 時はさらに関数単位DCEとプログラム単位DCE（未使用の自動生成関数の削除）がレベル非依存で走る（`build.cpp:528-544`。`run` はインターフェースの動的ディスパッチがあるためスキップ）。
+文字列再代入時の旧バッファ解放（`StringReassignFree`）は最適化ではなくメモリ健全性のパスなので、ドライバがO0でも直接実行する（`build.cpp:522-530`）。
+`compile` 時はさらに関数単位DCEとプログラム単位DCE（未使用の自動生成関数の削除）がレベル非依存で走る（`build.cpp:547-563`。`run` はインターフェースの動的ディスパッチがあるためスキップ）。
 
 LLVM段は `optimize()` が即returnするためPassBuilderのパイプラインは構築すらされず、MIR→LLVM変換器（[MIR→LLVM IR変換](mir-to-llvm.md)）の出力がそのまま命令選択に渡る。
 生成IRの特徴は変換器の機械的な方針をそのまま反映する。
@@ -171,7 +171,7 @@ O3は計算の定数化と呼び出し除去でホットパスを縮める一方
 | `-O<n>` のパース・範囲検証 | `src/cmd/cm/options.cpp:201-210` |
 | 既定レベルO3の定義 | `src/cmd/cm/options.hpp:30` |
 | `.cmconfig.yml` `compile: optimization:` の適用 | `src/cmd/cm/main.cpp:58-60`（読み込みは `src/internal/lint/config.cpp`） |
-| MIR最適化の起動ゲートとO0健全性パス | `src/cmd/cm/build.cpp:479-511` |
+| MIR最適化の起動ゲートとO0健全性パス | `src/cmd/cm/build.cpp:498-530` |
 | レベル別パス構成と反復回数 | `src/internal/mir/passes/core/manager.cpp:25-77,90-123` |
 | native LLVM最適化（O0即return含む） | `src/internal/codegen/llvm/native/codegen.cpp:759-922` |
 | インライン閾値のレベル別前置 | `src/internal/codegen/llvm/optimizations/recursion_limiter.hpp:153-163` |
@@ -181,7 +181,7 @@ O3は計算の定数化と呼び出し除去でホットパスを縮める一方
 ## 落とし穴とケア
 
 - **`CM_DUMP_IR=1` はO0相当のIRではない**: このダンプはMIR→LLVM変換直後だが、O3指定時はMIR最適化が済んだ後のMIRから変換されている。MIR段とLLVM段の寄与を切り分けるには `--mir`/`--mir-opt` の対と `CM_DUMP_IR=1`/`2` の対を組み合わせて4点で観測する。
-- **`-O0 --mir-opt` は観測がパイプラインを変える**: `--mir-opt` 指定は最適化ゲート（`build.cpp:479`）を通す側に倒すため、O0で本来ドライバが直接実行する `StringReassignFree` 健全性パスが走らなくなる。O0の真の生成過程を観測するなら `--mir` と `CM_DUMP_IR` を使う。
+- **`-O0 --mir-opt` は観測がパイプラインを変える**: `--mir-opt` 指定は最適化ゲート（`build.cpp:498`）を通す側に倒すため、O0で本来ドライバが直接実行する `StringReassignFree` 健全性パスが走らなくなる。O0の真の生成過程を観測するなら `--mir` と `CM_DUMP_IR` を使う。
 - **`--emit-llvm` はnative経路で未配線**: `opts.emit_llvm` はパースされるが参照箇所がなく（`options.cpp:140`）、IRの取得手段は `--lir-opt` と `CM_DUMP_IR` である。
 - **インライン化の差分をMIRに帰属させない**: MIRの `FunctionInlining` は実質休眠であり、O0/O3間の呼び出し消失はすべてLLVMインライナの効果である。
 - **O3のダンプに現れる `noinline` 属性**: 50命令超の関数には `RecursionLimiter` がO3で `NoInline` を付与するため、O2より大きい関数のインライン化がむしろ抑止される逆転がある。ダンプ中の見慣れない属性はパイプライン前置処理の痕跡であり、詳細は[LLVM最適化の構成](llvm-optimization.md)を参照。

@@ -1,0 +1,27 @@
+// ヒープの無い出力先で、オブジェクトをグローバル変数に置き、使う関数の中でそのアドレスからインターフェースのポインタを作る書き方はコンパイルできる
+// 値への変換を関数の外へ持ち出すエラーの書き換え先として案内している形で、ポインタを通した変更は元のオブジェクトへ反映される
+interface Shape {
+    long area();
+    void grow(long d);
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+    void grow(long d) { self.s = self.s + d; }
+}
+
+Sq g_sq = Sq{s: 2};
+
+void tick() {
+    Shape* p = &g_sq;
+    p->grow(1);
+}
+
+int main() {
+    tick();
+    tick();
+    Shape* p = &g_sq;
+    return p->area() as int;
+}

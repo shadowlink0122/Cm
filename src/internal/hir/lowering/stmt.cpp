@@ -13,7 +13,17 @@
 namespace cm::hir {
 
 // 文の変換
+// 位置を持たない文へASTの文の位置を写す（MIR段階の診断が元の文を指せるようにする）
 HirStmtPtr HirLowering::lower_stmt(ast::Stmt& stmt) {
+    HirStmtPtr result = lower_stmt_kind(stmt);
+    if (result && result->span.is_empty()) {
+        result->span = stmt.span;
+    }
+    return result;
+}
+
+// 文の種類ごとの変換
+HirStmtPtr HirLowering::lower_stmt_kind(ast::Stmt& stmt) {
     if (auto* let = stmt.as<ast::LetStmt>()) {
         return lower_let(*let);
     } else if (auto* ret = stmt.as<ast::ReturnStmt>()) {

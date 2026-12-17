@@ -93,6 +93,12 @@ class LoweringContext {
     // must{}ブロック内かどうか（最適化禁止フラグ）
     bool in_must_block = false;
 
+    // lowering中の文の位置。位置を持たずに追加したMIRの文・終端命令へ写し、MIR段階の診断が元の文を指せるようにする
+    Span current_span{};
+
+    // グローバル変数の初期化子のlowering中か。値からインターフェースへの変換の複製先を静的領域にする（初期化子は1度だけ評価される）
+    bool in_global_initializer = false;
+
     // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ）
     bool in_exit_cleanup = false;
 
