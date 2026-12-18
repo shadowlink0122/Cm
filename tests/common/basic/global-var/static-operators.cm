@@ -1,0 +1,75 @@
+// 定数どうしの演算（isize・usize・ufloat・udouble・char・bool）、ジェネリック構造体（typedef経由）、集約を選ぶ三項演算子を初期化子に持つグローバル変数
+// これらはデータ領域の初期値になり、値は同じ式を実行時に評価した場合と同じになる
+import std::io::println;
+
+struct Region {
+    usize start;
+    usize size;
+}
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef IntPair = Pair<int>;
+typedef WidePair = Pair<ulong>;
+
+const usize PAGE = 4096;
+const isize OFF = -8;
+const usize KIB = (64 as usize) * 1024;
+const ufloat SCALE = 1.5;
+const IntPair ORIGIN = IntPair { first: 1, second: 2 };
+const int K = 3;
+
+Region g_region = Region { start: PAGE, size: PAGE * 4 };
+usize[2] g_pages = [PAGE * 2, KIB + PAGE];
+isize[3] g_offsets = [OFF * 2, OFF / 3, OFF >> 1];
+// 左辺がintの演算は結果がintになり、usizeの要素へ符号拡張して格納する
+usize[3] g_left_int = [2 * PAGE, 3 + PAGE, 1 - PAGE];
+usize[2] g_shift = [PAGE << 20, PAGE >> 3];
+bool[2] g_size_cmp = [PAGE > 4000, OFF < 0];
+isize[2] g_unary = [-(PAGE as isize), ~OFF];
+ufloat[2] g_ufloat = [SCALE * 2.0, SCALE / 3.0];
+udouble g_udouble = (0.25 as udouble) + (0.5 as udouble);
+IntPair g_pair = IntPair { first: 3, second: -4 };
+IntPair g_pair_copy = ORIGIN;
+WidePair g_wide = WidePair { first: 0xFFFFFFFF as ulong, second: 1 as ulong };
+// 省いたフィールドはゼロ
+IntPair[2] g_pairs = [IntPair { second: 6 }, ORIGIN];
+int[2] g_pick = K > 2 ? [1, 2] : [3, 4];
+IntPair g_pick_pair = K > 5 ? ORIGIN : IntPair { first: 7, second: 8 };
+bool[4] g_compare = ['a' < 'b', 'z' == 'z', 'a' > 'b', true != false];
+double g_fmod = 7.5 % 2.0;
+
+int main() {
+    println(g_region.start + g_region.size);
+    println(g_pages[0]);
+    println(g_pages[1]);
+    println(g_offsets[0] + g_offsets[1] + g_offsets[2]);
+    println(g_left_int[0] + g_left_int[1]);
+    println(g_left_int[2]);
+    println(g_shift[0]);
+    println(g_shift[1]);
+    println(g_size_cmp[0] && g_size_cmp[1]);
+    println(g_unary[0]);
+    println(g_unary[1]);
+    println("{g_ufloat[0]} {g_ufloat[1]} {g_udouble}");
+    println(g_pair.first + g_pair.second);
+    println(g_pair_copy.second);
+    println(g_wide.first + g_wide.second);
+    println(g_pairs[0].first);
+    println(g_pairs[0].second + g_pairs[1].first);
+    println(g_pick[1]);
+    println(g_pick_pair.first);
+    println(g_compare[0]);
+    println(g_compare[2]);
+    println(g_compare[3]);
+    println(g_fmod);
+
+    // 静的な初期値を持つ変数も書き換えられる（複製元のconstは変わらない）
+    g_pair_copy.second = 20;
+    println(g_pair_copy.second);
+    println(ORIGIN.second);
+    return 0;
+}

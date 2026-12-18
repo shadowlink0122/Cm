@@ -97,4 +97,4 @@ wasmtime program.wasm
 ---
 
 <!-- nav -->
-← 前: [UEFIベアメタル開発チュートリアル](../native/uefi.html) ｜ [目次](../index.html) ｜ 次: [CmからJavaScriptへのコンパイル](../js/index.html) →
+← 前: [ベアメタル開発チュートリアル](../native/baremetal.html) ｜ [目次](../index.html) ｜ 次: [CmからJavaScriptへのコンパイル](../js/index.html) →

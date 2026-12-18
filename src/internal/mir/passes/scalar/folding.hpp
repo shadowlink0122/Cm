@@ -22,6 +22,10 @@ class ConstantFolding : public OptimizationPass {
 
     bool run(MirFunction& func) override;
 
+    // 定数の単項演算の評価（実行時のコード生成と同じ意味論）。
+    // MIR loweringがグローバル変数の初期化子を静的な初期値へ評価するときも同じ規則を使うため公開する
+    static std::optional<MirConstant> eval_unary_op(MirUnaryOp op, const MirConstant& operand);
+
    private:
     // 複数回代入される変数を検出
 
@@ -40,7 +44,6 @@ class ConstantFolding : public OptimizationPass {
     std::optional<MirConstant> eval_binary_op(MirBinaryOp op, const MirConstant& lhs,
                                               const MirConstant& rhs,
                                               const hir::TypePtr& result_type = nullptr);
-    std::optional<MirConstant> eval_unary_op(MirUnaryOp op, const MirConstant& operand);
     std::optional<MirConstant> eval_cast(const MirConstant& operand,
                                          const hir::TypePtr& target_type);
 

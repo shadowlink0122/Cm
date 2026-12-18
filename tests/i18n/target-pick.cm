@@ -1,0 +1,19 @@
+//! platform: baremetal-x86
+// --target=bm-x86 は baremetal-x86 と同じターゲットとして //! platform: に一致し（#807）、同じ #[target(...)] の宣言を選ぶ（#828）
+extern "C" void picked_native();
+extern "C" void picked_baremetal();
+extern "C" void picked_uefi();
+
+#[target(native)]
+void pick() { picked_native(); }
+
+#[target(bm)]
+void pick() { picked_baremetal(); }
+
+#[target(uefi)]
+void pick() { picked_uefi(); }
+
+int main() {
+    pick();
+    return 0;
+}

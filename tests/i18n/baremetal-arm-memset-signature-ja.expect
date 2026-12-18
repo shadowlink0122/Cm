@@ -1,0 +1,2 @@
+'_start' が呼ぶ 'memset' の仮引数が合いません
+void* memset(void* dst, int c, uint n)

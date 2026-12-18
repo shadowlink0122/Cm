@@ -1,5 +1,7 @@
 #include "program_dce.hpp"
 
+#include "internal/syntax/ast/typekey.hpp"
+
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -277,6 +279,42 @@ static void collect_struct_names_from_type(const ast::TypePtr& type, std::set<st
     collect_struct_names_from_type(type->return_type, used, worklist);
 }
 
+// グローバル変数の型から、データ領域のレイアウトに要る構造体の名前を集める。
+// 型はtypedef名や型引数付きのジェネリック構造体の形のまま残るため、typedefの実体へたどり、ジェネリック構造体はコード生成が引く特殊化した構造体の名前へ直す
+static void collect_global_struct_names(const MirProgram& program, const hir::TypePtr& type_in,
+                                        std::set<std::string>& used,
+                                        std::queue<std::string>& worklist, int depth) {
+    if (!type_in || depth > 64)
+        return;
+    hir::TypePtr type = type_in;
+    for (int i = 0; i < 64 && type; ++i) {
+        if (type->kind == hir::TypeKind::TypeAlias && type->element_type) {
+            type = type->element_type;
+            continue;
+        }
+        if ((type->kind != hir::TypeKind::Struct && type->kind != hir::TypeKind::TypeAlias) ||
+            !type->type_args.empty())
+            break;
+        auto td = program.typedef_defs.find(type->name);
+        if (td == program.typedef_defs.end() || !td->second)
+            break;
+        type = td->second;
+    }
+    if (!type)
+        return;
+    if (type->kind == hir::TypeKind::Array) {
+        collect_global_struct_names(program, type->element_type, used, worklist, depth + 1);
+        return;
+    }
+    if (type->kind != hir::TypeKind::Struct || type->name.empty())
+        return;
+    const std::string name = type->type_args.empty()
+                                 ? type->name
+                                 : ast::typekey::struct_key_from_tree(type->name, type->type_args);
+    if (used.insert(name).second)
+        worklist.push(name);
+}
+
 void ProgramDeadCodeElimination::collect_used_structs(const MirProgram& program,
                                                       std::set<std::string>& used,
                                                       const std::set<std::string>& used_functions) {
@@ -292,6 +330,13 @@ void ProgramDeadCodeElimination::collect_used_structs(const MirProgram& program,
         for (const auto& local : func->locals) {
             collect_struct_names_from_type(local.type, used, worklist);
         }
+    }
+
+    // グローバル変数の型の構造体も残す。
+    // 定数だけの初期化子はデータ領域の初期値になり、関数の局所変数にその型が現れないことがある（関数の無いプログラムや、ジェネリック構造体の配列など）
+    for (const auto& gv : program.global_vars) {
+        if (gv)
+            collect_global_struct_names(program, gv->type, used, worklist, 0);
     }
 
     // 構造体のフィールドからも収集（再帰的。フィールドのポインタ・配列型の中も辿る）

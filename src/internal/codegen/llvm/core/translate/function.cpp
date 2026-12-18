@@ -63,8 +63,14 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         cm::debug::codegen::log(cm::debug::codegen::Id::LLVMFunction, func.name,
                                 cm::debug::Level::Debug);
 
-        auto funcId = generateFunctionId(func);
-        currentFunction = functions[funcId];
+        // 宣言ループで登録した関数（キーはMIRの関数名）へ本体を生成する
+        // 内部の不整合はlogic_errorで報告する（runtime_errorは下のcatchが無限ループ検出として扱うため）
+        auto declared = functions.find(func.name);
+        if (declared == functions.end() || !declared->second) {
+            throw std::logic_error("function '" + func.name +
+                                   "' was not declared before generating its body");
+        }
+        currentFunction = declared->second;
         currentMIRFunction = &func;
         locals.clear();
         blocks.clear();
@@ -235,9 +241,23 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         // allocaへ退避するパラメータlocalsを事前スキャン
         // MIRで再代入されるパラメータはallocaが必要（cross-block domination回避）
         std::unordered_set<unsigned int> spilledArgLocals;
+        // アドレスを取られる（&x）パラメータ。引数が値そのもの（LLVMの引数の型がMIRの型と一致する）場合に限り、下の束縛でallocaへ退避する。
+        // 退避しないとRefの変換がアドレスを得られず、整数・浮動小数点・boolの&xは何も代入されないまま、ポインタの&pはスロットのアドレスではなくポインタの値そのものになっていた
+        std::unordered_set<unsigned int> addressTakenArgLocals;
         auto isArgLocal = [&](mir::LocalId local) {
             return std::find(func.arg_locals.begin(), func.arg_locals.end(), local) !=
                    func.arg_locals.end();
+        };
+        // ポインタの段数（typedefは実体へ解決して数える）
+        auto pointerDepth = [&](hir::TypePtr type) {
+            int depth = 0;
+            type = resolveTypeAlias(type);
+            while (type && (type->kind == hir::TypeKind::Pointer ||
+                            type->kind == hir::TypeKind::Reference)) {
+                ++depth;
+                type = resolveTypeAlias(type->element_type);
+            }
+            return depth;
         };
         for (size_t bbIdx = 0; bbIdx < func.basic_blocks.size(); ++bbIdx) {
             const auto& bb = func.basic_blocks[bbIdx];
@@ -263,6 +283,20 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                             if (refType && refType->kind == hir::TypeKind::Array &&
                                 !refType->array_size.has_value()) {
                                 spilledArgLocals.insert(static_cast<unsigned int>(refPlace.local));
+                            }
+                            // &x の結果がパラメータの型より1段深いポインタなら、パラメータ自身のアドレスを取る式である。
+                            // 段数が同じ場合（構造体メソッドのselfは型が*Structで、&selfもその値をそのまま使う）は退避しない
+                            hir::TypePtr destType = nullptr;
+                            if (assignData.place.projections.empty() &&
+                                targetLocal < func.locals.size()) {
+                                destType = func.locals[targetLocal].type;
+                            }
+                            const int argDepth = pointerDepth(refType);
+                            const bool takesOwnAddress =
+                                destType ? pointerDepth(destType) == argDepth + 1 : argDepth == 0;
+                            if (refType && takesOwnAddress) {
+                                addressTakenArgLocals.insert(
+                                    static_cast<unsigned int>(refPlace.local));
                             }
                         }
                     }
@@ -328,6 +362,20 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                                 {currentFunction->getArg(0), currentFunction->getArg(1)});
         }
 
+        // パラメータをallocaへ退避するかどうか（再代入される・スライス自体のアドレスを取られる、または値渡しのパラメータのアドレスを取られる）。
+        // LLVMの引数の型がMIRの型と異なる場合（プリミティブimplメソッドのselfは値の型でもポインタで渡される）は、引数がすでに値の在りかを指しているため&xのための退避はしない
+        auto needsArgSpill = [&](mir::LocalId localIdx, const llvm::Argument& arg) {
+            const auto key = static_cast<unsigned int>(localIdx);
+            if (spilledArgLocals.count(key) > 0) {
+                return true;
+            }
+            if (addressTakenArgLocals.count(key) == 0 || localIdx >= func.locals.size()) {
+                return false;
+            }
+            llvm::Type* valueType = convertType(func.locals[localIdx].type);
+            return valueType && valueType == arg.getType();
+        };
+
         // パラメータをローカル変数にマップ
         // sret関数は先頭のLLVM引数が隠し出力ポインタのため、MIR引数の対応をずらす（C14 Phase 4）
         bool useSret = needsSretReturn(func);
@@ -392,8 +440,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         builder->CreateStore(loadedVal, alloca);
                         locals[localIdx] = alloca;
                         allocatedLocals.insert(localIdx);
-                    } else if (spilledArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                        // 再代入される（またはスライス自体のアドレスを取られる）ポインタ引数のみallocaに格納
+                    } else if (needsArgSpill(localIdx, arg)) {
+                        // 再代入される（または自身のアドレスを取られる）ポインタ引数のみallocaに格納
                         auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                             "arg_" + std::to_string(argIdx));
                         builder->CreateStore(&arg, alloca);
@@ -402,8 +450,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     } else {
                         locals[localIdx] = &arg;
                     }
-                } else if (spilledArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                    // 再代入される（またはスライス自体のアドレスを取られる）引数のみallocaに格納
+                } else if (needsArgSpill(localIdx, arg)) {
+                    // 再代入される（または自身のアドレスを取られる）引数のみallocaに格納
                     // cross-block参照時のdomination error回避
                     auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                         "arg_" + std::to_string(argIdx));
@@ -450,7 +498,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         !local.type->array_size.has_value()) {
                         // グローバルスライス変数は関数ごとに作り直さずLLVMグローバルへ写像する
                         // （従来は毎関数cm_slice_newで別実体になり、関数間の変異が失われていた。
-                        // 実体の初期化はmainエントリのMIRで一度だけ行う）
+                        // 実体の初期化は入口の関数から呼ばれる初期化関数（mir::kGlobalInitFunction）で一度だけ行う）
                         if (local.is_global) {
                             auto git = globalVariables.find(local.name);
                             if (git != globalVariables.end()) {

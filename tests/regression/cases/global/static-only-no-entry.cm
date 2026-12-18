@@ -1,0 +1,14 @@
+// mainの無いベアメタルのプログラムでも、定数だけの初期化子しか無ければエラーにならない
+struct Console {
+    ushort* buffer;
+    int column;
+}
+
+int g_column = 0;
+Console g_console = Console { buffer: 0xB8000 as ushort*, column: 2 };
+int* g_column_ptr = &g_column;
+ulong[2] g_ports = [0x3F8 as ulong, 0x2F8 as ulong];
+
+export void kmain() {
+    g_console.column = g_console.column + 1;
+}

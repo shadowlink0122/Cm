@@ -214,6 +214,44 @@ int main() {
 }
 ```
 
+Multiple constructors are distinguished by the number of parameters.
+Constructors that take the same number of parameters and differ only in their types (such as `overload self(long n)` together with `overload self(string s)`) are not supported yet (#422).
+On the targets that generate code with LLVM (`jit`, `native`, `wasm`, `baremetal-*` and `uefi`), compilation stops with the error `functions named 'Value__ctor_1' have different parameter or return types: ...`, and on `js` the result is wrong or the program fails at run time.
+To build a value differently for each type, use static methods with distinct names.
+
+```cm
+struct Value {
+    long number;
+    string text;
+}
+
+impl Value {
+    self() {
+        self.number = 0;
+        self.text = "";
+    }
+
+    overload self(long n) {
+        self.number = n;
+        self.text = "";
+    }
+
+    // overload self(string s) { ... }  // not allowed: same number of parameters as self(long n)
+
+    // Build the value with a static method that has its own name
+    static Value from_text(string s) {
+        return Value{number: 0, text: s};
+    }
+}
+
+int main() {
+    Value a(5);
+    Value b = Value::from_text("hello");
+    println("{a.number} {b.text}");  // 5 hello
+    return 0;
+}
+```
+
 ---
 
 ## Implementing Methods

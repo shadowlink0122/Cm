@@ -8,6 +8,7 @@
 #include "internal/base/diag/emitter.hpp"
 #include "internal/base/i18n.hpp"
 #include "internal/base/source/location.hpp"
+#include "internal/base/target/condition.hpp"
 #include "internal/codegen/sv/codegen.hpp"
 #include "internal/codegen/sv/hierarchy.hpp"
 #include "internal/hir/lowering/lowering.hpp"
@@ -39,8 +40,6 @@
 #include <iostream>
 #include <map>
 #include <optional>
-#include <set>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -65,6 +64,29 @@ std::optional<int> run_protected(const char* stage, Fn&& fn) {
     }
 }
 
+// グローバル変数の初期化子の扱いを出力先から決める（MIR loweringへ渡す）
+mir::GlobalInitPolicy global_init_policy_for(const cli::Options& opts) {
+    mir::GlobalInitPolicy policy;
+    const std::string& target = opts.target;
+    if (target == "sv" || target == "verilog" || target == "systemverilog") {
+        // SVは初期値をSVのコード生成が初期化式から出力し、実行時の初期化関数を持たない
+        policy.static_data = false;
+        policy.runtime_function = false;
+    } else if (target == "js" || target == "web" || target == "ts" || opts.emit_js) {
+        // JSのコード生成はスカラの初期値だけを出力するため、それ以外の初期化子はmainから呼ぶ初期化関数で評価する
+        policy.static_data = false;
+    } else if (target == "uefi") {
+        // UEFIの入口はefi_main（OSが無く、入口が無ければ実行時の初期化子を実行する場所が無い）
+        policy.entry_function = "efi_main";
+        policy.require_entry = true;
+    } else if (target == "baremetal-arm" || target == "bm" || target == "baremetal-x86" ||
+               target == "bm-x86") {
+        // ベアメタルの入口はmain（ブートコードがmain以外の関数から始めるプログラムは、実行時の初期化子をエラーにする）
+        policy.require_entry = true;
+    }
+    return policy;
+}
+
 }  // namespace
 
 int run_build(cli::Options& opts, const char* argv0) {
@@ -77,6 +99,11 @@ int run_build(cli::Options& opts, const char* argv0) {
         } else {
             std::cerr << i18n::msg(i18n::MsgId::CliNoInputFileSpecified);
         }
+        return 1;
+    }
+
+    // --emit-linker-script の組み合わせの誤りは、コンパイルを始める前に報告する（オブジェクトだけが書き出されて失敗するのを避ける）
+    if (resolve_linker_script_template(opts) != kExitSuccess) {
         return 1;
     }
 
@@ -94,17 +121,9 @@ int run_build(cli::Options& opts, const char* argv0) {
     bool run_sv_sim = false;  // SVフローで生成後にシミュレーションを実行する
     if (opts.command == Command::Test) {
         std::string directive = parse_platform_directive(code);
-        bool sv_platform = false;
-        {
-            std::istringstream ss(directive);
-            std::string token;
-            while (std::getline(ss, token, '|')) {
-                if (token == "sv" || token == "verilog" || token == "systemverilog") {
-                    sv_platform = true;
-                }
-            }
-        }
-        if (sv_platform) {
+        // SVの名前（sv・verilog・systemverilog）を列挙した否定形でないディレクティブだけをSVフローにする。
+        // 否定形の "!js|sv" は js・ts・sv 以外を表すので、JITフローで判定する（従来は "|" で区切った2つ目以降の sv を拾ってSVフローへ送っていた）
+        if (platform_directive_lists(directive, Target::SV)) {
             // SVフロー: compileと同じ経路でSV+TBを生成し、後段でシミュレーションを実行
             opts.command = Command::Compile;
             opts.target = "sv";
@@ -115,9 +134,8 @@ int run_build(cli::Options& opts, const char* argv0) {
                 opts.output_file = ".tmp/test/" + stem + ".sv";
             }
         } else {
-            // JITフロー: Runと同じ経路で #[test] 関数を実行
-            if (!match_platform_directive(directive, "native") &&
-                !match_platform_directive(directive, "jit")) {
+            // JITフロー: Runと同じ経路で #[test] 関数を実行（JITはホストのnativeとして判定する）
+            if (!platform_directive_matches(directive, Target::Native)) {
                 std::cerr << i18n::msgf(i18n::MsgId::CliTestExecutionForPlatformIs, directive);
                 std::cerr << i18n::msgf(i18n::MsgId::CliFile, opts.input_file);
                 return 1;
@@ -126,41 +144,43 @@ int run_build(cli::Options& opts, const char* argv0) {
         }
     }
 
-    // //! platform: ディレクティブチェック
-    {
-        std::string directive = parse_platform_directive(code);
-        if (!directive.empty()) {
-            std::string current = opts.target;
-            if (current.empty()) {
-                if (opts.emit_js)
-                    current = "js";
-                else
-                    current = "native";
-            }
+    // cm run（cm test のJITフローを含む）が実行できない --target（wasm と sv）は、ソースを処理する前に拒否する。
+    // 宣言の絞り込みや型検査の結果によらず、同じ拒否の案内を出すため（cm test のSVフローは上で compile に切り替え済み）
+    if (opts.command == Command::Run) {
+        if (const int rc = reject_unrunnable_target(opts); rc != kExitSuccess) {
+            return rc;
+        }
+    }
 
+    // //! platform: ディレクティブチェック。
+    // 書ける名前と別名の意味は base/target/name.hpp の表で決まり、--target の綴り（bm-x86 等）もそのまま書ける
+    {
+        const std::string directive = parse_platform_directive(code);
+        if (!directive.empty()) {
             // R14: ディレクティブ中の不明なプラットフォーム名（タイポ等）は専用エラーにする（従来はwarning表記でrc=1、かつヒントがタイポをそのまま--target=svv等と提案していた）
-            {
-                static const std::set<std::string> kValidPlatforms = {
-                    "native", "jit", "js", "ts", "web", "wasm", "sv", "uefi", "baremetal", "bm"};
-                std::string tokens = directive;
-                if (!tokens.empty() && tokens[0] == '!') {
-                    tokens = tokens.substr(1);
-                }
-                std::istringstream ss(tokens);
-                std::string token;
-                while (std::getline(ss, token, '|')) {
-                    if (!token.empty() && kValidPlatforms.count(token) == 0) {
-                        std::cerr << i18n::msgf(i18n::MsgId::CliUnknownPlatformDirective, token);
-                        std::cerr << i18n::msgf(i18n::MsgId::CliFile, opts.input_file);
-                        return 1;
-                    }
-                }
-            }
-            if (!match_platform_directive(directive, current)) {
-                std::cerr << i18n::msgf(i18n::MsgId::CliThisFileTargetsPlatformCurrent, directive,
-                                        current);
+            if (const auto unknown = find_unknown_platform_name(directive)) {
+                std::cerr << i18n::msgf(i18n::MsgId::CliUnknownPlatformDirective, *unknown,
+                                        target_condition_name_list());
                 std::cerr << i18n::msgf(i18n::MsgId::CliFile, opts.input_file);
-                std::cerr << i18n::msgf(i18n::MsgId::CliUseTargetToSpecifyThe, directive);
+                return 1;
+            }
+            // 名前の表に無い --target（baremetal、jit など）は、不一致より先に未知のターゲットとして診断する（cm compile のコード生成の段と同じエラー）
+            const std::optional<Target> current = resolve_platform_target(opts);
+            if (!current) {
+                std::cerr << i18n::msgf(i18n::MsgId::CliUnknownTarget, opts.target);
+                std::cerr << i18n::msg(i18n::MsgId::CliValidTargetsNativeWasmJs);
+                return 1;
+            }
+            if (!platform_directive_matches(directive, *current)) {
+                std::cerr << i18n::msgf(i18n::MsgId::CliThisFileTargetsPlatformCurrent, directive,
+                                        std::string(target_name(*current)));
+                std::cerr << i18n::msgf(i18n::MsgId::CliFile, opts.input_file);
+                // ヒントはディレクティブの値でなく、このファイルをコンパイルできる実在の --target の値を並べる
+                const std::string candidates =
+                    join_target_names(platform_directive_targets(directive), "--target=");
+                if (!candidates.empty()) {
+                    std::cerr << i18n::msgf(i18n::MsgId::CliUseTargetToSpecifyThe, candidates);
+                }
                 return 1;
             }
         }
@@ -254,18 +274,14 @@ int run_build(cli::Options& opts, const char* argv0) {
             ctx.sv_top_module = codegen::sv::extract_top_module_name(program);
 
             // ========== Target Filtering ==========
+            // #[target(...)] は、実際に生成して実行するコードの出力先で絞り込む。
+            // cm run は実行方法の振り分けと同じターゲットを使う（従来はcm runを常にnativeとして絞り込み、cm run --target=js がnative版の宣言をNode.jsで実行していた）
             {
-                Target active_target = Target::Native;
-                if (opts.command == Command::Run) {
-                    active_target = Target::Native;  // JIT uses native target
-                } else if (!opts.target.empty()) {
-                    active_target = string_to_target(opts.target);
-                } else if (opts.emit_js) {
-                    active_target = Target::JS;
-                }
+                const Target active_target = resolve_filter_target(opts);
 
                 debug::ast::log(debug::ast::Id::Validate,
-                                "target=" + target_to_string(active_target), debug::Level::Info);
+                                "target=" + std::string(target_name(active_target)),
+                                debug::Level::Info);
                 // テストモード以外では #[test] 宣言も除去される
                 ast::TargetFilteringVisitor target_filter(active_target, opts.test_mode);
                 target_filter.visit(program);
@@ -305,6 +321,10 @@ int run_build(cli::Options& opts, const char* argv0) {
                 code.find("//! platform: js") != std::string::npos ||
                 code.find("//! platform: ts") != std::string::npos ||
                 code.find("//! platform: web") != std::string::npos);
+            // baremetal-armのcompileでは、コンパイラが生成する_startがmainを引数なしで呼ぶため、仮引数を持つmainを位置つきで拒否する
+            checker.set_main_called_without_arguments(
+                opts.command == Command::Compile &&
+                (opts.target == "baremetal-arm" || opts.target == "bm"));
             // Check/Lintコマンド、または--force-check/--strict指定時にLint警告を有効化
             if (opts.force_check) {
                 checker.set_enable_lint_warnings(true);
@@ -372,6 +392,8 @@ int run_build(cli::Options& opts, const char* argv0) {
             mir::MirLowering mir_lowering;
             // プリプロセッサのモジュール範囲情報を設定（ソースファイルベースの分割用）
             mir_lowering.set_module_ranges(&ctx.preprocess.module_ranges);
+            // グローバル変数の初期化子の扱いを出力先から決める
+            mir_lowering.set_global_init_policy(global_init_policy_for(opts));
             debug::log(debug::Stage::Mir, debug::Level::Info, "Calling lower() function");
             mir = mir_lowering.lower(hir);
             debug::log(debug::Stage::Mir, debug::Level::Info, "MIR lowering completed");

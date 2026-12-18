@@ -1,0 +1,18 @@
+//! platform: baremetal-x86
+// #[target("bm-x86")] は baremetal-x86 の別名として選ばれる（#828: 従来はnativeとみなしていた）
+// native 版が残ると、println の使用がベアメタルの検査でエラーになる
+
+#[target(native)]
+int pick() {
+    println("native");
+    return 1;
+}
+
+#[target("bm-x86")]
+int pick() {
+    return 2;
+}
+
+int main() {
+    return pick();
+}

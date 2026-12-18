@@ -57,6 +57,26 @@ int main() {
 }
 ```
 
+関数の仮引数のアドレスも取れます。
+`&x` は仮引数 `x` 自身の場所を指し、そのポインタを通した書き込みは `x` を書き換えます（呼び出し側の変数は変わりません）。
+
+```cm
+void bump(int* p) {
+    *p = *p + 1;
+}
+
+int next(int x) {
+    bump(&x);   // 仮引数xを書き換える
+    return x;   // 渡された値 + 1
+}
+
+int main() {
+    int n = 5;
+    int m = next(n);  // mは6、nは5のまま
+    return 0;
+}
+```
+
 ## デリファレンス {#dereference}
 
 `*`演算子でポインタの参照先にアクセスします。
@@ -130,6 +150,57 @@ int main() {
     for (int* iter = arr; iter != end; iter++) {
         println("{*iter}");
     }
+    return 0;
+}
+```
+
+ポインタの加減算は、整数の型によらず要素単位で進みます。
+
+- `p + n`、`p - n`、`p[n]` の `n` は、`int` のほかに `long`、`ulong`、`utiny` などのどの整数型でもよい
+- 符号なしの整数型の値は負の数として扱われず、`utiny` の `200` は200要素先を指す（配列の添字でも同じ）
+- 整数を左に書いた `n + p` は `p + n` と同じアドレスになる
+- ポインタどうしの差 `q - p` は、バイト数ではなく要素数の差を `long` で返す
+- 関数の仮引数で受け取ったポインタも同じで、`long*` の `p[i]` は8バイトずつ進んで `i` 番目の要素を指す
+
+```cm
+// 仮引数で受け取ったポインタも要素単位で進む
+long at(long* p, ulong i) {
+    return p[i];
+}
+
+int main() {
+    long[4] a = [10, 20, 30, 40];
+    long* p = &a[0];
+    long* last = &a[3];
+
+    ulong step = 2;
+    long x = *(p + step);  // 30
+    long w = p[step];      // 30（*(p + step) と同じ）
+    long y = *(1 + p);     // 20
+    long n = last - p;     // 3（要素数の差）
+    long z = at(p, 3);     // 40
+
+    utiny[256] table;
+    table[200] = 7;
+    utiny code = 200;
+    utiny t = table[code];  // 7
+    return 0;
+}
+```
+
+### ポインタへのポインタ {#pointer-to-pointer}
+
+`T**` の加減算と添字は、ポインタの大きさ（64bitのターゲットで8バイト、wasmなどの32bitのターゲットで4バイト）を刻みにして `i` 番目のポインタを指します。
+
+```cm
+int main() {
+    int a = 10;
+    int b = 20;
+    int*[2] table = [&a, &b];
+    int** pp = &table[0];
+
+    int* second = pp[1];     // &b（*(pp + 1) と同じ）
+    int v = *second;         // 20
     return 0;
 }
 ```
@@ -345,7 +416,7 @@ int main() {
 
 ---
 
-**更新日:** 2026-02-10
+**更新日:** 2026-12-16
 
 ---
 

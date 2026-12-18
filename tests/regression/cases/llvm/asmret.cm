@@ -1,0 +1,17 @@
+// アセンブリのret命令で直接戻る関数の戻り値の拡張属性の確認用（#805）
+// 戻り値はアセンブリが置いたレジスタの値そのもので、LLVMが拡張の命令を挿入しないため、戻り値へsignext/zeroextを付けてはいけない
+tiny asm_tiny() {
+    __asm__(`
+        movb $$5, %al;
+        ret;
+    `);
+}
+
+// 比較用: アセンブリを含まない関数の戻り値には付ける
+tiny plain_tiny(int x) {
+    return x as tiny;
+}
+
+int main() {
+    return asm_tiny() as int + plain_tiny(1) as int;
+}

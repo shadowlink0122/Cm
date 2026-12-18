@@ -1,0 +1,5 @@
+// 文字列のスライスを受けるmain（ホストのプログラムと同じ形）を定義し、_startを定義しないプログラム
+// 合成する_startが仮にヌルを渡すと、mainはアドレス0からスライスを読むため、baremetal-armではエラーにする
+int main(string[] args) {
+    return 0;
+}

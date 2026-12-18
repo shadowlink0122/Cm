@@ -1,0 +1,28 @@
+// 利用者が長さを64bit（ulong）で受けるmemcpyとmemsetをCmで定義したプログラム
+// 合成した_startは、定義された関数の引数の型に合わせて長さを渡す
+export void* memcpy(void* d, void* s, ulong n) {
+    utiny* p = d as utiny*;
+    utiny* q = s as utiny*;
+    ulong i = 0;
+    while (i < n) {
+        *(p + (i as int)) = *(q + (i as int));
+        i = i + 1;
+    }
+    return d;
+}
+
+export void* memset(void* d, int c, ulong n) {
+    utiny* p = d as utiny*;
+    ulong i = 0;
+    while (i < n) {
+        *(p + (i as int)) = c as utiny;
+        i = i + 1;
+    }
+    return d;
+}
+
+uint g_val = 5;
+
+int main() {
+    return g_val as int;
+}

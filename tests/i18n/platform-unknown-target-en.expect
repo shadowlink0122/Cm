@@ -1,0 +1,4 @@
+error: unknown target 'baremetal'
+valid targets: native, wasm, js, ts, web, bm, bm-x86, baremetal-arm, baremetal-x86, uefi
+!this file targets platform
+!current: baremetal

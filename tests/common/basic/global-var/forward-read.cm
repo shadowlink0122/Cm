@@ -1,0 +1,13 @@
+// 実行時の初期化子（関数呼び出し）は、後で宣言したグローバル変数でも定数だけの初期化子なら初期値を読める
+int first() {
+    return g_table[1] + g_scalar;
+}
+
+int g_sum = first();
+int[3] g_table = [1, 2, 3];
+int g_scalar = 40;
+
+int main() {
+    println("{g_sum}");
+    return 0;
+}

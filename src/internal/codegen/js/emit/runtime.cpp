@@ -136,11 +136,12 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
         emitter.emitLine();
     }
 
-    // ポインタ演算ヘルパー
+    // ポインタ演算ヘルパー。
+    // 変位はNumberへ揃える（long・ulong・isize・usizeの値はBigIntで、そのまま__idxへ足すとNumberとの混在でTypeErrorになる）
     if (needs("__cm_ptr_add")) {
         emitter.emitLine("function __cm_ptr_add(p, n) {");
         emitter.increaseIndent();
-        emitter.emitLine("return {__arr: p.__arr, __idx: p.__idx + n};");
+        emitter.emitLine("return {__arr: p.__arr, __idx: p.__idx + Number(n)};");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
@@ -149,7 +150,7 @@ void emitRuntime(JSEmitter& emitter, const std::unordered_set<std::string>& used
     if (needs("__cm_ptr_sub")) {
         emitter.emitLine("function __cm_ptr_sub(p, n) {");
         emitter.increaseIndent();
-        emitter.emitLine("return {__arr: p.__arr, __idx: p.__idx - n};");
+        emitter.emitLine("return {__arr: p.__arr, __idx: p.__idx - Number(n)};");
         emitter.decreaseIndent();
         emitter.emitLine("}");
         emitter.emitLine();
