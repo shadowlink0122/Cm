@@ -198,6 +198,8 @@ __asm__(`
 
 Since v0.14.0 the compiler detects hard-coded registers inside inline ASM and adds them to LLVM's clobber list automatically, preventing incorrect register reuse during inlining.
 
+Since v0.18.0, inline ASM with operands is also treated as clobbering the condition flags (EFLAGS). A comparison computed before an `__asm__` is never reused by a branch after it.
+
 ---
 
 ### Initializing global variables (v0.18.0)
