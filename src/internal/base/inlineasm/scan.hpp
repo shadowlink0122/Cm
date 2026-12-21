@@ -29,6 +29,37 @@ inline std::string to_lower(const std::string& s) {
     return out;
 }
 
+// pos の引用符から始まる文字定数か文字列の長さを返す（行末を越えない）。
+// 文字定数は 'c' と、閉じる引用符の無い 'c（GNU as の形）の両方を受け付け、'\n' のようなエスケープも1文字とする。
+// 中の '#' や ';' は注釈や文の区切りではない（movb $$'#', %cl の %cl を見落とさないため）
+inline size_t quoted_length(const std::string& code, size_t pos) {
+    auto at_line_end = [&](size_t k) {
+        return k >= code.size() || code[k] == '\n' || code[k] == '\r';
+    };
+    size_t i = pos + 1;
+    if (code[pos] == '\'') {
+        if (at_line_end(i)) {
+            return 1;
+        }
+        i += (code[i] == '\\' && !at_line_end(i + 1)) ? 2 : 1;
+        if (!at_line_end(i) && code[i] == '\'') {
+            ++i;
+        }
+        return i - pos;
+    }
+    while (!at_line_end(i)) {
+        if (code[i] == '\\' && !at_line_end(i + 1)) {
+            i += 2;
+            continue;
+        }
+        if (code[i] == '"') {
+            return i + 1 - pos;
+        }
+        ++i;
+    }
+    return i - pos;
+}
+
 // pos から始まる行注釈の開始記号の長さを返す（注釈でなければ0）
 inline size_t line_comment_length(const std::string& code, size_t pos, const Target& target) {
     const char c = code[pos];
@@ -97,6 +128,13 @@ inline std::vector<std::string> split_statements(const std::string& code, const 
             size_t close = code.find("*/", i + 2);
             current += ' ';
             i = (close == std::string::npos) ? code.size() : close + 2;
+            continue;
+        }
+        // 文字定数と文字列はそのまま文に含める（中の注釈記号と区切り記号を数えない）
+        if (c == '\'' || c == '"') {
+            const size_t len = detail::quoted_length(code, i);
+            current.append(code, i, len);
+            i += len;
             continue;
         }
         if (detail::line_comment_length(code, i, target) > 0) {

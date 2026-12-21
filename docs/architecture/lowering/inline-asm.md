@@ -115,6 +115,7 @@ export ulong read_byte(ulong addr) {
 - 戻り命令の判定は `inlineasm::has_return_instruction` が行い、命令列を改行とターゲットの文の区切りで文に分け、注釈を除き、先頭のラベルと接頭辞（`rep`・`lock` 等）を読み飛ばした最初の語だけを見る
   - x86_64は `#`・`//` が注釈で `;` が文の区切り、戻り命令は `ret`・`retq`・`retl`・`retw` と `iret` 系
   - AArch64は `ret`・`retaa`・`retab`・`eret` 系が戻り命令で、ELFでは `//` が注釈で `;` が文の区切り、Apple系では `;`・`//` が注釈で `%%` が文の区切り
+  - 文字定数（`'#'` と閉じる引用符の無い `'#`）と文字列（`"..."`）の中の注釈記号と区切り記号は数えない（`movb $$'#', %cl` の `%cl` のクロバーと、同じ行の `ret` を見落とさないため。回帰: `LlvmAsmTest.QuotedHashDoesNotHideRegistersOrReturn`）
   - 32bit ARMは判定せず、常に通常の関数として出力する
   - ラベル名や注釈に `ret` を含むだけの関数は通常の関数になる（回帰: `tests/llvm/asm/ret-label.cm`）
 - オペランドはLLVMの制約を使わず、変数が何番目の仮引数かから呼び出し規約で求めた引数レジスタの名前へ直接置き換える（`inlineasm::assign_arguments`、`src/internal/base/inlineasm/abi.hpp`）

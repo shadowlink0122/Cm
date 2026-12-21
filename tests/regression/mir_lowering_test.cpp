@@ -856,13 +856,18 @@ TEST_F(MirLoweringTest, AsmTypeDependentConstantIsNotImmediate) {
     auto result = run_asm_pipeline(code);
     ASSERT_TRUE(result.checked);
     const auto messages = asm_error_messages(code, result.mir_diagnostics);
-    ASSERT_EQ(messages.size(), 2u);
+    // 具体的な構造体（P、V2）の大きさの定数はエラーにならず、型引数を含む複合型（Box<T>）の大きさの定数はエラーになる
+    ASSERT_EQ(messages.size(), 3u);
     EXPECT_EQ(messages[0].rfind("'${i:SZ}' in inline asm cannot embed 'SZ' as an immediate", 0), 0u)
         << messages[0];
     EXPECT_EQ(messages[1].rfind(
                   "'${DOUBLE_SZ}' in inline asm cannot embed 'DOUBLE_SZ' as an immediate", 0),
               0u)
         << messages[1];
+    EXPECT_EQ(
+        messages[2].rfind("'${i:BOX_SZ}' in inline asm cannot embed 'BOX_SZ' as an immediate", 0),
+        0u)
+        << messages[2];
 }
 
 // ============================================================

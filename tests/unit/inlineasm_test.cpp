@@ -141,6 +141,8 @@ TEST(InlineAsmReturn, X86ReturnInstructions) {
     EXPECT_TRUE(has_return_instruction("popq %rax; iretq", kX86));
     EXPECT_TRUE(has_return_instruction("RET", kX86));
     EXPECT_TRUE(has_return_instruction("nop # c\nret", kX86));
+    // 文字定数の中の '#' の後ろの戻り命令も数える
+    EXPECT_TRUE(has_return_instruction("movq $$'#', (%rdi); ret", kX86));
 }
 
 TEST(InlineAsmReturn, AArch64SeparatorsDependOnPlatform) {
@@ -195,6 +197,21 @@ TEST(InlineAsmClobber, X86ExcludesReservedAndNonGprNames) {
     EXPECT_TRUE(regs("nop # %rax", kX86).empty());
     // オペランド番号はレジスタ名ではない
     EXPECT_TRUE(regs("movq $0, $1", kX86).empty());
+}
+
+TEST(InlineAsmClobber, QuotedCharactersAreNotCommentsOrSeparators) {
+    // 文字定数の中の '#' は注釈の始まりではない（後ろの %cl を見落とさない）
+    EXPECT_EQ(regs("movq $0, $1; movb $$'#', %cl", kX86), (std::vector<std::string>{"rcx"}));
+    // 閉じる引用符の無い GNU as の形と、エスケープした文字定数
+    EXPECT_EQ(regs("movb $$'#, %dl", kX86), (std::vector<std::string>{"rdx"}));
+    EXPECT_EQ(regs("movb $$'\\'', %bl", kX86), (std::vector<std::string>{"rbx"}));
+    // 文字定数の中の ';' は文の区切りではない（Apple系の AArch64 では注釈でもない）
+    EXPECT_EQ(regs("mov w9, #';'\nmov w10, w9", kArm64Apple),
+              (std::vector<std::string>{"x9", "x10"}));
+    // 文字列の中の '#' も注釈の始まりではない
+    EXPECT_EQ(regs(".ascii \"#\"; movl $$0, %esi", kX86), (std::vector<std::string>{"rsi"}));
+    // 引用符の外の '#' は従来どおり注釈
+    EXPECT_TRUE(regs("movb $$'a', %al # %rbx", kX86) == (std::vector<std::string>{"rax"}));
 }
 
 TEST(InlineAsmClobber, AArch64Registers) {

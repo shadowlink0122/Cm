@@ -11,6 +11,7 @@
 #include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
+#include <cctype>
 #include <cinttypes>
 #include <functional>
 #include <memory>
@@ -163,8 +164,31 @@ static bool depends_on_type_param(const hir::HirExpr& expr, const LoweringContex
         return false;
     }
     if (std::holds_alternative<std::unique_ptr<hir::HirLiteral>>(expr.kind)) {
-        return expr.type && expr.type->kind == hir::TypeKind::Generic &&
-               expr.type->name.rfind("sizeof_for_", 0) == 0;
+        static const std::string kMarker = "sizeof_for_";
+        if (!expr.type || expr.type->kind != hir::TypeKind::Generic ||
+            expr.type->name.rfind(kMarker, 0) != 0) {
+            return false;
+        }
+        // HIRは型名の形（大文字1文字、大文字と数字）だけでマーカーを付けるため、具体的な構造体（P、V2 等）も含まれる。
+        // マーカーの型名（複合型なら型引数を含む）に、この関数の型引数の名前が現れるときだけ依存するとみなす
+        const std::string& marked = expr.type->name;
+        size_t pos = kMarker.size();
+        while (pos < marked.size()) {
+            if (!std::isalnum(static_cast<unsigned char>(marked[pos])) && marked[pos] != '_') {
+                ++pos;
+                continue;
+            }
+            size_t end = pos;
+            while (end < marked.size() &&
+                   (std::isalnum(static_cast<unsigned char>(marked[end])) || marked[end] == '_')) {
+                ++end;
+            }
+            if (ctx.generic_param_names.count(marked.substr(pos, end - pos)) > 0) {
+                return true;
+            }
+            pos = end;
+        }
+        return false;
     }
     if (auto* var = std::get_if<std::unique_ptr<hir::HirVarRef>>(&expr.kind)) {
         return *var && ctx.type_dependent_consts.count((*var)->name) > 0;

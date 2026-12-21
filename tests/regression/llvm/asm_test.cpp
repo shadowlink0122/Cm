@@ -8,6 +8,7 @@
 // - オペランドの無い __asm__、must {} の前後のコンパイラバリア、プロローグ無しの関数の __asm__ にも、同じクロバーが付くこと
 // - 入力だけのオペランドに書いた仮引数を、スタックへ写さずに引数のレジスタのまま __asm__ へ渡すこと
 // - プリミティブ型へのimplのメソッドの self を、アドレスでなく値として __asm__ へ渡すこと
+// - 命令列の文字定数の中の '#' を注釈の始まりとみなさず、後ろのレジスタのクロバーと戻り命令を見落とさないこと
 // ============================================================
 
 #include "internal/codegen/llvm/core/context.hpp"
@@ -397,6 +398,29 @@ TEST_F(LlvmAsmTest, PrimitiveSelfOperandPassesValue) {
     // 検査の前提: 2つの __asm__ がそれぞれ現れている
     EXPECT_TRUE(sawTwice);
     EXPECT_TRUE(sawBump);
+}
+
+// 命令列の文字定数の中の '#' は、x86 の注釈の始まりではない
+// 注釈とみなすと、後ろに直書きした %cl のクロバーと、同じ行の ret（プロローグ無しの関数の判定）を見落とす
+TEST_F(LlvmAsmTest, QuotedHashDoesNotHideRegistersOrReturn) {
+    const std::string ir = compileToIr(loadCase("asmquote"), TargetConfig::getBaremetalX86());
+    bool sawMix = false;
+    for (const auto& call : inlineAsmCalls(ir)) {
+        if (call.code.find("movb $$'#', %cl") != std::string::npos) {
+            sawMix = true;
+            EXPECT_NE(call.constraints.find("~{rcx}"), std::string::npos) << call.line;
+        }
+    }
+    EXPECT_TRUE(sawMix) << ir;
+    // put_hash はプロローグ無しの関数（naked 属性）として出力される
+    std::smatch define;
+    ASSERT_TRUE(
+        std::regex_search(ir, define, std::regex(R"(define void @put_hash\([^)]*\)[^#]*#(\d+))")))
+        << ir;
+    const std::string attrs = "attributes #" + define[1].str() + " = {";
+    const auto pos = ir.find(attrs);
+    ASSERT_NE(pos, std::string::npos) << ir;
+    EXPECT_NE(ir.substr(pos, ir.find('\n', pos) - pos).find("naked"), std::string::npos) << ir;
 }
 
 }  // namespace
