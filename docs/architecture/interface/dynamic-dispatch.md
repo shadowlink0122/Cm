@@ -10,7 +10,7 @@
 
 ### fat pointer表現
 
-インターフェイス型のLLVM型は`{ptr data, ptr vtable}`の名前付きstruct（`Iface_fat_ptr`）で、`getInterfaceFatPtrType`が生成・キャッシュする（`src/internal/codegen/llvm/core/interface.cpp:14-30`、キャッシュは`mir_to_llvm.hpp:68`の`interfaceTypes`）。型変換の全経路でこの表現が徹底される。インターフェイス名を持つStruct型はfat pointer型になり（`src/internal/codegen/llvm/core/types.cpp:87-95`）、インターフェイスへのポインタ型`Shape*`も隠し領域を介さずfat pointer値そのものとして表現される（`types.cpp:62-67`）。関数シグネチャではインターフェイス型引数をfat pointer構造体の値渡しにする（`src/internal/codegen/llvm/core/translate/signature.cpp:99-102`）。MIR側のレイアウト計算でもインターフェイス値はポインタ2個分の幅を持つ（`src/internal/mir/lowering/context.cpp:515-518`）。この幅が配列・スライスの要素strideの前提になる。
+インターフェイス型のLLVM型は`{ptr data, ptr vtable}`の名前付きstruct（`Iface_fat_ptr`）で、`getInterfaceFatPtrType`が生成・キャッシュする（`src/internal/codegen/llvm/core/interface.cpp:14-30`、キャッシュは`mir_to_llvm.hpp:76`の`interfaceTypes`）。型変換の全経路でこの表現が徹底される。インターフェイス名を持つStruct型はfat pointer型になり（`src/internal/codegen/llvm/core/types.cpp:87-95`）、インターフェイスへのポインタ型`Shape*`も隠し領域を介さずfat pointer値そのものとして表現される（`types.cpp:62-67`）。関数シグネチャではインターフェイス型引数をfat pointer構造体の値渡しにする（`src/internal/codegen/llvm/core/translate/signature.cpp:100-103`）。MIR側のレイアウト計算でもインターフェイス値はポインタ2個分の幅を持つ（`src/internal/mir/lowering/context.cpp:515-518`）。この幅が配列・スライスの要素strideの前提になる。
 
 ### vtable生成
 

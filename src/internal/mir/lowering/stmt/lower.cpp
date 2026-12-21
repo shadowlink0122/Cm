@@ -110,7 +110,7 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
                 }
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirAsm>>) {
                 // インラインアセンブリ
-                lower_asm(*stmt_ptr, ctx);
+                lower_asm(*stmt_ptr, stmt.span, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirMustBlock>>) {
                 // must {} ブロック（最適化禁止）
                 lower_must_block(*stmt_ptr, ctx);

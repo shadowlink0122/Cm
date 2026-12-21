@@ -71,7 +71,7 @@ match式はHIR lowering段で脱糖され、MIRにmatch専用ノードは存在�
 式形式は `HirLowering::lower_match`（`src/internal/hir/lowering/expr_match.cpp:19`）がarmを逆順に走査し、`build_match_condition` で条件式を作って `HirTernary` をネストさせる（ワイルドカード/変数armはデフォルト値、`expr_match.cpp:65-82`）。
 タグ判定は、tagged unionなら `enum_values_` からタグ値を整数リテラルとして直接生成し（`expr_match.cpp:291-298`、enum構築式を作ると構造体型になり `__tag` との比較で型不一致になるためというコメント付き）、`scrutinee.__tag` を `HirMember` で抽出して比較する（`expr_match.cpp:305-311`）。
 バインディング付きパターン（`Some(x) => ...`）は `HirEnumPayload` を生成してarm本体の束縛変数に接続し、ペイロード型はenum定義の該当メンバから解決する（`expr_match.cpp:121-138`、ガード内の置換は `lower_guard_with_binding`）。
-文形式は `lower_match_as_stmt`（`src/internal/hir/lowering/stmt.cpp:644`）がscrutineeを一時変数 `__match_scrutinee_N` に束縛し（`stmt.cpp:680-681`）、if-elseチェーンへ変換して、バインディングは `HirEnumPayload` + `HirLet` で導入する（`stmt.cpp:732-783`、ジェネリックenumのペイロード型具体化は `stmt.cpp:755-763`）。
+文形式は `lower_match_as_stmt`（`src/internal/hir/lowering/stmt.cpp:792`）がscrutineeを一時変数 `__match_scrutinee_N` に束縛し（`stmt.cpp:815-827`）、if-elseチェーンへ変換して、バインディングは `HirEnumPayload` + `HirLet` で導入する（`stmt.cpp:845-857`、束縛の収集は `src/internal/hir/lowering/expr/match.cpp:173-216`、ジェネリックenumのペイロード型具体化は `expr/match.cpp:140-170`）。
 以降はMIRの通常の `SwitchInt`/`Goto` 終端命令と構造体フィールドアクセスに落ち、LLVMでは汎用のフィールドGEP（`CreateGEP(structType, addr, {0, field_id})`、`src/internal/codegen/llvm/core/operand.cpp:729-734`）としてnative/jit共通の `MIRToLLVM` が処理する。
 union型キャスト経路（typedef union）ではペイロードの格納・抽出を `CreateStructGEP(structTy, alloca, 1, ...)` + memcpy/bitcastで行い（`src/internal/codegen/llvm/core/rvalue.cpp:260-287`、抽出は `rvalue.cpp:412-422`）、期待タグとの実行時照合に失敗すると `invalid union cast` のpanicを生成する（`rvalue.cpp:298-351`）。
 
@@ -93,7 +93,7 @@ enum/match系の診断コードはE500番台としてカタログに定義され
 | 網羅性検査（型検査段） | `src/internal/types/checking/expr/match.cpp:23,158,169-296` |
 | E500番台の診断定義 | `src/internal/diagnostics/definitions/errors.hpp:82-96`, `src/internal/base/messages/messages.cpp:442-456` |
 | HIRのenum構築/抽出ノード | `src/internal/hir/nodes.hpp:176-200` |
-| match脱糖（式形式/文形式） | `src/internal/hir/lowering/expr_match.cpp`, `src/internal/hir/lowering/stmt.cpp:644-` |
+| match脱糖（式形式/文形式） | `src/internal/hir/lowering/expr/match.cpp`, `src/internal/hir/lowering/stmt.cpp:792-928` |
 | enum構築/抽出のMIR lowering | `src/internal/mir/lowering/expr/construct.cpp:323-385` |
 | __tag/__payload → field射影 | `src/internal/mir/lowering/expr/access.cpp:69-140` |
 | __TaggedUnion_レイアウト生成（LLVM） | `src/internal/codegen/llvm/core/types.cpp:385-487` |
