@@ -82,7 +82,9 @@ __asm__("movl ${i:CONST_42}, ${=r:result1}");  // result1 == 42
 2. **入力列の結合順序**: 純粋入力 → tied入力 → メモリ出力ポインタの順で `CreateCall` の引数列を作り、制約文字列側も同じ順序で組み立てて対応を保つ。
 3. **制約文字列のLLVM形式化**: 出力制約（`=r`、`+r` は `=r` に正規化）を先頭に置き、続けて入力制約を並べる。`+r` の入力側は出力番号を参照するtied制約（`"0"` 等）に、`m` 系は間接メモリ `"*m"` に変換する。`=m`/`+m` はLLVMでは出力でなく「ポインタを渡す入力」なので出力制約から除外して入力末尾に回す。
 4. **オペランド番号の再マッピング**: 出力先行の並べ替えで `$N` の意味が変わるため、`$N → __TMP_N__ → $REMAP[N]` の2段階置換で番号を振り直す。1段階置換だと `$0→$1` と `$1→$0` の交差で衝突するための設計であり、`$$N`（即値エスケープ）はスキップする。
-5. **clobberの付与**: `is_must` なら `~{memory}` を自動追加し、さらにasmコード中のハードコードレジスタ表記を `inlineasm::append_clobber_constraints`（`src/internal/base/inlineasm/scan.hpp`）で検出して `~{rax}` 形式のclobberを自動追加する。x86_64は `rax`〜`rbp`・`r8`〜`r15` の8/16/32/64bitの全ての別名（`%r8d`・`%sil`・`%ah` 等）を64bit名へ正規化し（`rsp`・`rip` は対象外）、AArch64は `xN`・`wN`・`lr`・`ip0`・`ip1` を `xN` へ正規化する（`x29`・`sp`・ゼロレジスタと、Apple系・Windows系の `x18` は対象外）。注釈の中の名前は数えず、32bit ARMは検出しない。これはLLVMのインライン展開時にスクラッチ利用中のレジスタ値が再利用される破壊を防ぐ。入出力オペランドと重複するclobberはLLVM側が無視するため除外処理は不要である。
+5. **clobberの付与**: `is_must` なら `~{memory}` を自動追加し、x86のターゲット（`llvm::Triple::isX86()`）ではオペランドなしの場合と同じ `~{dirflag}`・`~{fpsr}`・`~{flags}` を追加する。さらにasmコード中のハードコードレジスタ表記を `inlineasm::append_clobber_constraints`（`src/internal/base/inlineasm/scan.hpp`）で検出して `~{rax}` 形式のclobberを自動追加する。
+   - フラグのclobberは、asmが条件フラグ（EFLAGS）を書き換えうることをLLVMへ伝える（GCCとClangがx86のインラインアセンブリに必ず付けるものと同じ）。無いとLLVMはループの数え下げの `dec` や比較をasmの前へ移し、asmが書き換えたフラグで分岐する（AMDのZen系やIntelのAtom系などの命令スケジューリングで、ループが終わらなくなった）。
+   - レジスタのclobberは、x86_64では `rax`〜`rbp`・`r8`〜`r15` の8/16/32/64bitの全ての別名（`%r8d`・`%sil`・`%ah` 等）を64bit名へ正規化し（`rsp`・`rip` は対象外）、AArch64では `xN`・`wN`・`lr`・`ip0`・`ip1` を `xN` へ正規化する（`x29`・`sp`・ゼロレジスタと、Apple系・Windows系の `x18` は対象外）。注釈の中の名前は数えず、32bit ARMは検出しない。これはLLVMのインライン展開時にスクラッチ利用中のレジスタ値が再利用される破壊を防ぐ。入出力オペランドと重複するclobberはLLVM側が無視するため除外処理は不要である。
 6. **結果の書き戻し**: 出力が1個なら戻り値をそのまま、複数なら構造体戻り値から `extractvalue` で取り出し、各出力変数へ `volatile store` する。書き戻した変数は `allocatedLocals` に登録され、後続の読み取りが `volatile load` になることでLLVMのキャッシュを防ぐ。`*m` 制約の引数には `elementtype` 属性を付与する（LLVMの間接メモリ制約の要件）。
 
 ### レジスタ非リマップ方針
@@ -127,6 +129,7 @@ export ulong read_byte(ulong addr) {
 - asmコードはターゲットのGAS構文をそのまま書く: x86_64はAT&T構文でレジスタに `%`・即値に `$$`（LLVMの `$` エスケープ）、arm64はレジスタ名を素で書き即値は `#` を使う（`addl $$10, ${+r:x}` vs `add ${+r:x}, ${+r:x}, #10`）。
 - AArch64ターゲットでは、32bit以下の整数型のレジスタオペランドに `:w` 修飾子（`${N:w}`）を自動付与し、LLVMが64bitのxレジスタでなくwレジスタを割り当てるよう強制する。x86_64ではこの処理は行わない。
 - ハードコードレジスタの自動clobber検出はx86_64とAArch64を対象とし、32bit ARM（`baremetal-arm`）と浮動小数点数・ベクトルのレジスタは対象外である。
+- 条件フラグのclobberはx86のレジスタ名（`~{flags}` 等）だけで、AArch64の条件フラグ（NZCV）を表す `~{cc}` はどちらの経路でも付けない。arm64で `adds` や `cmp` などフラグを書き換える命令をasmに書くと、LLVMがasmをまたいでフラグを使い回しうる（GCCとClangもAArch64では暗黙に付けない）。
 - `${CONST_NAME}` 展開は `$$0x<hex>` 形式を生成するため、x86_64（およびUEFI）向けの即値記法である。
 - ターゲット判定は `module->getTargetTriple()` を `inlineasm::target_from_triple`（`src/internal/base/inlineasm/target.hpp`）で分類して行い、native/jit/クロスコンパイルのいずれでも同じ分岐が働く。
 
@@ -175,6 +178,7 @@ LLJITがホストトリプル向けに機械語化する際にasm文字列をア
 - **仮引数の退避の範囲**: allocaへ写す仮引数は書き込み（`=`・`+`）とメモリ（`m`）のオペランドに限ること。入力だけのオペランドまで写すと、最適化したビルドでも入出力用の小さな関数がスタックを読み書きする（逆アセンブルで確かめる。判定規則の単体テストは `InlineAsmOperand.ConstraintNeedsStorage`）。
 - **型検査と後段の名前の一致**: 型検査で受理した名前は、HIR・MIRでも同じ実体へ解決できなければならない。名前の解決規則（名前空間・ラムダのキャプチャ）を変えるときは、命令列の書き換え（`function.cpp`）とキャプチャの解析（`lambda.cpp`）も合わせて直すこと（回帰: `AsmNamespaceOperandUsesResolvedName`・`AsmOperandInLambdaCapturesOuterVariable`）。
 - **ターゲットごとの構文**: 戻り命令や直書きレジスタの判定に文字列の部分一致を使うと、ラベル名・注釈・Apple系arm64の `;` 注釈で誤判定する。判定は `src/internal/base/inlineasm/scan.hpp` の文単位の解析に集約し、ターゲットの規則を変えるときは `tests/unit/inlineasm_test.cpp` を更新すること。
+- **x86のフラグclobber**: オペランドありのasmからもx86のフラグclobberを外さないこと。外すと、命令の並びがCPUのスケジューリングのモデルで変わるため、AMDのZen系やIntelのAtom系などのホストのjitでだけループが終わらなくなり、IntelのCore系とXeon系のマシンやエミュレーションでは再現しない。回帰テストの `tests/regression/llvm/asm_test.cpp` は、`znver3`、`znver4`、`tremont` 向けのコードをホストに依らず検査する（統合テストは `tests/llvm/asm/flags.cm`）。
 - **`*m` 制約の `elementtype`**: 間接メモリ制約の引数に `elementtype` 属性を付け忘れるとLLVMのIR検証で落ちる。メモリ制約の追加箇所（純粋入力・tied入力・メモリ出力の3系統）すべてで属性付与が必要である。
 - **MIRパスでの隔離**: 新しい最適化パスはAsm文の出力オペランド変数を値追跡から除外し、文複製時に `AsmData` 全体と `no_opt` を引き継ぐこと（詳細は [MIR設計](../pipeline/mir-design.md)）。
 - **回帰テストの場所**: 統合テストは `tests/llvm/asm/`（`make test-llvm`、jit側は `cm run` 経由の共通スイート）、オペランドの名前のエラーは `tests/common/errors/asm/`、ベアメタルは `tests/uefi/uefi_compile/` と `tests/baremetal/errors/naked/`、命令列の解析の単体テストは `tests/unit/inlineasm_test.cpp`、型検査とMIRへの変換の診断の文言は `tests/regression/mir_lowering_test.cpp` の `Asm*`、非対応ターゲットのエラー確定は `tests/regression/cases/sv/errors/sv007_inline_asm.cm` にある。

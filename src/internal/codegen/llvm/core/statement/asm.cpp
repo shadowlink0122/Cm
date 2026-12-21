@@ -8,9 +8,15 @@
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 
 #include <iostream>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/IR/InlineAsm.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
+#if LLVM_VERSION_MAJOR >= 16
+#include <llvm/TargetParser/Triple.h>
+#else
+#include <llvm/ADT/Triple.h>
+#endif
 #include <map>
 #include <queue>
 #include <sstream>
@@ -448,6 +454,19 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                 llvmConstraints += clob;
             } else {
                 llvmConstraints += "~{" + clob + "}";
+            }
+        }
+        // x86のターゲットでは、オペランドの無い __asm__ と同じく、条件フラグ（EFLAGS）と方向フラグとx87の状態語を書き換えうるものとして扱う（GCCとClangのx86のインラインアセンブリと同じ）
+        // 伝えないとLLVMはフラグを __asm__ が保つものとして扱い、ループの数え下げの dec を __asm__ の前へ移して、__asm__ が書き換えたフラグで分岐するコードを作る（AMDのZen系やIntelのAtom系などの命令スケジューリングでループが終わらなくなった）
+        if (llvm::Triple(module->getTargetTriple()).isX86()) {
+            for (const char* clobber : {"~{dirflag}", "~{fpsr}", "~{flags}"}) {
+                if (llvmConstraints.find(clobber) != std::string::npos) {
+                    continue;
+                }
+                if (!llvmConstraints.empty()) {
+                    llvmConstraints += ",";
+                }
+                llvmConstraints += clobber;
             }
         }
 
