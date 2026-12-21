@@ -78,8 +78,8 @@ class StmtLowering : public MirLoweringBase {
     void begin_stmt_temp_scope(LoweringContext& ctx, bool dtor_only = false);
     void end_stmt_temp_scope(LoweringContext& ctx, bool was_active);
 
-    // インラインアセンブリのlowering
-    void lower_asm(const hir::HirAsm& asm_stmt, LoweringContext& ctx);
+    // インラインアセンブリのlowering（spanは解決できないオペランド・定数の診断位置）
+    void lower_asm(const hir::HirAsm& asm_stmt, const Span& span, LoweringContext& ctx);
 
     // must {} ブロックのlowering
     void lower_must_block(const hir::HirMustBlock& must_block, LoweringContext& ctx);

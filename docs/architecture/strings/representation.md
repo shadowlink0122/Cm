@@ -8,7 +8,7 @@ Cmの`string`はLLVMレベルでは素の`char*`（opaqueポインタ）だが�
 - 長さ情報はポインタの「直前」に置く: ランタイムが生成する文字列は、データ先頭の16バイト手前に`{magic, byte_len, magic2, reserved}`ヘッダを持つ（src/internal/codegen/llvm/native/runtime/format.c:39-44)。
 - データ自体は常にNUL終端されるため、libc関数やC FFIへは`char*`のままゼロコストで渡せる（NUL終端と長さヘッダの二重保証）。
 - ヘッダの無い文字列（外部由来のポインタ等）はマジック不一致で判別し、strlen走査へフォールバックする（runtime/format.c:33)。
-- native AOTとjitは同一のランタイム実体を共有する: runtime/format.c等はruntime.cが単一翻訳単位として束ね（src/internal/codegen/llvm/native/runtime/core.c:18-25）、cm_runtime.oとしてcmバイナリ自身にリンクされる（CMakeLists.txt:606-627, 659-660）。jitはORCの`DynamicLibrarySearchGenerator`でホストプロセス（=cmバイナリ）から`cm_*`シンボルを解決する（src/internal/codegen/llvm/jit/jit_engine.cpp:83-97）。AOTリンク時は`~/.cm/lib/cm_runtime.o`等の探索パスから同じオブジェクトをリンクする（src/internal/codegen/llvm/native/codegen.cpp:1292-1298）。
+- native AOTとjitは同一のランタイム実体を共有する: runtime/format.c等はruntime.cが単一翻訳単位として束ね（src/internal/codegen/llvm/native/runtime/core.c:18-25）、cm_runtime.oとしてcmバイナリ自身にリンクされる（CMakeLists.txt:607-628, 660-661）。jitはORCの`DynamicLibrarySearchGenerator`でホストプロセス（=cmバイナリ）から`cm_*`シンボルを解決する（src/internal/codegen/llvm/jit/jit_engine.cpp:83-97）。AOTリンク時は`~/.cm/lib/cm_runtime.o`等の探索パスから同じオブジェクトをリンクする（src/internal/codegen/llvm/native/codegen.cpp:1292-1298）。
 
 ## データ構造とアルゴリズム
 

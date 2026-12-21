@@ -498,6 +498,7 @@ if(CM_USE_LLVM)
         src/internal/codegen/llvm/core/translate/program.cpp
         src/internal/codegen/llvm/core/translate/signature.cpp
         src/internal/codegen/llvm/core/translate/function.cpp
+        src/internal/codegen/llvm/core/translate/naked.cpp
         src/internal/codegen/llvm/core/statement.cpp
         src/internal/codegen/llvm/core/statement/assign.cpp
         src/internal/codegen/llvm/core/statement/asm.cpp
@@ -1146,6 +1147,15 @@ if(BUILD_TESTING)
         target_include_directories(error_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
         target_link_libraries(error_test gtest_main)
         gtest_discover_tests(error_test PROPERTIES LABELS "unit")
+
+        # Unit tests - インラインアセンブリの命令列解析（${...}・戻り命令・直書きレジスタ・naked関数の引数レジスタ）
+        add_executable(inlineasm_test
+            tests/unit/inlineasm_test.cpp
+        )
+        set_target_properties(inlineasm_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(inlineasm_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(inlineasm_test gtest_main)
+        gtest_discover_tests(inlineasm_test PROPERTIES LABELS "unit")
 
         # Unit tests - メッセージi18nカタログ（en/ja切替・フォールバック）
         add_executable(i18n_test

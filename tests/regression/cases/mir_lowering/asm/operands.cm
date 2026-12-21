@@ -1,0 +1,11 @@
+const int SHIFT = 42;
+
+long add(long value, long acc) {
+    long out = 0;
+    __asm__("addq ${r:value}, ${+r:acc}; movq ${+r:acc}, ${=r:out}; shlq ${SHIFT}, ${=r:out}; movq $$1, %rax");
+    return out;
+}
+
+int main() {
+    return add(1, 2) as int;
+}

@@ -1,0 +1,1 @@
+'count' in '${count}' is not a constant: '${NAME}' embeds the value of a constant or macro (write '${r:count}' to pass a variable)

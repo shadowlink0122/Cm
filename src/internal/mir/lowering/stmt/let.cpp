@@ -11,6 +11,7 @@
 #include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
+#include <cctype>
 #include <cinttypes>
 #include <functional>
 #include <memory>
@@ -156,6 +157,52 @@ static std::optional<MirConstant> try_const_eval(const hir::HirExpr& expr, Lower
     return std::nullopt;
 }
 
+// const の初期化式の値がジェネリック関数の型引数に依存するか（try_const_eval が畳み込む形をたどる）。
+// __sizeof__(T) はマーカー型（sizeof_for_T）のリテラルになり、原本での値は単相化で特殊化ごとに置き換わる暫定値である
+static bool depends_on_type_param(const hir::HirExpr& expr, const LoweringContext& ctx) {
+    if (ctx.generic_param_names.empty()) {
+        return false;
+    }
+    if (std::holds_alternative<std::unique_ptr<hir::HirLiteral>>(expr.kind)) {
+        static const std::string kMarker = "sizeof_for_";
+        if (!expr.type || expr.type->kind != hir::TypeKind::Generic ||
+            expr.type->name.rfind(kMarker, 0) != 0) {
+            return false;
+        }
+        // HIRは型名の形（大文字1文字、大文字と数字）だけでマーカーを付けるため、具体的な構造体（P、V2 等）も含まれる。
+        // マーカーの型名（複合型なら型引数を含む）に、この関数の型引数の名前が現れるときだけ依存するとみなす
+        const std::string& marked = expr.type->name;
+        size_t pos = kMarker.size();
+        while (pos < marked.size()) {
+            if (!std::isalnum(static_cast<unsigned char>(marked[pos])) && marked[pos] != '_') {
+                ++pos;
+                continue;
+            }
+            size_t end = pos;
+            while (end < marked.size() &&
+                   (std::isalnum(static_cast<unsigned char>(marked[end])) || marked[end] == '_')) {
+                ++end;
+            }
+            if (ctx.generic_param_names.count(marked.substr(pos, end - pos)) > 0) {
+                return true;
+            }
+            pos = end;
+        }
+        return false;
+    }
+    if (auto* var = std::get_if<std::unique_ptr<hir::HirVarRef>>(&expr.kind)) {
+        return *var && ctx.type_dependent_consts.count((*var)->name) > 0;
+    }
+    if (auto* unary = std::get_if<std::unique_ptr<hir::HirUnary>>(&expr.kind)) {
+        return *unary && (*unary)->operand && depends_on_type_param(*(*unary)->operand, ctx);
+    }
+    if (auto* bin = std::get_if<std::unique_ptr<hir::HirBinary>>(&expr.kind)) {
+        return *bin && (((*bin)->lhs && depends_on_type_param(*(*bin)->lhs, ctx)) ||
+                        ((*bin)->rhs && depends_on_type_param(*(*bin)->rhs, ctx)));
+    }
+    return false;
+}
+
 // let文のlowering
 void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
     // move初期化の場合、新しいローカルを作成せずエイリアスとして登録（真のゼロコストmove）
@@ -241,6 +288,12 @@ void StmtLowering::lower_let(const hir::HirLet& let, LoweringContext& ctx) {
     }
     if (const_val) {
         ctx.register_const_value(let.name, *const_val);
+        // 型引数に依存する値か（__asm__ の即値に使うと全ての特殊化で暫定値のままになるため、lower_asm が診断する）
+        if (depends_on_type_param(*let.init, ctx)) {
+            ctx.type_dependent_consts.insert(let.name);
+        } else {
+            ctx.type_dependent_consts.erase(let.name);
+        }
     }
 
     // デバッグ: 登録した変数を確認

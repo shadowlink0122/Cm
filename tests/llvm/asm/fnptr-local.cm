@@ -1,0 +1,66 @@
+// 関数ポインタの変数を __asm__ のオペランドへ直接書くと、関数のアドレスが渡る（関数の先頭の機械語を読まない）
+// 関数を代入したローカル変数は、仮引数で受け取った場合と同じ値になる
+import std::io::println;
+
+int add_one(int x) {
+    return x + 1;
+}
+
+int add_two(int x) {
+    return x + 2;
+}
+
+#ifdef __x86_64__
+ulong via_param(int*(int) fp) {
+    ulong r = 0;
+    __asm__("movq ${r:fp}, ${=r:r}");
+    return r;
+}
+
+ulong via_local() {
+    int*(int) fp = add_one;
+    ulong r = 0;
+    __asm__("movq ${r:fp}, ${=r:r}");
+    return r;
+}
+
+ulong via_reassigned_local() {
+    int*(int) fp = add_one;
+    fp = add_two;
+    ulong r = 0;
+    __asm__("movq ${r:fp}, ${=r:r}");
+    return r;
+}
+#else
+ulong via_param(int*(int) fp) {
+    ulong r = 0;
+    __asm__("mov ${=r:r}, ${r:fp}");
+    return r;
+}
+
+ulong via_local() {
+    int*(int) fp = add_one;
+    ulong r = 0;
+    __asm__("mov ${=r:r}, ${r:fp}");
+    return r;
+}
+
+ulong via_reassigned_local() {
+    int*(int) fp = add_one;
+    fp = add_two;
+    ulong r = 0;
+    __asm__("mov ${=r:r}, ${r:fp}");
+    return r;
+}
+#end
+
+int main() {
+    int*(int) one = add_one;
+    int*(int) two = add_two;
+    ulong one_addr = (one as void*) as ulong;
+    ulong two_addr = (two as void*) as ulong;
+    println("via_param: {via_param(one) == one_addr}");
+    println("via_local: {via_local() == one_addr}");
+    println("via_reassigned_local: {via_reassigned_local() == two_addr}");
+    return 0;
+}
