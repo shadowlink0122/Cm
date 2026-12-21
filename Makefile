@@ -130,6 +130,11 @@ help:
 	@echo "  make test-sv-parallel - SystemVerilogテスト（並列）"
 	@echo "  make test-sv-o0/o1/o2/o3 - SystemVerilog最適化レベル別テスト"
 	@echo ""
+	@echo "Verification Commands (Lean, make test には含めない):"
+	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査"
+	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3）"
+	@echo "  make verify           - 検証できる全てのバックエンド"
+	@echo ""
 	@echo "  make test-all         - すべてのテストを実行"
 	@echo ""
 	@echo "Run Commands:"
@@ -647,6 +652,34 @@ test-uefi:
 test-baremetal:
 	@echo "Running Baremetal compile tests..."
 	@OPT_LEVEL=2 tests/unified_test_runner.sh -b llvm-baremetal -c "baremetal:baremetal baremetal:errors baremetal:allowed"
+
+# ========================================
+# Leanによる検証（make test には含めない）
+# ========================================
+
+# 検査の量（quick: PRで回す少量、full: 全量）、疑似乱数の種、最適化レベル、同時に動かす数
+LEVEL ?= quick
+SEED ?= 1
+VERIFY_OPT ?= 0,3
+VERIFY_JOBS ?= 4
+VERIFY_WORK ?= .tmp/verify
+
+# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査
+.PHONY: verify-proofs
+verify-proofs:
+	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。lean/README.md の手順でLeanを入れてください" && exit 1)
+	@cd lean && lake build && ./.lake/build/bin/cmverify meta
+
+# nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
+.PHONY: verify-native
+verify-native: verify-proofs
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
+		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS)
+
+# 検証できる全てのバックエンド（今はnativeだけ）
+.PHONY: verify
+verify: verify-native
 
 # ========================================
 # Test Suite Commands

@@ -1,0 +1,12 @@
+name = "cmverify"
+version = "0.1.0"
+defaultTargets = ["CmVerify", "cmverify"]
+
+# 外部のパッケージには依存しない（Leanに同梱の Std だけを使う）
+
+[[lean_lib]]
+name = "CmVerify"
+
+[[lean_exe]]
+name = "cmverify"
+root = "Main"
