@@ -1,0 +1,68 @@
+{
+  "backend": "native",
+  "mutants": [
+    {
+      "name": "sext-to-zext",
+      "case": "cast_tiny_int",
+      "find": "sext i8",
+      "replace": "zext i8",
+      "why": "符号付きの値の拡張をゼロ拡張に取り違える"
+    },
+    {
+      "name": "no-divzero-check",
+      "case": "div_int",
+      "find": "br i1 %divzero.check, label %divzero.fail, label %divzero.cont",
+      "replace": "br label %divzero.cont",
+      "why": "ゼロ除算の検査を消す"
+    },
+    {
+      "name": "no-intmin-guard",
+      "case": "div_long",
+      "find": "select i1 %divovf.check, i64 1,",
+      "replace": "select i1 false, i64 1,",
+      "why": "最小値を -1 で割る場合の回避を消す"
+    },
+    {
+      "name": "ashr-to-lshr",
+      "case": "shr_int",
+      "find": "ashr i32",
+      "replace": "lshr i32",
+      "why": "符号付きの右シフトを論理シフトに取り違える"
+    },
+    {
+      "name": "no-shift-mask",
+      "case": "shl_long",
+      "find": "%shl_amt = and i64",
+      "replace": "%shl_amt = or i64",
+      "why": "シフト量を型の幅で割った余りにしない"
+    },
+    {
+      "name": "slt-to-ult",
+      "case": "lt_int",
+      "find": "icmp slt i32",
+      "replace": "icmp ult i32",
+      "why": "符号付きの比較を符号なしの比較に取り違える"
+    },
+    {
+      "name": "char-signed-compare",
+      "case": "lt_char",
+      "find": "icmp ult i8",
+      "replace": "icmp slt i8",
+      "why": "char を符号付きとして比べる"
+    },
+    {
+      "name": "bool-inverted",
+      "case": "cast_int_bool",
+      "find": "icmp ne i32",
+      "replace": "icmp eq i32",
+      "why": "as bool の真偽を逆にする"
+    },
+    {
+      "name": "srem-to-urem",
+      "case": "mod_short",
+      "find": "srem i16",
+      "replace": "urem i16",
+      "why": "負の数の余りを符号なしで求める"
+    }
+  ]
+}

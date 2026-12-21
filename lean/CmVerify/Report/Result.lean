@@ -1,0 +1,61 @@
+/-!
+# 検証の結果
+
+検証項目、組み合わせ（関数と最適化レベル）、方法ごとに1行の結果を持つ。
+-/
+
+namespace CmVerify.Report
+
+/-- 検証の方法 -/
+inductive Method where
+  /-- 全ての入力についての証明 -/
+  | proof
+  /-- 実行して期待値と照合する -/
+  | exec
+  deriving Repr, BEq, Inhabited
+
+def Method.label : Method → String
+  | .proof => "証明"
+  | .exec => "実行"
+
+/-- 結果 -/
+inductive Outcome where
+  | pass
+  | fail
+  /-- 実施しなかった（理由を必ず添える） -/
+  | notRun
+  deriving Repr, BEq, Inhabited
+
+/-- 1つの組み合わせの結果 -/
+structure Row where
+  item : String
+  /-- 組み合わせの名前（生成した関数の名前） -/
+  case : String
+  opt : Nat
+  method : Method
+  outcome : Outcome
+  /-- 根拠（定理の名前、照合した件数）、または失敗と未実施の理由 -/
+  detail : String
+  /-- 照合した件数（実行の場合） -/
+  count : Nat := 0
+  deriving Repr, Inhabited
+
+/-- 同じ組み合わせの結果を1行にまとめる（失敗 > 未実施 > 成功の順に優先する） -/
+def merge (a b : Row) : Row :=
+  let rank := fun (o : Outcome) => match o with
+    | .fail => 2
+    | .notRun => 1
+    | .pass => 0
+  let outcome := if rank a.outcome ≥ rank b.outcome then a.outcome else b.outcome
+  let detail := if a.outcome == outcome && b.outcome == outcome then s!"{a.detail}; {b.detail}"
+    else if a.outcome == outcome then a.detail else b.detail
+  { a with outcome, detail, count := a.count + b.count }
+
+/-- 組み合わせごとにまとめる -/
+def mergeRows (rows : List Row) : List Row :=
+  rows.foldl (init := []) fun acc r =>
+    match acc.findIdx? fun x => x.item == r.item && x.case == r.case && x.opt == r.opt && x.method == r.method with
+    | some i => acc.set i (merge acc[i]! r)
+    | none => acc ++ [r]
+
+end CmVerify.Report
