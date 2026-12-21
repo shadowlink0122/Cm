@@ -100,7 +100,10 @@ def verdicts (out : String) (ranges : List (Thm × Nat × Nat)) : List (Thm × V
     let mine := msgs.filter fun m => s ≤ m.line && m.line ≤ e
     match mine.head? with
     | some m =>
-      if Str.hasSub m.text "counterexample" then (t, .counterexample (parseAssignment m.text) m.text)
+      -- 扱えない式を未知の値に置き換えたときの反例は、IRの誤りを示すとは限らない
+      if Str.hasSub m.text "potentially spurious counterexample" then
+        (t, .error "ソルバが扱えない式を未知の値に置き換えたので、証明も反例も得られない")
+      else if Str.hasSub m.text "counterexample" then (t, .counterexample (parseAssignment m.text) m.text)
       else if Str.hasSub m.text "timed out" then (t, .timeout)
       -- 引数の無い関数では、IRの値と意味論の値が違うと、前処理で主張が偽になって調べる式が残らない
       else if Str.hasSub m.text "None of the hypotheses are in the supported BitVec fragment" then

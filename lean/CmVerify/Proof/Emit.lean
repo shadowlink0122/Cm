@@ -15,6 +15,8 @@ import CmVerify.Target.Llvm.Translate
 4. それ以外のときは何も出力せず、値を規定する場合は、戻り値がCmの意味論の値に等しい
 
 証明は両方の定義を展開し、条件で場合を分けてから `bv_decide` に渡す。
+展開の後に、`if` の条件を判定するインスタンスの中も展開する（`dsimp +instances`）。
+これをしないと、インスタンスの中に展開の前の式が残り、`bv_decide` がその `if` を扱えずに、見かけだけの反例を出すことがある。
 `bv_decide` はSATソルバの出したLRATの証明をLeanのカーネルで確かめる。
 -/
 
@@ -52,6 +54,7 @@ theorem correct {binders} :
     ({panic} = false → printed {args} = 0#8 ∧
       ({unspec} = false → ret {args} = {val})) := by
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
+  try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
   all_goals bv_decide (config := \{ acNf := true, timeout := {timeout} })
 
