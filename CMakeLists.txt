@@ -1021,6 +1021,33 @@ if(BUILD_TESTING)
             target_include_directories(llvm_call_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
             target_link_libraries(llvm_call_test gtest_main cm_frontend cm_llvm_backend)
             gtest_discover_tests(llvm_call_test PROPERTIES LABELS "regression")
+
+            # Regression tests - LLVMコード生成のインラインアセンブリ（x86の条件フラグのクロバーと、ループの条件分岐が読むフラグ）
+            # （Cmプログラムを tests/regression/cases/llvm/ から読み込み、LLVM IRとx86のアセンブリまで変換して検査する）
+            add_executable(llvm_asm_test
+                tests/regression/llvm/asm_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(llvm_asm_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(llvm_asm_test PRIVATE
+                CM_LLVM_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/llvm")
+            target_include_directories(llvm_asm_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(llvm_asm_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(llvm_asm_test PROPERTIES LABELS "regression")
         endif()
 
         # Integration tests - SV Codegen

@@ -70,7 +70,9 @@ __asm__("movl ${i:CONST_42}, ${=r:result1}");  // result1 == 42
 2. **入力列の結合順序**: 純粋入力 → tied入力 → メモリ出力ポインタの順で `CreateCall` の引数列を作り、制約文字列側も同じ順序で組み立てて対応を保つ。
 3. **制約文字列のLLVM形式化**: 出力制約（`=r`、`+r` は `=r` に正規化）を先頭に置き、続けて入力制約を並べる。`+r` の入力側は出力番号を参照するtied制約（`"0"` 等）に、`m` 系は間接メモリ `"*m"` に変換する。`=m`/`+m` はLLVMでは出力でなく「ポインタを渡す入力」なので出力制約から除外して入力末尾に回す。
 4. **オペランド番号の再マッピング**: 出力先行の並べ替えで `$N` の意味が変わるため、`$N → __TMP_N__ → $REMAP[N]` の2段階置換で番号を振り直す。1段階置換だと `$0→$1` と `$1→$0` の交差で衝突するための設計であり、`$$N`（即値エスケープ）はスキップする。
-5. **clobberの付与**: `is_must` なら `~{memory}` を自動追加し、さらにasmコード中の `%rax` 等のハードコードレジスタ表記をx86レジスタ名テーブル（8/16/32/64bit別名を64bit名へ正規化）で検出して `~{rax}` 形式のclobberを自動追加する。これはLLVMのインライン展開時にスクラッチ利用中のレジスタ値が再利用される破壊を防ぐ。入出力オペランドと重複するclobberはLLVM側が無視するため除外処理は不要である。
+5. **clobberの付与**: `is_must` なら `~{memory}` を自動追加し、x86のターゲット（`llvm::Triple::isX86()`）ではオペランドなしの場合と同じ `~{dirflag}`・`~{fpsr}`・`~{flags}` を追加する。さらにasmコード中の `%rax` 等のハードコードレジスタ表記をx86レジスタ名テーブル（8/16/32/64bit別名を64bit名へ正規化）で検出して `~{rax}` 形式のclobberを自動追加する。
+   - フラグのclobberは、asmが条件フラグ（EFLAGS）を書き換えうることをLLVMへ伝える（GCCとClangがx86のインラインアセンブリに必ず付けるものと同じ）。無いとLLVMはループの数え下げの `dec` や比較をasmの前へ移し、asmが書き換えたフラグで分岐する（AMDのZen系やIntelのAtom系などの命令スケジューリングで、ループが終わらなくなった）。
+   - レジスタのclobberは、LLVMのインライン展開時にスクラッチ利用中のレジスタ値が再利用される破壊を防ぐ。入出力オペランドと重複するclobberはLLVM側が無視するため除外処理は不要である。
 6. **結果の書き戻し**: 出力が1個なら戻り値をそのまま、複数なら構造体戻り値から `extractvalue` で取り出し、各出力変数へ `volatile store` する。書き戻した変数は `allocatedLocals` に登録され、後続の読み取りが `volatile load` になることでLLVMのキャッシュを防ぐ。`*m` 制約の引数には `elementtype` 属性を付与する（LLVMの間接メモリ制約の要件）。
 
 ### レジスタ非リマップ方針
@@ -98,6 +100,7 @@ export ulong read_byte(ulong addr) {
 - asmコードはターゲットのGAS構文をそのまま書く: x86_64はAT&T構文でレジスタに `%`・即値に `$$`（LLVMの `$` エスケープ）、arm64はレジスタ名を素で書き即値は `#` を使う（`addl $$10, ${+r:x}` vs `add ${+r:x}, ${+r:x}, #10`）。
 - AArch64ターゲットでは、32bit以下の整数型のレジスタオペランドに `:w` 修飾子（`${N:w}`）を自動付与し、LLVMが64bitのxレジスタでなくwレジスタを割り当てるよう強制する。x86_64ではこの処理は行わない。
 - ハードコードレジスタの自動clobber検出テーブルはx86系レジスタ名のみを対象とし、arm64で `w1` 等を直書きした場合の自動保護はない（arm64ではオペランド記法での記述が前提）。
+- 条件フラグのclobberもx86のレジスタ名（`~{flags}` 等）だけで、AArch64の条件フラグ（NZCV）を表す `~{cc}` はどちらの経路でも付けない。arm64で `adds` や `cmp` などフラグを書き換える命令をasmに書くと、LLVMがasmをまたいでフラグを使い回しうる（GCCとClangもAArch64では暗黙に付けない）。
 - `${CONST_NAME}` 展開は `$$0x<hex>` 形式を生成するため、x86_64（およびUEFI）向けの即値記法である。
 - ターゲット判定は `module->getTargetTriple()` に `aarch64`/`arm64` が含まれるかで行い、native/jit/クロスコンパイルのいずれでも同じ分岐が働く。
 
@@ -137,6 +140,7 @@ LLJITがホストトリプル向けに機械語化する際にasm文字列をア
 - **volatileの一貫性**: asmの入力ロード・出力ストアと、出力変数の後続読み取り（`allocatedLocals` 経由）はすべてvolatileでなければ、LLVMがasmを跨いで値をキャッシュし古い値を読む（回帰: `tests/llvm/asm/asm_volatile_opt.cm`、ループ不変扱いの誤りは `asm_licm_regression.cm`）。
 - **自動リマップの禁止**: レジスタ名の自動書き換えを再導入すると、スクラッチ用途の `%rdi` 等を使うベアメタルコードが壊れる。ABI参照はオペランド記法で書かせる方針を崩さないこと（回帰: `tests/uefi/uefi_compile/uefi_asm_scratch_reg.cm`）。
 - **制御フロー最適化との衝突**: `hlt` のような復帰しない命令を含むasmの後続コードをLLVMが削除しないよう、無オペランドasmの `hasSideEffects=true`・フラグclobber・`is_must` 時のコンパイラバリアを維持する（回帰: `tests/uefi/uefi_compile/uefi_bug7_must_hlt.cm`、`uefi_bug7_compiler_barrier.cm`）。
+- **x86のフラグclobber**: オペランドありのasmからもx86のフラグclobberを外さないこと。外すと、命令の並びがCPUのスケジューリングのモデルで変わるため、AMDのZen系やIntelのAtom系などのホストのjitでだけループが終わらなくなり、IntelのCore系とXeon系のマシンやエミュレーションでは再現しない。回帰テストの `tests/regression/llvm/asm_test.cpp` は、`znver3`、`znver4`、`tremont` 向けのコードをホストに依らず検査する（統合テストは `tests/llvm/asm/flags.cm`）。
 - **`*m` 制約の `elementtype`**: 間接メモリ制約の引数に `elementtype` 属性を付け忘れるとLLVMのIR検証で落ちる。メモリ制約の追加箇所（純粋入力・tied入力・メモリ出力の3系統）すべてで属性付与が必要である。
 - **MIRパスでの隔離**: 新しい最適化パスはAsm文の出力オペランド変数を値追跡から除外し、文複製時に `AsmData` 全体と `no_opt` を引き継ぐこと（詳細は [MIR設計](../pipeline/mir-design.md)）。
 - **回帰テストの場所**: 統合テストは `tests/llvm/asm/`（`make test-llvm`、jit側は `cm run` 経由の共通スイート）、ベアメタルは `tests/uefi/uefi_compile/`、非対応ターゲットのエラー確定は `tests/regression/cases/sv/errors/sv007_inline_asm.cm` にある。
