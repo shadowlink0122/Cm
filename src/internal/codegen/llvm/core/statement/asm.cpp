@@ -110,6 +110,28 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
         std::vector<llvm::Value*> pureInputValues;
         std::vector<llvm::Type*> pureInputTypes;
 
+        // プリミティブ型へのimplのメソッドの self の値の型（該当しなければ nullptr）。
+        // self は言語の上ではプリミティブ型の値（`self + 1` は値の演算で、`*self` はエラー）だが、MIRでは値の在りかを指すポインタ（`*long` 等）として渡される。
+        // ポインタ型の変数としてアドレスを渡すと、利用者の書いた値でなくアドレスが命令列へ渡るため、指す先を変数の置き場所として扱う
+        auto primitiveSelfValueType = [&](mir::LocalId id) -> hir::TypePtr {
+            if (!currentMIRFunction || currentMIRFunction->arg_locals.empty() ||
+                currentMIRFunction->arg_locals[0] != id ||
+                id >= currentMIRFunction->locals.size()) {
+                return nullptr;
+            }
+            const auto& info = currentMIRFunction->locals[id];
+            if (info.name != "self" || !info.type || info.type->kind != hir::TypeKind::Pointer ||
+                !info.type->element_type) {
+                return nullptr;
+            }
+            const auto& elem = info.type->element_type;
+            const bool primitive = elem->is_numeric() || elem->kind == hir::TypeKind::Bool ||
+                                   elem->kind == hir::TypeKind::Char;
+            return primitive ? elem : nullptr;
+        };
+        // 指す先を置き場所として扱う self。書き込んだ後も locals の対応（値の在りかを指すポインタ）を保つため、allocatedLocals へ加えない
+        std::unordered_set<mir::LocalId> primitiveSelfLocals;
+
         for (size_t i = 0; i < asmData.operands.size(); ++i) {
             auto& operand = asmData.operands[i];
 
@@ -147,15 +169,30 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
             // 従来はLLVMの型がポインタかどうかで判定しており、ポインタ型の引数の値（アドレス）を置き場所と取り違えて指す先を読んでいた。
             // 関数値を代入したローカル変数は、allocatedLocals に残ったまま locals が関数そのもの（llvm::Function）に置き換わるため、関数のアドレスを置き場所とみなして機械語を読まないよう除く。
             // 同じく locals がポインタでない値に置き換わったローカル変数も、置き場所として読み込まない
-            const bool isStorage = !llvm::isa<llvm::Function>(localPtr) &&
-                                   localPtr->getType()->isPointerTy() &&
-                                   (allocatedLocals.count(operand.local_id) > 0 ||
-                                    llvm::isa<llvm::AllocaInst>(localPtr) ||
-                                    llvm::isa<llvm::GlobalVariable>(localPtr));
+            // プリミティブ型へのimplのメソッドの self は、指す先（値の在りか）を置き場所とする
+            const hir::TypePtr primitiveSelfType = primitiveSelfValueType(operand.local_id);
+            if (primitiveSelfType) {
+                primitiveSelfLocals.insert(operand.local_id);
+                if (auto* spill = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
+                    // 仮引数を退避したallocaは、値の在りかのアドレスを持つ
+                    localPtr =
+                        builder->CreateLoad(spill->getAllocatedType(), spill, "asm_prim_self");
+                }
+            }
+            const bool isStorage =
+                primitiveSelfType != nullptr ||
+                (!llvm::isa<llvm::Function>(localPtr) && localPtr->getType()->isPointerTy() &&
+                 (allocatedLocals.count(operand.local_id) > 0 ||
+                  llvm::isa<llvm::AllocaInst>(localPtr) ||
+                  llvm::isa<llvm::GlobalVariable>(localPtr)));
 
             // ローカル変数の実際の型を取得
             llvm::Type* elemType = ctx.getI32Type();  // デフォルトint型
-            if (auto* allocaInst = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
+            if (primitiveSelfType) {
+                if (auto* selfValueType = convertType(primitiveSelfType)) {
+                    elemType = selfValueType;
+                }
+            } else if (auto* allocaInst = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
                 // allocaから実際の型を取得
                 elemType = allocaInst->getAllocatedType();
             } else if (currentMIRFunction && operand.local_id < currentMIRFunction->locals.size()) {
@@ -261,7 +298,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     // =m 制約: メモリ出力
                     // LLVMではメモリ出力はポインタを入力として渡す（void型）
                     // 出力オペランドの場合、ストア可能なポインタが必要
-                    if (!llvm::isa<llvm::AllocaInst>(localPtr) &&
+                    if (!primitiveSelfType && !llvm::isa<llvm::AllocaInst>(localPtr) &&
                         !llvm::isa<llvm::GlobalVariable>(localPtr) &&
                         !llvm::isa<llvm::GetElementPtrInst>(localPtr)) {
                         auto* alloca = builder->CreateAlloca(elemType, nullptr, "asm_mem_out");
@@ -280,7 +317,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     }
                 } else {
                     // =r 制約: レジスタ出力（従来通り）
-                    if (!llvm::isa<llvm::AllocaInst>(localPtr) &&
+                    if (!primitiveSelfType && !llvm::isa<llvm::AllocaInst>(localPtr) &&
                         !llvm::isa<llvm::GlobalVariable>(localPtr) &&
                         !llvm::isa<llvm::GetElementPtrInst>(localPtr)) {
                         auto* alloca = builder->CreateAlloca(elemType, nullptr, "asm_out_tmp");
@@ -572,8 +609,10 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                 if (llvm::isa<llvm::PointerType>(outputPtr->getType())) {
                     auto* storeInst = builder->CreateStore(outputValue, outputPtr);
                     storeInst->setVolatile(true);
-                    // allocatedLocalsに追加してvolatile loadを強制
-                    allocatedLocals.insert(local_id);
+                    // allocatedLocalsに追加してvolatile loadを強制（指す先へ格納した self は対応を変えない）
+                    if (primitiveSelfLocals.count(local_id) == 0) {
+                        allocatedLocals.insert(local_id);
+                    }
                 } else {
                     // 直接SSA値として格納（fallback）
                     locals[local_id] = outputValue;
@@ -618,9 +657,11 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     callInst->addParamAttr(argIdx, elemTypeAttr);
                 }
 
-                // メモリ出力のローカル変数をallocatedLocalsに追加
+                // メモリ出力のローカル変数をallocatedLocalsに追加（指す先へ書き込む self は対応を変えない）
                 for (const auto& local_id : memOutputLocalIds) {
-                    allocatedLocals.insert(local_id);
+                    if (primitiveSelfLocals.count(local_id) == 0) {
+                        allocatedLocals.insert(local_id);
+                    }
                 }
             }
 

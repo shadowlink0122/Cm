@@ -7,6 +7,7 @@
 //   - AMDのZen系やIntelのAtom系などの命令スケジューリングで起き、CIのx86_64（AMD EPYC）のjit -O3 で tests/llvm/asm/generic/function.cm が時間切れになった
 // - オペランドの無い __asm__、must {} の前後のコンパイラバリア、プロローグ無しの関数の __asm__ にも、同じクロバーが付くこと
 // - 入力だけのオペランドに書いた仮引数を、スタックへ写さずに引数のレジスタのまま __asm__ へ渡すこと
+// - プリミティブ型へのimplのメソッドの self を、アドレスでなく値として __asm__ へ渡すこと
 // ============================================================
 
 #include "internal/codegen/llvm/core/context.hpp"
@@ -369,6 +370,33 @@ TEST_F(LlvmAsmTest, InputOnlyParamOperandIsNotSpilled) {
     EXPECT_NE(body.find("#APP"), std::string::npos) << body;
     EXPECT_EQ(body.find("%rsp"), std::string::npos) << body;
     EXPECT_EQ(body.find("%rbp"), std::string::npos) << body;
+}
+
+// プリミティブ型へのimplのメソッドの self は、__asm__ のオペランドへアドレスでなく値（i64）を渡す
+// self は言語の上では long の値だが、MIRでは値の在りかを指すポインタ（*long）として渡されるため、ポインタ型の仮引数と同じ扱いでアドレス（ptr）を渡していた
+TEST_F(LlvmAsmTest, PrimitiveSelfOperandPassesValue) {
+    const auto calls =
+        inlineAsmCalls(compileToIr(loadCase("asmself"), hostedTarget(kX86LinuxTriple)));
+    bool sawTwice = false;
+    bool sawBump = false;
+    for (const auto& call : calls) {
+        SCOPED_TRACE(call.line);
+        // 呼び出しの実引数の並び（制約の文字列の直後の括弧の中）
+        const auto args = call.line.substr(call.line.find("\"(") + 1);
+        if (call.code.rfind("leaq", 0) == 0) {
+            sawTwice = true;
+            EXPECT_NE(args.find("(i64 "), std::string::npos);
+            EXPECT_EQ(args.find("ptr "), std::string::npos);
+        }
+        if (call.code.rfind("addq", 0) == 0) {
+            sawBump = true;
+            EXPECT_NE(args.find("(i64 "), std::string::npos);
+            EXPECT_EQ(args.find("ptr "), std::string::npos);
+        }
+    }
+    // 検査の前提: 2つの __asm__ がそれぞれ現れている
+    EXPECT_TRUE(sawTwice);
+    EXPECT_TRUE(sawBump);
 }
 
 }  // namespace

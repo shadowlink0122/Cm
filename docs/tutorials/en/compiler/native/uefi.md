@@ -208,7 +208,7 @@ A comparison computed before an `__asm__` is never reused by a branch after it.
 
 ### Functions whose body is only `__asm__`
 
-A function whose body is only `__asm__` containing `ret` or `iretq` is emitted without a prologue.
+A function that returns no value (`void`) and whose body is only `__asm__` containing `ret` or `iretq` is emitted without a prologue.
 Each operand is replaced with the Win64 argument register of the parameter that the variable name refers to (`rcx`, `rdx`, `r8`, `r9` from the first parameter).
 
 ```cm
@@ -226,6 +226,7 @@ export void store(ulong* dst, ulong val) {
 
 Operand names must be variable names: a name that does not exist is a compile error, and fields, elements and expressions must be assigned to a local variable first.
 In an ordinary function with a prologue as well, a pointer parameter written as an operand passes the pointer value (the address), not the value it points to.
+The `self` of a method in an impl for a primitive type (such as `impl long for I`) is a value, not a pointer, so its value is passed.
 Operand names follow the scoping rules of ordinary identifiers.
 
 - Inside a namespace, constants and variables of the same namespace can be written without qualification
