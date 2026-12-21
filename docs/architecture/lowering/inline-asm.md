@@ -131,7 +131,7 @@ export ulong read_byte(ulong addr) {
 - ハードコードレジスタの自動clobber検出はx86_64とAArch64を対象とし、32bit ARM（`baremetal-arm`）と浮動小数点数・ベクトルのレジスタは対象外である。
 - 条件フラグのclobberはx86のレジスタ名（`~{flags}` 等）だけで、AArch64の条件フラグ（NZCV）を表す `~{cc}` はどちらの経路でも付けない。arm64で `adds` や `cmp` などフラグを書き換える命令をasmに書くと、LLVMがasmをまたいでフラグを使い回しうる（GCCとClangもAArch64では暗黙に付けない）。
 - `${CONST_NAME}` 展開は `$$0x<hex>` 形式を生成するため、x86_64（およびUEFI）向けの即値記法である。
-- ターゲット判定は `module->getTargetTriple()` を `inlineasm::target_from_triple`（`src/internal/base/inlineasm/target.hpp`）で分類して行い、native/jit/クロスコンパイルのいずれでも同じ分岐が働く。
+- ターゲット判定は `module->getTargetTriple()` を `inlineasm::target_from_triple`（`src/internal/base/inlineasm/target.hpp`）で分類して行い、native/jit/クロスコンパイルのいずれでも同じ分岐が働く。ただしオペランドありのasmの条件フラグのclobberだけは `llvm::Triple::isX86()` で判定する（32bitのx86も対象になるが、Cmに32bitのx86のターゲットは無いため、対応するターゲットでは2つの判定は一致する）。
 
 ## 実装箇所
 
@@ -175,13 +175,13 @@ LLJITがホストトリプル向けに機械語化する際にasm文字列をア
 - **自動リマップの禁止**: レジスタ名の自動書き換えを再導入すると、スクラッチ用途の `%rdi` 等を使うベアメタルコードが壊れる。ABI参照はオペランド記法で書かせる方針を崩さないこと（回帰: `tests/uefi/uefi_compile/asm/scratch-reg.cm`）。
 - **制御フロー最適化との衝突**: `hlt` のような復帰しない命令を含むasmの後続コードをLLVMが削除しないよう、無オペランドasmの `hasSideEffects=true`・フラグclobber・`is_must` 時のコンパイラバリアを維持する（回帰: `tests/uefi/uefi_compile/bug/must-hlt.cm`、`bug/compiler-barrier.cm`）。
 - **置き場所と値の区別**: `allocatedLocals` に無い変数（allocaへ写していない仮引数など）の値をアドレスとみなして読み込むと、ポインタ型の仮引数で指す先の値を読み、整数型の仮引数の `m` で検証エラーになる。読み込みは置き場所を持つ変数に限ること（回帰: `tests/llvm/asm/pointer-param.cm`）。関数を代入したローカル変数は `allocatedLocals` に残ったまま `locals` が `llvm::Function` に置き換わるため、関数を置き場所とみなさないこと（回帰: `tests/llvm/asm/fnptr-local.cm`）。
-- **仮引数の退避の範囲**: allocaへ写す仮引数は書き込み（`=`・`+`）とメモリ（`m`）のオペランドに限ること。入力だけのオペランドまで写すと、最適化したビルドでも入出力用の小さな関数がスタックを読み書きする（逆アセンブルで確かめる。判定規則の単体テストは `InlineAsmOperand.ConstraintNeedsStorage`）。
+- **仮引数の退避の範囲**: allocaへ写す仮引数は書き込み（`=`・`+`）とメモリ（`m`）のオペランドに限ること。入力だけのオペランドまで写すと、最適化したビルドでも入出力用の小さな関数がスタックを読み書きする（回帰: `LlvmAsmTest.InputOnlyParamOperandIsNotSpilled`。判定規則の単体テストは `InlineAsmOperand.ConstraintNeedsStorage`）。
 - **型検査と後段の名前の一致**: 型検査で受理した名前は、HIR・MIRでも同じ実体へ解決できなければならない。名前の解決規則（名前空間・ラムダのキャプチャ）を変えるときは、命令列の書き換え（`function.cpp`）とキャプチャの解析（`lambda.cpp`）も合わせて直すこと（回帰: `AsmNamespaceOperandUsesResolvedName`・`AsmOperandInLambdaCapturesOuterVariable`）。
 - **ターゲットごとの構文**: 戻り命令や直書きレジスタの判定に文字列の部分一致を使うと、ラベル名・注釈・Apple系arm64の `;` 注釈で誤判定する。判定は `src/internal/base/inlineasm/scan.hpp` の文単位の解析に集約し、ターゲットの規則を変えるときは `tests/unit/inlineasm_test.cpp` を更新すること。
-- **x86のフラグclobber**: オペランドありのasmからもx86のフラグclobberを外さないこと。外すと、命令の並びがCPUのスケジューリングのモデルで変わるため、AMDのZen系やIntelのAtom系などのホストのjitでだけループが終わらなくなり、IntelのCore系とXeon系のマシンやエミュレーションでは再現しない。回帰テストの `tests/regression/llvm/asm_test.cpp` は、`znver3`、`znver4`、`tremont` 向けのコードをホストに依らず検査する（統合テストは `tests/llvm/asm/flags.cm`）。
+- **x86のフラグclobber**: オペランドありのasmからもx86のフラグclobberを外さないこと。外すと、命令の並びがCPUのスケジューリングのモデルで変わるため、AMDのZen系やIntelのAtom系などのホストのjitでだけループが終わらなくなり、IntelのCore系とXeon系のマシンやエミュレーションでは再現しない。回帰テストの `tests/regression/llvm/asm_test.cpp` は、`znver3`、`znver4`、`tremont` 向けのコードをホストに依らず検査し、オペランドの無いasmとプロローグ無しの関数のasmにもフラグのclobberが付くことを検査する（統合テストは `tests/llvm/asm/flags.cm`）。
 - **`*m` 制約の `elementtype`**: 間接メモリ制約の引数に `elementtype` 属性を付け忘れるとLLVMのIR検証で落ちる。メモリ制約の追加箇所（純粋入力・tied入力・メモリ出力の3系統）すべてで属性付与が必要である。
 - **MIRパスでの隔離**: 新しい最適化パスはAsm文の出力オペランド変数を値追跡から除外し、文複製時に `AsmData` 全体と `no_opt` を引き継ぐこと（詳細は [MIR設計](../pipeline/mir-design.md)）。
-- **回帰テストの場所**: 統合テストは `tests/llvm/asm/`（`make test-llvm`、jit側は `cm run` 経由の共通スイート）、オペランドの名前のエラーは `tests/common/errors/asm/`、ベアメタルは `tests/uefi/uefi_compile/` と `tests/baremetal/errors/naked/`、命令列の解析の単体テストは `tests/unit/inlineasm_test.cpp`、型検査とMIRへの変換の診断の文言は `tests/regression/mir_lowering_test.cpp` の `Asm*`、非対応ターゲットのエラー確定は `tests/regression/cases/sv/errors/sv007_inline_asm.cm` にある。
+- **回帰テストの場所**: 統合テストは `tests/llvm/asm/`（`make test-llvm`、jit側は `cm run` 経由の共通スイート）、オペランドの名前のエラーは `tests/common/errors/asm/`、ベアメタルは `tests/uefi/uefi_compile/` と `tests/baremetal/errors/naked/`、命令列の解析の単体テストは `tests/unit/inlineasm_test.cpp`、型検査とMIRへの変換の診断の文言は `tests/regression/mir_lowering_test.cpp` の `Asm*`、LLVM IRの制約と生成コードは `tests/regression/llvm/asm_test.cpp`（ケースは `tests/regression/cases/llvm/asm*.cm`）、非対応ターゲットのエラー確定は `tests/regression/cases/sv/errors/sv007_inline_asm.cm` にある。
 - **エラーテストの判定**: ランナーは `.error` のテストを終了コードだけで合否にし、文言を比べない。`llvm-baremetal` のエラーテストは `baremetal-x86` の結果だけで判定する（x86で誤って受理したコードが `baremetal-arm` のアセンブルで失敗して合格扱いになるのを防ぐ）。文言は回帰テストで照合すること。
 
 ## 関連資料

@@ -203,7 +203,8 @@ This keeps values that are live across the ASM (such as arguments) out of those 
 - 32-, 16- and 8-bit names such as `%ecx`, `%r8d`, `%r9w`, `%dl` and `%sil` are detected as their 64-bit register
 - Registers that an instruction writes implicitly (`cpuid`, `rdmsr`, `callq` and so on) are not detected, so save them yourself, for example with `pushq`/`popq`
 
-Since v0.18.0, inline ASM with operands is also treated as clobbering the condition flags (EFLAGS). A comparison computed before an `__asm__` is never reused by a branch after it.
+Since v0.18.0, inline ASM with operands is also treated as clobbering the condition flags (EFLAGS).
+A comparison computed before an `__asm__` is never reused by a branch after it.
 
 ### Functions whose body is only `__asm__`
 
