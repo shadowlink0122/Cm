@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # code: コンパイラのビルド・テスト結果に影響しうる変更（src/tests/libs/examples/ビルド定義/CIスクリプト）
+      # code: コンパイラのビルド・テスト結果に影響しうる変更（src/tests/libs/examples/ビルド定義/CIスクリプト/Leanによる検証）
       # extension: VSCode拡張のみに影響する変更
       - uses: dorny/paths-filter@v3
         id: filter
@@ -58,6 +58,7 @@ jobs:
               - 'Makefile'
               - 'VERSION'
               - 'scripts/**'
+              - 'lean/**'
               - '.github/workflows/ci.yml'
             extension:
               - 'vscode-extension/**'
@@ -304,6 +305,72 @@ jobs:
         with:
           name: test-logs-${{ matrix.config.id }}-${{ matrix.os }}
           path: test_output.log
+          retention-days: 7
+
+  # ========================================
+  # Leanによる検証（ビルド共有、nativeバックエンドの O0/O3 × 2OS）
+  # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
+  # 報告（合格した組み合わせと根拠を含む）はジョブのサマリーとアーティファクトに出す
+  # ========================================
+  lean-verify:
+    name: Leanによる検証 native (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # 既知の失敗が閉じたissueを指していないかを gh で確かめるため、issueの読み取りを許す
+    permissions:
+      contents: read
+      issues: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cm-build-${{ matrix.os }}
+
+      - run: chmod +x cm 2>/dev/null || true
+
+      - name: Install LLVM
+        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
+
+      # elanを固定したバージョンで入れ、lean/lean-toolchain の版のLeanを入れて動くことを確かめる
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      # 証明は1件で1GB余りのメモリを使うため、同時に動かす数をランナーのCPUの数（macOSは3）に抑える
+      - name: Run Lean verification (native)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_JOBS: "3"
+          VERIFY_FLAGS: "--check-issues"
+        run: make verify-native
+
+      - name: Write report to job summary
+        if: always()
+        run: |
+          if [ -f .tmp/verify/native/report.md ]; then
+            cat .tmp/verify/native/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # 報告と、証明に使ったIR・定理、生成したプログラム（実行ファイルは除く）を残す
+      - name: Upload verification report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-verify-native-${{ matrix.os }}
+          path: |
+            .tmp/verify/native/report.md
+            .tmp/verify/native/proof/**/*.ll
+            .tmp/verify/native/proof/**/*.lean
+            .tmp/verify/native/proof/*.cm
+            .tmp/verify/native/exec-O*/*.cm
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
   # ========================================

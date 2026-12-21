@@ -6,14 +6,15 @@
 
 ## 準備
 
-[elan](https://github.com/leanprover/elan) でLeanを入れる。
-使うLeanの版は `lean-toolchain` に固定してあり、`lake` が自動で取ってくる。
+Leanのバージョン管理ツールの [elan](https://github.com/leanprover/elan) と、`lean-toolchain` に固定した版のLeanを入れる。
+リポジトリの直下で、CIと同じスクリプトを実行する。
 
 ```sh
-brew install elan-init
+scripts/ci/install_lean.sh
 ```
 
-Linuxでは、elanの公式の導入スクリプトを使う。
+- elanが無ければ、固定したバージョンのリリースを `~/.elan` に入れるので、`~/.elan/bin` をPATHに足す
+- 既にelanがあれば（`brew install elan-init` など）、Leanの版だけをそろえる
 
 ## 実行
 
@@ -30,6 +31,9 @@ make verify-native
 - `make verify-native`: nativeバックエンドを検証する
 - `make verify`: 検証できる全てのバックエンドを検証する
 
+CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で `make verify-native` を動かす。
+報告はジョブのサマリーとアーティファクト（`lean-verify-native-<OS>`）に出る。
+
 `make verify-native` には次の変数を渡せる。
 
 | 変数 | 既定 | 意味 |
@@ -38,6 +42,7 @@ make verify-native
 | `SEED` | `1` | 疑似乱数の種 |
 | `VERIFY_OPT` | `0,3` | 最適化レベル |
 | `VERIFY_JOBS` | `4` | 同時に動かす数 |
+| `VERIFY_FLAGS` | 空 | `cmverify native` へそのまま渡す指定（`--check-issues` など） |
 
 報告は `.tmp/verify/native/report.md` に書く。
 生成したCmのプログラム、LLVM IR、定理のファイルも `.tmp/verify/native/` の下に残る。

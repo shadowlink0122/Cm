@@ -190,13 +190,14 @@ feat: HIRにパターンマッチを追加
 
 `cm` の出力がCmの意味論どおりに動くことを、Leanの証明と実行の照合で確かめる（今はnativeバックエンドの整数、`bool`、`char` の演算と変換が対象）。
 `make test` には含めないので、コード生成、最適化、型変換、ランタイムを変えたときに手元で実行する。
+CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で実行する。
 
 ```sh
 make build
 make verify-native
 ```
 
-- 準備（elanでLeanを入れる）と結果の読み方は `lean/README.md` にある
+- Leanは `scripts/ci/install_lean.sh` で入れる（準備と結果の読み方は `lean/README.md` にある）
 - 失敗したら `.tmp/verify/native/report.md` の「新しい失敗」を見る
   - 証明の反例は、実行でも違えば `cm` の不具合であり、実行では一致すれば意味論か変換の誤りを疑う
 - すぐに直せない不具合は、issueを起票してから `lean/known-failures/native.json` に組み合わせを1件ずつ登録する

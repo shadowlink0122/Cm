@@ -183,8 +183,38 @@ int main() {
 | ターゲット | 内容 |
 |---|---|
 | `make verify-proofs` | Leanのビルド（仕様書の例の証明を含む）と、検証の仕組みの規則の検査 |
-| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`） |
+| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`） |
 | `make verify` | 検証できる全てのバックエンド（今はnativeだけ） |
+
+- `VERIFY_FLAGS` は `cmverify native` へそのまま渡す（CIは `--check-issues` を渡す）
+- Leanが無い環境では、`scripts/ci/install_lean.sh` で入れる
+
+## CI
+
+`ci.yml` に、ジョブ「Leanによる検証 native」を足した。
+起動の条件と、使う `cm` は、他のテスト（C++テスト、統合テスト、Tooling）と同じにした。
+
+| 項目 | 内容 |
+|---|---|
+| 起動 | `main` 向けのPR、`main` と `develop` へのpush、手動実行（`workflow_dispatch`） |
+| 変更の検出 | `changes` の `code` に `lean/**` を足した（`lean/` だけを変えたPRでも、ビルドと全てのテストが動く） |
+| 前のジョブ | `build`（OSごとにビルドした `cm` のアーティファクトを使う） |
+| OS | `ubuntu-24.04`（x86_64）と `macos-15`（arm64） |
+| 最適化 | `-O0` と `-O3`（統合テストと同じ） |
+| 量 | `LEVEL=quick` |
+| 同時に動かす数 | 3（証明は1件で1GB余りのメモリを使うので、macOSのランナーのCPUの数に合わせた） |
+| 既知の失敗 | `--check-issues` で、閉じたissueを指す登録も失敗にする（ジョブに `issues: read` を許す） |
+| 報告 | `report.md` をジョブのサマリーに出し、IR、定理、生成したプログラムと一緒にアーティファクトに残す |
+
+- Leanは `scripts/ci/install_lean.sh` で入れる
+  - elanは固定したバージョン（`v4.5.0`）のリリースを直接取得し、Leanは `lean/lean-toolchain` の版を入れる
+  - 入れた後に `lean/` で `lake` と `lean` が動くことを確かめ、動かなければ失敗にする
+  - ローカルでも同じスクリプトで入れられる（既にelanがあれば、Leanの版だけをそろえる）
+- LeanのツールチェーンとLeanのビルドの結果は、キャッシュに保存しない
+  - ツールチェーンは展開後に3.3GBあり、取得と展開は約40秒だった
+  - `lean/` のビルドは何も無い状態から約21秒で、ビルドの結果は128MBあった
+  - どちらもキャッシュの保存と復元の時間で、短縮できる時間が打ち消される
+- 必須チェックにはしていない（失敗の一覧が安定してから必須にする）
 
 ## 設計からの変更
 
@@ -192,13 +222,18 @@ int main() {
   - 設計では最適化の前のIRを出すオプションを足すとしていたが、最適化の後のIRでも対象の関数を全て証明でき、LLVMの最適化まで検証の範囲に入る
   - 最適化が対応していない命令を持ち込んだ場合に、最適化の前のIRを出すオプションを足す
 - 64ビットの乗算と除算も、場合を分けることで数秒で証明できたので、対象の幅は狭めなかった
+- CIは、設計の `verify-proofs` と `verify-backend` の2つのジョブに分けず、他のテストと同じ条件で、OSごとに1つのジョブにした
+  - `make verify-native` は `make verify-proofs` を含むので、分けるとLeanの導入とビルドが2回になる
+  - 設計ではPRのCIをLinuxだけにしていたが、他のテストと同じくmacOSでも動かす
+  - `LEVEL=full` の定期実行は、まだ足していない
+- 設計ではLeanのツールチェーンとビルドの結果をキャッシュするとしていたが、測った結果、保存しないことにした（「CI」の節）
 
 ## 段階の分け方
 
 | 段階 | 内容 | 状態 |
 |---|---|---|
 | 1 | `lean/` の土台、整数の意味論、LLVM IRの変換、証明と実行の照合、変異、既知の失敗、`make` | 本文書 |
-| 2 | CIのジョブ（Linuxで `make verify-native` を動かす）と、Linuxでの確認 | 未着手 |
+| 2 | CIのジョブ（他のテストと同じ条件で、LinuxとmacOSで `make verify-native` を動かす）と、Linuxでの確認 | 本文書 |
 | 3 | `docs/bnf/` と構文の検査（#902） | 未着手 |
 | 4 | 浮動小数、文字列、メモリ、関数の呼び出しの意味論と、実行の照合の拡張 | 未着手 |
 | 5 | nativeに固有の項目（Cとの境界、リンク、ランタイム） | 未着手 |

@@ -663,11 +663,13 @@ SEED ?= 1
 VERIFY_OPT ?= 0,3
 VERIFY_JOBS ?= 4
 VERIFY_WORK ?= .tmp/verify
+# cmverify へそのまま渡す追加の指定（CIは --check-issues で、閉じたissueを指す既知の失敗を検出する）
+VERIFY_FLAGS ?=
 
 # Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査
 .PHONY: verify-proofs
 verify-proofs:
-	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。lean/README.md の手順でLeanを入れてください" && exit 1)
+	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
 	@cd lean && lake build && ./.lake/build/bin/cmverify meta
 
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
@@ -675,7 +677,7 @@ verify-proofs:
 verify-native: verify-proofs
 	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
 	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
-		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS)
+		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) $(VERIFY_FLAGS)
 
 # 検証できる全てのバックエンド（今はnativeだけ）
 .PHONY: verify
