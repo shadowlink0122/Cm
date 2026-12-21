@@ -26,7 +26,7 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 |---|---|
 | [Leanによるバックエンドの検証](v0.18.1/lean-backend-verification.html) | バックエンドごとのBNF、テストの生成、Leanの意味論と証明、`make` とCI、AIが書く証明の規則の設計 |
 | [Leanによる検証の項目の一覧](v0.18.1/lean-verification-items.html) | 検証の仕組み、共通、バックエンドごとの検証項目と今の状態 |
-| [nativeバックエンドの検証の実装](v0.18.1/lean-native.html) | 整数、`bool`、`char` の演算と変換の証明と実行の照合、変異、既知の失敗、`make verify-native` |
+| [nativeバックエンドの検証の実装](v0.18.1/lean-native.html) | `feature/v0.18.0` に実装するnativeの検証（検証項目の枠組み、PRの分け方、証明と実行の照合、変異、既知の失敗、`make verify-native`） |
 
 ## v0.17.2 設計（実装済み・アーカイブ済み）
 

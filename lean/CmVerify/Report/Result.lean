@@ -12,11 +12,14 @@ inductive Method where
   | proof
   /-- 実行して期待値と照合する -/
   | exec
+  /-- `cm` や外部の道具を動かして、出力の形を調べる -/
+  | tool
   deriving Repr, BEq, Inhabited
 
 def Method.label : Method → String
   | .proof => "証明"
   | .exec => "実行"
+  | .tool => "検査"
 
 /-- 結果 -/
 inductive Outcome where
@@ -29,7 +32,7 @@ inductive Outcome where
 /-- 1つの組み合わせの結果 -/
 structure Row where
   item : String
-  /-- 組み合わせの名前（生成した関数の名前） -/
+  /-- 組み合わせの名前（証明の対象の関数の名前、検査の名前） -/
   case : String
   opt : Nat
   method : Method

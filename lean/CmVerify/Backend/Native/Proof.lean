@@ -1,0 +1,148 @@
+import CmVerify.Backend.Native.Exec
+import CmVerify.Proof.Run
+import CmVerify.Report.Markdown
+import CmVerify.Target.Llvm.Parse
+import CmVerify.Target.Llvm.Translate
+
+/-!
+# nativeバックエンドの全ての入力についての証明
+
+検証項目ごとに、証明の対象の関数を並べたCmのプログラムを `cm compile --lir-opt` でLLVM IRにし、関数ごとの定理を作って `lean` で確かめる。
+わざと壊したIRについては、証明が通らなくなることを確かめる。
+-/
+
+namespace CmVerify.Backend.Native
+
+open CmVerify.Gen CmVerify.Report CmVerify.Proof CmVerify.Llvm
+
+/-- 証明の設定 -/
+structure ProofConfig where
+  cm : String
+  /-- `lean/` のディレクトリ -/
+  root : System.FilePath
+  work : System.FilePath
+  opts : List Nat
+  jobs : Nat
+  /-- 1つの定理の `bv_decide` の上限（秒） -/
+  timeout : Nat
+  deriving Inhabited
+
+/-- 1つのファイルにまとめる定理の数の上限 -/
+def chunkSize : Nat := 24
+
+/-- 確かめる定理のファイル -/
+structure ProofFile where
+  path : System.FilePath
+  thms : List Thm
+  /-- わざと壊したIRの定理なら、名前空間と変異の対応 -/
+  mutants : List (String × Mutant) := []
+  deriving Inhabited
+
+/-- 関数の定義の部分だけで文字列を置き換える -/
+def mutateFunction (ir : String) (fname : String) (find replace : String) : Except String String := do
+  let lines := ir.splitOn "\n"
+  let some start := lines.findIdx? fun l => l.startsWith "define " && Str.hasSub l s!"@{fname}("
+    | throw s!"IRに関数 @{fname} が無い"
+  let some len := (lines.drop start).findIdx? (· == "}")
+    | throw s!"関数 @{fname} の終わりが無い"
+  let body := "\n".intercalate ((lines.drop start).take (len + 1))
+  if !Str.hasSub body find then throw s!"関数 @{fname} に「{find}」が無い（IRの形が変わったので、変異を直す）"
+  let body' := replace.intercalate (body.splitOn find)
+  pure ("\n".intercalate (lines.take start ++ [body'] ++ lines.drop (start + len + 1)))
+
+/-- 1つの検証項目と最適化レベルについて、IRを出して定理のファイルを書く -/
+def prepare (cfg : ProofConfig) (item : Item) (mutants : List Mutant) (opt : Nat) :
+    IO (List ProofFile × List Row × List MutantResult × List String) := do
+  let dir := cfg.work / item.id / "proof"
+  IO.FS.createDirAll dir
+  let src := dir / "module.cm"
+  IO.FS.writeFile src (proofModule item.proof)
+  let odir := dir / s!"O{opt}"
+  match ← emitIr cfg.cm odir opt src with
+  | .error e => pure ([], [], [], [s!"{item.id} -O{opt}: {e}"])
+  | .ok ir =>
+    let (m, _) := Parse.parseModule ir
+    let mut thms : Array Thm := #[]
+    let mut rows : Array Row := #[]
+    for (c, i) in item.proof.zipIdx do
+      match Translate.translate m c.name with
+      | .ok r =>
+        let ns := s!"T{i}"
+        thms := thms.push { item := item.id, case := c, opt, ns, text := theoremText ns c r cfg.timeout }
+      | .error e =>
+        rows := rows.push { item := item.id, case := c.name, opt, method := .proof, outcome := .notRun,
+                            detail := s!"IRを変換できない: {e}" }
+    let mut files : Array ProofFile := #[]
+    for (chunk, k) in (chunks chunkSize thms.toList).zipIdx do
+      let path := odir / s!"theorems-{k + 1}.lean"
+      IO.FS.writeFile path (assemble chunk)
+      files := files.push { path, thms := chunk }
+    -- わざと壊したIRは、検出できる（証明が通らない）ことを確かめる
+    let mut mres : Array MutantResult := #[]
+    let mut mthms : Array (Mutant × Thm) := #[]
+    for (mu, j) in (mutants.filter fun mu => mu.item == item.id && mu.kind == .ir).zipIdx do
+      match item.proof.find? (·.name == mu.case) with
+      | none => mres := mres.push { mutant := mu, opt := some opt, detected := false, detail := s!"証明の対象に {mu.case} が無い" }
+      | some c =>
+        match mutateFunction ir mu.case mu.find mu.replace with
+        | .error e => mres := mres.push { mutant := mu, opt := some opt, detected := false, detail := e }
+        | .ok ir' =>
+          let (m', _) := Parse.parseModule ir'
+          match Translate.translate m' mu.case with
+          | .error e => mres := mres.push { mutant := mu, opt := some opt, detected := true, detail := s!"変換で止まる: {e}" }
+          | .ok r =>
+            let ns := s!"M{j}"
+            mthms := mthms.push (mu, { item := item.id, case := c, opt, ns, text := theoremText ns c r cfg.timeout })
+    if !mthms.isEmpty then
+      let path := odir / "mutants.lean"
+      IO.FS.writeFile path (assemble (mthms.toList.map (·.2)))
+      files := files.push { path, thms := mthms.toList.map (·.2), mutants := mthms.toList.map fun (mu, t) => (t.ns, mu) }
+    pure (files.toList, rows.toList, mres.toList, [])
+
+/-- 反例を実行で確かめ、結果の説明を返す -/
+def confirm (cfg : ProofConfig) (t : Thm) (assign : List (String × String)) : IO String := do
+  match t.case.confirm assign with
+  | none => pure "実行で確かめられない"
+  | some c =>
+    let o ← compileRun { cm := cfg.cm, dir := cfg.work / t.item / s!"confirm-O{t.opt}", opt := t.opt }
+      s!"confirm-{c.name}" (compose [c])
+    match judgeAlone c o with
+    | some why => pure s!"実行でも違う（{why}）"
+    | none => pure "実行では一致した（意味論か変換の誤りを疑う）"
+
+/-- 検証項目の並びについて、全ての入力についての証明と、わざと壊したIRの検出を行う -/
+def proveItems (cfg : ProofConfig) (items : List Item) (mutants : List Mutant) :
+    IO (List Row × List MutantResult × List String) := do
+  let mut files : Array ProofFile := #[]
+  let mut rows : Array Row := #[]
+  let mut mres : Array MutantResult := #[]
+  let mut errors : Array String := #[]
+  for item in items do
+    if item.proof.isEmpty then continue
+    for opt in cfg.opts do
+      let (f, r, m, e) ← prepare cfg item mutants opt
+      files := files ++ f.toArray
+      rows := rows ++ r.toArray
+      mres := mres ++ m.toArray
+      errors := errors ++ e.toArray
+  let checked ← parMap cfg.jobs files.toList fun f => do
+    let vs ← checkFile cfg.root (← IO.FS.realPath f.path) f.thms ((f.thms.length * cfg.timeout * 2 + 300) * 1000)
+    pure (f, vs)
+  for (f, vs) in checked do
+    for (t, v) in vs do
+      match f.mutants.lookup t.ns with
+      | some mu =>
+        let (detected, detail) := match v with
+          | .proved _ => (false, "証明が通ってしまう")
+          | .counterexample assign _ => (true, s!"反例 {", ".intercalate (assign.map fun (n, x) => s!"{n} = {x}")}")
+          | .timeout => (false, "証明が時間切れ")
+          | .error msg => (true, s!"証明が通らない: {msg}")
+        mres := mres.push { mutant := mu, opt := some t.opt, detected, detail }
+      | none =>
+        let mut row := toRow t.opt t v
+        if let .counterexample assign _ := v then
+          row := { row with detail := row.detail ++ "。" ++ (← confirm cfg t assign) }
+        rows := rows.push row
+  pure (rows.toList, mres.toList, errors.toList)
+
+end CmVerify.Backend.Native

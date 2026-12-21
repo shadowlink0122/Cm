@@ -59,6 +59,8 @@ jobs:
               - 'VERSION'
               - 'scripts/**'
               - 'lean/**'
+              # Leanによる検証が、検証項目の一覧としてこの文書の表を読む
+              - 'docs/design/v0.18.1/lean-verification-items.md'
               - '.github/workflows/ci.yml'
             extension:
               - 'vscode-extension/**'
@@ -365,10 +367,11 @@ jobs:
           name: lean-verify-native-${{ matrix.os }}
           path: |
             .tmp/verify/native/report.md
-            .tmp/verify/native/proof/**/*.ll
-            .tmp/verify/native/proof/**/*.lean
-            .tmp/verify/native/proof/*.cm
-            .tmp/verify/native/exec-O*/*.cm
+            .tmp/verify/native/*/proof/**/*.ll
+            .tmp/verify/native/*/proof/**/*.lean
+            .tmp/verify/native/*/proof/*.cm
+            .tmp/verify/native/*/exec-O*/*.cm
+            .tmp/verify/native/*/mutant-O*/*.cm
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

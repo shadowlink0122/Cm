@@ -6,10 +6,10 @@ import CmVerify
 - `cmverify meta`: 検証の仕組みのソースの規則を検査する
 - `cmverify native [オプション]`: nativeバックエンドを検証する
 
-`lean/` を作業ディレクトリにして `lake exe cmverify ...` で動かす（`make verify-native` から呼ぶ）。
+`lean/` を作業ディレクトリにして `./.lake/build/bin/cmverify ...` で動かす（`make verify-native` から呼ぶ）。
 -/
 
-open CmVerify CmVerify.Gen CmVerify.Report CmVerify.Backend CmVerify.Proof
+open CmVerify CmVerify.Gen CmVerify.Report CmVerify.Backend CmVerify.Backend.Native
 
 /-- 設定 -/
 structure Config where
@@ -24,12 +24,16 @@ structure Config where
   checkIssues : Bool := false
   proof : Bool := true
   exec : Bool := true
+  /-- 道具を使う検査を動かすかどうか -/
+  tool : Bool := true
+  /-- 検証する項目の番号（空なら、実装した全ての項目） -/
+  items : List String := []
 
 def usage : String :=
   "使い方:
   cmverify meta
   cmverify native [--cm PATH] [--work DIR] [--level quick|full] [--seed N] [--opt 0,3]
-                  [--jobs N] [--timeout 秒] [--only proof|exec] [--check-issues]"
+                  [--jobs N] [--timeout 秒] [--only proof|exec|tool] [--item 番号,番号] [--check-issues]"
 
 /-- 引数を読む -/
 def parseArgs : List String → Config → Except String Config
@@ -54,113 +58,38 @@ def parseArgs : List String → Config → Except String Config
     match v.toNat? with
     | some n => parseArgs r { c with proofTimeout := n }
     | none => .error s!"--timeout には秒数を渡す: {v}"
-  | "--only" :: "proof" :: r, c => parseArgs r { c with exec := false }
-  | "--only" :: "exec" :: r, c => parseArgs r { c with proof := false }
+  | "--only" :: "proof" :: r, c => parseArgs r { c with exec := false, tool := false }
+  | "--only" :: "exec" :: r, c => parseArgs r { c with proof := false, tool := false }
+  | "--only" :: "tool" :: r, c => parseArgs r { c with proof := false, exec := false }
+  | "--item" :: v :: r, c => parseArgs r { c with items := c.items ++ Str.splitTrim v "," }
   | "--check-issues" :: r, c => parseArgs r { c with checkIssues := true }
   | x :: _, _ => .error s!"知らない引数: {x}\n{usage}"
 
-/-- 関数の定義の部分だけで文字列を置き換える -/
-def mutateFunction (ir : String) (fname : String) (find replace : String) : Except String String := do
-  let lines := ir.splitOn "\n"
-  let some start := lines.findIdx? fun l => l.startsWith "define " && Str.hasSub l s!"@{fname}("
-    | throw s!"IRに関数 @{fname} が無い"
-  let some len := (lines.drop start).findIdx? (· == "}")
-    | throw s!"関数 @{fname} の終わりが無い"
-  let body := "\n".intercalate ((lines.drop start).take (len + 1))
-  if !Str.hasSub body find then throw s!"関数 @{fname} に「{find}」が無い（IRの形が変わったので、変異を直す）"
-  let body' := replace.intercalate (body.splitOn find)
-  pure ("\n".intercalate (lines.take start ++ [body'] ++ lines.drop (start + len + 1)))
+/-- 2回以上現れる要素 -/
+def duplicates (xs : List String) : List String :=
+  dedup (xs.filter fun x => (xs.filter (· == x)).length > 1)
 
-/-- 反例を実行で確かめ、結果の説明を返す -/
-def confirm (c : Config) (cm : String) (opt : Nat) (op : Op) (args : List Val) : IO String := do
-  let p := confirmProgram s!"confirm-{op.fname}" op args
-  let o ← Native.compileRun { cm, dir := c.work / s!"confirm-O{opt}", opt } p
-  match Native.judge o with
-  | [(_, some why)] => pure s!"実行でも違う（{p.checks.headD default |>.describe}: {why}）"
-  | [(_, none)] => pure "実行では一致した（意味論か変換の誤りを疑う）"
-  | _ => pure "実行で確かめられない"
-
-/-- 定理のファイルを書き、確かめる -/
-def proveFiles (c : Config) (root : System.FilePath) (dir : System.FilePath) (groups : List (String × List Thm)) :
-    IO (List (Thm × Verdict)) := do
-  let files ← groups.mapM fun (name, thms) => do
-    let path := dir / s!"{name}.lean"
-    IO.FS.writeFile path (assemble thms)
-    pure (path, thms)
-  let results ← parMap c.jobs files fun (path, thms) => do
-    checkFile root (← IO.FS.realPath path) thms ((thms.length * c.proofTimeout * 2 + 300) * 1000)
-  pure results.flatten
-
-/-- 全ての入力についての証明と、わざと壊した出力の検出 -/
-def proveNative (c : Config) (root : System.FilePath) (cm : String) (ops : List Op) (mutants : List Mutant) :
-    IO (List Row × List MutantResult × List String) := do
-  let dir := c.work / "proof"
-  IO.FS.createDirAll dir
-  let src := dir / "module.cm"
-  IO.FS.writeFile src (proofModule ops)
-  let mut rows : Array Row := #[]
-  let mut mres : Array MutantResult := #[]
-  let mut errors : Array String := #[]
-  for opt in c.opts do
-    let odir := dir / s!"O{opt}"
-    match ← Native.emitIr cm odir opt src with
-    | .error e =>
-      errors := errors.push s!"-O{opt}: {e}"
-    | .ok ir =>
-      let (m, _) := Llvm.Parse.parseModule ir
-      let mut thms : Array Thm := #[]
-      for (op, i) in ops.zipIdx do
-        match Llvm.Translate.translate m op.fname with
-        | .ok r =>
-          let ns := s!"T{i}"
-          thms := thms.push { op, opt, ns, text := theoremText ns op r c.proofTimeout }
-        | .error e =>
-          let row : Row := { item := op.item, case := op.fname, opt, method := .proof, outcome := .notRun,
-                             detail := s!"IRを変換できない: {e}" }
-          rows := rows.push row
-      let items := dedup (thms.toList.map (·.op.item))
-      let groups := items.map fun it => (it.toLower, thms.toList.filter (·.op.item == it))
-      for (t, v) in ← proveFiles c root odir groups do
-        let mut row := toRow opt t v
-        if let .counterexample assign _ := v then
-          match counterArgs t.op assign with
-          | some args => row := { row with detail := row.detail ++ "。" ++ (← confirm c cm opt t.op args) }
-          | none => pure ()
-        rows := rows.push row
-      -- わざと壊した出力は、検出できる（証明が通らない）ことを確かめる
-      let mut mthms : Array (Mutant × Thm) := #[]
-      for (mu, j) in mutants.zipIdx do
-        match ops.find? (·.fname == mu.case) with
-        | none => mres := mres.push { mutant := mu, opt, detected := false, detail := s!"演算の表に {mu.case} が無い" }
-        | some op =>
-          match mutateFunction ir mu.case mu.find mu.replace with
-          | .error e => mres := mres.push { mutant := mu, opt, detected := false, detail := e }
-          | .ok ir' =>
-            let (m', _) := Llvm.Parse.parseModule ir'
-            match Llvm.Translate.translate m' mu.case with
-            | .error e => mres := mres.push { mutant := mu, opt, detected := true, detail := s!"変換で止まる: {e}" }
-            | .ok r =>
-              let ns := s!"M{j}"
-              mthms := mthms.push (mu, { op, opt, ns, text := theoremText ns op r c.proofTimeout })
-      if !mthms.isEmpty then
-        for (t, v) in ← proveFiles c root odir [("mutants", mthms.toList.map (·.2))] do
-          let some (mu, _) := mthms.toList.find? (·.2.ns == t.ns) | pure ()
-          let (detected, detail) := match v with
-            | .proved _ => (false, "証明が通ってしまう")
-            | .counterexample assign _ => (true, s!"反例 {", ".intercalate (assign.map fun (n, x) => s!"{n} = {x}")}")
-            | .timeout => (false, "証明が時間切れ")
-            | .error msg => (true, s!"証明が通らない: {msg}")
-          mres := mres.push { mutant := mu, opt, detected, detail }
-  pure (rows.toList, mres.toList, errors.toList)
-
-/-- 実行して照合する -/
-def execNative (c : Config) (cm : String) (ops : List Op) : IO (List Row) := do
-  let progs := programs ops c.level c.seed
-  let mut rows : Array Row := #[]
-  for opt in c.opts do
-    let outs ← parMap c.jobs progs (Native.compileRun { cm, dir := c.work / s!"exec-O{opt}", opt })
-    rows := rows ++ (outs.flatMap (Native.rows opt)).toArray
-  pure rows.toList
+/-- 検証項目の定義の誤りを調べる（番号、検査の名前の重複、目印と紛れる出力） -/
+def validate (catalog : List Catalog.Entry) (all : List Item) (batches : List (Item × List Batch)) : List String :=
+  let unknown := (all.filter fun it => !catalog.any (·.id == it.id)).map fun it =>
+    s!"検証項目の一覧に無い番号の項目がある: {it.id}"
+  let perItem := batches.flatMap fun (it, bs) =>
+    let cases := bs.flatMap (·.cases)
+    let dupCases := (duplicates (cases.map (·.name))).map fun n => s!"{it.id}: 同じ名前の検査が2つ以上ある: {n}"
+    let dupProofs := (duplicates (it.proof.map (·.name))).map fun n => s!"{it.id}: 同じ名前の証明の対象が2つ以上ある: {n}"
+    let dupBatches := (duplicates (bs.map (·.name))).map fun n => s!"{it.id}: 同じ名前のまとまりが2つ以上ある: {n}"
+    let markers := (cases.filter fun c => c.whole.isNone && c.expect.any fun l => !l.isUnspec && l.text.startsWith "#").map fun c =>
+      s!"{it.id}: 検査 {c.name} の期待する出力に、`#` で始まる行がある（検査の区切りの目印と紛れる）"
+    let rejects := cases.filterMap fun c =>
+      match c.ending with
+      | .reject diags =>
+        if !c.expect.isEmpty then some s!"{it.id}: 検査 {c.name} はコンパイラが拒否するはずなのに、期待する出力がある"
+        else if diags.isEmpty || diags.any (·.isEmpty) then
+          some s!"{it.id}: 検査 {c.name} に、診断に含まれるはずの文字列が無い（別の誤りで失敗しても成功になってしまう）"
+        else none
+      | _ => none
+    dupCases ++ dupProofs ++ dupBatches ++ markers ++ rejects
+  unknown ++ perItem
 
 /-- issueが閉じているかどうか -/
 def issueClosed (n : Nat) : IO (Option Bool) := do
@@ -169,36 +98,101 @@ def issueClosed (n : Nat) : IO (Option Bool) := do
 
 def runNative (c : Config) : IO UInt32 := do
   let root : System.FilePath := "."
-  let cm ← IO.FS.realPath c.cm
+  let cm := (← IO.FS.realPath c.cm).toString
   IO.FS.createDirAll c.work
-  let ops := allOps
+  let catalog ← Catalog.load "native"
+  -- 同じ番号の項目は、複数のモジュールに分けて書いてあっても1つにまとめる
+  let all := mergeItems Items.all
+  let unknownArgs := c.items.filter fun id => !all.any (·.id == id)
+  if !unknownArgs.isEmpty then
+    IO.eprintln s!"実装していない検証項目: {", ".intercalate unknownArgs}"
+    return 2
+  -- 検証項目の一覧の順に並べる
+  let wanted := if c.items.isEmpty then all else all.filter (c.items.contains ·.id)
+  let items := (catalog.filterMap fun e => wanted.find? (·.id == e.id)) ++ wanted.filter fun it => !catalog.any (·.id == it.id)
+  -- 前の実行の結果が残らないように、検証する項目の作業ディレクトリを空にする
+  for it in items do
+    let dir := c.work / it.id
+    if ← dir.pathExists then IO.FS.removeDirAll dir
+  -- 方法の一部だけを動かしたときは、件数の下限などの項目ごとの確認をしない
+  let whole := c.proof && c.exec && c.tool
+  let known ← loadKnown (root / "known-failures" / "native")
+  let mutants ← loadMutants (root / "mutants" / "native")
+  let batches := items.map fun it => (it, it.exec c.level c.seed)
+  let mut errors : List String := (← Meta.check root) ++ validate catalog all batches
+  for id in dedup (known.map (·.item) ++ mutants.map (·.item)) do
+    if !all.any (·.id == id) then
+      errors := errors ++ [s!"実装していない検証項目の、既知の失敗か変異の登録がある: {id}"]
+  let selected := items.map (·.id)
+  -- 既知の失敗は、検証する項目のもののうち、この機械で使うものだけを判定に使う
+  let allKnown := known.filter (selected.contains ·.item)
+  let myKnown := allKnown.filter (·.appliesTo platform)
+  let myMutants := mutants.filter (selected.contains ·.item)
   let mut rows : List Row := []
   let mut mres : List MutantResult := []
-  let mut errors : List String := (← Meta.check root)
-  let mutants ← loadMutants (root / "mutants" / "native.json")
   if c.proof then
-    IO.println s!"証明: {ops.length} 個の関数 × 最適化 {c.opts}"
-    let (r, m, e) ← proveNative c root cm.toString ops mutants
+    let n := (items.map (·.proof.length)).foldl (· + ·) 0
+    IO.println s!"証明: {n} 個の関数 × 最適化 {c.opts}"
+    let (r, m, e) ← proveItems { cm, root, work := c.work, opts := c.opts, jobs := c.jobs, timeout := c.proofTimeout } items myMutants
     rows := rows ++ r
-    mres := m
+    mres := mres ++ m
     errors := errors ++ e
   if c.exec then
-    IO.println s!"実行: {(programs ops c.level c.seed).length} 個のプログラム × 最適化 {c.opts}"
-    rows := rows ++ (← execNative c cm.toString ops)
+    let tasks := batches.flatMap fun (it, bs) => bs.map fun b => (it, b)
+    let n := (tasks.map (·.2.cases.length)).foldl (· + ·) 0
+    IO.println s!"実行: {n} 個の検査（{tasks.length} 個のまとまり）× 最適化 {c.opts}"
+    for opt in c.opts do
+      let outs ← parMap c.jobs tasks fun (it, b) =>
+        let names := (myKnown.filter fun k => k.item == it.id && k.opt.contains opt && k.method != some .proof && k.method != some .tool).map (·.case)
+        runBatch { cm, dir := c.work / it.id / s!"exec-O{opt}", opt } it.id names b
+      rows := rows ++ outs.flatten
+      -- わざと壊したソースは、検出できる（照合が不一致になる）ことを確かめる
+      for mu in myMutants.filter (·.kind == .source) do
+        let mine := (batches.filter (·.1.id == mu.item)).flatMap (·.2)
+        let (detected, detail) ← runSourceMutant { cm, dir := c.work / mu.item / s!"mutant-O{opt}", opt } mine mu
+        mres := mres ++ [{ mutant := mu, opt := some opt, detected, detail }]
+  if c.tool then
+    for it in items do
+      let ctx : ToolCtx := { cm, work := c.work / it.id / "tool", opts := c.opts, level := c.level, seed := c.seed, jobs := c.jobs }
+      if let some f := it.tool then
+        IO.println s!"検査: {it.id}"
+        rows := rows ++ (← f ctx)
+      -- わざと壊した出力を検査に渡し、検出できることを確かめる
+      if let some f := it.negative then
+        for n in ← f ctx do
+          let mu : Mutant := { item := it.id, name := n.name, kind := .tool, case := "-", find := "", replace := "", why := n.why }
+          mres := mres ++ [{ mutant := mu, opt := none, detected := n.detected, detail := n.detail }]
   let merged := mergeRows rows
-  let known ← loadKnown (root / "known-failures" / "native.json")
-  let classified := merged.map fun r => (r, classify known r)
-  let stale := known.filter fun k => k.opt.any fun o => !merged.any fun r => r.item == k.item && r.case == k.case && r.opt == o
+  let classified := merged.map fun r => (r, classify myKnown r)
+  let mut stale : List Known := []
   let mut closed : List Known := []
+  if whole then
+    -- 今回動かした最適化レベルについて、当たる結果が1件も無い登録を探す
+    stale := myKnown.filter fun k => (k.opt.filter c.opts.contains).any fun o =>
+      !merged.any fun r => r.opt == o && k.matches r
+    for it in items do
+      -- 1件も検証せずに成功になるのを防ぐ
+      for opt in c.opts do
+        let n := (classified.filter fun (r, st) => r.item == it.id && r.opt == opt &&
+          (match st with | .ok | .knownFail _ => true | _ => false)).length
+        if n < it.minCases then
+          errors := errors ++ [s!"{it.id} -O{opt}: 検証した組み合わせが {n} 件で、下限の {it.minCases} 件を下回る"]
+      if !mres.any (·.mutant.item == it.id) then
+        errors := errors ++ [s!"{it.id}: わざと壊した出力が1件も登録されていない（検証が誤りを見逃さないことを確かめられない）"]
   if c.checkIssues then
-    for k in known do
-      match ← issueClosed k.issue with
-      | some true => closed := closed ++ [k]
+    -- 他の機械だけで使う登録のissueも確かめる（issueごとに1回だけ問い合わせる）
+    for n in dedup (allKnown.map (·.issue)) do
+      match ← issueClosed n with
+      | some true => closed := closed ++ allKnown.filter (·.issue == n)
       | some false => pure ()
-      | none => errors := errors ++ [s!"#{k.issue} の状態を確かめられない"]
-  let summary : Summary := { rows := classified, mutants := mres, stale, closed, issuesChecked := c.checkIssues, errors }
-  let version ← run cm.toString #["--version"] (env := Native.cleanEnv)
-  let settings := s!"- `cm`: {Str.trim version.stdout}\n- 量: {if c.level == .quick then "quick" else "full"}、種: {c.seed}、最適化: {", ".intercalate (c.opts.map (s!"-O{·}"))}\n- 方法: {if c.proof then "証明 " else ""}{if c.exec then "実行" else ""}"
+      | none => errors := errors ++ [s!"#{n} の状態を確かめられない"]
+  let summary : Summary := {
+    catalog, implemented := all.map (·.id), selected, known := allKnown
+    rows := classified, mutants := mres, stale, closed, issuesChecked := c.checkIssues, errors }
+  let version ← run cm #["--version"] (env := cleanEnv)
+  let scope := if whole then "" else "\n- 方法の一部だけを動かした（件数の下限、変異の有無、どの組み合わせにも当たらない既知の失敗は確かめていない）"
+  let methods := (if c.proof then ["証明"] else []) ++ (if c.exec then ["実行"] else []) ++ (if c.tool then ["検査"] else [])
+  let settings := s!"- `cm`: {Str.trim version.stdout}\n- 機械: {platform}\n- 量: {if c.level == .quick then "quick" else "full"}、種: {c.seed}、最適化: {", ".intercalate (c.opts.map (s!"-O{·}"))}\n- 方法: {"、".intercalate methods}{scope}"
   let report := c.work / "report.md"
   IO.FS.writeFile report (summary.markdown "native" settings)
   IO.println summary.console

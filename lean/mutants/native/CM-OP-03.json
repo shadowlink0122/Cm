@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-03",
+  "mutants": [
+    {
+      "name": "and-to-or",
+      "kind": "ir",
+      "case": "and_int",
+      "find": "= and i32",
+      "replace": "= or i32",
+      "why": "ビットごとの積を和に取り違える"
+    },
+    {
+      "name": "not-dropped",
+      "kind": "source",
+      "case": "not_ushort",
+      "find": "return ~a;",
+      "replace": "return a;",
+      "why": "ビットの反転を落とす（実行の照合で検出する）"
+    }
+  ]
+}

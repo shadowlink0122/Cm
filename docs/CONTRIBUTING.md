@@ -188,7 +188,7 @@ feat: HIRにパターンマッチを追加
 
 ## Leanによる検証
 
-`cm` の出力がCmの意味論どおりに動くことを、Leanの証明と実行の照合で確かめる（今はnativeバックエンドの整数、`bool`、`char` の演算と変換が対象）。
+`cm` の出力がCmの意味論どおりに動くことを、Leanの証明と実行の照合で確かめる（対象はnativeバックエンドで、検証項目を1つずつ足している）。
 `make test` には含めないので、コード生成、最適化、型変換、ランタイムを変えたときに手元で実行する。
 CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で実行する。
 
@@ -200,8 +200,10 @@ make verify-native
 - Leanは `scripts/ci/install_lean.sh` で入れる（準備と結果の読み方は `lean/README.md` にある）
 - 失敗したら `.tmp/verify/native/report.md` の「新しい失敗」を見る
   - 証明の反例は、実行でも違えば `cm` の不具合であり、実行では一致すれば意味論か変換の誤りを疑う
-- すぐに直せない不具合は、issueを起票してから `lean/known-failures/native.json` に組み合わせを1件ずつ登録する
+- すぐに直せない不具合は、issueを起票してから `lean/known-failures/native/<検証項目>.json` に組み合わせを1件ずつ登録する
   - 直ったら登録を消す（登録したまま成功すると失敗になる）
+- 1つの項目だけを確かめるときは、`make verify-native ITEM=CM-OP-02` のように番号を渡す
+- 検証項目は、1つにつき1つのPRで、新しいファイルだけを足す（手順は `lean/README.md` の「検証項目の足し方」にある）
 - `lean/CmVerify/Spec/` と `lean/CmVerify/Target/` を変えるPRは、`docs/design/CANONICAL_SPEC.md` の該当の節と照らしてレビューする
 
 ---
