@@ -49,19 +49,30 @@ where
 #guard decodeLossy (ByteArray.mk #[0xC8, 0x0A, 0xE3, 0x81]) == "\\xc8\n\\xe3\\x81"
 #guard decodeLossy (ByteArray.mk #[]) == ""
 
-/-- 終了するまで待つ（上限を過ぎたら止める） -/
-partial def waitWithDeadline (child : IO.Process.Child { stdin := .null, stdout := .piped, stderr := .piped })
-    (deadline : Nat) : IO (Option UInt32) := do
-  match ← child.tryWait with
-  | some c => pure (some c)
-  | none =>
-    if (← IO.monoMsNow) > deadline then
-      child.kill
-      let _ ← child.wait
-      pure none
-    else
-      IO.sleep 10
-      waitWithDeadline child deadline
+/--
+子プロセスの終了を待ち、動いていた時間が `budgetMs` ミリ秒を超えたら止める。
+
+時計が一度に大きく進んだ分は、経過に数えない。
+機械がスリープすると、起きたときに時計だけが進み、子プロセスは動いていないのに時間切れになってしまうためである。
+-/
+partial def waitWithBudget (child : IO.Process.Child { stdin := .null, stdout := .piped, stderr := .piped })
+    (budgetMs : Nat) : IO (Option UInt32) := do
+  loop 0 (← IO.monoMsNow)
+where
+  loop (used last : Nat) : IO (Option UInt32) := do
+    match ← child.tryWait with
+    | some c => pure (some c)
+    | none =>
+      let now ← IO.monoMsNow
+      -- 1回の待ちは10ミリ秒なので、1秒を超えて進んだ分はスリープとみなして切り捨てる
+      let used := used + min (now - last) 1000
+      if used > budgetMs then
+        child.kill
+        let _ ← child.wait
+        pure none
+      else
+        IO.sleep 10
+        loop used now
 
 /-- コマンドを動かす -/
 def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none)
@@ -71,7 +82,7 @@ def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := no
     stdin := .null, stdout := .piped, stderr := .piped }
   let outT ← IO.asTask (prio := .dedicated) child.stdout.readBinToEnd
   let errT ← IO.asTask (prio := .dedicated) child.stderr.readBinToEnd
-  let code ← waitWithDeadline child ((← IO.monoMsNow) + timeoutMs)
+  let code ← waitWithBudget child timeoutMs
   let out ← IO.ofExcept (← IO.wait outT)
   let err ← IO.ofExcept (← IO.wait errT)
   pure { code, stdout := decodeLossy out, stderr := decodeLossy err }
