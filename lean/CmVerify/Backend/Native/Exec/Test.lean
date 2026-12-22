@@ -56,6 +56,28 @@ def abortingWhole : ExecCase :=
 #guard (judgeAlone abortingWhole (ran (some 0) "before\n")).isSome
 #guard (judgeAlone abortingWhole (ran (some 134) "")).isSome
 
+/-- コンパイラが拒否するはずの検査 -/
+def rejecting : ExecCase :=
+  { name := "reject", expect := [], ending := .reject ["Type mismatch"] }
+
+/-- コンパイルできなかった結果を作る（終了コードが `none` なら時間切れ） -/
+def failed (code : Option UInt32) (output : String) : RunOut :=
+  { compileError := some "コンパイルできない", compileCode := code, compileOutput := output, run := default }
+
+#guard (judgeAlone rejecting (failed (some 1) "error: Type mismatch in variable declaration\n")).isNone
+-- コンパイルできたら、拒否していない
+#guard (judgeAlone rejecting (ran (some 0) "#1\n#end\n")).isSome
+-- 診断を出しても、終了コードが `0` なら、拒否として受け付けない
+#guard (judgeAlone rejecting (failed (some 0) "error: Type mismatch in variable declaration\n")).isSome
+-- シグナルで止まったら、拒否ではない
+#guard (judgeAlone rejecting (failed (some 139) "error: Type mismatch in variable declaration\n")).isSome
+-- 時間切れは、拒否ではない
+#guard (judgeAlone rejecting (failed none "error: Type mismatch in variable declaration\n")).isSome
+-- 診断が無い
+#guard (judgeAlone rejecting (failed (some 1) "\n")).isSome
+-- 診断に、指定した文字列が無い
+#guard (judgeAlone rejecting (failed (some 1) "error: Undefined variable 'x'\n")).isSome
+
 -- 成功した行の根拠に、終わり方が出る
 #guard Str.hasSub (execRow "X" 0 stopping none).detail "終了コード 1 で止まる"
 #guard Str.hasSub (execRow "X" 0 aborting none).detail "0以外の終了コードで止まる"

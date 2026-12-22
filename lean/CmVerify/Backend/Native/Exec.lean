@@ -29,7 +29,9 @@ def judgeReject (diags : List String) (o : RunOut) : Option String :=
   | none, _ => some "コンパイラが拒否するはずのプログラムが、コンパイルできた"
   | some why, none => some why
   | some _, some code =>
-    if code ≥ 128 then some s!"コンパイラが異常終了した（終了コード {showCode (some code)}）: {firstLines o.compileOutput}"
+    -- 診断を出しても、終了コードが `0` なら、呼び出した側（`make` やCI）には成功に見える
+    if code == 0 then some s!"コンパイラが、実行ファイルを作らずに、終了コード 0 で終わった: {firstLines o.compileOutput}"
+    else if code ≥ 128 then some s!"コンパイラが異常終了した（終了コード {showCode (some code)}）: {firstLines o.compileOutput}"
     else if (Str.trim o.compileOutput).isEmpty then some s!"コンパイラが診断を出さずに失敗した（終了コード {code}）"
     else
       match diags.find? fun d => !Str.hasSub o.compileOutput d with

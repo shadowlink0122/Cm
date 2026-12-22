@@ -72,6 +72,7 @@ inductive Ending where
   | abort (stderrHas : List String := [])
   /--
   コンパイラがプログラムを拒否する（`expect` は空にする）。
+  診断を出して、`0` でない終了コードで終わることを確かめる。
   診断に含まれるはずの文字列を1つ以上書く（書かないと、指定の誤りや別の誤りで失敗しても成功になってしまう）。
   -/
   | reject (diagHas : List String)
