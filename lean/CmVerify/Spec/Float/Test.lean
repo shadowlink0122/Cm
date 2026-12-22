@@ -125,4 +125,50 @@ def mismatches32 (n seed : Nat) : Nat := Id.run do
 #guard mismatches64 3000 1 == 0
 #guard mismatches32 3000 3 == 0
 
+-- 整数は、正確に表せる値だけをビット列にする（`16777217` は単精度では表せない）
+#guard ofIntExact binary32 0 == some 0
+#guard ofIntExact binary32 16777216 == some 0x4B800000
+#guard ofIntExact binary32 16777217 == none
+#guard ofIntExact binary32 16777218 == some 0x4B800001
+#guard ofIntExact binary32 (-16777216) == some 0xCB800000
+#guard ofIntExact binary64 16777217 == some 0x4170000010000000
+#guard ofIntExact binary64 9007199254740992 == some 0x4340000000000000
+#guard ofIntExact binary64 9007199254740993 == none
+#guard ofIntExact binary64 (-1) == some 0xBFF0000000000000
+#guard ofIntExact binary64 (-9223372036854775808) == some 0xC3E0000000000000
+#guard ofIntExact binary64 9223372036854775807 == none
+#guard ofIntExact binary64 18446744073709551615 == none
+#guard ofIntExact binary64 18446744073709551616 == some 0x43F0000000000000
+
+-- 単精度から倍精度へは、値を変えずに移せる
+#guard widen 0x3F800000 == 0x3FF0000000000000  -- 1
+#guard widen 0x3DCCCCCD == 0x3FB99999A0000000  -- 0.1 に最も近い単精度の値
+#guard widen 0x80000000 == 0x8000000000000000  -- 負のゼロ
+#guard widen 0x00000001 == 0x36A0000000000000  -- 最小の非正規化数
+#guard widen 0x7F7FFFFF == 0x47EFFFFFE0000000  -- 最大の有限の値
+#guard widen 0x7F800000 == 0x7FF0000000000000  -- 正の無限大
+#guard widen 0xFF800000 == 0xFFF0000000000000  -- 負の無限大
+#guard isNaN binary64 (widen 0x7FC00000)
+
+/-- 値を変えない変換が、機械の変換と違う個数（単精度のビット列と、符号付き64ビットの整数を `n` 個ずつ試す） -/
+def mismatchesExact (n seed : Nat) : Nat := Id.run do
+  let mut s := seed
+  let mut bad := 0
+  for _ in [0:n] do
+    s := next s
+    let a := (s / 2 ^ 16) % 2 ^ 32
+    if !same64 (widen a) (Float32.ofBits a.toUInt32).toFloat then bad := bad + 1
+    s := next s
+    -- 上位のビットを落として、正確に表せる値と表せない値の両方を作る
+    let v : Int := Int.ofNat ((s / 2 ^ (s % 48)) % 2 ^ 63) * (if (s / 2 ^ 62) % 2 == 1 then -1 else 1)
+    let host := Float.ofInt v
+    -- 機械の変換は丸めるので、元の整数へ戻せるときだけ正確に表せている（2 の 63 乗へ丸められた値は、整数へ戻すと範囲の端に張り付くので除く）
+    let exact := host < 9223372036854775808.0 && host.toInt64.toInt == v
+    match ofIntExact binary64 v with
+    | some bits => if !(exact && bits == host.toBits.toNat) then bad := bad + 1
+    | none => if exact then bad := bad + 1
+  return bad
+
+#guard mismatchesExact 3000 5 == 0
+
 end CmVerify.Spec.Float.Test

@@ -8,6 +8,7 @@
 - 値は、ビット列を表す自然数で受け渡す
 - 丸めは、最も近い値を選び、同じ近さなら仮数が偶数の方を選ぶ（IEEE 754 の既定の roundTiesToEven）
 - 結果がNaNのとき、符号とペイロードは規定しない（`nanBits` は代表の1つを返すだけなので、比べるときは `isNaN` を使う）
+- 値を変えない変換（整数から浮動小数への正確な変換 `ofIntExact`、単精度から倍精度への変換 `widen`）も置く（値を丸める変換は、ここには置かない）
 -/
 
 namespace CmVerify.Spec.Float
@@ -200,5 +201,30 @@ def gt (f : Format) (a b : Nat) : Bool := cmp f a b == some .gt
 
 /-- `>=`（どちらかがNaNなら偽） -/
 def ge (f : Format) (a b : Nat) : Bool := cmp f a b == some .gt || cmp f a b == some .eq
+
+/--
+整数の値を、形式 `f` で正確に表したビット列。
+正確に表せない値は `none` にする（丸めた値は返さない）。
+-/
+def ofIntExact (f : Format) (v : Int) : Option Nat :=
+  let bits := ofRat f v 1 false
+  match decode f bits with
+  | .fin s m e =>
+    let (p, d) := toRat s m e
+    if p == v * (d : Int) then some bits else none
+  | _ => none
+
+/--
+単精度のビット列を、同じ値を表す倍精度のビット列にする。
+単精度の値は、全て倍精度で正確に表せる（負のゼロは負のゼロ、無限大は同じ符号の無限大になる）。
+NaNは代表のビット列にする。
+-/
+def widen (bits : Nat) : Nat :=
+  match decode binary32 bits with
+  | .nan => nanBits binary64
+  | .inf s => infBits binary64 s
+  | .fin s m e =>
+    let (p, d) := toRat s m e
+    ofRat binary64 p d s
 
 end CmVerify.Spec.Float
