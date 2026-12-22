@@ -1,0 +1,28 @@
+//! platform: uefi
+// UEFIでも、関数の中・引数・周回の中で使うインターフェース値はコンパイルできる
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+long area_of(Shape x) {
+    return x.area();
+}
+
+ulong efi_main(void* image_handle, void* system_table) {
+    Sq s = Sq{s: 5};
+    Shape sh = s;
+    s.s = 7;
+    long total = sh.area() + area_of(s);
+    for (long i = 1; i <= 3; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        total = total + t.area();
+    }
+    return total as ulong;
+}

@@ -141,8 +141,10 @@ class MirLowering : public MirLoweringBase {
     void synthesize_global_init_function();
     // synthesize_global_init_functionの本体（初期化関数の生成と、入口の関数が無いときの診断）
     void build_global_init_function();
-    // 1つのグローバル変数の初期化子を評価して格納する
+    // 1つのグローバル変数の初期化子を評価して格納する（中の値からインターフェースへの変換は静的領域へ複製する）
     void emit_global_initializer(LoweringContext& ctx, const MirGlobalVar& gv);
+    // emit_global_initializerの本体（初期化子の評価と格納）
+    void emit_global_initializer_body(LoweringContext& ctx, const MirGlobalVar& gv);
     // 出力先の入口の関数（GlobalInitPolicy::entry_function）をloweringしたか
     bool global_init_entry_found_ = false;
 };

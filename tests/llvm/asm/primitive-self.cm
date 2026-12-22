@@ -1,0 +1,81 @@
+// プリミティブ型へのimplのメソッドの self を __asm__ のオペランドに書くと、self の値が渡る（アドレスは渡らない）
+// self は言語の上ではプリミティブ型の値だが、コード生成では値の在りかを指すポインタとして渡されるため、ポインタ型の仮引数と取り違えてアドレスを渡していた
+// 読み書きのオペランド（+r）は、self の値を読んで書き戻し、呼び出し元の変数は変えない
+import std::io::println;
+
+interface LongAsm {
+    long twice();
+    long load();
+    long bump();
+}
+
+interface IntAsm {
+    int plus_seven();
+}
+
+#ifdef __x86_64__
+impl long for LongAsm {
+    long twice() {
+        long r = 0;
+        __asm__("leaq (${r:self}, ${r:self}), ${=r:r}");
+        return r;
+    }
+
+    long load() {
+        long r = 0;
+        __asm__("movq ${m:self}, ${=r:r}");
+        return r;
+    }
+
+    long bump() {
+        __asm__("addq $$1, ${+r:self}");
+        return self;
+    }
+}
+
+impl int for IntAsm {
+    int plus_seven() {
+        int r = 0;
+        __asm__("leal 7(${r:self}), ${=r:r}");
+        return r;
+    }
+}
+#else
+impl long for LongAsm {
+    long twice() {
+        long r = 0;
+        __asm__("add ${=r:r}, ${r:self}, ${r:self}");
+        return r;
+    }
+
+    long load() {
+        long r = 0;
+        __asm__("ldr ${=r:r}, ${m:self}");
+        return r;
+    }
+
+    long bump() {
+        __asm__("add ${+r:self}, ${+r:self}, #1");
+        return self;
+    }
+}
+
+impl int for IntAsm {
+    int plus_seven() {
+        int r = 0;
+        __asm__("add ${=r:r}, ${r:self}, #7");
+        return r;
+    }
+}
+#end
+
+int main() {
+    long v = 21;
+    int n = 5;
+    println("twice: {v.twice()}");
+    println("load: {v.load()}");
+    println("bump: {v.bump()}");
+    println("caller: {v}");
+    println("plus_seven: {n.plus_seven()}");
+    return 0;
+}

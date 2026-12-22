@@ -1,0 +1,40 @@
+// 名前空間の中の関数の __asm__ では、同じ名前空間の定数・変数を修飾せずにオペランドへ書ける
+// （${K} の埋め込みはx86の即値の書き方へ展開されるため、ここでは両方のアーキテクチャで書ける ${i:K} と ${r:g} を確かめる）
+import std::io::println;
+
+namespace hw {
+    const ulong K = 5;
+    ulong g = 7;
+
+#ifdef __x86_64__
+    ulong imm() {
+        ulong r = 0;
+        __asm__("movq ${i:K}, ${=r:r}");
+        return r;
+    }
+
+    ulong reg() {
+        ulong r = 0;
+        __asm__("movq ${r:g}, ${=r:r}");
+        return r;
+    }
+#else
+    ulong imm() {
+        ulong r = 0;
+        __asm__("mov ${=r:r}, ${i:K}");
+        return r;
+    }
+
+    ulong reg() {
+        ulong r = 0;
+        __asm__("mov ${=r:r}, ${r:g}");
+        return r;
+    }
+#end
+}
+
+int main() {
+    println("imm: {hw::imm()}");
+    println("reg: {hw::reg()}");
+    return 0;
+}

@@ -24,6 +24,7 @@
 #include "internal/mir/passes/loop/const_unroll.hpp"
 #include "internal/mir/passes/scalar/folding.hpp"
 #include "internal/mir/passes/sv/floatfold.hpp"
+#include "internal/mir/passes/validation/iface/lifetime.hpp"
 #include "internal/mir/printer.hpp"
 #include "internal/module/resolver.hpp"
 #include "internal/preprocessor/conditional.hpp"
@@ -427,6 +428,24 @@ int run_build(cli::Options& opts, const char* argv0) {
                 emitter.emit_all(mir_lowering.mir_diagnostics());
                 if (mir_lowering.has_diagnostic_errors()) {
                     return 1;
+                }
+            }
+
+            // ヒープの無い出力先（uefi・baremetal）では、値からインターフェースへの変換の複製先（変換箇所ごとの専用領域）の寿命を超える使い方を位置つきで拒否する。
+            // 最適化で文が移動・統合される前のMIRで検査し、元の文の位置を示す
+            {
+                const bool no_heap_target = opts.target == "uefi" ||
+                                            opts.target == "baremetal-x86" ||
+                                            opts.target == "bm-x86" ||
+                                            opts.target == "baremetal-arm" || opts.target == "bm";
+                if (no_heap_target) {
+                    auto iface_diags = mir::opt::check_iface_payload_lifetime(mir, opts.target);
+                    if (!iface_diags.empty()) {
+                        DiagnosticEmitter emitter(code, opts.input_file,
+                                                  &preprocess_result.source_map);
+                        emitter.emit_all(iface_diags);
+                        return 1;
+                    }
                 }
             }
             ctx.phase_mir_ms = std::chrono::duration_cast<std::chrono::milliseconds>(

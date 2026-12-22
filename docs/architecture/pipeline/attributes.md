@@ -43,7 +43,7 @@ struct AttributeNode {
 
 ### ターゲットフィルタリング（パース直後の宣言除去）
 
-`TargetFilteringVisitor` はパース完了直後・型検査より前にProgram全体を走査し、`#[target(...)]` の条件を満たさない宣言と、非testモードの `#[test]` 宣言をASTから物理的に削除する（src/cmd/cm/build.cpp:248-260、lint経路はsrc/cmd/cm/check.cpp:114）。型検査前に消すため、他ターゲット専用のコード（例: JS専用API呼び出し）が現在のターゲットで型エラーになることを防ぐ。これはRustの `#[cfg(...)]` による条件コンパイルに相当する位置づけである。
+`TargetFilteringVisitor` はパース完了直後・型検査より前にProgram全体を走査し、`#[target(...)]` の条件を満たさない宣言と、非testモードの `#[test]` 宣言をASTから物理的に削除する（src/cmd/cm/build.cpp:249-261、lint経路はsrc/cmd/cm/check.cpp:114）。型検査前に消すため、他ターゲット専用のコード（例: JS専用API呼び出し）が現在のターゲットで型エラーになることを防ぐ。これはRustの `#[cfg(...)]` による条件コンパイルに相当する位置づけである。
 
 ```cpp
 // src/internal/syntax/ast/target_filtering_visitor.hpp:77-96（要約）
@@ -115,7 +115,7 @@ Rustの `#[must_use]` に相当する機能は属性としては存在せず、�
 | src/internal/syntax/ast/target_filtering_visitor.hpp | `#[target]`/`#[test]` によるパース直後の宣言フィルタ |
 | src/internal/base/target/name.hpp | ターゲットの名前の表（`--target`・`//! platform:`・`#[target]` で共有する別名の定義） |
 | src/internal/base/target/condition.hpp | `//! platform:` と `#[target]` の条件判定 |
-| src/cmd/cm/build.cpp:248-260, src/cmd/cm/check.cpp:114 | フィルタの起動位置（ビルド経路・lint経路） |
+| src/cmd/cm/build.cpp:249-261, src/cmd/cm/check.cpp:114 | フィルタの起動位置（ビルド経路・lint経路） |
 | src/internal/types/checking/decl.cpp:1019-1030 | `#[test]` のシグネチャ強制 |
 | src/internal/types/checking/auto_impl.cpp | derive/withの導出可能性検証と自動impl登録 |
 | src/internal/mir/lowering/auto_impl/ | `AutoImplGenerator`（Eq/Ord/Clone/Hash/Debug/Display/Cssの本体生成） |

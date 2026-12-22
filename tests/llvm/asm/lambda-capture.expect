@@ -1,0 +1,6 @@
+only_asm: 41
+also_expr: 82
+outer_const_in_register: 2
+outer_in_memory: 41
+own_names: 42
+write_global: 42

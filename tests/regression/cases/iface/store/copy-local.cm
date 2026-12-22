@@ -1,0 +1,31 @@
+// 関数の外のインターフェース値を引数の指す先へ写す関数に、ローカルのアドレスを渡すのはエラーにしない
+// （写した先はこの関数のローカルで、関数の外へ持ち出さない）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+Box g_box = Box{sh: Sq{s: 1}};
+
+void copy_to(Box* dst) {
+    dst->sh = g_box.sh;
+}
+
+long peek(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    Box copy = Box{sh: q};
+    copy_to(&copy);
+    return copy.sh.area() + local.sh.area();
+}
+
+int main() {
+    return peek(3) as int;
+}

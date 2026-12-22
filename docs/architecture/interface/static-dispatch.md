@@ -4,7 +4,7 @@ Cmのインターフェイスは、レシーバの具象型がコンパイル時
 
 ## 概要
 
-ディスパッチの分岐点はMIRのCall終端命令が持つ`is_virtual`フラグである（`src/internal/mir/nodes.hpp:358`）。呼び出し名`TypeName__method`の`TypeName`がインターフェイス名集合に含まれる場合のみ動的ディスパッチ（[dynamic-dispatch.md](dynamic-dispatch.md)）となり（`src/internal/mir/lowering/expr_call.cpp:317-352`）、それ以外はすべて静的な直接呼び出しである。LLVM側のディスパッチ入口でも、レシーバのローカル型が具象構造体であれば`actualTypeName + "__" + method_name`の関数を直接呼ぶ（`src/internal/codegen/llvm/core/terminator/dispatch.cpp:118-123`）。
+ディスパッチの分岐点はMIRのCall終端命令が持つ`is_virtual`フラグである（`src/internal/mir/nodes.hpp:362`）。呼び出し名`TypeName__method`の`TypeName`がインターフェイス名集合に含まれる場合のみ動的ディスパッチ（[dynamic-dispatch.md](dynamic-dispatch.md)）となり（`src/internal/mir/lowering/expr_call.cpp:317-352`）、それ以外はすべて静的な直接呼び出しである。LLVM側のディスパッチ入口でも、レシーバのローカル型が具象構造体であれば`actualTypeName + "__" + method_name`の関数を直接呼ぶ（`src/internal/codegen/llvm/core/terminator/dispatch.cpp:118-123`）。
 
 ## データ構造とアルゴリズム
 

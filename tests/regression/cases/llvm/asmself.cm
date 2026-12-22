@@ -1,0 +1,25 @@
+// プリミティブ型へのimplのメソッドの self を __asm__ のオペランドに書くケース（tests/regression/llvm/asm_test.cpp から読み込む）
+interface Twice {
+    long twice();
+    long bump();
+}
+
+impl long for Twice {
+    // 入力のオペランドの self は、アドレスでなく値を渡す
+    long twice() {
+        long r = 0;
+        __asm__("leaq (${r:self}, ${r:self}), ${=r:r}");
+        return r;
+    }
+
+    // 読み書きのオペランドの self は、値を読んで書き戻す
+    long bump() {
+        __asm__("addq $$1, ${+r:self}");
+        return self;
+    }
+}
+
+int main() {
+    long v = 21;
+    return (v.twice() + v.bump()) as int;
+}

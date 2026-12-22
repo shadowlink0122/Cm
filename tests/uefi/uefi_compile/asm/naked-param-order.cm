@@ -1,0 +1,20 @@
+//! platform: uefi
+// 本体が __asm__ だけで ret を含む関数（プロローグ無しで出力される）のオペランドは、出現順ではなく変数名が指す仮引数の Win64 の引数レジスタになる
+// 第1〜第4引数は rcx・rdx・r8・r9 で、32bitの仮引数は %edx などの幅に合った名前になる。定数は即値として埋め込む
+
+const ulong MAGIC = 99;
+
+// オペランドを仮引数と逆の順で書く（val は rdx、dst は rcx）
+export void store_reversed(ulong* dst, ulong val) {
+    __asm__("movq ${r:val}, (${r:dst}); ret");
+}
+
+// 第2・第3引数だけを使う（v は r8d、dst は rdx）
+export void store_int_second(ulong unused, uint* dst, uint v) {
+    __asm__("movl ${r:v}, (${r:dst}); ret");
+}
+
+// 第4引数（r9）と定数
+export void store_fourth(ulong a, ulong b, ulong c, ulong* dst) {
+    __asm__("movq ${i:MAGIC}, (${r:dst}); ret");
+}
