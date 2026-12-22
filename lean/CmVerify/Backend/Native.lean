@@ -27,6 +27,10 @@ structure ExecConfig where
   opt : Nat
   /-- `cm compile` に足す指定（`--sanitize=bounds` など） -/
   flags : List String := []
+  /-- `cm compile` を動かすときに足す環境変数 -/
+  env : List (String × String) := []
+  /-- 一緒にリンクするオブジェクトファイル -/
+  objects : List String := []
   /-- 1つのプログラムの実行の上限（ミリ秒） -/
   timeoutMs : Nat := 20000
   deriving Inhabited
@@ -57,6 +61,56 @@ def firstLines (s : String) (n : Nat := 3) : String :=
 def fileName (s : String) : String :=
   String.ofList (s.toList.map fun c => if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '-')
 
+/-- Cのコンパイラ（`cm` がリンクに使うのと同じ `clang`） -/
+def cCompiler : String := "clang"
+
+/--
+Cのソースをオブジェクトファイルにする（できなければ理由を返す）。
+
+最適化を有効にするのは、Cの関数が、呼び出し規約どおりに引数を受け取ることを前提にしたコードになるようにするためである。
+最適化が無いと、受け取った引数を型の幅へ切り詰め直すコードになり、呼び出し側が値を拡張していない誤りが結果に現れないことがある。
+-/
+def compileC (dir : System.FilePath) (sources : List (String × String)) : IO (Except String (List String)) := do
+  if sources.isEmpty then return .ok []
+  IO.FS.createDirAll dir
+  let mut objects := #[]
+  for (name, text) in sources do
+    let src := dir / fileName name
+    let obj := dir / s!"{fileName name}.o"
+    -- リンクに足す環境変数は空白で区切るので、空白を含むパスは渡せない
+    if obj.toString.any Char.isWhitespace then
+      return .error s!"Cのオブジェクトファイルのパスに空白がある（作業用のディレクトリを、空白の無いパスにする）: {obj}"
+    IO.FS.writeFile src text
+    -- 前のオブジェクトファイルが残っていても、コンパイルできなかったことが分かるようにする
+    if ← obj.pathExists then IO.FS.removeFile obj
+    let args := #["-std=c11", "-O2", "-c", src.toString, "-o", obj.toString]
+    match ← (run cCompiler args (timeoutMs := 120000) (env := cleanEnv)).toBaseIO with
+    | .error e => return .error s!"Cのコンパイラ（`{cCompiler}`）を動かせない: {e}"
+    | .ok r =>
+      if r.code != some 0 || !(← obj.pathExists) then
+        let why := if r.timedOut then "時間切れ" else firstLines (r.stderr ++ r.stdout)
+        return .error s!"Cのソース {name} をコンパイルできない: {why}"
+    objects := objects.push obj.toString
+  pure (.ok objects.toList)
+
+/--
+オブジェクトファイルをリンクに足すための環境変数。
+
+`cm compile` は、Cmのソースの他にオブジェクトファイルを受け取れない。
+そこで、`cm` がリンクに使う `clang` の環境変数 `CCC_OVERRIDE_OPTIONS`（`+引数` を空白で区切って並べると、その引数を最後に足す）で、リンクの対象に足す。
+`cm compile` がオブジェクトファイルを受け取れるようになったら、引数で渡す形に変える。
+-/
+def linkEnv (objects : List String) : Array (String × Option String) :=
+  if objects.isEmpty then #[]
+  else #[("CCC_OVERRIDE_OPTIONS", some (" ".intercalate (objects.map fun o => s!"+{o}")))]
+
+/--
+`cm compile` を動かすときに変える環境変数。
+後ろのものが優先されるので、まとまりが足す環境変数は、呼び出した側の設定を消す指定より優先される。
+-/
+def compileEnv (cfg : ExecConfig) : Array (String × Option String) :=
+  cleanEnv ++ (cfg.env.map fun (k, v) => (k, some v)).toArray ++ linkEnv cfg.objects
+
 /-- プログラムをコンパイルして動かす -/
 def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut := do
   IO.FS.createDirAll cfg.dir
@@ -66,7 +120,7 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   -- 前の実行ファイルが残っていても、コンパイルできなかったことが分かるようにする
   if ← exe.pathExists then IO.FS.removeFile exe
   let args := #["compile", s!"-O{cfg.opt}"] ++ cfg.flags.toArray ++ #["-o", exe.toString, src.toString]
-  let c ← run cfg.cm args (timeoutMs := 120000) (env := cleanEnv)
+  let c ← run cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
   let output := c.stderr ++ c.stdout
   if c.code != some 0 then
     let why := if c.timedOut then "コンパイルが時間切れ" else s!"コンパイルできない: {firstLines output}"

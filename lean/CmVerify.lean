@@ -16,6 +16,7 @@ import CmVerify.Proof.Run
 import CmVerify.Backend.Process
 import CmVerify.Backend.Native
 import CmVerify.Backend.Native.Exec
+import CmVerify.Backend.Native.Exec.Test
 import CmVerify.Backend.Native.Proof
 import CmVerify.Report.Result
 import CmVerify.Report.Known

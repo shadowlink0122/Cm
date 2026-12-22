@@ -88,7 +88,12 @@ def validate (catalog : List Catalog.Entry) (all : List Item) (batches : List (I
           some s!"{it.id}: 検査 {c.name} に、診断に含まれるはずの文字列が無い（別の誤りで失敗しても成功になってしまう）"
         else none
       | _ => none
-    dupCases ++ dupProofs ++ dupBatches ++ markers ++ rejects
+    let cNames := bs.flatMap fun b =>
+      let names := b.cSources.map (·.1)
+      ((duplicates names).map fun n => s!"{it.id}: まとまり {b.name} に、同じ名前のCのソースが2つ以上ある: {n}") ++
+        (names.filter fun n => !n.endsWith ".c" || fileName n != n).map fun n =>
+          s!"{it.id}: まとまり {b.name} のCのソースの名前が、`.c` で終わらないか、ファイル名に使えない文字を含む: {n}"
+    dupCases ++ dupProofs ++ dupBatches ++ markers ++ rejects ++ cNames
   unknown ++ perItem
 
 /-- issueが閉じているかどうか -/
