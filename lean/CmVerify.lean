@@ -22,6 +22,7 @@ import CmVerify.Report.Known
 import CmVerify.Report.Catalog
 import CmVerify.Report.Catalog.Test
 import CmVerify.Report.Markdown
+import CmVerify.Report.Markdown.Test
 import CmVerify.Meta
 import CmVerify.Proof.SpecExamples
 import CmVerify.Items.All
