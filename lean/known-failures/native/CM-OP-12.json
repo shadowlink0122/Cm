@@ -1,0 +1,20 @@
+{
+  "item": "CM-OP-12",
+  "entries": [
+    { "case": "lit_cat_right", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_left", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_three", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_lit_right", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_lit_left", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_local", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_return", "opt": [0, 3], "issue": 764 },
+    { "case": "lit_cat_both", "opt": [0, 3], "issue": 766 },
+    { "case": "nul_literal_concat", "opt": [0, 3], "issue": 1018 },
+    { "case": "nul_literal_equal", "opt": [0, 3], "issue": 1018 },
+    { "case": "nul_literal_order", "opt": [0, 3], "issue": 1018 },
+    { "case": "nul_literal_const_concat", "opt": [0, 3], "issue": 1018 },
+    { "case": "nul_literal_const_equal", "opt": [0, 3], "issue": 1018 },
+    { "case": "const_named_cat2_brace", "opt": [0, 3], "issue": 1019 },
+    { "case": "const_global_named_cat2_brace", "opt": [0, 3], "issue": 1019 }
+  ]
+}
