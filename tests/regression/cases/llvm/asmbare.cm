@@ -1,0 +1,27 @@
+// オペランドの無い __asm__ と、本体が __asm__ だけで戻り命令を含む関数（プロローグ無しの関数）の確認用
+// どちらの経路でも、x86のターゲットでは条件フラグなどのクロバー（~{dirflag}、~{fpsr}、~{flags}）を付ける
+
+// オペランドの無い __asm__
+void bump_rax() {
+    __asm__("addq $$1, %rax");
+}
+
+// must {} の中のオペランドの無い __asm__（前後に空の命令列のコンパイラバリアが付く）
+void guarded_nop() {
+    must {
+        __asm__("nop");
+    }
+}
+
+// 本体が __asm__ だけで ret を含む関数（プロローグ無しの関数）: オペランドは仮引数の引数レジスタの名前へ置き換わる
+void store(ulong* dst, ulong val) {
+    __asm__("movq ${r:val}, (${r:dst}); ret");
+}
+
+int main() {
+    ulong cell = 0;
+    bump_rax();
+    guarded_nop();
+    store(&cell, 7 as ulong);
+    return cell as int;
+}

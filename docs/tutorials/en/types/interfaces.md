@@ -129,6 +129,7 @@ int main() {
 - Converting from a pointer to a struct (`Counter* p = &t;`) points to the original storage. Changes made through `p` are reflected in the original variable.
 - Copying an interface value (`Counter b = a;`) shares the underlying data. Changes made through either one are visible from both.
 - An explicit conversion with `as` (`t as Counter`) is also available (v0.18.0). It accepts a value of a struct that implements the interface, a pointer to such a struct, and a value of a type parameter bounded by the interface.
+- UEFI and bare metal have no heap, so the copy made by a conversion from a value is valid only inside the function. Uses that take it out of the function (returning it, storing it into a global variable, and so on) are compile errors (see "Lifetime of Interface Values" in the [UEFI bare-metal tutorial](../compiler/native/uefi.html)).
 
 ---
 

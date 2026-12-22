@@ -4,6 +4,7 @@
 
 #include "internal/base/format/text.hpp"
 #include "internal/base/i18n.hpp"
+#include "internal/base/inlineasm/operand.hpp"
 #include "internal/types/checking/match_hoist.hpp"
 #include "internal/types/type_checker.hpp"
 
@@ -122,6 +123,48 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
         }
     };
 
+    // __asm__ の命令列のオペランド（${r:x} 等）が名指す外側の関数の変数を、識別子と同じくキャプチャ候補として集める。
+    // 従来は命令列の中の名前を走査せず、ラムダへ渡されないままMIRへの変換で解決できなくなっていた。
+    // 書き込む制約（=・+）は代入と同じく書き込みとして記録し、値キャプチャへの書き込みとして拒否する（グローバル変数を含む）。
+    // 即値（i・n）と ${名前} の埋め込みはコンパイル時の値が要りキャプチャでは渡せないため集めない（外側の関数の定数は型検査が診断する）
+    auto collect_asm_operands = [&](const ast::CallExpr& call) {
+        const auto* callee = call.callee ? call.callee->as<ast::IdentExpr>() : nullptr;
+        if (!callee || (callee->name != "__asm__" && callee->name != "__llvm__") ||
+            call.args.size() != 1 || !call.args[0]) {
+            return;
+        }
+        const auto* lit = call.args[0]->as<ast::LiteralExpr>();
+        if (!lit || !std::holds_alternative<std::string>(lit->value)) {
+            return;
+        }
+        for (const auto& ph : inlineasm::find_placeholders(std::get<std::string>(lit->value))) {
+            if (!ph.has_constraint || ph.constraint.empty() ||
+                inlineasm::constraint_accepts_immediate(ph.constraint) ||
+                !inlineasm::is_operand_name(ph.name) || ph.name.find("::") != std::string::npos ||
+                is_bound(ph.name)) {
+                continue;
+            }
+            auto sym = scopes_.current().lookup(ph.name);
+            if (!sym || sym->is_function) {
+                continue;
+            }
+            // 書き込む制約（=・+）は、グローバル変数も含めて書き込みとして記録する（エラーはキャプチャになった名前にだけ出す）。
+            // 本体の式でも読むグローバル変数は識別子の走査で値キャプチャになり（#399）、命令列のオペランドもその複製を指すため、代入と同じく拒否する（従来は複製へ黙って書き込んでいた）
+            if (!in_nested_lambda && inlineasm::constraint_writes(ph.constraint) &&
+                mutated_seen.insert(ph.name).second) {
+                mutated_names.push_back(ph.name);
+            }
+            // 命令列だけで使うグローバル変数はキャプチャせず、名前で直接読み書きする
+            if (sym->scope_level == 0) {
+                continue;
+            }
+            used_identifiers.insert(ph.name);
+            if (!in_nested_lambda) {
+                direct_identifiers.insert(ph.name);
+            }
+        }
+    };
+
     // 式からすべての自由識別子を収集するヘルパーラムダ。
     // match・ネストラムダは式の中に文を含むため、文走査（collect_from_stmt）と相互再帰する
     std::function<void(ast::Stmt&)> collect_from_stmt;
@@ -161,6 +204,7 @@ ast::TypePtr TypeChecker::infer_lambda(ast::LambdaExpr& lambda) {
             for (auto& arg : call->args) {
                 collect_identifiers(*arg);
             }
+            collect_asm_operands(*call);
         } else if (auto* member = expr.as<ast::MemberExpr>()) {
             collect_identifiers(*member->object);
             // メソッド呼び出しの実引数（従来は未走査で、引数内でだけ参照される外側変数がキャプチャ漏れになっていた）

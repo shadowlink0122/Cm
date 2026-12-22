@@ -1,0 +1,28 @@
+// ループの中で変換した値を、ローカル配列を指すポインタの添字を通して要素へ格納する（前の周回の要素が上書きされるためエラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_h = Holder{sh: Sq{s: 1}, k: 0};
+
+long local_loop() {
+    Holder[3] arr = [g_h, g_h, g_h];
+    Holder* p = &arr[0];
+    for (long i = 0; i < 3; i++) {
+        Sq q = Sq{s: i + 1};
+        p[i].sh = q;  // <- 検出位置
+    }
+    return arr[0].sh.area() * 10000 + arr[1].sh.area() * 100 + arr[2].sh.area();
+}
+
+int main() {
+    return local_loop() as int;
+}

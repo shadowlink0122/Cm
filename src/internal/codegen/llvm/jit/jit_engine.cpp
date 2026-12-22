@@ -199,7 +199,14 @@ JITResult JITEngine::execute(const mir::MirProgram& program, const std::string& 
     targetConfig.dataLayout = jit_->getDataLayout().getStringRepresentation();
     llvm_backend::LLVMContext llvmCtx("jit_module", targetConfig);
     llvm_backend::MIRToLLVM converter(llvmCtx);
-    converter.convert(program);
+    try {
+        converter.convert(program);
+    } catch (const llvm_backend::CodegenSourceError& e) {
+        // 利用者のコードが原因で生成を続けられない場合（プロローグ無しの関数のオペランドに仮引数でない変数を書いた等）は、内部エラーではなく実行の失敗として報告する
+        result.success = false;
+        result.errorMessage = e.what();
+        return result;
+    }
 
     // モジュール取得（所有権を移動するためにclone）
     auto& llvmModule = llvmCtx.getModule();

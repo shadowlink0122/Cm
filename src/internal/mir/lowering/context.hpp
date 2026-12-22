@@ -93,6 +93,12 @@ class LoweringContext {
     // must{}ブロック内かどうか（最適化禁止フラグ）
     bool in_must_block = false;
 
+    // lowering中の文の位置。位置を持たずに追加したMIRの文・終端命令へ写し、MIR段階の診断が元の文を指せるようにする
+    Span current_span{};
+
+    // グローバル変数の初期化子のlowering中か。値からインターフェースへの変換の複製先を静的領域にする（初期化子は1度だけ評価される）
+    bool in_global_initializer = false;
+
     // 関数退出クリーンアップ（defer展開・dtor呼び出し）の生成中フラグ（defer本体内の?演算子による再帰展開を防ぐ）
     bool in_exit_cleanup = false;
 
@@ -185,6 +191,10 @@ class LoweringContext {
 
     // const変数の値のキャッシュ
     std::unordered_map<std::string, MirConstant> const_values;
+
+    // const_values のうち、値がジェネリック関数の型引数に依存する定数の名前（__sizeof__(T) から求めた値など）。
+    // ジェネリック関数の原本での値は暫定値で、特殊化ごとの値へ置き換わるのは文の中の定数だけなので、__asm__ の即値には使えない（lower_asm が診断する）
+    std::unordered_set<std::string> type_dependent_consts;
 
     // enumペイロードキャッシュ（Tagged Union用）
     std::optional<LocalId> last_enum_payload_local;

@@ -1,0 +1,23 @@
+// 大きなペイロード（320バイト）の変換: 複製はその場で展開し、ヒープの無い出力先が持たないmemcpyを呼ばない
+interface Sum {
+    long total();
+}
+
+struct Big { long[40] v; }
+
+impl Big for Sum {
+    long total() { return self.v[0] + self.v[39]; }
+}
+
+long run(long n) {
+    Big b;
+    b.v[0] = n;
+    b.v[39] = n + 1;
+    Sum s = b;
+    b.v[0] = 0;
+    return s.total() + b.v[0];
+}
+
+int main() {
+    return run(5) as int;
+}
