@@ -65,6 +65,12 @@ inductive Ending where
   /-- 検査の途中でプロセスが終わる（終了コードと、標準エラー出力に含まれるはずの文字列） -/
   | stop (code : Nat) (stderrHas : List String := [])
   /--
+  検査の途中でプロセスが異常終了する（標準エラー出力に含まれるはずの文字列）。
+  終了コードは、`0` でないことだけを確かめる。
+  シグナルで止まるときの終了コードは機械によって違うので、値を決められない異常終了（`panic`、`--sanitize=bounds` の検出など）に使う。
+  -/
+  | abort (stderrHas : List String := [])
+  /--
   コンパイラがプログラムを拒否する（`expect` は空にする）。
   診断に含まれるはずの文字列を1つ以上書く（書かないと、指定の誤りや別の誤りで失敗しても成功になってしまう）。
   -/
@@ -104,6 +110,13 @@ structure Batch where
   cases : List ExecCase
   /-- `cm compile` に足す指定（`--sanitize=bounds` など。最適化レベルは足さない） -/
   flags : List String := []
+  /-- `cm compile` を動かすときに足す環境変数（`CM_CODEGEN_TIMEOUT` など。実行ファイルを動かすときには足さない） -/
+  env : List (String × String) := []
+  /--
+  一緒にリンクするCのソース（`.c` で終わるファイル名と、内容）。
+  `extern "C"` で宣言した関数の相手側をCで書いて、Cの呼び出し規約どおりに値が渡るかどうかを確かめるときに使う。
+  -/
+  cSources : List (String × String) := []
   deriving Inhabited
 
 /--

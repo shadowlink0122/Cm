@@ -9,6 +9,7 @@ import CmVerify.Report.Known
 
 - まとめたプログラムがコンパイルできないか、最後まで動かなければ、検査を半分に分けて動かし直し、原因の検査だけを失敗にする
 - 途中でプロセスが終わる検査（実行時エラーなど）と、プログラムの全体を指定した検査は、単独で動かす
+- まとまりにCのソースがあれば、先にオブジェクトファイルにして、まとまりの全てのプログラムと一緒にリンクする
 - 既知の失敗に登録した検査は、他の検査と分けて動かす
 -/
 
@@ -50,6 +51,13 @@ def judgeAlone (c : ExecCase) (o : RunOut) : Option String :=
           let (segs, ended) := segments lines
           (((segs.find? (·.1 == 1)).map (·.2)).getD [], ended)
       let errNote := if o.run.stderr.isEmpty then "" else s!"、標準エラー出力: {firstLines o.run.stderr 2}"
+      -- 途中で止まった検査の、止まるまでの出力と標準エラー出力を確かめる
+      let stopped := fun (errs : List String) =>
+        if c.whole.isNone && ended then some "途中で止まるはずの検査が最後まで実行された"
+        else
+          match errs.find? fun e => !Str.hasSub o.run.stderr e with
+          | some e => some s!"標準エラー出力に「{e}」が無い{errNote}"
+          | none => compareLines c.expect actual
       match c.ending with
       | .normal =>
         if o.run.code != some 0 then some s!"終了コードが違う（期待 0、実際 {showCode o.run.code}{errNote}）"
@@ -58,11 +66,10 @@ def judgeAlone (c : ExecCase) (o : RunOut) : Option String :=
       | .stop code errs =>
         if o.run.code != some (UInt32.ofNat code) then
           some s!"終了コードが違う（期待 {code}、実際 {showCode o.run.code}{errNote}）"
-        else if c.whole.isNone && ended then some "途中で止まるはずの検査が最後まで実行された"
-        else
-          match errs.find? fun e => !Str.hasSub o.run.stderr e with
-          | some e => some s!"標準エラー出力に「{e}」が無い{errNote}"
-          | none => compareLines c.expect actual
+        else stopped errs
+      | .abort errs =>
+        if o.run.code == some 0 then some s!"異常終了するはずの検査が、終了コード 0 で終わった{errNote}"
+        else stopped errs
       -- 拒否するはずの検査は、上で判定している
       | .reject _ => none
 
@@ -102,14 +109,24 @@ def execRow (item : String) (opt : Nat) (c : ExecCase) (verdict : Option String)
     let detail := match c.ending with
       | .normal => s!"出力 {n} 行が一致{unspecNote}"
       | .stop code _ => s!"出力 {n} 行が一致{unspecNote}、終了コード {code} で止まる"
+      | .abort _ => s!"出力 {n} 行が一致{unspecNote}、0以外の終了コードで止まる（値は規定しない）"
       | .reject diags => s!"コンパイラが拒否し、診断に「{"」「".intercalate diags}」がある"
     { item, case := c.name, opt, method := .exec, outcome := .pass, detail, count := n }
   | some why =>
     { item, case := c.name, opt, method := .exec, outcome := .fail, detail := why, count := n }
 
+/-- まとまりを動かす設定を作る（Cのソースがあれば、オブジェクトファイルにする。できなければ理由を返す） -/
+def prepareBatch (cfg0 : ExecConfig) (b : Batch) : IO (Except String ExecConfig) := do
+  match ← compileC (cfg0.dir / s!"{fileName b.name}-c") b.cSources with
+  | .ok objects => pure (.ok { cfg0 with flags := b.flags, env := b.env, objects })
+  | .error why => pure (.error why)
+
 /-- 1つのまとまりを動かす（`known` は既知の失敗に登録した検査の名前） -/
 def runBatch (cfg0 : ExecConfig) (item : String) (known : List String) (b : Batch) : IO (List Row) := do
-  let cfg := { cfg0 with flags := b.flags }
+  let cfg ← match ← prepareBatch cfg0 b with
+    | .ok cfg => pure cfg
+    -- Cのソースをオブジェクトファイルにできなければ、まとまりの全ての検査を失敗にする
+    | .error why => return b.cases.map fun c => execRow item cfg0.opt c (some why)
   let alone := b.cases.filter (·.alone)
   let together := b.cases.filter (!·.alone)
   let knownCases := together.filter (known.contains ·.name)
@@ -128,7 +145,9 @@ def runSourceMutant (cfg0 : ExecConfig) (batches : List Batch) (m : Mutant) : IO
   match found with
   | none => pure (false, s!"検査 {m.case} が無い")
   | some (b, c) =>
-    let cfg := { cfg0 with flags := b.flags }
+    let cfg ← match ← prepareBatch cfg0 b with
+      | .ok cfg => pure cfg
+      | .error why => return (false, why)
     let src := compose [c]
     if !Str.hasSub src m.find then
       pure (false, s!"検査 {m.case} のソースに「{m.find}」が無い（生成するプログラムが変わったので、変異を直す）")
