@@ -1,0 +1,8 @@
+long add(long value, long acc) {
+    __asm__("addq ${r:valeu}, ${+r:acc}");
+    return acc + value;
+}
+
+int main() {
+    return add(1, 2) as int;
+}

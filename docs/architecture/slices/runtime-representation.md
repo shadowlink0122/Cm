@@ -4,7 +4,7 @@ Cmの動的配列（スライス、`T[]`）は、native/jitバックエンドで
 
 ## 概要
 
-スライスの実体はヒープ上の4フィールドヘッダ（データポインタ・長さ・容量・要素サイズ）であり、Cm側の値としてはこのヘッダへのポインタ（`CmSlice*`）が受け渡される。native/jitは同一のCランタイム実装を共有する。`src/internal/codegen/llvm/native/runtime/core.c:25`が`runtime/slice.c`を単一翻訳単位に取り込み、`CMakeLists.txt:621`で`cm_runtime.o`としてビルドされ、AOTでは実行ファイルへリンク、JITでは`cm`バイナリ自身に埋め込まれたシンボルを`DynamicLibrarySearchGenerator`がホストプロセスから解決する（`src/internal/codegen/llvm/jit/jit_engine.cpp:88-95`）。
+スライスの実体はヒープ上の4フィールドヘッダ（データポインタ・長さ・容量・要素サイズ）であり、Cm側の値としてはこのヘッダへのポインタ（`CmSlice*`）が受け渡される。native/jitは同一のCランタイム実装を共有する。`src/internal/codegen/llvm/native/runtime/core.c:25`が`runtime/slice.c`を単一翻訳単位に取り込み、`CMakeLists.txt:628`で`cm_runtime.o`としてビルドされ、AOTでは実行ファイルへリンク、JITでは`cm`バイナリ自身に埋め込まれたシンボルを`DynamicLibrarySearchGenerator`がホストプロセスから解決する（`src/internal/codegen/llvm/jit/jit_engine.cpp:88-95`）。
 
 MIR loweringはスライス操作を`cm_slice_push_i32`のような幅サフィックス付きランタイム関数への`Call`ターミネータへ変換する。このとき「要素型 → elem_size・幅サフィックス」の対応を各loweringサイトが個別に持つと、確保時と使用時で幅が食い違う余地が生まれるため、対応表は`slice_dispatch.hpp`の`slice_scalar_info`だけが持つ。
 
@@ -107,7 +107,7 @@ if (auto info = slice_scalar_info(elem_kind)) {
 }
 ```
 
-集約型を一元化しないのは意図的である（`slice_dispatch.hpp:11-12`）。ポインタ/文字列はターゲット依存幅（`cm::target_pointer_size()`、wasm32では4）、構造体/ユニオンはレイアウト計算（`ctx.layout_size`）、内側スライスは`CmSlice`ヘッダのインライン格納と、格納表現がサイトごとに異なるためである（例: `src/internal/mir/lowering/stmt/let.cpp:230-240`、`src/internal/mir/lowering/stmt/control.cpp:59-67`）。
+集約型を一元化しないのは意図的である（`slice_dispatch.hpp:11-12`）。ポインタ/文字列はターゲット依存幅（`cm::target_pointer_size()`、wasm32では4）、構造体/ユニオンはレイアウト計算（`ctx.layout_size`）、内側スライスは`CmSlice`ヘッダのインライン格納と、格納表現がサイトごとに異なるためである（例: `src/internal/mir/lowering/stmt/let.cpp:277-287`、`src/internal/mir/lowering/stmt/control.cpp:59-67`）。
 
 ## 実装箇所
 
@@ -121,10 +121,10 @@ if (auto info = slice_scalar_info(elem_kind)) {
 | src/internal/mir/lowering/expr/access.cpp / expr/slice.cpp | blob要素の読み・場所化・`pop()`の`cm_slice_elem_ptr_for_load`+Derefへの低下 |
 | src/internal/mir/lowering/layout.hpp | 要素ポインタ取得へ渡す静的な要素サイズ定数（`slice_elem_size_operand`） |
 | src/internal/codegen/common/runtime/slice_core.inc | native/wasm共通コア（読み用・格納用の要素ポインタ取得と範囲外の代替領域） |
-| src/internal/mir/lowering/stmt/let.cpp:230, :348, :403, :433, :574 | スライス初期化時のelem_size決定 |
+| src/internal/mir/lowering/stmt/let.cpp:277, :405, :460, :490, :602 | スライス初期化時のelem_size決定 |
 | src/internal/mir/lowering/expr/construct.cpp:132, :157 | 配列リテラル構築時のpush関数・elem_size決定 |
 | src/internal/mir/lowering/stmt/control.cpp:59 | 固定長配列のスライス化返却（`cm_array_to_slice`）のelem_size決定 |
-| src/internal/mir/lowering/global/runtime.cpp:119 | グローバルスライス初期化子のelem_size決定（初期化関数`cm$global_init`の中） |
+| src/internal/mir/lowering/global/runtime.cpp:127 | グローバルスライス初期化子のelem_size決定（初期化関数`cm$global_init`の中） |
 | src/internal/mir/lowering/expr_println.cpp:603, :1476 | スライス出力時のget関数選択 |
 | src/internal/hir/lowering/expr_member.cpp:589-651, :718-766 | メソッド構文の`__builtin_slice_*`・`cm_slice_sort_*`への脱糖 |
 | src/internal/codegen/llvm/core/runtime/builtins.cpp:341-352 | ランタイム関数のLLVM宣言登録 |

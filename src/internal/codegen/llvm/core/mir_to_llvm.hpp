@@ -7,12 +7,20 @@
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Value.h>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace cm::codegen::llvm_backend {
+
+/// 利用者のコードが原因でコード生成を続けられないことを示す例外。
+/// 関数の変換を監視する処理は std::runtime_error を無限ループの検出として報告するため、それとは別の型にして、メッセージをそのまま利用者へ示す
+class CodegenSourceError : public std::logic_error {
+   public:
+    using std::logic_error::logic_error;
+};
 
 /// MIR → LLVM IR 変換器
 class MIRToLLVM {
@@ -146,6 +154,8 @@ class MIRToLLVM {
 
     /// 関数変換
     void convertFunction(const mir::MirFunction& func);
+    // 本体が__asm__だけで戻り命令を含む関数（naked属性）の変換（translate/naked.cpp）
+    void convertNakedFunction(const mir::MirFunction& func);
 
     /// 基本ブロック変換
     void convertBasicBlock(const mir::BasicBlock& block);

@@ -16,9 +16,9 @@ Cmのラムダは「独立関数への切り出し + キャプチャ変数の先
 ### AST・型検査: キャプチャの解析
 
 ラムダは `struct LambdaExpr`（`src/internal/syntax/ast/expr.hpp:379-393`）で、パラメータ・本体に加えて入れ子構造体 `struct Capture { std::string name; TypePtr type; bool by_ref; }` のリスト `captures` を持つ（`expr.hpp:385-390`）。
-キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:20`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:159-181`）。
-キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:174`）。
-ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:184-188`）。
+キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:21`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:202-225`）。
+キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:218`）。
+ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:228-232`）。
 
 ### HIR lowering: 独立関数への切り出しと __lambda_ 命名
 
@@ -39,10 +39,10 @@ std::string lambda_name = "__lambda_" + std::to_string(lambda_counter++);
 
 ### MIR: LocalDeclのサイド情報としてのクロージャ
 
-MIRにクロージャ専用の値表現はなく、関数参照を保持するローカル変数のサイド情報として表現される（`src/internal/mir/nodes.hpp:417-419`）。
+MIRにクロージャ専用の値表現はなく、関数参照を保持するローカル変数のサイド情報として表現される（`src/internal/mir/nodes.hpp:421-423`）。
 
 ```cpp
-// src/internal/mir/nodes.hpp:417-419
+// src/internal/mir/nodes.hpp:421-423
 bool is_closure = false;
 std::string closure_func_name;         // 実際のクロージャ関数名
 std::vector<LocalId> captured_locals;  // キャプチャされた変数のローカルID
@@ -88,7 +88,7 @@ LLVMコア側のビルトイン宣言も第4引数が `ptr`（env）で固定さ
 | ラムダAST・キャプチャ表現 | `src/internal/syntax/ast/expr.hpp:379-393` |
 | キャプチャ解析（型検査） | `src/internal/types/checking/expr/lambda.cpp` |
 | ラムダ切り出し・__lambda_命名 | `src/internal/hir/lowering/expr.cpp:1292-1408` |
-| MIRのクロージャサイド情報 | `src/internal/mir/nodes.hpp:407-430` |
+| MIRのクロージャサイド情報 | `src/internal/mir/nodes.hpp:411-434` |
 | クロージャ情報の転記・伝播 | `src/internal/mir/lowering/expr/basic.cpp:328-354`, `src/internal/mir/lowering/lowering.cpp:217`, `src/internal/mir/lowering/stmt/let.cpp:638-647` |
 | 直接呼び出しのキャプチャ前置（MIR） | `src/internal/mir/lowering/expr_call.cpp:264-311` |
 | HOF呼び出しのクロージャ変種書き換え | `src/internal/mir/lowering/lowering.cpp:143-214` |

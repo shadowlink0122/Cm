@@ -1,0 +1,24 @@
+// ヒープの無い出力先では、関数の中でインターフェースへ変換した値を、引数のポインタの先へ格納できない
+// 格納先は呼び出し元のメモリで、関数のスタックフレームの中の複製より長く使われるため、位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; }
+
+void attach(Kernel* k, long n) {
+    Sq q = Sq{s: n};
+    k->dev = q;
+}
+
+int main() {
+    Kernel k = Kernel{dev: Sq{s: 1}};
+    attach(&k, 2);
+    return k.dev.area() as int;
+}

@@ -57,6 +57,10 @@ void LoweringContext::push_statement(MirStatementPtr stmt) {
         if (in_must_block) {
             stmt->no_opt = true;
         }
+        // 位置を持たない文へlowering中の文の位置を写す（MIR段階の診断の位置）
+        if (stmt->span.is_empty()) {
+            stmt->span = current_span;
+        }
         // デバッグ: ステートメント追加前の状態
         if (current_block == 0 && stmt->kind == MirStatement::Assign) {
             auto& assign = std::get<MirStatement::AssignData>(stmt->data);
@@ -74,6 +78,10 @@ void LoweringContext::push_statement(MirStatementPtr stmt) {
 void LoweringContext::set_terminator(MirTerminatorPtr term) {
     auto* block = get_current_block();
     if (block && !block->terminator) {
+        // 位置を持たない終端命令へlowering中の文の位置を写す（MIR段階の診断の位置）
+        if (term && term->span.is_empty()) {
+            term->span = current_span;
+        }
         block->set_terminator(std::move(term));
     }
 }
@@ -649,15 +657,16 @@ LocalId LoweringContext::coerce_to_expected(LocalId value, const hir::TypePtr& e
         return coerce_to_union(value, dest);
     }
     // インターフェースupcast（値）: fat pointer構築をMIRの構築物（iface_upcast Cast）として発行する。
-    // ペイロードはヒープへ実体化（boxed）してから包む（戻り値経由でスタックローカルを指したまま
-    // ダングリングする分裂の恒久修正）
+    // ペイロードは元の値と独立した領域へ複製（boxed）してから包む（戻り値経由でスタックローカルを指したまま
+    // ダングリングする分裂の恒久修正）。グローバル変数の初期化子の中の変換は、ヒープの無い出力先で静的領域へ複製する
     if (conv_kind == ast::convkind::Kind::IfaceValueUpcast) {
         hir::TypePtr src = resolve_typedef(func->locals[value].type);
         if (src) {
             LocalId fat = new_temp(dest);
             push_statement(MirStatement::assign(
-                MirPlace{fat}, MirRvalue::iface_upcast(MirOperand::copy(MirPlace{value}), dest,
-                                                       src->name, false, true)));
+                MirPlace{fat},
+                MirRvalue::iface_upcast(MirOperand::copy(MirPlace{value}), dest, src->name, false,
+                                        true, in_global_initializer)));
             return fat;
         }
         return value;

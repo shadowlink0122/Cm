@@ -1,0 +1,5 @@
+// ${NAME} で埋め込む定数が存在しない場合はエラーにする（命令列へそのまま残さない）
+int main() {
+    __asm__("nop ${MISSING_CONST}");
+    return 0;
+}

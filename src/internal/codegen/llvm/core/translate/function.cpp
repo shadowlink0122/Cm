@@ -2,6 +2,7 @@
 /// @brief 関数本体と基本ブロックの変換
 
 #include "internal/base/debug/codegen.hpp"
+#include "internal/base/inlineasm/operand.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 #include "internal/mir/lowering/layout.hpp"
@@ -79,135 +80,10 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         ifaceElemPtrLocals.clear();
         // NOTE: heapAllocatedLocalsはベアメタル対応のため削除（malloc不使用）
 
-        // naked関数（ret/iret含むASM）の専用コード生成パス
-        // naked関数ではalloca/load/storeを生成せず、関数引数をASMオペランドに直接マッピングする
+        // naked関数（本体が__asm__だけで戻り命令を含む関数）の専用コード生成パス
+        // naked関数ではalloca/load/storeを生成せず、オペランドを仮引数の引数レジスタの名前へ直接置き換える（translate/naked.cpp）
         if (currentFunction->hasFnAttribute(llvm::Attribute::Naked)) {
-            // エントリーブロック作成（ASM呼び出しのみ）
-            auto entryBB = llvm::BasicBlock::Create(ctx.getContext(), "entry", currentFunction);
-            builder->SetInsertPoint(entryBB);
-
-            // ASMステートメントを探す
-            for (const auto& bb : func.basic_blocks) {
-                if (!bb)
-                    continue;
-                for (const auto& stmt : bb->statements) {
-                    if (!stmt || stmt->kind != mir::MirStatement::Asm)
-                        continue;
-                    auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
-
-                    // UEFIターゲットのレジスタリマップ
-                    std::string nakedAsmCode = asmData.code;
-                    if (isUefiTarget) {
-                        struct RegMapping {
-                            std::string sysV;
-                            std::string placeholder;
-                            std::string win64;
-                        };
-                        static const std::vector<RegMapping> regMappings = {
-                            {"%rdi", "@@SYSV_ARG1_64@@", "%rcx"},
-                            {"%rsi", "@@SYSV_ARG2_64@@", "%rdx"},
-                            {"%edi", "@@SYSV_ARG1_32@@", "%ecx"},
-                            {"%esi", "@@SYSV_ARG2_32@@", "%edx"},
-                            {"%di", "@@SYSV_ARG1_16@@", "%cx"},
-                            {"%si", "@@SYSV_ARG2_16@@", "%dx"},
-                        };
-                        for (const auto& m : regMappings) {
-                            size_t pos = 0;
-                            while ((pos = nakedAsmCode.find(m.sysV, pos)) != std::string::npos) {
-                                nakedAsmCode.replace(pos, m.sysV.size(), m.placeholder);
-                                pos += m.placeholder.size();
-                            }
-                        }
-                        for (const auto& m : regMappings) {
-                            size_t pos = 0;
-                            while ((pos = nakedAsmCode.find(m.placeholder, pos)) !=
-                                   std::string::npos) {
-                                nakedAsmCode.replace(pos, m.placeholder.size(), m.win64);
-                                pos += m.win64.size();
-                            }
-                        }
-                    }
-
-                    // operandの有無に関わらず、$N→レジスタ名に事前置換して
-                    // operandなしASMとして生成（LLVM17 naked+operand crash回避）
-                    std::string finalAsmCode = nakedAsmCode;
-                    if (!asmData.operands.empty()) {
-                        // 呼び出し規約に基づくレジスタ名
-                        std::vector<std::string> argRegs;
-                        if (isUefiTarget) {
-                            // Win64cc: RCX, RDX, R8, R9
-                            argRegs = {"%rcx", "%rdx", "%r8", "%r9"};
-                        } else {
-                            // System V: RDI, RSI, RDX, RCX, R8, R9
-                            argRegs = {"%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"};
-                        }
-
-                        // $N → レジスタ名に置換（2段階で交差防止）
-                        struct OpMapping {
-                            std::string src;
-                            std::string placeholder;
-                            std::string reg;
-                        };
-                        std::vector<OpMapping> opMappings;
-                        for (size_t i = 0; i < asmData.operands.size(); ++i) {
-                            std::string src = "$" + std::to_string(i);
-                            std::string ph = "@@NAKED_OP" + std::to_string(i) + "@@";
-                            std::string reg =
-                                (i < argRegs.size()) ? argRegs[i] : ("%r" + std::to_string(10 + i));
-                            opMappings.push_back({src, ph, reg});
-                        }
-                        // Phase 1: $N → placeholder
-                        for (const auto& m : opMappings) {
-                            size_t pos = 0;
-                            while ((pos = finalAsmCode.find(m.src, pos)) != std::string::npos) {
-                                // $$N（エスケープ）はスキップ
-                                if (pos > 0 && finalAsmCode[pos - 1] == '$') {
-                                    pos += m.src.size();
-                                    continue;
-                                }
-                                finalAsmCode.replace(pos, m.src.size(), m.placeholder);
-                                pos += m.placeholder.size();
-                            }
-                        }
-                        // Phase 2: placeholder → レジスタ名
-                        for (const auto& m : opMappings) {
-                            size_t pos = 0;
-                            while ((pos = finalAsmCode.find(m.placeholder, pos)) !=
-                                   std::string::npos) {
-                                finalAsmCode.replace(pos, m.placeholder.size(), m.reg);
-                                pos += m.reg.size();
-                            }
-                        }
-                    }
-
-                    // クロバー制約を生成（ASMコード内で使用されているレジスタを検出）
-                    std::string constraints = "~{memory},~{dirflag},~{fpsr},~{flags}";
-                    static const std::vector<std::pair<std::string, std::string>> nakedRegPatterns =
-                        {
-                            {"%r10", "r10"}, {"%r11", "r11"}, {"%r12", "r12"}, {"%r13", "r13"},
-                            {"%r14", "r14"}, {"%r15", "r15"}, {"%rax", "rax"}, {"%rbx", "rbx"},
-                            {"%rcx", "rcx"}, {"%rdx", "rdx"}, {"%rdi", "rdi"}, {"%rsi", "rsi"},
-                            {"%r8", "r8"},   {"%r9", "r9"},
-                        };
-                    for (const auto& [pattern, clobberName] : nakedRegPatterns) {
-                        if (finalAsmCode.find(pattern) != std::string::npos) {
-                            constraints += ",~{" + clobberName + "}";
-                        }
-                    }
-                    // rspが使われている場合もクロバーに追加
-                    if (finalAsmCode.find("%rsp") != std::string::npos) {
-                        constraints += ",~{rsp}";
-                    }
-
-                    auto* asmFuncTy = llvm::FunctionType::get(ctx.getVoidType(), false);
-                    auto* inlineAsm =
-                        llvm::InlineAsm::get(asmFuncTy, finalAsmCode, constraints, true);
-                    builder->CreateCall(asmFuncTy, inlineAsm);
-                }
-            }
-
-            // naked関数はASM内のretで戻るため、unreachableで終了
-            builder->CreateUnreachable();
+            convertNakedFunction(func);
             return;  // 通常のコード生成をスキップ
         }
 
@@ -299,6 +175,27 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                                     static_cast<unsigned int>(refPlace.local));
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // __asm__ が書き込む引数（=・+ の制約）と、メモリのオペランド（m の制約）の引数もallocaへ退避する（書き戻し先とメモリのアドレスに置き場所が要る）。
+        // 入力だけのオペランド（r・g など）の引数は退避せず、LLVMの引数の値をそのまま渡す（asmの変換は置き場所を持たない値を読み込まないので、ポインタ型ならアドレスが渡る）。
+        // 入力だけの引数まで退避すると、入出力用の小さな関数（outb 等）がスタックを使い、ベアメタルではレッドゾーンへ書いてから読み直していた
+        for (const auto& bb : func.basic_blocks) {
+            if (!bb) {
+                continue;
+            }
+            for (const auto& stmt : bb->statements) {
+                if (!stmt || stmt->kind != mir::MirStatement::Asm) {
+                    continue;
+                }
+                const auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
+                for (const auto& operand : asmData.operands) {
+                    if (!operand.is_constant && isArgLocal(operand.local_id) &&
+                        inlineasm::constraint_needs_storage(operand.constraint)) {
+                        spilledArgLocals.insert(static_cast<unsigned int>(operand.local_id));
                     }
                 }
             }

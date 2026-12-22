@@ -183,7 +183,7 @@ MirRvaluePtr MirRvalue::cast(MirOperandPtr operand, hir::TypePtr target_type, bo
 
 MirRvaluePtr MirRvalue::iface_upcast(MirOperandPtr operand, hir::TypePtr iface_type,
                                      const std::string& concrete_name, bool from_pointer,
-                                     bool boxed) {
+                                     bool boxed, bool static_storage) {
     auto rv = std::make_unique<MirRvalue>();
     rv->kind = Cast;
     CastData data;
@@ -192,6 +192,7 @@ MirRvaluePtr MirRvalue::iface_upcast(MirOperandPtr operand, hir::TypePtr iface_t
     data.iface_concrete = concrete_name;
     data.iface_from_pointer = from_pointer;
     data.iface_boxed = boxed;
+    data.iface_static = boxed && static_storage;
     rv->data = std::move(data);
     return rv;
 }
