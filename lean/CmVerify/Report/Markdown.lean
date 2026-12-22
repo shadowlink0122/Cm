@@ -81,13 +81,78 @@ def tableRow (cells : List String) : String := "| " ++ " | ".intercalate cells +
 def cell (s : String) : String :=
   String.ofList (s.toList.flatMap fun c => if c == '|' then ['\\', '|'] else if c == '\n' then [' '] else [c])
 
-/-- 報告の本文 -/
-def Summary.markdown (s : Summary) (backend : String) (settings : String) : String := Id.run do
+/-- 概要の1つの節に、1件ずつ出す行の上限 -/
+def digestLimit : Nat := 50
+
+/-- 概要の1つのセルに出す文字数の上限 -/
+def digestWidth : Nat := 400
+
+/-- 長い文字列を、先頭の `n` 文字で切る -/
+def clip (s : String) (n : Nat) : String :=
+  if s.length ≤ n then s else String.ofList (s.toList.take n) ++ "…"
+
+/-- 同じ鍵の数を数える（初めて現れた順に並べる） -/
+def countBy (keys : List (List String)) : List (List String × Nat) :=
+  keys.foldl (init := []) fun acc k =>
+    match acc.findIdx? (·.1 == k) with
+    | some i => acc.set i (k, acc[i]!.2 + 1)
+    | none => acc ++ [(k, 1)]
+
+/--
+組み合わせを1件ずつ並べる節。
+
+`limit` を渡すと、先頭の `limit` 件だけを出して内容を `digestWidth` 文字で切り、残りの件数を書く。
+-/
+def rowsSection (out : Array String) (title : String) (rows : List (Row × Status)) (extra : Row × Status → String)
+    (limit : Option Nat := none) : Array String :=
+  if rows.isEmpty then out
+  else
+    let shown := match limit with
+      | some n => rows.take n
+      | none => rows
+    let text := fun (t : String) => match limit with
+      | some _ => clip t digestWidth
+      | none => t
+    let out := out.push s!"## {title}（{rows.length}件）" |>.push ""
+      |>.push (tableRow ["検証項目", "組み合わせ", "最適化", "方法", "内容"])
+      |>.push (tableRow ["---", "---", "---", "---", "---"])
+    let out := shown.foldl (init := out) fun out (r, st) =>
+      out.push (tableRow [r.item, s!"`{r.case}`", s!"-O{r.opt}", r.method.label, cell (text (extra (r, st) ++ r.detail))])
+    let out := out.push ""
+    if shown.length < rows.length then
+      out.push s!"残りの {rows.length - shown.length} 件は、報告（`report.md`）にある。" |>.push ""
+    else out
+
+/-- 1行ずつの箇条書きの節（`limit` を渡すと、先頭の `limit` 件だけを出して、残りの件数を書く） -/
+def linesSection (out : Array String) (title : String) (lines : List String) (limit : Option Nat := none) : Array String :=
+  if lines.isEmpty then out
+  else
+    let shown := match limit with
+      | some n => lines.take n
+      | none => lines
+    let out := out.push s!"## {title}（{lines.length}件）" |>.push ""
+    let out := shown.foldl (init := out) fun out l => out.push s!"- {l}"
+    let out := out.push ""
+    if shown.length < lines.length then
+      out.push s!"残りの {lines.length - shown.length} 件は、報告（`report.md`）にある。" |>.push ""
+    else out
+
+/-- 予期しない成功の行に添える説明 -/
+def unexpectedNote : Row × Status → String
+  | (_, .unexpectedPass i) => s!"#{i} に登録したが成功した。登録を消す。"
+  | _ => ""
+
+/-- 報告の冒頭（題、設定、検証項目ごとの表、検出するはずの不具合） -/
+def Summary.head (s : Summary) (title : String) (settings : String) (lead : List String := []) : Array String := Id.run do
   let mut out : Array String := #[]
-  out := out.push s!"# Leanによる検証の報告（{backend}）"
+  out := out.push s!"# {title}"
   out := out.push ""
   out := out.push settings
   out := out.push ""
+  for l in lead do
+    out := out.push l
+  if !lead.isEmpty then
+    out := out.push ""
   out := out.push "## 検証項目ごとの結果"
   out := out.push ""
   out := out.push (tableRow ["検証項目", "確かめること", "方法", "状態", "組み合わせ", "証明", "実行で一致", "検査で確認", "既知の失敗", "新しい失敗", "未実施"])
@@ -123,40 +188,41 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
         let n := (s.known.filter fun k => k.item == e.id && k.issue == i).length
         out := out.push (tableRow [e.id, s!"#{i}", if n == 0 then "無い（issueが閉じているか、この検証では検出していない）" else s!"{n} 件"])
     out := out.push ""
-  let addSection := fun (out : Array String) (title : String) (rows : List (Row × Status)) (extra : Row × Status → String) =>
-    if rows.isEmpty then out
-    else
-      let out := out.push s!"## {title}（{rows.length}件）" |>.push ""
-        |>.push (tableRow ["検証項目", "組み合わせ", "最適化", "方法", "内容"])
-        |>.push (tableRow ["---", "---", "---", "---", "---"])
-      let out := rows.foldl (init := out) fun out (r, st) =>
-        out.push (tableRow [r.item, s!"`{r.case}`", s!"-O{r.opt}", r.method.label, cell (extra (r, st) ++ r.detail)])
-      out.push ""
-  out := addSection out "新しい失敗" (s.rows.filter (·.2 == .newFail)) fun _ => ""
-  out := addSection out "予期しない成功" (s.rows.filter fun (_, st) => match st with | .unexpectedPass _ => true | _ => false)
-    fun (_, st) => match st with
-      | .unexpectedPass i => s!"#{i} に登録したが成功した。登録を消す。"
-      | _ => ""
-  out := addSection out "既知の失敗" (s.rows.filter fun (_, st) => match st with | .knownFail _ => true | _ => false)
+  out
+
+/-- 予期しない成功の行 -/
+def Summary.unexpected (s : Summary) : List (Row × Status) :=
+  s.rows.filter fun (_, st) => match st with
+    | .unexpectedPass _ => true
+    | _ => false
+
+/-- 既知の失敗の行 -/
+def Summary.knownRows (s : Summary) : List (Row × Status) :=
+  s.rows.filter fun (_, st) => match st with
+    | .knownFail _ => true
+    | _ => false
+
+/-- どの組み合わせにも当たらない既知の失敗の行 -/
+def Summary.staleLines (s : Summary) : List String :=
+  s.stale.map fun k => s!"{k.item} `{k.case}` -O{k.opt}（#{k.issue}）"
+
+/-- 閉じたissueを指す既知の失敗の行 -/
+def Summary.closedLines (s : Summary) : List String :=
+  s.closed.map fun k => s!"{k.item} `{k.case}`（#{k.issue}）"
+
+/-- 報告の本文 -/
+def Summary.markdown (s : Summary) (backend : String) (settings : String) : String := Id.run do
+  let mut out := s.head s!"Leanによる検証の報告（{backend}）" settings
+  out := rowsSection out "新しい失敗" (s.rows.filter (·.2 == .newFail)) fun _ => ""
+  out := rowsSection out "予期しない成功" s.unexpected unexpectedNote
+  out := rowsSection out "既知の失敗" s.knownRows
     fun (_, st) => match st with
       | .knownFail i => s!"#{i}: "
       | _ => ""
-  out := addSection out "未実施" (s.rows.filter (·.2 == .notRun)) fun _ => ""
-  if !s.stale.isEmpty then
-    out := out.push s!"## どの組み合わせにも当たらない既知の失敗（{s.stale.length}件）" |>.push ""
-    for k in s.stale do
-      out := out.push s!"- {k.item} `{k.case}` -O{k.opt}（#{k.issue}）"
-    out := out.push ""
-  if !s.closed.isEmpty then
-    out := out.push s!"## 閉じたissueを指す既知の失敗（{s.closed.length}件）" |>.push ""
-    for k in s.closed do
-      out := out.push s!"- {k.item} `{k.case}`（#{k.issue}）"
-    out := out.push ""
-  if !s.errors.isEmpty then
-    out := out.push s!"## 手順の失敗（{s.errors.length}件）" |>.push ""
-    for e in s.errors do
-      out := out.push s!"- {cell e}"
-    out := out.push ""
+  out := rowsSection out "未実施" (s.rows.filter (·.2 == .notRun)) fun _ => ""
+  out := linesSection out "どの組み合わせにも当たらない既知の失敗" s.staleLines
+  out := linesSection out "閉じたissueを指す既知の失敗" s.closedLines
+  out := linesSection out "手順の失敗" (s.errors.map cell)
   out := out.push s!"## わざと壊した出力の検出（{s.mutants.length}件）"
   out := out.push ""
   out := out.push (tableRow ["検証項目", "名前", "対象", "最適化", "壊した組み合わせ", "壊した内容", "結果"])
@@ -172,6 +238,64 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
   for (r, st) in s.rows do
     if st == .ok then
       out := out.push (tableRow [r.item, s!"`{r.case}`", s!"-O{r.opt}", r.method.label, cell r.detail])
+  out := out.push ""
+  if !s.issuesChecked then
+    out := out.push "既知の失敗のissueが閉じていないかは確かめていない（`--check-issues` で確かめる）。"
+  "\n".intercalate out.toList
+
+/--
+CIのジョブの概要に出す、件数にまとめた報告。
+
+ジョブの概要は、1つのステップで1MiBまでしか出せない。
+組み合わせを1件ずつ並べる報告は、検証項目が増えるとこの大きさを超えるので、次のようにして大きさを抑える。
+
+- 失敗と未実施は、節ごとに先頭の `digestLimit` 件だけを1件ずつ出す
+- 既知の失敗は、検証項目、issue、最適化レベル、方法ごとの件数にまとめる
+- わざと壊した出力は、検証項目ごとの件数にまとめ、検出できなかったものだけを1件ずつ出す
+- 成功した組み合わせは、件数だけを出す（検証項目ごとの件数は、冒頭の表にある）
+-/
+def Summary.digest (s : Summary) (backend : String) (settings : String) : String := Id.run do
+  let mut out := s.head s!"Leanによる検証の概要（{backend}）" settings
+    ["この概要は、件数をまとめたものである。", "組み合わせごとの一覧と根拠は、報告（`report.md`。CIではアーティファクトに入る）にある。"]
+  out := rowsSection out "新しい失敗" (s.rows.filter (·.2 == .newFail)) (fun _ => "") (limit := some digestLimit)
+  out := rowsSection out "予期しない成功" s.unexpected unexpectedNote (limit := some digestLimit)
+  let known := s.knownRows
+  if !known.isEmpty then
+    out := out.push s!"## 既知の失敗（{known.length}件）" |>.push ""
+    out := out.push (tableRow ["検証項目", "issue", "最適化", "方法", "件数"])
+    out := out.push (tableRow ["---", "---", "---", "---", "---:"])
+    let keys := known.map fun (r, st) =>
+      [r.item, (match st with | .knownFail i => s!"#{i}" | _ => "-"), s!"-O{r.opt}", r.method.label]
+    for (k, n) in countBy keys do
+      out := out.push (tableRow (k ++ [toString n]))
+    out := out.push ""
+  out := rowsSection out "未実施" (s.rows.filter (·.2 == .notRun)) (fun _ => "") (limit := some digestLimit)
+  out := linesSection out "どの組み合わせにも当たらない既知の失敗" s.staleLines (limit := some digestLimit)
+  out := linesSection out "閉じたissueを指す既知の失敗" s.closedLines (limit := some digestLimit)
+  out := linesSection out "手順の失敗" (s.errors.map fun e => cell (clip e digestWidth)) (limit := some digestLimit)
+  out := out.push s!"## わざと壊した出力の検出（{s.mutants.length}件）"
+  out := out.push ""
+  out := out.push (tableRow ["検証項目", "壊した出力", "検出した数"])
+  out := out.push (tableRow ["---", "---:", "---:"])
+  for e in s.catalog do
+    let mine := s.mutants.filter (·.mutant.item == e.id)
+    if !mine.isEmpty then
+      out := out.push (tableRow [e.id, toString mine.length, toString (mine.filter (·.detected)).length])
+  out := out.push ""
+  let missed := s.mutants.filter (!·.detected)
+  if !missed.isEmpty then
+    out := out.push s!"### 検出できなかった出力（{missed.length}件）" |>.push ""
+    out := out.push (tableRow ["検証項目", "名前", "対象", "最適化", "壊した組み合わせ", "壊した内容", "結果"])
+    out := out.push (tableRow ["---", "---", "---", "---", "---", "---", "---"])
+    for m in missed.take digestLimit do
+      out := out.push (tableRow [m.mutant.item, m.mutant.name, m.mutant.kind.label, optLabel m.opt, s!"`{m.mutant.case}`",
+        cell (clip m.mutant.why digestWidth), cell (clip m.detail digestWidth)])
+    out := out.push ""
+    if missed.length > digestLimit then
+      out := out.push s!"残りの {missed.length - digestLimit} 件は、報告（`report.md`）にある。" |>.push ""
+  out := out.push s!"## 成功した組み合わせ（{(s.rows.filter (·.2 == .ok)).length}件）"
+  out := out.push ""
+  out := out.push "検証項目ごとの件数は、冒頭の表にある。"
   out := out.push ""
   if !s.issuesChecked then
     out := out.push "既知の失敗のissueが閉じていないかは確かめていない（`--check-issues` で確かめる）。"

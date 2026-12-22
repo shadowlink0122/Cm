@@ -33,7 +33,7 @@ make verify-native
 - `make verify`: 検証できる全てのバックエンドを検証する
 
 CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で `make verify-native` を動かす。
-報告はジョブのサマリーとアーティファクト（`lean-verify-native-<OS>`）に出る。
+件数にまとめた概要（`summary.md`）はジョブのサマリーに、組み合わせごとの報告（`report.md`）はアーティファクト（`lean-verify-native-<OS>`）に出る。
 
 `make verify-native` には次の変数を渡せる。
 
@@ -47,6 +47,7 @@ CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、Lin
 | `ITEM` | 空 | 検証する項目の番号（`ITEM=CM-OP-01,CM-OP-02` の形。空なら実装した全ての項目） |
 
 報告は `.tmp/verify/native/report.md` に書く。
+件数にまとめた概要は `.tmp/verify/native/summary.md` に書く（ジョブのサマリーは1つのステップで1MiBまでなので、CIはこちらを出す）。
 生成したCmのプログラム、LLVM IR、定理のファイルも `.tmp/verify/native/<検証項目>/` の下に残る。
 
 `lake build` を直接動かすときは、先に `scripts/lean/registry.sh` で検証項目の一覧を作る（`make verify-proofs` は毎回作る）。
