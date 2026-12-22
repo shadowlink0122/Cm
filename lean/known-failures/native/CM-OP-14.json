@@ -1,0 +1,25 @@
+{
+  "item": "CM-OP-14",
+  "entries": [
+    { "case": "plain_float_eq_double_nan", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_ne_double_nan", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_eq_double_zero", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_ne_double_zero", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_eq_float_nan", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_ne_float_nan", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_eq_float_zero", "opt": [0, 3], "issue": 391 },
+    { "case": "plain_float_ne_float_zero", "opt": [0, 3], "issue": 391 },
+    { "case": "zero_explicit_eq_ZText", "opt": [0, 3], "issue": 457 },
+    { "case": "zero_explicit_ne_ZText", "opt": [0, 3], "issue": 457 },
+    { "case": "zero_explicit_eq_ZArr", "opt": [0, 3], "issue": 457 },
+    { "case": "zero_explicit_ne_ZArr", "opt": [0, 3], "issue": 457 },
+    { "case": "literal_payload_eq_Mix", "opt": [0, 3], "issue": 453 },
+    { "case": "literal_small_payload_eq_Mix", "opt": [0, 3], "issue": 453 },
+    { "case": "plain_seq_eq_string_slice_same", "opt": [0, 3], "issue": 389 },
+    { "case": "plain_seq_ne_string_slice_same", "opt": [0, 3], "issue": 389 },
+    { "case": "generic_enum_name_eq_OptionSome", "opt": [0, 3], "issue": 1025 },
+    { "case": "generic_enum_name_ne_OptionSome", "opt": [0, 3], "issue": 1025 },
+    { "case": "constant_global_const_Opt", "opt": [3], "issue": 1026 },
+    { "case": "constant_global_var_Opt", "opt": [3], "issue": 1026 }
+  ]
+}
