@@ -1,0 +1,25 @@
+// ヒープの無い出力先では、ポインタに添字を付けた格納も指す先への格納として扱う
+// 関数の中で変換した値を、引数のポインタの指す先の要素へ格納すると位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_h = Holder{sh: Sq{s: 1}, k: 0};
+
+void fill(Holder* h, long n) {
+    Sq q = Sq{s: n};
+    h[0].sh = q;
+}
+
+int main() {
+    fill(&g_h, 7);
+    return g_h.sh.area() as int;
+}

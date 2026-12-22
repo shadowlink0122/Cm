@@ -1,0 +1,20 @@
+//! platform: uefi
+// UEFIでも、関数の中でインターフェースへ変換した値はreturnできない（ヒープが無く、関数のスタックフレームへ複製するため）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+Shape make(long n) {
+    Sq q = Sq{s: n};
+    return q;
+}
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return make(2).area() as ulong;
+}

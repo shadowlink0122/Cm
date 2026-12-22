@@ -5,6 +5,10 @@
 // - jit -O3 と同じ最適化をして znver3、znver4、tremont 向けにコード生成しても、ループの終了判定の条件分岐が __asm__ の書き換えたフラグを読まないこと
 //   - クロバーが無いと、LLVMはループの数え下げの dec を __asm__ の前へ移し、__asm__ の add が書いたフラグで jne が分岐してループが終わらなくなる
 //   - AMDのZen系やIntelのAtom系などの命令スケジューリングで起き、CIのx86_64（AMD EPYC）のjit -O3 で tests/llvm/asm/generic/function.cm が時間切れになった
+// - オペランドの無い __asm__、must {} の前後のコンパイラバリア、プロローグ無しの関数の __asm__ にも、同じクロバーが付くこと
+// - 入力だけのオペランドに書いた仮引数を、スタックへ写さずに引数のレジスタのまま __asm__ へ渡すこと
+// - プリミティブ型へのimplのメソッドの self を、アドレスでなく値として __asm__ へ渡すこと
+// - 命令列の文字定数の中の '#' を注釈の始まりとみなさず、後ろのレジスタのクロバーと戻り命令を見落とさないこと
 // ============================================================
 
 #include "internal/codegen/llvm/core/context.hpp"
@@ -321,6 +325,102 @@ TEST_F(LlvmAsmTest, LoopBranchDoesNotReadFlagsWrittenByAsm) {
 
         EXPECT_TRUE(branchesReadingAsmFlags(lines).empty()) << body;
     }
+}
+
+// x86のターゲットでは、オペランドの無い __asm__、must {} の前後のコンパイラバリア、プロローグ無しの関数の __asm__ にも、条件フラグなどのクロバーが付く
+// 言語仕様（10.20節）の「オペランドの有無に関係なく条件フラグを書き換えうるものとして扱う」を、オペランド付きの __asm__ 以外の経路でも確かめる
+TEST_F(LlvmAsmTest, NoOperandAndNakedAsmClobberFlagsOnX86) {
+    const std::string code = loadCase("asmbare");
+    for (const auto& target : x86Targets()) {
+        SCOPED_TRACE(target.triple);
+        const auto calls = inlineAsmCalls(compileToIr(code, target));
+        bool sawNoOperand = false;
+        bool sawBarrier = false;
+        bool sawNaked = false;
+        for (const auto& call : calls) {
+            SCOPED_TRACE(call.line);
+            EXPECT_NE(call.constraints.find("~{flags}"), std::string::npos);
+            EXPECT_NE(call.constraints.find("~{dirflag}"), std::string::npos);
+            EXPECT_NE(call.constraints.find("~{fpsr}"), std::string::npos);
+            if (call.code == "addq $$1, %rax") {
+                sawNoOperand = true;
+            }
+            if (call.code.empty()) {
+                sawBarrier = true;
+            }
+            // プロローグ無しの関数では、オペランドが仮引数の引数レジスタの名前へ置き換わり、$N が残らない
+            if (call.code.find("ret") != std::string::npos &&
+                call.code.find('$') == std::string::npos) {
+                sawNaked = true;
+            }
+        }
+        // 検査の前提: 3つの経路がそれぞれ現れている
+        EXPECT_TRUE(sawNoOperand);
+        EXPECT_TRUE(sawBarrier);
+        EXPECT_TRUE(sawNaked);
+    }
+}
+
+// 入力だけのオペランド（r）に書いた仮引数は、allocaへ写さずに引数のレジスタのまま __asm__ へ渡す
+// 写すと、O3 の最適化の後も、入出力用の小さな関数がスタックへ書いてから読み直す（__asm__ のオペランドの読み書きは volatile なので最適化で消えない）
+TEST_F(LlvmAsmTest, InputOnlyParamOperandIsNotSpilled) {
+    const std::string assembly = compileToX86Assembly(loadCase("asminput"), "x86-64");
+    const auto lines = functionLines(assembly, "probe");
+    ASSERT_FALSE(lines.empty()) << "probe が見つからない:\n" << assembly;
+    const std::string body = joinLines(lines);
+    EXPECT_NE(body.find("#APP"), std::string::npos) << body;
+    EXPECT_EQ(body.find("%rsp"), std::string::npos) << body;
+    EXPECT_EQ(body.find("%rbp"), std::string::npos) << body;
+}
+
+// プリミティブ型へのimplのメソッドの self は、__asm__ のオペランドへアドレスでなく値（i64）を渡す
+// self は言語の上では long の値だが、MIRでは値の在りかを指すポインタ（*long）として渡されるため、ポインタ型の仮引数と同じ扱いでアドレス（ptr）を渡していた
+TEST_F(LlvmAsmTest, PrimitiveSelfOperandPassesValue) {
+    const auto calls =
+        inlineAsmCalls(compileToIr(loadCase("asmself"), hostedTarget(kX86LinuxTriple)));
+    bool sawTwice = false;
+    bool sawBump = false;
+    for (const auto& call : calls) {
+        SCOPED_TRACE(call.line);
+        // 呼び出しの実引数の並び（制約の文字列の直後の括弧の中）
+        const auto args = call.line.substr(call.line.find("\"(") + 1);
+        if (call.code.rfind("leaq", 0) == 0) {
+            sawTwice = true;
+            EXPECT_NE(args.find("(i64 "), std::string::npos);
+            EXPECT_EQ(args.find("ptr "), std::string::npos);
+        }
+        if (call.code.rfind("addq", 0) == 0) {
+            sawBump = true;
+            EXPECT_NE(args.find("(i64 "), std::string::npos);
+            EXPECT_EQ(args.find("ptr "), std::string::npos);
+        }
+    }
+    // 検査の前提: 2つの __asm__ がそれぞれ現れている
+    EXPECT_TRUE(sawTwice);
+    EXPECT_TRUE(sawBump);
+}
+
+// 命令列の文字定数の中の '#' は、x86 の注釈の始まりではない
+// 注釈とみなすと、後ろに直書きした %cl のクロバーと、同じ行の ret（プロローグ無しの関数の判定）を見落とす
+TEST_F(LlvmAsmTest, QuotedHashDoesNotHideRegistersOrReturn) {
+    const std::string ir = compileToIr(loadCase("asmquote"), TargetConfig::getBaremetalX86());
+    bool sawMix = false;
+    for (const auto& call : inlineAsmCalls(ir)) {
+        if (call.code.find("movb $$'#', %cl") != std::string::npos) {
+            sawMix = true;
+            EXPECT_NE(call.constraints.find("~{rcx}"), std::string::npos) << call.line;
+        }
+    }
+    EXPECT_TRUE(sawMix) << ir;
+    // put_hash はプロローグ無しの関数（naked 属性）として出力される
+    std::smatch define;
+    ASSERT_TRUE(
+        std::regex_search(ir, define, std::regex(R"(define void @put_hash\([^)]*\)[^#]*#(\d+))")))
+        << ir;
+    const std::string attrs = "attributes #" + define[1].str() + " = {";
+    const auto pos = ir.find(attrs);
+    ASSERT_NE(pos, std::string::npos) << ir;
+    EXPECT_NE(ir.substr(pos, ir.find('\n', pos) - pos).find("naked"), std::string::npos) << ir;
 }
 
 }  // namespace

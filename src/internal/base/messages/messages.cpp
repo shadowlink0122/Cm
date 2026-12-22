@@ -1016,6 +1016,42 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // MirGlobalInitNeedsEntry
     {"the initializer of global variable '{0}' must be evaluated at run time, but this target has no entry function '{1}' to run it (use an initializer made only of constants, or assign the value at the start of your entry function)",
      "グローバル変数 '{0}' の初期化子は実行時に評価する必要がありますが、この出力先には初期化を実行する入口の関数 '{1}' がありません（定数だけの初期化子にするか、入口の関数の先頭で代入してください）"},
+    // MirIfacePayloadReturn
+    {"cannot return this interface value on target '{0}': this target has no heap, so a value converted to an interface in this function is copied into the function's stack frame and becomes invalid when the function returns (return the concrete struct value and convert it in the caller)",
+     "出力先 '{0}' ではこのインターフェース値をreturnできません: この出力先にはヒープが無いため、関数の中でインターフェースへ変換した値は関数のスタックフレームへ複製され、関数から戻ると無効になります（具象の構造体の値を返し、呼び出し元で変換してください）"},
+    // MirIfacePayloadGlobal
+    {"cannot store this interface value into global variable '{1}' on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the variable is used (convert the value in the initializer of the variable's declaration, or keep the object in a global variable and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値をグローバル変数 '{1}' へ格納できません: この出力先にはヒープが無いため、値は変数より先に終わるスタックフレームの中の複製を指すことがあります（変数の宣言の初期化子で変換するか、オブジェクトをグローバル変数に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadStaticVar
+    {"cannot store this interface value into static variable '{1}' on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the variable is used (convert the value in the initializer of the static variable, or keep the object in a static variable and make an interface pointer such as 'I*' from its address where it is used)",
+     "出力先 '{0}' ではこのインターフェース値をstatic変数 '{1}' へ格納できません: この出力先にはヒープが無いため、値は変数より先に終わるスタックフレームの中の複製を指すことがあります（static変数の初期化子で変換するか、オブジェクトをstatic変数に置いて、使う場所でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadDeref
+    {"cannot store this interface value through a pointer on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the destination is used (convert the value in the initializer of a global variable, or keep the object in static storage and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値をポインタの先へ格納できません: この出力先にはヒープが無いため、値は格納先より先に終わるスタックフレームの中の複製を指すことがあります（グローバル変数の初期化子で変換するか、オブジェクトを静的な記憶域に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadLoop
+    {"this conversion to interface '{1}' inside a loop overwrites the value converted in an earlier iteration while that value may still be used: target '{0}' has no heap, so each conversion site has only one copy area (convert the value before the loop, or do not keep the converted value across iterations; to keep the value found in a search loop, leave the loop with 'break' or 'return' right after storing it, because a loop that ends by a flag in its condition cannot be told apart from one that converts again)",
+     "ループの中のこのインターフェース '{1}' への変換は、前の周回で変換した値がまだ使われうるうちにその値を上書きします: 出力先 '{0}' にはヒープが無いため、変換箇所ごとの複製先は1つだけです（ループの前で変換するか、変換した値を周回をまたいで保持しないでください。検索のループで見つけた値を残すには、格納した直後に 'break' か 'return' でループを抜けてください。条件のフラグで終わるループは、もう一度変換するループと区別できません）"},
+    // MirIfacePayloadLoopHolder
+    {"the value converted in an earlier iteration is still held by '{0}'",
+     "前の周回で変換した値は '{0}' がまだ保持しています"},
+    // MirIfacePayloadOrigin
+    {"the value was converted to interface '{0}' here",
+     "ここでインターフェース '{0}' へ変換した値です"},
+    // MirIfacePayloadEscape
+    {"cannot call this function on target '{0}' while '{1}' holds an interface value converted in this function: the address of '{1}' is stored outside this function, and the called function may copy interface values from there into memory that outlives this function, but this target has no heap, so the value refers to a copy in this function's stack frame (do not store the address of a variable that holds a converted interface value outside the function)",
+     "出力先 '{0}' では、'{1}' がこの関数の中で変換したインターフェース値を持つ間はこの関数を呼び出せません: '{1}' のアドレスは関数の外へ格納されており、呼び出す関数はそこからインターフェース値をこの関数より長く生きるメモリへ複製することがありますが、この出力先にはヒープが無いため、その値はこの関数のスタックフレームの中の複製を指します（変換したインターフェース値を持つ変数のアドレスを関数の外へ格納しないでください）"},
+    // MirIfacePayloadCall
+    {"cannot pass this interface value to the called function on target '{0}': the function stores it where it can be used after this function returns, and this target has no heap, so the value may refer to a copy in a stack frame that ends before then (convert the value in the initializer of a global variable, or keep the object in static storage and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値を呼び出す関数へ渡せません: 呼び出す関数はこの関数から戻った後も使われうる場所へ値を格納し、この出力先にはヒープが無いため、値はそれより先に終わるスタックフレームの中の複製を指すことがあります（グローバル変数の初期化子で変換するか、オブジェクトを静的な記憶域に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadCallStore
+    {"the called function stores the value here (directly or through a function it calls)",
+     "呼び出す関数はここで値を格納します（直接、または呼び出す関数を通して）"},
+    // MirIfacePayloadIndirect
+    {"the value comes from a parameter of this function, which can be called through an interface or a function pointer, so the storage of its arguments cannot be confirmed at the call sites",
+     "この値はこの関数の引数から来ています。この関数はインターフェースや関数ポインタを通して呼ばれうるため、実引数の記憶域を呼び出し元で確かめられません"},
+    // MirIfacePayloadStatic
+    {"cannot convert this value to an interface in a static initializer on target '{0}': the value contains an interface value that may refer to a copy in a stack frame, and this target has no heap, so the copy in static storage would outlive that stack frame (convert the inner value in the initializer of a global variable too)",
+     "出力先 '{0}' ではこの値を静的な初期化子でインターフェースへ変換できません: 値はスタックフレームの中の複製を指しうるインターフェース値を含み、この出力先にはヒープが無いため、静的領域への複製はそのスタックフレームより長く残ります（中の値もグローバル変数の初期化子で変換してください）"},
     // PsExpectedBindingVariableNamePattern
     {"Expected binding variable name in pattern",
      "パターン内に束縛変数名が必要です"},
@@ -1154,6 +1190,42 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // TcArgumentMustStringLiteral
     {"{0} argument must be a string literal",
      "{0} の引数は文字列リテラルでなければなりません"},
+    // TcAsmOperandNotVariableName
+    {"Inline asm operand '{0}' must name a variable: fields, elements and expressions cannot be written in an operand (assign the value to a local variable first)",
+     "インラインアセンブリのオペランド '{0}' には変数名を書いてください: フィールド・要素・式はオペランドに書けません（先にローカル変数へ代入してください）"},
+    // TcAsmOperandEmptyConstraint
+    {"Inline asm operand '{0}' has an empty constraint (write a constraint such as 'r' before ':')",
+     "インラインアセンブリのオペランド '{0}' の制約が空です（':' の前に 'r' などの制約を書いてください）"},
+    // TcAsmOperandNotVariable
+    {"'{0}' in inline asm operand '{1}' is not a variable",
+     "インラインアセンブリのオペランド '{1}' の '{0}' は変数ではありません"},
+    // TcAsmConstantNotConstant
+    {"'{0}' in '{1}' is not a constant: '${NAME}' embeds the value of a constant or macro (write '${r:{0}}' to pass a variable)",
+     "'{1}' の '{0}' は定数ではありません: '${名前}' は定数・マクロの値を埋め込む書き方です（変数を渡すには '${r:{0}}' と書いてください）"},
+    // TcAsmImmediateOutsideLambda
+    {"'{0}' in '{1}' is declared outside the lambda: __asm__ in a lambda can embed or pass as an immediate only constants declared inside the lambda or at global scope (declare the constant inside the lambda, or pass the value in a register operand such as '${r:{0}}')",
+     "'{1}' の '{0}' はラムダの外側で宣言されています: ラムダの中の __asm__ が埋め込み・即値に使えるのは、ラムダの中かグローバルで宣言した定数だけです（定数をラムダの中で宣言するか、'${r:{0}}' のようなレジスタのオペランドで値を渡してください）"},
+    // MirAsmOperandUnresolved
+    {"Inline asm operand '{0}' does not refer to a variable or constant",
+     "インラインアセンブリのオペランド '{0}' は変数にも定数にも解決できません"},
+    // MirAsmConstantUnresolved
+    {"'{0}' in inline asm is not an integer constant whose value is known at compile time",
+     "インラインアセンブリの '{0}' は、コンパイル時に値の決まる整数の定数ではありません"},
+    // MirAsmTypeDependentConstant
+    {"'{0}' in inline asm cannot embed '{1}' as an immediate: its value depends on a type parameter of the generic function, and the immediate would not follow each specialization (keep the value in a local variable and pass it in a register operand such as '${r:{1}}')",
+     "インラインアセンブリの '{0}' には '{1}' を即値として埋め込めません: 値がジェネリック関数の型引数に依存し、即値は特殊化ごとの値になりません（値をローカル変数に入れて、'${r:{1}}' のようなレジスタのオペランドで渡してください）"},
+    // CodegenNakedAsmOperandNotParam
+    {"Inline asm operand '{0}' in function '{1}' must be a parameter: a function whose body is only __asm__ containing a return instruction is emitted without a prologue, and its operands are replaced with the argument registers",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は仮引数ではありません: 本体が __asm__ だけで戻り命令を含む関数はプロローグ無しで出力され、オペランドは引数レジスタの名前へ置き換えられるため、仮引数か定数だけを書けます"},
+    // CodegenNakedAsmOperandOnStack
+    {"Inline asm operand '{0}' in function '{1}' is passed on the stack by the calling convention, so it cannot be used in a function emitted without a prologue (a function whose body is only __asm__ containing a return instruction)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は呼び出し規約でスタックに置かれる仮引数のため、プロローグ無しで出力される関数（本体が __asm__ だけで戻り命令を含む関数）では使えません"},
+    // CodegenNakedAsmOperandNotGpr
+    {"Inline asm operand '{0}' in function '{1}' is not passed in a general-purpose register, so it cannot be used in a function emitted without a prologue (only integer and pointer parameters before any struct parameter can be used)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' は汎用レジスタで渡されないため、プロローグ無しで出力される関数では使えません（構造体の仮引数より前にある整数型・ポインタ型の仮引数だけを書けます）"},
+    // CodegenNakedAsmOperandConstraint
+    {"Inline asm operand '{0}' in function '{1}' uses the constraint '{2}', which cannot be used in a function emitted without a prologue (use r, =r or +r)",
+     "関数 '{1}' の __asm__ のオペランド '{0}' の制約 '{2}' は、プロローグ無しで出力される関数では使えません（r、=r、+r を使ってください）"},
     // TcRequiresAtLeast1Argument
     {"'{0}' requires at least 1 argument",
      "'{0}' には少なくとも1つの引数が必要です"},
