@@ -1,0 +1,13 @@
+{
+  "item": "CM-OP-05",
+  "entries": [
+    {"case": "const_lt", "opt": [3], "issue": 419},
+    {"case": "const_le", "opt": [3], "issue": 419},
+    {"case": "const_gt", "opt": [3], "issue": 419},
+    {"case": "const_ge", "opt": [3], "issue": 419},
+    {"case": "var_lt", "opt": [3], "issue": 419},
+    {"case": "var_le", "opt": [3], "issue": 419},
+    {"case": "var_gt", "opt": [3], "issue": 419},
+    {"case": "var_ge", "opt": [3], "issue": 419}
+  ]
+}
