@@ -139,6 +139,40 @@ structure ProofCase where
   confirm : List (String × String) → Option ExecCase := fun _ => none
   deriving Inhabited
 
+/-- 16進の1桁の値 -/
+def hexDigit (c : Char) : Option Nat :=
+  if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
+
+/--
+反例の割り当てから、変数 `name` の値を、符号なしの数として読む。
+値は、証明の道具が出した表記のまま渡される。
+ビットベクタの値は `128#8` の形（10進）で出るが、`0x80#8` の形（16進）も読む。
+`ProofCase.confirm` を書くときに使う。
+-/
+def counterNat (assign : List (String × String)) (name : String) : Option Nat :=
+  (assign.lookup name).bind fun v =>
+    let num := (v.splitOn "#").headD v
+    if num.startsWith "0x" then
+      let digits := num.toList.drop 2
+      if digits.isEmpty then none
+      else (digits.mapM hexDigit).map fun ds => ds.foldl (fun acc d => acc * 16 + d) 0
+    else num.toNat?
+
+-- 10進の表記は10進として読む（16進として読むと、2桁以上の値が別の値になる）
+#guard counterNat [("x0", "128#8"), ("x1", "0#32")] "x0" == some 128
+#guard counterNat [("x0", "128#8"), ("x1", "0#32")] "x1" == some 0
+#guard counterNat [("x0", "4294967295#32")] "x0" == some 4294967295
+#guard counterNat [("x0", "0x80#8")] "x0" == some 128
+#guard counterNat [("x0", "0xFFff#16")] "x0" == some 65535
+-- 割り当てに無い変数と、数として読めない表記は読まない
+#guard counterNat [("x0", "12#32")] "x1" == none
+#guard counterNat [("x0", "zz#32")] "x0" == none
+#guard counterNat [("x0", "0x#8")] "x0" == none
+#guard counterNat [("b0", "true")] "b0" == none
+
 /-- 道具を使う検査に渡す設定 -/
 structure ToolCtx where
   /-- `cm` の実行ファイル -/
