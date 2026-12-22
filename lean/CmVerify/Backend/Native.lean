@@ -10,9 +10,15 @@ import CmVerify.Str
 
 namespace CmVerify.Backend.Native
 
-/-- `cm` と実行ファイルを動かすときに消す環境変数（`lake` が足すLeanの共有ライブラリの場所を読ませない） -/
+/--
+`cm` と実行ファイルを動かすときに変える環境変数。
+呼び出した側の設定で結果が変わらないようにする。
+
+- `DYLD_LIBRARY_PATH` と `LD_LIBRARY_PATH` を消す（`lake` が足すLeanの共有ライブラリの場所を読ませない）
+- `CM_LANG` を `en` にする（診断の文面を確かめる検査は英語の文面を探すので、診断の言語を固定する）
+-/
 def cleanEnv : Array (String × Option String) :=
-  #[("DYLD_LIBRARY_PATH", none), ("LD_LIBRARY_PATH", none)]
+  #[("DYLD_LIBRARY_PATH", none), ("LD_LIBRARY_PATH", none), ("CM_LANG", some "en")]
 
 /-- 実行の設定 -/
 structure ExecConfig where
