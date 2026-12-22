@@ -1,0 +1,93 @@
+{
+  "item": "CM-OP-12",
+  "mutants": [
+    {
+      "name": "concat-operands-swapped",
+      "kind": "source",
+      "case": "cat2",
+      "find": "return a + b;",
+      "replace": "return b + a;",
+      "why": "連結の左右の被演算子が入れ替わる"
+    },
+    {
+      "name": "concat-drops-last-operand",
+      "kind": "source",
+      "case": "cat3",
+      "find": "return a + b + c;",
+      "replace": "return a + b;",
+      "why": "3つの連結で、右端の被演算子が落ちる"
+    },
+    {
+      "name": "loop-appends-instead-of-prepending",
+      "kind": "source",
+      "case": "loop_prepend",
+      "find": "acc = unit + acc;",
+      "replace": "acc = acc + unit;",
+      "why": "ループの中の連結で、前に足すはずの文字列を後ろに足す"
+    },
+    {
+      "name": "concat-drops-bytes-after-nul",
+      "kind": "source",
+      "case": "twice",
+      "find": "= [65, 0, 66];",
+      "replace": "= [65, 0];",
+      "why": "連結の被演算子の、埋め込みのNULの後ろのバイトが落ちる"
+    },
+    {
+      "name": "less-than-accepts-equal",
+      "kind": "source",
+      "case": "lt_text",
+      "find": "return a < b;",
+      "replace": "return a <= b;",
+      "why": "`<` が、等しい文字列でも真になる"
+    },
+    {
+      "name": "order-compares-length-first",
+      "kind": "source",
+      "case": "gt_text",
+      "find": "return a > b;",
+      "replace": "return a.byte_len() > b.byte_len() || (a.byte_len() == b.byte_len() && a > b);",
+      "why": "順序の比較が、先頭からの比較より先に長さを比べる"
+    },
+    {
+      "name": "equal-ignores-case",
+      "kind": "source",
+      "case": "eq_text",
+      "find": "return a == b;",
+      "replace": "return a.toLowerCase() == b.toLowerCase();",
+      "why": "`==` が、大文字と小文字を区別しない"
+    },
+    {
+      "name": "not-equal-ignores-bytes-after-nul",
+      "kind": "source",
+      "case": "ne_text",
+      "find": "= [65, 0, 67];",
+      "replace": "= [65, 0, 66];",
+      "why": "埋め込みのNULの後ろのバイトだけが違う2つの文字列が、同じ内容になる（NULの後ろまで比べていることを確かめる）"
+    },
+    {
+      "name": "constant-comparison-reversed",
+      "kind": "source",
+      "case": "const_global_var_lt",
+      "find": "= \"ab\" < \"b\";",
+      "replace": "= \"ab\" > \"b\";",
+      "why": "グローバル変数の初期化子に書いたリテラルどうしの `<` が、逆向きに計算される"
+    },
+    {
+      "name": "literal-type-equality-negated",
+      "kind": "source",
+      "case": "lit_eq_right",
+      "find": "return m == s;",
+      "replace": "return m != s;",
+      "why": "リテラル型の値と `string` の値の `==` の真偽が逆になる"
+    },
+    {
+      "name": "switch-selects-different-literal",
+      "kind": "source",
+      "case": "tutorial_switch_text",
+      "find": "case(\"beta\")",
+      "replace": "case(\"bet\")",
+      "why": "文字列の `switch` が、`case` のリテラルと内容の違う値を選ぶ"
+    }
+  ]
+}

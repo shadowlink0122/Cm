@@ -16,12 +16,14 @@ import CmVerify.Proof.Run
 import CmVerify.Backend.Process
 import CmVerify.Backend.Native
 import CmVerify.Backend.Native.Exec
+import CmVerify.Backend.Native.Exec.Test
 import CmVerify.Backend.Native.Proof
 import CmVerify.Report.Result
 import CmVerify.Report.Known
 import CmVerify.Report.Catalog
 import CmVerify.Report.Catalog.Test
 import CmVerify.Report.Markdown
+import CmVerify.Report.Markdown.Test
 import CmVerify.Meta
 import CmVerify.Proof.SpecExamples
 import CmVerify.Items.All

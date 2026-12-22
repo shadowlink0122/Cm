@@ -1,0 +1,101 @@
+{
+  "item": "CM-OP-10",
+  "mutants": [
+    {
+      "name": "increment-subtracts",
+      "kind": "ir",
+      "case": "pre_inc_int",
+      "find": "add i32",
+      "replace": "sub i32",
+      "why": "`++` が、`1` を足さずに `1` を引く"
+    },
+    {
+      "name": "increment-by-two",
+      "kind": "ir",
+      "case": "pre_inc_ulong",
+      "find": " 1",
+      "replace": " 2",
+      "why": "`++` が、`1` でなく `2` を足す"
+    },
+    {
+      "name": "postfix-value-is-new",
+      "kind": "source",
+      "case": "post_inc_value_int",
+      "find": "int old = a++;",
+      "replace": "int old = ++a;",
+      "why": "後置の式の値が、演算の前の値でなく、演算の後の値になる"
+    },
+    {
+      "name": "prefix-value-is-old",
+      "kind": "source",
+      "case": "pre_dec_value_long",
+      "find": "long now = --a;",
+      "replace": "long now = a--;",
+      "why": "前置の式の値が、演算の後の値でなく、演算の前の値になる"
+    },
+    {
+      "name": "variable-not-updated",
+      "kind": "source",
+      "case": "post_dec_after_ushort",
+      "find": "ushort old = a--;",
+      "replace": "ushort old = a;",
+      "why": "式として使った後置の演算で、式の値だけが作られ、変数が更新されない"
+    },
+    {
+      "name": "pointer-target-not-updated",
+      "kind": "source",
+      "case": "ptr_post_inc_int",
+      "find": "p = &v; (*p)++;",
+      "replace": "p = &v; int w = *p; w++;",
+      "why": "ポインタ越しの演算の結果が、指している変数に書き込まれない"
+    },
+    {
+      "name": "caller-variable-not-updated",
+      "kind": "source",
+      "case": "caller_ptr_post_inc_int",
+      "find": "int old = (*n)++;",
+      "replace": "int w = *n; int old = w++;",
+      "why": "ポインタの仮引数を通した演算が、呼び出し元の変数を変えない"
+    },
+    {
+      "name": "global-not-updated",
+      "kind": "source",
+      "case": "counter_pre_dec_value_long",
+      "find": "long now = --gc_pre_dec_long;",
+      "replace": "long now = gc_pre_dec_long - 1;",
+      "why": "他の関数が値を入れたグローバル変数への前置の演算で、式の値だけが作られ、グローバル変数が更新されない"
+    },
+    {
+      "name": "literal-decrement-adds",
+      "kind": "source",
+      "case": "lit_post_dec_short",
+      "find": "a0--;",
+      "replace": "a0++;",
+      "why": "定数の経路で、`--` が `1` を引かずに `1` を足す"
+    },
+    {
+      "name": "for-update-by-two",
+      "kind": "source",
+      "case": "forlit_post_inc_int",
+      "find": "i1++",
+      "replace": "i1 += 2",
+      "why": "`for` の更新式が、1回に `2` 進む"
+    },
+    {
+      "name": "neighbor-overwritten",
+      "kind": "source",
+      "case": "neighbor_elem_post_inc_value_short",
+      "find": "short old = cells[1]++;",
+      "replace": "short old = cells[1]++; cells[2] = 0 as short;",
+      "why": "配列の要素への演算が、後ろの要素を書き換える"
+    },
+    {
+      "name": "const-variable-accepted",
+      "kind": "source",
+      "case": "reject_post_inc_const_int",
+      "find": "const int k = 5;",
+      "replace": "int k = 5;",
+      "why": "`const` の変数への `++` が、エラーにならずにコンパイルできる"
+    }
+  ]
+}

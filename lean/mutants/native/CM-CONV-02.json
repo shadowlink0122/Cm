@@ -1,0 +1,77 @@
+{
+  "item": "CM-CONV-02",
+  "mutants": [
+    {
+      "name": "truncate-to-round",
+      "kind": "source",
+      "case": "cast_double_int",
+      "find": "return a as int;",
+      "replace": "return (a + 0.5) as int;",
+      "why": "小数部を切り捨てずに、四捨五入する"
+    },
+    {
+      "name": "unsigned-source-as-signed",
+      "kind": "source",
+      "case": "cast_ulong_double",
+      "find": "return a as double;",
+      "replace": "return (a as long) as double;",
+      "why": "符号なしの整数を、符号付きとして変換する"
+    },
+    {
+      "name": "single-through-double",
+      "kind": "source",
+      "case": "cast_long_float",
+      "find": "return a as float;",
+      "replace": "return (a as double) as float;",
+      "why": "整数を `float` へ1回で丸めずに、`double` を経由して2回丸める"
+    },
+    {
+      "name": "long-target-through-int",
+      "kind": "source",
+      "case": "cast_float_long",
+      "find": "return a as long;",
+      "replace": "return (a as int) as long;",
+      "why": "変換先の幅を取り違え、`int` の範囲を超える値を正しく変換しない"
+    },
+    {
+      "name": "unsigned-target-as-signed",
+      "kind": "source",
+      "case": "cast_double_uint",
+      "find": "return a as uint;",
+      "replace": "return (a as int) as uint;",
+      "why": "符号なしの整数への変換を、符号付きの変換で行う"
+    },
+    {
+      "name": "negative-zero-lost",
+      "kind": "source",
+      "case": "cast_double_float",
+      "find": "return a as float;",
+      "replace": "return (a + 0.0) as float;",
+      "why": "負のゼロの符号を落とす"
+    },
+    {
+      "name": "chain-merged",
+      "kind": "source",
+      "case": "cast_double_float_int",
+      "find": "return (a as float) as int;",
+      "replace": "return a as int;",
+      "why": "続けて書いた2つの変換を1つにまとめ、`float` への丸めを飛ばす"
+    },
+    {
+      "name": "global-const-through-float",
+      "kind": "source",
+      "case": "global_int_double",
+      "find": "g_int_16777217 as double",
+      "replace": "(g_int_16777217 as float) as double",
+      "why": "グローバルの定数を変換する経路で、`double` への変換を `float` の精度で行う"
+    },
+    {
+      "name": "initializer-through-float",
+      "kind": "source",
+      "case": "init_long_double",
+      "find": " as double;",
+      "replace": " as float;",
+      "why": "グローバル変数の初期化子の中の変換を、`float` の精度で行う"
+    }
+  ]
+}

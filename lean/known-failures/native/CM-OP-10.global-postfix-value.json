@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-10",
+  "entries": [
+    {"case": "counter_post_inc_value_tiny", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_tiny", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_utiny", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_utiny", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_short", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_short", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_ushort", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_ushort", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_int", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_int", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_uint", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_uint", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_long", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_long", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_ulong", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_ulong", "opt": [3], "issue": 1011}
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "item": "CM-OP-07",
+  "mutants": [
+    {
+      "name": "sext-to-zext",
+      "kind": "ir",
+      "case": "add_tiny_int",
+      "find": "sext i8",
+      "replace": "zext i8",
+      "why": "符号付きの狭い被演算子を、符号拡張せずにゼロ拡張する"
+    },
+    {
+      "name": "zext-to-sext",
+      "kind": "ir",
+      "case": "add_utiny_long",
+      "find": "zext i8",
+      "replace": "sext i8",
+      "why": "符号なしの狭い被演算子を、ゼロ拡張せずに符号拡張する"
+    },
+    {
+      "name": "lshr-to-ashr",
+      "kind": "ir",
+      "case": "shr_int_uint",
+      "find": "lshr i32",
+      "replace": "ashr i32",
+      "why": "片方が符号なしの右シフトを、算術シフトにする"
+    },
+    {
+      "name": "ashr-to-lshr",
+      "kind": "ir",
+      "case": "shr_tiny_long",
+      "find": "ashr i64",
+      "replace": "lshr i64",
+      "why": "両方が符号付きの右シフトを、論理シフトにする"
+    },
+    {
+      "name": "shift-mask-narrow",
+      "kind": "ir",
+      "case": "shl_int_long",
+      "find": ", 63",
+      "replace": ", 31",
+      "why": "シフト量を、広い方の幅ではなく狭い方の幅で割った余りにする"
+    },
+    {
+      "name": "slt-to-ult",
+      "kind": "ir",
+      "case": "lt_tiny_int",
+      "find": "icmp slt i32",
+      "replace": "icmp ult i32",
+      "why": "符号付きどうしの比較を、符号なしで行う"
+    },
+    {
+      "name": "no-divzero-check",
+      "kind": "ir",
+      "case": "div_utiny_long",
+      "find": "br i1 %divzero.check, label %divzero.fail, label %divzero.cont",
+      "replace": "br label %divzero.cont",
+      "why": "ゼロ除算の検査を消す"
+    },
+    {
+      "name": "narrow-width-add",
+      "kind": "source",
+      "case": "add_utiny_int",
+      "find": "return a + b;",
+      "replace": "return (a + (b as utiny)) as int;",
+      "why": "広い方の幅ではなく、狭い方の幅で計算する"
+    },
+    {
+      "name": "char-signed-compare",
+      "kind": "source",
+      "case": "lt_char_int",
+      "find": "return a < b;",
+      "replace": "return (a as tiny) < b;",
+      "why": "`char` を符号付きの8ビットとして比べる"
+    },
+    {
+      "name": "result-shown-unsigned",
+      "kind": "source",
+      "case": "lit_int_utiny",
+      "find": "println(\"{a1 + b0}\");",
+      "replace": "println(\"{(a1 + b0) as uint}\");",
+      "why": "符号付きの広い型になるはずの結果を、符号なしとして表示する"
+    },
+    {
+      "name": "chain-div-unsigned",
+      "kind": "source",
+      "case": "chain_int_utiny",
+      "find": "return (a + b) / d;",
+      "replace": "return (((a + b) as uint) / (d as uint)) as int;",
+      "why": "符号付きと符号なしを混ぜた式の結果を、続く除算で符号なしとして扱う"
+    },
+    {
+      "name": "chain-widen-unsigned",
+      "kind": "source",
+      "case": "chain_short_utiny",
+      "find": "{ return a + b; }",
+      "replace": "{ return ((a + b) as ushort) as long; }",
+      "why": "符号付きと符号なしを混ぜた式の結果を、広い型へゼロ拡張する"
+    },
+    {
+      "name": "zero-division-missed",
+      "kind": "source",
+      "case": "div_tiny_utiny/zero",
+      "find": "utiny y0 = 0;",
+      "replace": "utiny y0 = 1;",
+      "why": "ゼロ除算で止まらずに最後まで動く"
+    },
+    {
+      "name": "double-computed-in-float",
+      "kind": "source",
+      "case": "add_int_double",
+      "find": "return (a + b) as double;",
+      "replace": "return ((a as float) + (b as float)) as double;",
+      "why": "`int` と `double` の演算を、`double` ではなく `float` の幅で行う"
+    },
+    {
+      "name": "float-computed-in-double",
+      "kind": "source",
+      "case": "mul_long_float",
+      "find": "return (a * b) as double;",
+      "replace": "return (a as double) * (b as double);",
+      "why": "`long` と `float` の演算を、`float` ではなく `double` の幅で行う"
+    },
+    {
+      "name": "unsigned-promoted-as-signed",
+      "kind": "source",
+      "case": "add_uint_double",
+      "find": "return (a + b) as double;",
+      "replace": "return ((a as int) + b) as double;",
+      "why": "符号なしの整数を、符号付きの値として浮動小数へ昇格する"
+    },
+    {
+      "name": "compare-in-float",
+      "kind": "source",
+      "case": "eq_long_double",
+      "find": "return a == b;",
+      "replace": "return (a as float) == (b as float);",
+      "why": "`long` と `double` の比較を、`float` の幅で行う"
+    },
+    {
+      "name": "float-pair-narrowed",
+      "kind": "source",
+      "case": "div_float_double",
+      "find": "return (a / b) as double;",
+      "replace": "return (a / (b as float)) as double;",
+      "why": "`float` と `double` の演算を、`double` へ広げずに `float` の幅で行う"
+    },
+    {
+      "name": "float-literal-as-double",
+      "kind": "source",
+      "case": "float_literal",
+      "find": "(f0 + 16777216.0)",
+      "replace": "((f0 as double) + 16777216.0)",
+      "why": "`float` の変数と浮動小数のリテラルの演算を、`double` の幅で行う"
+    },
+    {
+      "name": "int-literal-as-float",
+      "kind": "source",
+      "case": "int_literal",
+      "find": "(v0 + 0.5)",
+      "replace": "((v0 as float) + 0.5)",
+      "why": "整数の変数と浮動小数のリテラルの演算を、`float` の幅で行う"
+    },
+    {
+      "name": "literal-pair-in-float",
+      "kind": "source",
+      "case": "lit_float_double",
+      "find": "((a0 + b0) as double)",
+      "replace": "((a0 + (b0 as float)) as double)",
+      "why": "リテラルで初期化した `float` と `double` の変数の和を、`float` の幅で求める"
+    }
+  ]
+}

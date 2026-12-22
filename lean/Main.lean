@@ -88,7 +88,12 @@ def validate (catalog : List Catalog.Entry) (all : List Item) (batches : List (I
           some s!"{it.id}: 検査 {c.name} に、診断に含まれるはずの文字列が無い（別の誤りで失敗しても成功になってしまう）"
         else none
       | _ => none
-    dupCases ++ dupProofs ++ dupBatches ++ markers ++ rejects
+    let cNames := bs.flatMap fun b =>
+      let names := b.cSources.map (·.1)
+      ((duplicates names).map fun n => s!"{it.id}: まとまり {b.name} に、同じ名前のCのソースが2つ以上ある: {n}") ++
+        (names.filter fun n => !n.endsWith ".c" || fileName n != n).map fun n =>
+          s!"{it.id}: まとまり {b.name} のCのソースの名前が、`.c` で終わらないか、ファイル名に使えない文字を含む: {n}"
+    dupCases ++ dupProofs ++ dupBatches ++ markers ++ rejects ++ cNames
   unknown ++ perItem
 
 /-- issueが閉じているかどうか -/
@@ -195,8 +200,12 @@ def runNative (c : Config) : IO UInt32 := do
   let settings := s!"- `cm`: {Str.trim version.stdout}\n- 機械: {platform}\n- 量: {if c.level == .quick then "quick" else "full"}、種: {c.seed}、最適化: {", ".intercalate (c.opts.map (s!"-O{·}"))}\n- 方法: {"、".intercalate methods}{scope}"
   let report := c.work / "report.md"
   IO.FS.writeFile report (summary.markdown "native" settings)
+  -- CIのジョブのサマリーには大きさの上限があるので、件数にまとめた概要を別のファイルに書く
+  let digest := c.work / "summary.md"
+  IO.FS.writeFile digest (summary.digest "native" settings)
   IO.println summary.console
   IO.println s!"報告: {report}"
+  IO.println s!"概要: {digest}"
   if summary.problems == 0 then
     IO.println "✅ 検証に成功した"
     pure 0

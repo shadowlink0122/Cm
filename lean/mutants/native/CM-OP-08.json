@@ -1,0 +1,69 @@
+{
+  "item": "CM-OP-08",
+  "mutants": [
+    {
+      "name": "add-to-sub",
+      "kind": "source",
+      "case": "add_double",
+      "find": "x + y",
+      "replace": "x - y",
+      "why": "加算を減算に取り違える"
+    },
+    {
+      "name": "div-operands-swapped",
+      "kind": "source",
+      "case": "div_float",
+      "find": "x / y",
+      "replace": "y / x",
+      "why": "除算の左右を入れ替える"
+    },
+    {
+      "name": "lt-to-le",
+      "kind": "source",
+      "case": "lt_double",
+      "find": "x < y",
+      "replace": "x <= y",
+      "why": "等しい値と、正のゼロと負のゼロの組で、比較の結果が変わる"
+    },
+    {
+      "name": "ne-to-not-eq-ordered",
+      "kind": "source",
+      "case": "ne_float",
+      "find": "return x != y;",
+      "replace": "return x < y || x > y;",
+      "why": "NaNを含む組で、`!=` が真にならない"
+    },
+    {
+      "name": "neg-to-zero-minus",
+      "kind": "source",
+      "case": "neg_double",
+      "find": "bits_of_double(-x)",
+      "replace": "bits_of_double(0.0 - x)",
+      "why": "符号の反転をゼロからの減算にすると、正のゼロの結果が負のゼロにならない"
+    },
+    {
+      "name": "mul-through-float",
+      "kind": "source",
+      "case": "mul_double",
+      "find": "bits_of_double(x * y)",
+      "replace": "bits_of_double(((x * y) as float) as double)",
+      "why": "`double` の結果を `float` の精度に丸めてしまう"
+    },
+    {
+      "name": "fold-ge-to-gt",
+      "kind": "source",
+      "case": "fold_udouble",
+      "find": "return x >= y;",
+      "replace": "return x > y;",
+      "why": "定数の実引数の経路で、等しい値の `>=` が偽になる"
+    },
+    {
+      "name": "literal-sub-to-add",
+      "kind": "source",
+      "case": "lit_ufloat",
+      "find": "(l1 - l2)",
+      "replace": "(l1 + l2)",
+      "why": "リテラルで初期化した変数どうしの減算を加算に取り違える"
+    }
+  ]
+}

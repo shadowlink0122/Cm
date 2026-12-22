@@ -312,7 +312,7 @@ jobs:
   # ========================================
   # Leanによる検証（ビルド共有、nativeバックエンドの O0/O3 × 2OS）
   # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
-  # 報告（合格した組み合わせと根拠を含む）はジョブのサマリーとアーティファクトに出す
+  # 件数にまとめた概要はジョブのサマリーに、報告（合格した組み合わせと根拠を含む）はアーティファクトに出す
   # ========================================
   lean-verify:
     name: Leanによる検証 native (${{ matrix.os }})
@@ -352,11 +352,12 @@ jobs:
           VERIFY_FLAGS: "--check-issues"
         run: make verify-native
 
-      - name: Write report to job summary
+      # ジョブのサマリーは1つのステップで1MiBまでなので、件数にまとめた概要を出す（組み合わせごとの一覧は、アーティファクトの report.md にある）
+      - name: Write summary to job summary
         if: always()
         run: |
-          if [ -f .tmp/verify/native/report.md ]; then
-            cat .tmp/verify/native/report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f .tmp/verify/native/summary.md ]; then
+            cat .tmp/verify/native/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # 報告と、証明に使ったIR・定理、生成したプログラム（実行ファイルは除く）を残す
@@ -367,6 +368,7 @@ jobs:
           name: lean-verify-native-${{ matrix.os }}
           path: |
             .tmp/verify/native/report.md
+            .tmp/verify/native/summary.md
             .tmp/verify/native/*/proof/**/*.ll
             .tmp/verify/native/*/proof/**/*.lean
             .tmp/verify/native/*/proof/*.cm
