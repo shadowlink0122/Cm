@@ -1,0 +1,85 @@
+{
+  "item": "CM-OP-13",
+  "mutants": [
+    {
+      "name": "slice-eq-as-ne",
+      "kind": "source",
+      "case": "slice_eq_int_same",
+      "find": "return a == b;",
+      "replace": "return a != b;",
+      "why": "仮引数で受け取ったスライスの == を != に取り違える"
+    },
+    {
+      "name": "array-local-ne-as-eq",
+      "kind": "source",
+      "case": "array_ne_double_same",
+      "find": "x3 != y3",
+      "replace": "x3 == y3",
+      "why": "ローカル変数に置いた固定長の配列の != を == に取り違える"
+    },
+    {
+      "name": "slice-last-element-ignored",
+      "kind": "source",
+      "case": "slice_eq_long_other",
+      "find": "int[28] cells = [0, 1, 0, 1, 2, 3, 1, 2, 0, 3, 2, 0, 1, 3, 0, 1, 0, 1, 2, 0, 4, 5, 4, 5, 4, 1, 2, 0];",
+      "replace": "int[28] cells = [0, 1, 0, 1, 2, 3, 1, 2, 0, 3, 2, 0, 1, 2, 0, 1, 0, 1, 2, 0, 4, 5, 4, 5, 4, 1, 2, 0];",
+      "why": "末尾の要素だけが違うスライスを同じ内容にすり替える（末尾の要素を比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "slice-length-ignored",
+      "kind": "source",
+      "case": "slice_ne_ushort_other",
+      "find": "int[11] lens = [0, 1, 1, 3, 3, 3, 3, 2, 4, 5, 3];",
+      "replace": "int[11] lens = [0, 1, 1, 3, 3, 3, 3, 2, 3, 5, 3];",
+      "why": "基準の並びを先頭の部分に持つ長いスライスを基準と同じ長さに切り詰める（長さを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "array-high-byte-ignored",
+      "kind": "source",
+      "case": "array_eq_int_other",
+      "find": "int[6] atoms = [0, 1, 2147483647, -2147483648, 16777217, -1];",
+      "replace": "int[6] atoms = [0, 1, 2147483647, -2147483648, 1, -1];",
+      "why": "最上位のバイトだけが違う要素を同じ値にすり替える（要素の下位のバイトだけを比べる誤りと同じ出力にする）"
+    },
+    {
+      "name": "field-neighbor-compared",
+      "kind": "source",
+      "case": "field_eq_short_same",
+      "find": "return p.xs == q.xs;",
+      "replace": "return p.after == q.after;",
+      "why": "配列のフィールドの代わりに後ろのフィールドを比べる（配列の外の領域まで比べる誤りと同じ出力にする）"
+    },
+    {
+      "name": "const-global-tail-same",
+      "kind": "source",
+      "case": "const_array_eq_tiny_other",
+      "find": "const tiny[3] KC_tiny = [0, 1, -128];",
+      "replace": "const tiny[3] KC_tiny = [0, 1, 127];",
+      "why": "グローバルの const の配列の末尾の要素の違いを無くす（定数の経路で末尾の要素を比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "empty-slices-differ",
+      "kind": "source",
+      "case": "build_empty",
+      "find": "int[] other = [];",
+      "replace": "int[] other = [0];",
+      "why": "空のスライスどうしの片方を空でないスライスにすり替える（空のスライスどうしを等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "special-right-as-left",
+      "kind": "source",
+      "case": "special_slice_eq_float",
+      "find": "float[] ya = [y, two];",
+      "replace": "float[] ya = [x, two];",
+      "why": "浮動小数の値の違う組の右の値を左と同じ値にすり替える（違う値を等しいとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "interface-elements-accepted",
+      "kind": "source",
+      "case": "reject_slice_eq",
+      "find": "println(\"{xs == ys}\");",
+      "replace": "println(\"{xs.len() == ys.len()}\");",
+      "why": "インターフェース値を要素に持つスライスの比較を、型検査が通す式にすり替える（比較を拒否しないコンパイラと同じ結果にする）"
+    }
+  ]
+}
