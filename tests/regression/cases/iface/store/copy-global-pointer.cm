@@ -1,0 +1,33 @@
+// 関数の外のインターフェース値を引数の指す先へ写す関数に、グローバル変数から読んだポインタを渡す（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+Box g_box = Box{sh: Sq{s: 1}};
+Box* g_dst = &g_box;
+long g_addr = 0;
+
+void copy_to(Box* dst) {
+    Box* p = g_addr as Box*;
+    *dst = *p;
+}
+
+void share(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    g_addr = &local as long;
+    copy_to(g_dst);  // <- 検出位置
+}
+
+int main() {
+    share(7);
+    return g_box.sh.area() as int;
+}

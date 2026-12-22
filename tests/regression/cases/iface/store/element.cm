@@ -1,0 +1,25 @@
+// グローバル変数のアドレスを持つローカルのポインタに添字を付けて、関数の中で変換した値を格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_h = Holder{sh: Sq{s: 1}, k: 0};
+
+void fill(long n) {
+    Holder* p = &g_h;
+    Sq q = Sq{s: n};
+    p[0].sh = q;  // <- 検出位置
+}
+
+int main() {
+    fill(8);
+    return g_h.sh.area() as int;
+}

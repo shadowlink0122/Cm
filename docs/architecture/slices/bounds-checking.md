@@ -18,13 +18,13 @@ native/jitとwasmは共通コア（`src/internal/codegen/common/runtime/slice_co
 jsバックエンドは同じ規約を`__cm_slice_load_ptr`/`__cm_slice_store_ptr`で実現し、範囲外では要素型のゼロ値を1つ持つ使い捨ての配列を指すポインタを返す。
 この既定挙動には検査コストが無い代わりに、範囲外アクセスが「黙ってゼロ値を返す、または捨てられる」ことを許す。
 
-`--sanitize=bounds`を指定すると、検査は2系統で挿入される。スライスはMIR計装パス（LLVMに依存しないため全実行系で同一動作）、固定長配列はLLVMの`BoundsCheckingPass`（alloca等の静的にサイズが分かるアクセスへのトラップ挿入）である。両者は補完関係にあり、`src/cmd/cm/build.cpp:652-654`のコメントがこの分担を明記している。
+`--sanitize=bounds`を指定すると、検査は2系統で挿入される。スライスはMIR計装パス（LLVMに依存しないため全実行系で同一動作）、固定長配列はLLVMの`BoundsCheckingPass`（alloca等の静的にサイズが分かるアクセスへのトラップ挿入）である。両者は補完関係にあり、`src/cmd/cm/build.cpp:671-673`のコメントがこの分担を明記している。
 
 ## データ構造とアルゴリズム
 
 ### 検査の挿入位置（MIR計装パス）
 
-`--sanitize=bounds`時、MIR最適化の後に`instrument_bounds_checks`（`src/internal/mir/passes/instrumentation/bounds.cpp:173-180`）が全関数へ1回適用される。適用箇所は`src/cmd/cm/build.cpp:655-658`で、sv以外の全ターゲット（native/jit/wasm/js）が対象になる。
+`--sanitize=bounds`時、MIR最適化の後に`instrument_bounds_checks`（`src/internal/mir/passes/instrumentation/bounds.cpp:173-180`）が全関数へ1回適用される。適用箇所は`src/cmd/cm/build.cpp:674-677`で、sv以外の全ターゲット（native/jit/wasm/js）が対象になる。
 
 検査対象は「第0引数=スライス、第1引数=インデックス」契約のランタイム呼び出しで、名前で判定する（`bounds.cpp`の`is_indexed_slice_access`）:
 
@@ -83,8 +83,8 @@ wasmランタイムにも同名関数があり（`src/internal/codegen/llvm/wasm
 
 - CLIパース: `--sanitize=`の有効値は`{"address","thread","memory","bounds","undefined"}`（`src/cmd/cm/options.cpp:28-31`）。
 - native AOT: `sanitizeBounds`フラグ設定は`src/cmd/cm/backend/llvm.cpp:117-125`。
-- JIT: `cm run`は`opts.sanitizers`から`bounds`を検出して`JITEngine::execute`へ渡す（`src/cmd/cm/backend/run.cpp:112-117, :141-143`）。JITはプロセス内実行のためASan等のランタイム後付けが不可能であり、`bounds`/`undefined`のみ許可される（`src/cmd/cm/build.cpp:630-636`）。
-- 最適化レベルとの関係: 検査挿入は`--sanitize=bounds`の有無だけで決まり、O0/O2いずれでも既定ビルドには検査コードが一切入らない（性能への影響ゼロ）。sanitize有効時は、MIR計装がMIR最適化後に適用され（`build.cpp:648-658`）、JITのLLVMパスも`optimizeModule`の後に適用される（`jit_engine.cpp:227-244`）ため、最適化が検査を除去してしまうことはない。
+- JIT: `cm run`は`opts.sanitizers`から`bounds`を検出して`JITEngine::execute`へ渡す（`src/cmd/cm/backend/run.cpp:112-117, :141-143`）。JITはプロセス内実行のためASan等のランタイム後付けが不可能であり、`bounds`/`undefined`のみ許可される（`src/cmd/cm/build.cpp:649-655`）。
+- 最適化レベルとの関係: 検査挿入は`--sanitize=bounds`の有無だけで決まり、O0/O2いずれでも既定ビルドには検査コードが一切入らない（性能への影響ゼロ）。sanitize有効時は、MIR計装がMIR最適化後に適用され（`build.cpp:667-677`）、JITのLLVMパスも`optimizeModule`の後に適用される（`jit_engine.cpp:227-244`）ため、最適化が検査を除去してしまうことはない。
 
 ## 実装箇所
 
@@ -92,7 +92,7 @@ wasmランタイムにも同名関数があり（`src/internal/codegen/llvm/wasm
 |---|---|
 | src/internal/mir/passes/instrumentation/bounds.cpp | スライスアクセスへのMIRレベル境界検査挿入パス |
 | src/internal/mir/passes/instrumentation/bounds.hpp | パスのインターフェイス（`instrument_bounds_checks`） |
-| src/cmd/cm/build.cpp:648-658 | sanitize検証と計装パスの適用（MIR最適化後・コード生成前） |
+| src/cmd/cm/build.cpp:667-677 | sanitize検証と計装パスの適用（MIR最適化後・コード生成前） |
 | src/internal/codegen/llvm/native/runtime/print.c:261-266 | `cm_bounds_error`トラップ関数（native/jit） |
 | src/internal/codegen/llvm/native/codegen.cpp:945-990 | 固定長配列向け`BoundsCheckingPass`の適用（native AOT） |
 | src/internal/codegen/llvm/jit/jit_engine.cpp:183-244 | JITでの`BoundsCheckingPass`適用（`sanitizeBounds`引数） |

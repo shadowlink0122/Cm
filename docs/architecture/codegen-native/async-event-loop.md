@@ -8,9 +8,9 @@ Cmは `async` 関数と `await` 式を言語構文として持つが、非同期
 
 ## 概要
 
-async/awaitはフロントエンド全段を素通りするフラグとして実装されている。レクサが `async`/`await` をキーワード化し（src/internal/syntax/lexer/lexer.cpp:74, 78）、パーサは関数修飾子 `async` を `FunctionDecl::is_async` に（src/internal/syntax/parser/parser_decl.cpp:185, 430）、前置式 `await expr` を `AwaitExpr` ノードに載せる（src/internal/syntax/parser/expr/binary.cpp:393-399、src/internal/syntax/ast/expr.hpp:563-566）。HIR loweringは `AwaitExpr` のオペランドが関数呼び出しなら `HirCall::is_awaited` を立てて式としては透過し（src/internal/hir/lowering/expr.cpp:335-344）、MIR loweringがそれを `MirTerminator::CallData::is_awaited` へ引き継ぐ（src/internal/mir/lowering/expr_call.cpp:336-346、src/internal/mir/nodes.hpp:363-364）。つまりHIR/MIRに専用の非同期表現（ステートマシン化やCPS変換）は存在せず、「この呼び出しはawaitされている」というマーカーだけが伝播する。
+async/awaitはフロントエンド全段を素通りするフラグとして実装されている。レクサが `async`/`await` をキーワード化し（src/internal/syntax/lexer/lexer.cpp:74, 78）、パーサは関数修飾子 `async` を `FunctionDecl::is_async` に（src/internal/syntax/parser/parser_decl.cpp:185, 430）、前置式 `await expr` を `AwaitExpr` ノードに載せる（src/internal/syntax/parser/expr/binary.cpp:393-399、src/internal/syntax/ast/expr.hpp:563-566）。HIR loweringは `AwaitExpr` のオペランドが関数呼び出しなら `HirCall::is_awaited` を立てて式としては透過し（src/internal/hir/lowering/expr.cpp:335-344）、MIR loweringがそれを `MirTerminator::CallData::is_awaited` へ引き継ぐ（src/internal/mir/lowering/expr_call.cpp:336-346、src/internal/mir/nodes.hpp:367-368）。つまりHIR/MIRに専用の非同期表現（ステートマシン化やCPS変換）は存在せず、「この呼び出しはawaitされている」というマーカーだけが伝播する。
 
-このマーカーの消費はターゲットごとに分かれる。JSバックエンドは `is_async` を `async function` キーワードと `Promise<T>` 戻り値注釈に、`is_awaited` を `await` 演算子にそのまま写像し（src/internal/codegen/js/emit/function.cpp:166-199、src/internal/codegen/js/emit/statements.cpp:560-563）、async mainは即時実行async関数式で包む（src/internal/codegen/js/codegen.cpp:273-286）。SVバックエンドは `async` を非同期プロセス（ノンブロッキング代入・エッジセンシティブ判定）の指示として別の意味で再利用する（src/internal/codegen/sv/emit_control.cpp:428、src/internal/codegen/sv/analyze.cpp:1429）。native/jit/wasmを含むそれ以外のターゲットでは、ドライバがMIR全関数を走査して `is_async`/`is_awaited` を検出し、検出時は「async/awaitはJSターゲット専用」というエラーで停止する（src/cmd/cm/build.cpp:554-601）。
+このマーカーの消費はターゲットごとに分かれる。JSバックエンドは `is_async` を `async function` キーワードと `Promise<T>` 戻り値注釈に、`is_awaited` を `await` 演算子にそのまま写像し（src/internal/codegen/js/emit/function.cpp:166-199、src/internal/codegen/js/emit/statements.cpp:560-563）、async mainは即時実行async関数式で包む（src/internal/codegen/js/codegen.cpp:273-286）。SVバックエンドは `async` を非同期プロセス（ノンブロッキング代入・エッジセンシティブ判定）の指示として別の意味で再利用する（src/internal/codegen/sv/emit_control.cpp:428、src/internal/codegen/sv/analyze.cpp:1429）。native/jit/wasmを含むそれ以外のターゲットでは、ドライバがMIR全関数を走査して `is_async`/`is_awaited` を検出し、検出時は「async/awaitはJSターゲット専用」というエラーで停止する（src/cmd/cm/build.cpp:573-620）。
 
 ## データ構造とアルゴリズム
 
@@ -19,7 +19,7 @@ async/awaitはフロントエンド全段を素通りするフラグとして実
 MIR loweringまでは全ターゲット共通で通し、コード生成分岐直前の一箇所でバリデーションする。関数名付きのエラーを出すためにMIRを走査する設計であり、パーサで拒否しないのは同一ソースを `--target=js` では受理する必要があるためである。
 
 ```cpp
-// src/cmd/cm/build.cpp:568-585（要約）
+// src/cmd/cm/build.cpp:587-604（要約）
 for (const auto& func : mir.functions) {
     if (func->is_async) { has_async = true; async_func_name = func->name; }
     for (const auto& block : func->basic_blocks) {
@@ -88,7 +88,7 @@ nativeコード生成がリンクする `cm_runtime.o` は runtime.c を単一�
 
 ### native::thread / native::sync ランタイムとの関係
 
-native/jitで現実に使える並行処理は、非同期エグゼキュータとは独立したpthreadバッキングのスレッドAPIである。`libs/native/thread/mod.cm` が `cm_thread_create`/`cm_thread_join`/`cm_thread_detach` 等をextern宣言してspawn/join/detach/sleep_msとしてexportし、実装は `libs/native/thread/thread_runtime.cpp` のpthreadラッパーが提供する。同様に `libs/native/sync` がMutex・RwLock・atomic・Channel（`cm_mutex_*`・`cm_channel_*` 等）を提供する。コード生成側はこれらのシンボルの型シグネチャを組み込み宣言として登録し（src/internal/codegen/llvm/core/runtime/system.cpp:267-303）、AOTリンク時はLLVMモジュール内の呼び出し名を接頭辞（`cm_thread_`・`cm_mutex_`・`cm_channel_` 等）で走査して `needsThread`/`needsSync` を立て、必要な `cm_thread_runtime.o`/`cm_sync_runtime.a` と `-lpthread` だけをリンクコマンドへ追加する（src/internal/codegen/llvm/native/codegen.cpp:478-510, 556-566、探索は findStdRuntimeLibrary、codegen.cpp:1520-1560）。JIT実行ではこれらの実装ソースがcmバイナリ自体にコンパイルされているため（CMakeLists.txt:487-491）、ホストプロセスからのシンボル解決で追加リンクなしに動作する。つまり「タスクの並行実行はOSスレッド、スレッド間通信はチャネル・Mutex」がnative/jitの並行モデルであり、シングルスレッドのFutureエグゼキュータはこのモデルと接続されていない。
+native/jitで現実に使える並行処理は、非同期エグゼキュータとは独立したpthreadバッキングのスレッドAPIである。`libs/native/thread/mod.cm` が `cm_thread_create`/`cm_thread_join`/`cm_thread_detach` 等をextern宣言してspawn/join/detach/sleep_msとしてexportし、実装は `libs/native/thread/thread_runtime.cpp` のpthreadラッパーが提供する。同様に `libs/native/sync` がMutex・RwLock・atomic・Channel（`cm_mutex_*`・`cm_channel_*` 等）を提供する。コード生成側はこれらのシンボルの型シグネチャを組み込み宣言として登録し（src/internal/codegen/llvm/core/runtime/system.cpp:267-303）、AOTリンク時はLLVMモジュール内の呼び出し名を接頭辞（`cm_thread_`・`cm_mutex_`・`cm_channel_` 等）で走査して `needsThread`/`needsSync` を立て、必要な `cm_thread_runtime.o`/`cm_sync_runtime.a` と `-lpthread` だけをリンクコマンドへ追加する（src/internal/codegen/llvm/native/codegen.cpp:478-510, 556-566、探索は findStdRuntimeLibrary、codegen.cpp:1520-1560）。JIT実行ではこれらの実装ソースがcmバイナリ自体にコンパイルされているため（CMakeLists.txt:493-497）、ホストプロセスからのシンボル解決で追加リンクなしに動作する。つまり「タスクの並行実行はOSスレッド、スレッド間通信はチャネル・Mutex」がnative/jitの並行モデルであり、シングルスレッドのFutureエグゼキュータはこのモデルと接続されていない。
 
 ## 実装箇所
 
@@ -99,7 +99,7 @@ native/jitで現実に使える並行処理は、非同期エグゼキュータ�
 | src/internal/syntax/parser/expr/binary.cpp:393-399 | 前置式 `await expr` のパース（`AwaitExpr` 生成） |
 | src/internal/hir/lowering/expr.cpp:335-344 | `AwaitExpr` → `HirCall::is_awaited` フラグ化 |
 | src/internal/mir/lowering/expr_call.cpp:336-346 | `is_awaited` の `MirTerminator::CallData` への伝播 |
-| src/cmd/cm/build.cpp:554-601 | 非JS/SVターゲットでのasync/await拒否バリデーション |
+| src/cmd/cm/build.cpp:573-620 | 非JS/SVターゲットでのasync/await拒否バリデーション |
 | src/internal/codegen/js/emit/function.cpp, emit/statements.cpp | `async function`・`await`・`Promise<T>` へのJS lowering（境界のみ） |
 | src/internal/codegen/llvm/native/runtime/async.{h,c} | Future・Waker・Task・Executorと `cm_block_on`/`cm_spawn`（未リンク） |
 | src/internal/codegen/llvm/native/runtime/event_loop.{h,c} | kqueue/epoll/pollイベントループ・タイマーFuture・`cm_now_ms`（未リンク） |
@@ -112,7 +112,7 @@ native/jitで現実に使える並行処理は、非同期エグゼキュータ�
 ## 落とし穴とケア
 
 - **async/awaitをnativeで「動くはず」と誤解しない**: 構文・AST・HIR・MIRまで全段が受理するため一見サポート済みに見えるが、実行意味論を持つのはJSバックエンドだけである。native/jit/wasmではMIR検証がエラーにするので、非同期処理が必要なら `native::thread`+`native::sync` へ設計を寄せるか `--target=js` を使う。
-- **runtime/async.c / runtime/event_loop.c はリンクされていない**: これらに関数を追加してもcm_runtime.oには入らず、externしたCmコードはJITのシンボルlookupまたはAOTリンクで未解決になる。実際に `libs/std/core/async/mod.cm` の `now_ms()` が依存する `cm_now_ms` はruntime/event_loop.cにしか定義がなく、リンク経路が存在しない。async実行機構をnativeへ導入する際は、runtime.cのinclude連結とCMakeのDEPENDS（CMakeLists.txt:607-625）への追加が前提条件になる。
+- **runtime/async.c / runtime/event_loop.c はリンクされていない**: これらに関数を追加してもcm_runtime.oには入らず、externしたCmコードはJITのシンボルlookupまたはAOTリンクで未解決になる。実際に `libs/std/core/async/mod.cm` の `now_ms()` が依存する `cm_now_ms` はruntime/event_loop.cにしか定義がなく、リンク経路が存在しない。async実行機構をnativeへ導入する際は、runtime.cのinclude連結とCMakeのDEPENDS（CMakeLists.txt:613-631）への追加が前提条件になる。
 - **`cm_block_on` はビジーウェイトである**: WakerがダミーのためPENDINGのFutureを待つ手段がポーリング再試行しかなく、そのままリンクして使うとCPUを100%消費する。イベントループ統合（`cm_event_loop_run` の10msタイムアウト待機）かWakerの実装が先に必要で、これがこのランタイムを既定リンクに含めていない理由でもある。
 - **SVターゲットの `async` は別物**: 同じ `is_async` フラグをSVバックエンドはノンブロッキング代入・エッジセンシティブなプロセス生成の指示として解釈する。このためasync拒否バリデーションはSVターゲットを除外しており、SV向けコードをnativeへ流用すると同じ構文が今度はエラーになる。
 - **エグゼキュータのタスク順序はLIFO**: `cm_spawn` はリンクドリスト先頭への挿入のため、実行順はspawn順の逆になる。順序に依存するテストや設計をこの上に載せないこと。

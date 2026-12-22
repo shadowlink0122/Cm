@@ -382,6 +382,12 @@ set(CM_MIR_SOURCES
     src/internal/mir/passes/convergence/manager.cpp
     src/internal/mir/passes/convergence/smart.cpp
     src/internal/mir/passes/validation/no_std_checker.cpp
+    src/internal/mir/passes/validation/iface/lifetime.cpp
+    src/internal/mir/passes/validation/iface/analysis.cpp
+    src/internal/mir/passes/validation/iface/loop.cpp
+    src/internal/mir/passes/validation/iface/scc.cpp
+    src/internal/mir/passes/validation/iface/solver.cpp
+    src/internal/mir/passes/validation/iface/types.cpp
     # MIR analysis (解析モジュール)
     src/internal/mir/analysis/dominators.cpp
     src/internal/mir/analysis/loop.cpp
@@ -977,6 +983,54 @@ if(BUILD_TESTING)
             gtest_discover_tests(global_codegen_test PROPERTIES LABELS "regression")
         endif()
 
+        # Regression tests - ヒープの無い出力先での、インターフェース値のペイロードの寿命検査
+        # （Cmプログラムを tests/regression/cases/iface/ から読み込む）
+        add_executable(iface_lifetime_test
+            tests/regression/iface/lifetime_test.cpp
+            ${CM_LEXER_SOURCES}
+            ${CM_AST_SOURCES}
+            ${CM_PARSER_SOURCES}
+            ${CM_TYPECHECK_SOURCES}
+            ${CM_HIR_LOWERING_SOURCES}
+            ${CM_MIR_SOURCES}
+            ${CM_I18N_SOURCES}
+        )
+        set_target_properties(iface_lifetime_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_compile_definitions(iface_lifetime_test PRIVATE
+            CM_IFACE_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/iface")
+        target_include_directories(iface_lifetime_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+        target_link_libraries(iface_lifetime_test gtest_main cm_frontend)
+        gtest_discover_tests(iface_lifetime_test PROPERTIES LABELS "regression")
+
+        # Regression tests - ヒープの無い出力先での、値からインターフェースへの変換のペイロードの複製（LLVM IR）
+        # （Cmプログラムを tests/regression/cases/iface/ から読み込む）
+        if(CM_USE_LLVM)
+            add_executable(iface_payload_test
+                tests/regression/iface/payload_test.cpp
+                ${CM_LEXER_SOURCES}
+                ${CM_AST_SOURCES}
+                ${CM_PARSER_SOURCES}
+                ${CM_TYPECHECK_SOURCES}
+                ${CM_HIR_LOWERING_SOURCES}
+                ${CM_MIR_SOURCES}
+                ${CM_I18N_SOURCES}
+                ${CM_LLVM_CODEGEN_SOURCES}
+                src/internal/mir/printer.cpp
+                src/internal/mir/splitter.cpp
+                src/internal/codegen/buffered.cpp
+                src/internal/codegen/llvm/monitoring/block_monitor.cpp
+                src/internal/codegen/llvm/monitoring/codegen_monitor.cpp
+                src/internal/codegen/llvm/monitoring/output_monitor.cpp
+                src/internal/codegen/llvm/monitoring/compilation_guard.cpp
+            )
+            set_target_properties(iface_payload_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+            target_compile_definitions(iface_payload_test PRIVATE
+                CM_IFACE_CASE_DIR="${CMAKE_SOURCE_DIR}/tests/regression/cases/iface")
+            target_include_directories(iface_payload_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR})
+            target_link_libraries(iface_payload_test gtest_main cm_frontend cm_llvm_backend)
+            gtest_discover_tests(iface_payload_test PROPERTIES LABELS "regression")
+        endif()
+
         # Integration tests - MIR Optimization
         # （Cmプログラムを tests/regression/cases/mir_optimization/ から読み込む）
         add_executable(mir_optimization_test
@@ -1237,6 +1291,26 @@ if(BUILD_TESTING)
         target_link_libraries(mir_splitter_test gtest_main)
         gtest_discover_tests(mir_splitter_test PROPERTIES LABELS "unit")
 
+        # Unit tests - インターフェース値の寿命検査の指し先の解析（包含制約の差分伝播とノードの併合）
+        add_executable(iface_solver_test
+            tests/unit/mir/iface/solver_test.cpp
+            src/internal/mir/passes/validation/iface/solver.cpp
+        )
+        set_target_properties(iface_solver_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(iface_solver_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(iface_solver_test gtest_main)
+        gtest_discover_tests(iface_solver_test PROPERTIES LABELS "unit")
+
+        # Unit tests - インターフェース値の寿命検査の強連結成分の分解（再帰なしのTarjanの方法）
+        add_executable(iface_scc_test
+            tests/unit/mir/iface/scc_test.cpp
+            src/internal/mir/passes/validation/iface/scc.cpp
+        )
+        set_target_properties(iface_scc_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(iface_scc_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(iface_scc_test gtest_main)
+        gtest_discover_tests(iface_scc_test PROPERTIES LABELS "unit")
+
         # Unit tests - MIR最適化パス
         # （手組みMIRに対して各パスの.cppを単体で検証。
         # フロントエンド・lowering非依存のため、パス実装+ノード+解析のみをリンクする）
@@ -1304,6 +1378,17 @@ if(BUILD_TESTING)
         target_include_directories(mir_printer_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
         target_link_libraries(mir_printer_test gtest_main)
         gtest_discover_tests(mir_printer_test PROPERTIES LABELS "unit")
+
+        # Unit tests - MIRのノードの既定の初期化（文と終端命令の位置が空になること）
+        add_executable(mir_nodes_test
+            tests/unit/mir/nodes_test.cpp
+            src/internal/mir/nodes.cpp
+            ${CM_AST_SOURCES}
+        )
+        set_target_properties(mir_nodes_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(mir_nodes_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(mir_nodes_test gtest_main)
+        gtest_discover_tests(mir_nodes_test PROPERTIES LABELS "unit")
 
         # Integration tests - MIR Interpreter (disabled until MirBuilder is implemented)
         # add_executable(mir_interpreter_test

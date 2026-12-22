@@ -35,7 +35,7 @@ MIR最適化パスでのAsm文と出力オペランド変数の隔離（`no_opt`
 
 ### HIR lowering: `${制約:変数名}` の番号化
 
-`src/internal/hir/lowering/stmt.cpp:599-660` が `__asm__` / `__llvm__` の呼び出し式を検出し、共通の解析 `inlineasm::find_placeholders`（`src/internal/base/inlineasm/operand.hpp`）で取り出した `${制約:変数名}` を `$N` へ置換しながら `HirAsm::operands` に `AsmOperand{constraint, var_name}` を積む。
+`src/internal/hir/lowering/stmt.cpp:609-670` が `__asm__` / `__llvm__` の呼び出し式を検出し、共通の解析 `inlineasm::find_placeholders`（`src/internal/base/inlineasm/operand.hpp`）で取り出した `${制約:変数名}` を `$N` へ置換しながら `HirAsm::operands` に `AsmOperand{constraint, var_name}` を積む。
 `$$`（`$` のエスケープ）は読み飛ばし、`__asm__` 文の位置（`Span`）をHIRの文へ引き継ぐ。
 同じ変数名かつ同じ制約の再出現は既存のオペランド番号を再利用し、同じ変数でも制約が異なれば別オペランドとして登録する（`${r:x}` と `${=r:x}` は別番号になる）。
 コロンを含まない `${NAME}` はこの段階では素通しされ、MIR loweringでconst定数の即値へ展開される。
@@ -43,7 +43,7 @@ MIR最適化パスでのAsm文と出力オペランド変数の隔離（`no_opt`
 
 ### MIR: `AsmData` と定数展開
 
-MIRの文は `MirStatement::Kind::Asm` で表され、データは `src/internal/mir/nodes.hpp:298-303` の `AsmData` が持つ。
+MIRの文は `MirStatement::Kind::Asm` で表され、データは `src/internal/mir/nodes.hpp:302-307` の `AsmData` が持つ。
 
 ```cpp
 struct AsmData {
@@ -142,11 +142,11 @@ export ulong read_byte(ulong addr) {
 | `__asm__` 引数の型検査・オペランド名の解決と診断・修飾名への書き換え | `src/internal/types/checking/call/function.cpp:102-195` |
 | ラムダの中のオペランドのキャプチャ | `src/internal/types/checking/expr/lambda.cpp`（`collect_asm_operands`） |
 | HIR文ノード（`HirAsm`: code/is_must/clobbers/operands） | `src/internal/hir/nodes.hpp:334-338` |
-| `${制約:変数}` → `$N` 展開とオペランド重複排除 | `src/internal/hir/lowering/stmt.cpp:599-660` |
-| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:293-316`, `nodes.cpp:227` |
+| `${制約:変数}` → `$N` 展開とオペランド重複排除 | `src/internal/hir/lowering/stmt.cpp:609-670` |
+| MIR文表現（`AsmData`, `MirAsmOperand`, ファクトリ `asm_stmt`） | `src/internal/mir/nodes.hpp:297-320`, `nodes.cpp:228` |
 | MIR lowering（`${CONST}` 即値展開・i/n制約の定数解決・LocalId解決・未解決と型引数に依存する即値の診断） | `src/internal/mir/lowering/stmt/asm.cpp` |
 | 型引数に依存する定数の記録 | `src/internal/mir/lowering/stmt/let.cpp`（`depends_on_type_param`）、`context.hpp`（`type_dependent_consts`） |
-| Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:88`, `lowering/monomorphization_utils.cpp:107` |
+| Asm文を保持したまま複製するパス（インライン化・ループ展開・単相化） | `src/internal/mir/passes/interprocedural/inlining.cpp:250`, `passes/loop/const_unroll.cpp:89`, `lowering/monomorphization_utils.cpp:107` |
 | LLVM `InlineAsm` 変換本体 | `src/internal/codegen/llvm/core/statement/asm.cpp` |
 | プロローグ無しの関数の判定と変換 | `src/internal/codegen/llvm/core/translate/signature.cpp`, `translate/naked.cpp` |
 | `__asm__` が書き込む仮引数とメモリのオペランドの仮引数のallocaへの退避 | `src/internal/codegen/llvm/core/translate/function.cpp:183-202` |

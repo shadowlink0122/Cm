@@ -1016,6 +1016,42 @@ constexpr const char* kMessages[kMessageCount][kLangCount] = {
     // MirGlobalInitNeedsEntry
     {"the initializer of global variable '{0}' must be evaluated at run time, but this target has no entry function '{1}' to run it (use an initializer made only of constants, or assign the value at the start of your entry function)",
      "グローバル変数 '{0}' の初期化子は実行時に評価する必要がありますが、この出力先には初期化を実行する入口の関数 '{1}' がありません（定数だけの初期化子にするか、入口の関数の先頭で代入してください）"},
+    // MirIfacePayloadReturn
+    {"cannot return this interface value on target '{0}': this target has no heap, so a value converted to an interface in this function is copied into the function's stack frame and becomes invalid when the function returns (return the concrete struct value and convert it in the caller)",
+     "出力先 '{0}' ではこのインターフェース値をreturnできません: この出力先にはヒープが無いため、関数の中でインターフェースへ変換した値は関数のスタックフレームへ複製され、関数から戻ると無効になります（具象の構造体の値を返し、呼び出し元で変換してください）"},
+    // MirIfacePayloadGlobal
+    {"cannot store this interface value into global variable '{1}' on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the variable is used (convert the value in the initializer of the variable's declaration, or keep the object in a global variable and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値をグローバル変数 '{1}' へ格納できません: この出力先にはヒープが無いため、値は変数より先に終わるスタックフレームの中の複製を指すことがあります（変数の宣言の初期化子で変換するか、オブジェクトをグローバル変数に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadStaticVar
+    {"cannot store this interface value into static variable '{1}' on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the variable is used (convert the value in the initializer of the static variable, or keep the object in a static variable and make an interface pointer such as 'I*' from its address where it is used)",
+     "出力先 '{0}' ではこのインターフェース値をstatic変数 '{1}' へ格納できません: この出力先にはヒープが無いため、値は変数より先に終わるスタックフレームの中の複製を指すことがあります（static変数の初期化子で変換するか、オブジェクトをstatic変数に置いて、使う場所でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadDeref
+    {"cannot store this interface value through a pointer on target '{0}': this target has no heap, so the value may refer to a copy in a stack frame that ends before the destination is used (convert the value in the initializer of a global variable, or keep the object in static storage and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値をポインタの先へ格納できません: この出力先にはヒープが無いため、値は格納先より先に終わるスタックフレームの中の複製を指すことがあります（グローバル変数の初期化子で変換するか、オブジェクトを静的な記憶域に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadLoop
+    {"this conversion to interface '{1}' inside a loop overwrites the value converted in an earlier iteration while that value may still be used: target '{0}' has no heap, so each conversion site has only one copy area (convert the value before the loop, or do not keep the converted value across iterations; to keep the value found in a search loop, leave the loop with 'break' or 'return' right after storing it, because a loop that ends by a flag in its condition cannot be told apart from one that converts again)",
+     "ループの中のこのインターフェース '{1}' への変換は、前の周回で変換した値がまだ使われうるうちにその値を上書きします: 出力先 '{0}' にはヒープが無いため、変換箇所ごとの複製先は1つだけです（ループの前で変換するか、変換した値を周回をまたいで保持しないでください。検索のループで見つけた値を残すには、格納した直後に 'break' か 'return' でループを抜けてください。条件のフラグで終わるループは、もう一度変換するループと区別できません）"},
+    // MirIfacePayloadLoopHolder
+    {"the value converted in an earlier iteration is still held by '{0}'",
+     "前の周回で変換した値は '{0}' がまだ保持しています"},
+    // MirIfacePayloadOrigin
+    {"the value was converted to interface '{0}' here",
+     "ここでインターフェース '{0}' へ変換した値です"},
+    // MirIfacePayloadEscape
+    {"cannot call this function on target '{0}' while '{1}' holds an interface value converted in this function: the address of '{1}' is stored outside this function, and the called function may copy interface values from there into memory that outlives this function, but this target has no heap, so the value refers to a copy in this function's stack frame (do not store the address of a variable that holds a converted interface value outside the function)",
+     "出力先 '{0}' では、'{1}' がこの関数の中で変換したインターフェース値を持つ間はこの関数を呼び出せません: '{1}' のアドレスは関数の外へ格納されており、呼び出す関数はそこからインターフェース値をこの関数より長く生きるメモリへ複製することがありますが、この出力先にはヒープが無いため、その値はこの関数のスタックフレームの中の複製を指します（変換したインターフェース値を持つ変数のアドレスを関数の外へ格納しないでください）"},
+    // MirIfacePayloadCall
+    {"cannot pass this interface value to the called function on target '{0}': the function stores it where it can be used after this function returns, and this target has no heap, so the value may refer to a copy in a stack frame that ends before then (convert the value in the initializer of a global variable, or keep the object in static storage and make an interface pointer such as 'I*' from its address in the function that uses it)",
+     "出力先 '{0}' ではこのインターフェース値を呼び出す関数へ渡せません: 呼び出す関数はこの関数から戻った後も使われうる場所へ値を格納し、この出力先にはヒープが無いため、値はそれより先に終わるスタックフレームの中の複製を指すことがあります（グローバル変数の初期化子で変換するか、オブジェクトを静的な記憶域に置いて、使う関数の中でそのアドレスからインターフェースのポインタ（'I*'）を作ってください）"},
+    // MirIfacePayloadCallStore
+    {"the called function stores the value here (directly or through a function it calls)",
+     "呼び出す関数はここで値を格納します（直接、または呼び出す関数を通して）"},
+    // MirIfacePayloadIndirect
+    {"the value comes from a parameter of this function, which can be called through an interface or a function pointer, so the storage of its arguments cannot be confirmed at the call sites",
+     "この値はこの関数の引数から来ています。この関数はインターフェースや関数ポインタを通して呼ばれうるため、実引数の記憶域を呼び出し元で確かめられません"},
+    // MirIfacePayloadStatic
+    {"cannot convert this value to an interface in a static initializer on target '{0}': the value contains an interface value that may refer to a copy in a stack frame, and this target has no heap, so the copy in static storage would outlive that stack frame (convert the inner value in the initializer of a global variable too)",
+     "出力先 '{0}' ではこの値を静的な初期化子でインターフェースへ変換できません: 値はスタックフレームの中の複製を指しうるインターフェース値を含み、この出力先にはヒープが無いため、静的領域への複製はそのスタックフレームより長く残ります（中の値もグローバル変数の初期化子で変換してください）"},
     // PsExpectedBindingVariableNamePattern
     {"Expected binding variable name in pattern",
      "パターン内に束縛変数名が必要です"},

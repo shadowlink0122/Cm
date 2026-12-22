@@ -61,6 +61,7 @@ MirRvaluePtr clone_rvalue(const MirRvalue& src) {
         nd.iface_concrete = d.iface_concrete;
         nd.iface_from_pointer = d.iface_from_pointer;
         nd.iface_boxed = d.iface_boxed;
+        nd.iface_static = d.iface_static;
         rv->data = std::move(nd);
     } else if (std::holds_alternative<MirRvalue::RefData>(src.data)) {
         const auto& d = std::get<MirRvalue::RefData>(src.data);

@@ -1,0 +1,31 @@
+// ヒープの無い出力先では、引数をselfのフィールドへ格納するメソッドを、グローバル変数のオブジェクトに対して関数の中で変換した値で呼べない
+// selfの指す先がグローバル変数で、関数のスタックフレームの中の複製より長く使われるため、位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; }
+
+Kernel g_kernel = Kernel{dev: Sq{s: 1}};
+
+impl Kernel {
+    void set_dev(Shape d) {
+        self.dev = d;
+    }
+}
+
+void attach(long n) {
+    Sq q = Sq{s: n};
+    g_kernel.set_dev(q);
+}
+
+int main() {
+    attach(2);
+    return g_kernel.dev.area() as int;
+}

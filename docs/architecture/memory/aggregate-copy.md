@@ -67,8 +67,8 @@ LLVMの`byval`属性は「呼び出し側がコピーする」意味論であり
 
 ### MIR層の補助
 
-- レイアウト計算の一本化: サイズ・アライメントは`LoweringContext::layout_size`/`layout_align`（`src/internal/mir/lowering/context.cpp:481`・`:431`）に集約され、Array（要素サイズ×要素数）・ネスト構造体（フィールド再帰）・Union（最大バリアント）を正しく扱う。MIRノード側に手計算のsize/offsetフィールドは存在せず、LLVM側はDataLayoutが情報源のため、二重管理による食い違いが構造的に起きない
-- 集約コピーチェーンの畳み込み: `CopyPropagation`（`src/internal/mir/passes/scalar/propagation.hpp:15`、O1以上で`src/internal/mir/passes/core/manager.cpp`が登録）が「コピー元→一時→最終先」の集約コピー連鎖を単一コピーへ畳み込み、memcpy化してもなお残る二重コピーのコストを削る。js/ts系は構造体コピーが深いクローン意味論のため、この集約伝播を無効化するフラグで除外される（`src/cmd/cm/build.cpp:492`の`no_aggregate_copy_prop`）
+- レイアウト計算の一本化: サイズ・アライメントは`LoweringContext::layout_size`/`layout_align`（`src/internal/mir/lowering/context.cpp:489`・`:439`）に集約され、Array（要素サイズ×要素数）・ネスト構造体（フィールド再帰）・Union（最大バリアント）を正しく扱う。MIRノード側に手計算のsize/offsetフィールドは存在せず、LLVM側はDataLayoutが情報源のため、二重管理による食い違いが構造的に起きない
+- 集約コピーチェーンの畳み込み: `CopyPropagation`（`src/internal/mir/passes/scalar/propagation.hpp:15`、O1以上で`src/internal/mir/passes/core/manager.cpp`が登録）が「コピー元→一時→最終先」の集約コピー連鎖を単一コピーへ畳み込み、memcpy化してもなお残る二重コピーのコストを削る。js/ts系は構造体コピーが深いクローン意味論のため、この集約伝播を無効化するフラグで除外される（`src/cmd/cm/build.cpp:511`の`no_aggregate_copy_prop`）
 
 ## 実装箇所
 
