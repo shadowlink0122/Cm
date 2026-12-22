@@ -1,4 +1,5 @@
 // stmt.cpp - 文のlowering
+#include "internal/base/inlineasm/operand.hpp"
 #include "internal/base/mangle.hpp"
 #include "internal/hir/lowering/expr/internal.hpp"
 #include "internal/hir/lowering/fwd.hpp"
@@ -13,7 +14,17 @@
 namespace cm::hir {
 
 // 文の変換
+// 位置を持たない文へASTの文の位置を写す（MIR段階の診断が元の文を指せるようにする）
 HirStmtPtr HirLowering::lower_stmt(ast::Stmt& stmt) {
+    HirStmtPtr result = lower_stmt_kind(stmt);
+    if (result && result->span.is_empty()) {
+        result->span = stmt.span;
+    }
+    return result;
+}
+
+// 文の種類ごとの変換
+HirStmtPtr HirLowering::lower_stmt_kind(ast::Stmt& stmt) {
     if (auto* let = stmt.as<ast::LetStmt>()) {
         return lower_let(*let);
     } else if (auto* ret = stmt.as<ast::ReturnStmt>()) {
@@ -604,85 +615,38 @@ HirStmtPtr HirLowering::lower_expr_stmt(ast::ExprStmt& expr_stmt) {
                     if (auto* arg = call->args[0]->as<ast::LiteralExpr>()) {
                         if (std::holds_alternative<std::string>(arg->value)) {
                             auto hir_asm = std::make_unique<HirAsm>();
-                            std::string code = std::get<std::string>(arg->value);
+                            const std::string& code = std::get<std::string>(arg->value);
 
-                            // ${+r:varname} パターンを検出して展開
-                            // フォーマット: ${constraint:variable}
-                            // 例: ${+r:x} → %0 (制約+r、変数x)
+                            // ${制約:変数名} をオペランド番号 $N へ置き換える（例: ${+r:x} → $0）。
+                            // 番号は初めて現れた順に振り、同じ変数・同じ制約の2回目以降は同じ番号を使う（${r:x} と ${=r:x} は別のオペランド）。
+                            // 名前の検証は型検査で済んでいる。解析は型検査・MIRへの変換と共通（internal/base/inlineasm/operand.hpp）
                             std::string processed_code;
-                            std::string constraints;
-                            std::vector<std::string> operand_vars;
-                            size_t operand_idx = 0;
-
-                            size_t pos = 0;
-                            while (pos < code.size()) {
-                                // ${...} パターンを探す
-                                size_t start = code.find("${", pos);
-                                if (start == std::string::npos) {
-                                    processed_code += code.substr(pos);
-                                    break;
+                            size_t last = 0;
+                            for (const auto& ph : inlineasm::find_placeholders(code)) {
+                                processed_code += code.substr(last, ph.begin - last);
+                                last = ph.end;
+                                if (!ph.has_constraint) {
+                                    // 制約なし（定数の展開）: そのまま残し、MIRへの変換で ${CONST} → $$0x<hex> に展開する
+                                    processed_code += ph.text;
+                                    continue;
                                 }
-
-                                // ${の前の部分を追加
-                                processed_code += code.substr(pos, start - pos);
-
-                                // }を探す
-                                size_t end = code.find("}", start);
-                                if (end == std::string::npos) {
-                                    processed_code += code.substr(start);
-                                    break;
-                                }
-
-                                // ${...} の内容を解析
-                                std::string inner = code.substr(start + 2, end - start - 2);
-                                size_t colon = inner.find(':');
-                                if (colon != std::string::npos) {
-                                    std::string constraint = inner.substr(0, colon);
-                                    std::string varname = inner.substr(colon + 1);
-
-                                    // 同じ変数名かつ同じ制約が既に登録されているかチェック
-                                    // 注意:
-                                    // 同じ変数でも制約が異なる場合は別オペランドとして登録する
-                                    // これにより ${r:x} と ${=r:x} は別々のオペランドになる
-                                    int existing_idx = -1;
-                                    for (size_t i = 0; i < hir_asm->operands.size(); ++i) {
-                                        if (hir_asm->operands[i].var_name == varname &&
-                                            hir_asm->operands[i].constraint == constraint) {
-                                            existing_idx = static_cast<int>(i);
-                                            break;
-                                        }
+                                size_t index = hir_asm->operands.size();
+                                for (size_t i = 0; i < hir_asm->operands.size(); ++i) {
+                                    if (hir_asm->operands[i].var_name == ph.name &&
+                                        hir_asm->operands[i].constraint == ph.constraint) {
+                                        index = i;
+                                        break;
                                     }
-
-                                    if (existing_idx >= 0) {
-                                        // 既存のオペランド番号を再利用
-                                        processed_code += "$" + std::to_string(existing_idx);
-                                    } else {
-                                        // 新規オペランド: 番号を割り当て
-                                        processed_code += "$" + std::to_string(operand_idx);
-
-                                        // 制約文字列に追加
-                                        if (operand_idx > 0)
-                                            constraints += ",";
-                                        constraints += constraint;
-
-                                        // HirAsm.operandsにAsmOperandを格納
-                                        hir_asm->operands.push_back(
-                                            AsmOperand{constraint, varname});
-                                        operand_idx++;
-
-                                        debug::hir::log(
-                                            debug::hir::Id::StmtLower,
-                                            "asm operand: " + constraint + ":" + varname,
-                                            debug::Level::Debug);
-                                    }
-                                } else {
-                                    // 制約なし (const展開用): そのまま出力
-                                    // MIR段階で ${CONST} → $$0x<hex> に展開される
-                                    processed_code += "${" + inner + "}";
                                 }
-
-                                pos = end + 1;
+                                if (index == hir_asm->operands.size()) {
+                                    hir_asm->operands.push_back(AsmOperand{ph.constraint, ph.name});
+                                    debug::hir::log(debug::hir::Id::StmtLower,
+                                                    "asm operand: " + ph.constraint + ":" + ph.name,
+                                                    debug::Level::Debug);
+                                }
+                                processed_code += "$" + std::to_string(index);
                             }
+                            processed_code += code.substr(last);
 
                             hir_asm->code = processed_code;
                             hir_asm->is_must = true;
@@ -691,7 +655,9 @@ HirStmtPtr HirLowering::lower_expr_stmt(ast::ExprStmt& expr_stmt) {
                                             "__llvm__: " + hir_asm->code + " operands=" +
                                                 std::to_string(hir_asm->operands.size()),
                                             debug::Level::Debug);
-                            return std::make_unique<HirStmt>(std::move(hir_asm));
+                            // MIRへの変換が解決できないオペランドを位置つきで診断できるよう、呼び出し式の位置を持たせる
+                            return std::make_unique<HirStmt>(std::move(hir_asm),
+                                                             expr_stmt.expr->span);
                         }
                     }
                 }

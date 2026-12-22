@@ -1,0 +1,25 @@
+// グローバル変数のポインタのフィールドの指す先へ、関数の中で変換した値を格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Node { Shape dev; Node* next; }
+
+Node g_second = Node{dev: Sq{s: 1}, next: null};
+Node g_head = Node{dev: Sq{s: 2}, next: &g_second};
+
+void attach(long n) {
+    Sq q = Sq{s: n};
+    g_head.next->dev = q;  // <- 検出位置
+}
+
+int main() {
+    attach(7);
+    return g_second.dev.area() as int;
+}

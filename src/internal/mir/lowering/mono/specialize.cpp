@@ -73,6 +73,7 @@ void Monomorphization::promote_iface_upcast_cast(
         cast_data.iface_concrete = src->element_type->name;
         cast_data.iface_from_pointer = true;
         cast_data.iface_boxed = false;
+        cast_data.iface_static = false;
         return;
     }
     // 型パラメータが具象構造体以外（インターフェース自身等）に確定した場合は、型パラメータ名のままvtableを引かないよう恒等の生Castへ戻す
@@ -80,6 +81,7 @@ void Monomorphization::promote_iface_upcast_cast(
         cast_data.iface_concrete.clear();
         cast_data.iface_from_pointer = false;
         cast_data.iface_boxed = false;
+        cast_data.iface_static = false;
     }
 }
 

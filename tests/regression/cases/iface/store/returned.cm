@@ -1,0 +1,47 @@
+// 引数のポインタやそのフィールドのアドレスを返す関数の戻り値の先への格納は、実引数の指す先への格納として判定する
+// 呼び出し元のローカルを指す戻り値の先への格納は受理し、ローカルに格納されたグローバル変数のポインタを返す関数の戻り値の先への格納だけをエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Node { Shape dev; Node* next; }
+
+Node g_tail = Node{dev: Sq{s: 1}, next: null};
+
+Node* same(Node* n) {
+    return n;
+}
+
+Shape* dev_of(Node* n) {
+    return &n->dev;
+}
+
+Node* next_of(Node* n) {
+    return n->next;
+}
+
+long local_only(long v) {
+    Node local = Node{dev: Sq{s: 2}, next: &g_tail};
+    Sq q = Sq{s: v};
+    same(&local)->dev = q;
+    Sq r = Sq{s: v + 1};
+    *dev_of(&local) = r;
+    return local.dev.area();
+}
+
+long through_next(long v) {
+    Node local = Node{dev: Sq{s: 2}, next: &g_tail};
+    Sq q = Sq{s: v};
+    next_of(&local)->dev = q;  // <- 検出位置
+    return local.dev.area();
+}
+
+int main() {
+    return (local_only(3) + through_next(2)) as int;
+}
