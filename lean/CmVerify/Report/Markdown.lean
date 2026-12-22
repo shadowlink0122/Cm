@@ -1,11 +1,13 @@
 import CmVerify.Report.Known
+import CmVerify.Report.Catalog
 import CmVerify.Str
 
 /-!
 # 検証の報告
 
-検証項目ごとに、方法、組み合わせの数、証明できた数、実行で一致した数、既知の失敗、新しい失敗、未実施の数を表にする。
+検証項目ごとに、方法、組み合わせの数、証明できた数、実行で一致した数、検査で確かめた数、既知の失敗、新しい失敗、未実施の数を表にする。
 成功したものも根拠（定理の名前、照合した件数）と一緒に一覧に出し、検証の漏れや誤りに気づけるようにする。
+実装していない検証項目も表に出し、検証していないことが分かるようにする。
 -/
 
 namespace CmVerify.Report
@@ -23,13 +25,28 @@ inductive Status where
 /-- わざと壊した出力の検出の結果 -/
 structure MutantResult where
   mutant : Mutant
-  opt : Nat
+  /-- 最適化レベル（道具を使う検査の入力を壊した場合は無い） -/
+  opt : Option Nat
   detected : Bool
   detail : String
   deriving Inhabited
 
+/-- 最適化レベルの表記 -/
+def optLabel (o : Option Nat) : String :=
+  match o with
+  | some n => s!"-O{n}"
+  | none => "-"
+
 /-- 報告のための集計 -/
 structure Summary where
+  /-- バックエンドが対象にする全ての検証項目（文書の順） -/
+  catalog : List Catalog.Entry
+  /-- 実装した検証項目 -/
+  implemented : List String
+  /-- 今回検証した検証項目 -/
+  selected : List String
+  /-- 読み込んだ既知の失敗（他の機械だけで使う登録も含む） -/
+  known : List Known
   rows : List (Row × Status)
   mutants : List MutantResult
   /-- 既知の失敗のうち、どの行にも当たらなかったもの -/
@@ -73,20 +90,39 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
   out := out.push ""
   out := out.push "## 検証項目ごとの結果"
   out := out.push ""
-  out := out.push (tableRow ["検証項目", "方法", "組み合わせ", "証明", "実行で一致", "既知の失敗", "新しい失敗", "未実施"])
-  out := out.push (tableRow ["---", "---", "---:", "---:", "---:", "---:", "---:", "---:"])
-  let items := s.rows.foldl (fun acc (r, _) => if acc.contains r.item then acc else acc ++ [r.item]) []
-  for item in items do
-    let mine := s.rows.filter (·.1.item == item)
-    let methods := (if mine.any (·.1.method == .proof) then ["証明"] else []) ++ (if mine.any (·.1.method == .exec) then ["実行"] else [])
-    let cnt := fun (p : Row × Status → Bool) => toString (mine.filter p).length
-    out := out.push (tableRow [item, "、".intercalate methods, toString mine.length,
-      cnt fun (r, st) => r.method == .proof && st == .ok,
-      cnt fun (r, st) => r.method == .exec && st == .ok,
-      cnt fun (_, st) => match st with | .knownFail _ => true | _ => false,
-      cnt fun (_, st) => match st with | .newFail | .unexpectedPass _ => true | _ => false,
-      cnt fun (_, st) => st == .notRun])
+  out := out.push (tableRow ["検証項目", "確かめること", "方法", "状態", "組み合わせ", "証明", "実行で一致", "検査で確認", "既知の失敗", "新しい失敗", "未実施"])
+  out := out.push (tableRow ["---", "---", "---", "---", "---:", "---:", "---:", "---:", "---:", "---:", "---:"])
+  for e in s.catalog do
+    if s.selected.contains e.id then
+      let mine := s.rows.filter (·.1.item == e.id)
+      let cnt := fun (p : Row × Status → Bool) => toString (mine.filter p).length
+      out := out.push (tableRow [e.id, cell e.title, e.methods, "検証した", toString mine.length,
+        cnt fun (r, st) => r.method == .proof && st == .ok,
+        cnt fun (r, st) => r.method == .exec && st == .ok,
+        cnt fun (r, st) => r.method == .tool && st == .ok,
+        cnt fun (_, st) => match st with | .knownFail _ => true | _ => false,
+        cnt fun (_, st) => match st with | .newFail | .unexpectedPass _ => true | _ => false,
+        cnt fun (_, st) => st == .notRun])
+    else
+      let state := if s.implemented.contains e.id then "今回は対象外" else "未実装"
+      out := out.push (tableRow [e.id, cell e.title, e.methods, state, "-", "-", "-", "-", "-", "-", "-"])
   out := out.push ""
+  let missing := s.catalog.filter fun e => !s.implemented.contains e.id
+  out := out.push s!"- 検証項目は全部で {s.catalog.length} 件で、今回は {s.selected.length} 件を検証した"
+  out := out.push s!"- 「未実装」の {missing.length} 件は、検証をまだ実装していないので実施していない"
+  out := out.push "- 「組み合わせ」は、検査の名前、最適化レベル、方法の組の数である"
+  out := out.push ""
+  let expected := s.catalog.filter fun e => s.selected.contains e.id && !e.issues.isEmpty
+  if !expected.isEmpty then
+    out := out.push "## 検出するはずの不具合"
+    out := out.push ""
+    out := out.push (tableRow ["検証項目", "issue", "既知の失敗の登録"])
+    out := out.push (tableRow ["---", "---", "---"])
+    for e in expected do
+      for i in e.issues do
+        let n := (s.known.filter fun k => k.item == e.id && k.issue == i).length
+        out := out.push (tableRow [e.id, s!"#{i}", if n == 0 then "無い（issueが閉じているか、この検証では検出していない）" else s!"{n} 件"])
+    out := out.push ""
   let addSection := fun (out : Array String) (title : String) (rows : List (Row × Status)) (extra : Row × Status → String) =>
     if rows.isEmpty then out
     else
@@ -123,10 +159,10 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
     out := out.push ""
   out := out.push s!"## わざと壊した出力の検出（{s.mutants.length}件）"
   out := out.push ""
-  out := out.push (tableRow ["名前", "最適化", "壊した関数", "壊した内容", "結果"])
-  out := out.push (tableRow ["---", "---", "---", "---", "---"])
+  out := out.push (tableRow ["検証項目", "名前", "対象", "最適化", "壊した組み合わせ", "壊した内容", "結果"])
+  out := out.push (tableRow ["---", "---", "---", "---", "---", "---", "---"])
   for m in s.mutants do
-    out := out.push (tableRow [m.mutant.name, s!"-O{m.opt}", s!"`{m.mutant.case}`", cell m.mutant.why,
+    out := out.push (tableRow [m.mutant.item, m.mutant.name, m.mutant.kind.label, optLabel m.opt, s!"`{m.mutant.case}`", cell m.mutant.why,
       cell ((if m.detected then "検出した: " else "検出できない: ") ++ m.detail)])
   out := out.push ""
   out := out.push s!"## 成功した組み合わせと根拠（{(s.rows.filter (·.2 == .ok)).length}件）"
@@ -144,12 +180,22 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
 /-- 端末に出す要約 -/
 def Summary.console (s : Summary) : String := Id.run do
   let mut out : Array String := #[]
-  let items := s.rows.foldl (fun acc (r, _) => if acc.contains r.item then acc else acc ++ [r.item]) []
-  out := out.push s!"{Str.padRight "検証項目" 12} 組み合わせ  証明  実行で一致  既知  新しい失敗  未実施"
-  for item in items do
-    let mine := s.rows.filter (·.1.item == item)
-    let n := fun (p : Row × Status → Bool) => Str.padLeft (toString (mine.filter p).length) 4
-    out := out.push s!"{Str.padRight item 12} {Str.padLeft (toString mine.length) 10}  {n fun (r, st) => r.method == .proof && st == .ok}  {Str.padLeft (toString (mine.filter fun (r, st) => r.method == .exec && st == .ok).length) 10}  {n fun (_, st) => match st with | .knownFail _ => true | _ => false}  {Str.padLeft (toString (mine.filter fun (_, st) => match st with | .newFail | .unexpectedPass _ => true | _ => false).length) 10}  {Str.padLeft (toString (mine.filter (·.2 == .notRun)).length) 6}"
+  let widths := [10, 4, 10, 10, 4, 10, 6]
+  let line := fun (id : String) (cols : List String) =>
+    s!"{Str.padRight id 14} " ++ "  ".intercalate ((cols.zip widths).map fun (c, w) => Str.padLeft c w)
+  out := out.push s!"{Str.padRight "検証項目" 14} 組み合わせ  証明  実行で一致  検査で確認  既知  新しい失敗  未実施"
+  for e in s.catalog do
+    if s.selected.contains e.id then
+      let mine := s.rows.filter (·.1.item == e.id)
+      let n := fun (p : Row × Status → Bool) => toString (mine.filter p).length
+      out := out.push (line e.id [toString mine.length,
+        n fun (r, st) => r.method == .proof && st == .ok,
+        n fun (r, st) => r.method == .exec && st == .ok,
+        n fun (r, st) => r.method == .tool && st == .ok,
+        n fun (_, st) => match st with | .knownFail _ => true | _ => false,
+        n fun (_, st) => match st with | .newFail | .unexpectedPass _ => true | _ => false,
+        n fun (_, st) => st == .notRun])
+  out := out.push s!"検証項目: 全部で {s.catalog.length} 件、今回検証した {s.selected.length} 件、未実装 {(s.catalog.filter fun e => !s.implemented.contains e.id).length} 件"
   let detected := (s.mutants.filter (·.detected)).length
   out := out.push s!"わざと壊した出力: {detected}/{s.mutants.length} 件を検出"
   for (r, st) in s.rows do
@@ -158,7 +204,7 @@ def Summary.console (s : Summary) : String := Id.run do
     | .unexpectedPass i => out := out.push s!"予期しない成功: {r.item} {r.case} -O{r.opt}（#{i} の登録を消す）"
     | _ => pure ()
   for m in s.mutants do
-    if !m.detected then out := out.push s!"検出できない変異: {m.mutant.name} -O{m.opt}: {m.detail}"
+    if !m.detected then out := out.push s!"検出できない変異: {m.mutant.item} {m.mutant.name} {optLabel m.opt}: {m.detail}"
   for k in s.stale do
     out := out.push s!"どの組み合わせにも当たらない既知の失敗: {k.item} {k.case}（#{k.issue}）"
   for k in s.closed do

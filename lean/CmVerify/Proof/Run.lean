@@ -1,7 +1,6 @@
 import CmVerify.Proof.Emit
 import CmVerify.Backend.Process
 import CmVerify.Report.Result
-import CmVerify.Target.Llvm.Parse
 import CmVerify.Str
 
 /-!
@@ -101,8 +100,14 @@ def verdicts (out : String) (ranges : List (Thm × Nat × Nat)) : List (Thm × V
     let mine := msgs.filter fun m => s ≤ m.line && m.line ≤ e
     match mine.head? with
     | some m =>
-      if Str.hasSub m.text "counterexample" then (t, .counterexample (parseAssignment m.text) m.text)
+      -- 扱えない式を未知の値に置き換えたときの反例は、IRの誤りを示すとは限らない
+      if Str.hasSub m.text "potentially spurious counterexample" then
+        (t, .error "ソルバが扱えない式を未知の値に置き換えたので、証明も反例も得られない")
+      else if Str.hasSub m.text "counterexample" then (t, .counterexample (parseAssignment m.text) m.text)
       else if Str.hasSub m.text "timed out" then (t, .timeout)
+      -- 引数の無い関数では、IRの値と意味論の値が違うと、前処理で主張が偽になって調べる式が残らない
+      else if Str.hasSub m.text "None of the hypotheses are in the supported BitVec fragment" then
+        (t, .error "主張が前処理で偽になった（IRの結果が意味論の値と違う）")
       else (t, .error ((m.text.splitOn "\n").headD m.text))
     | none =>
       match axiomsOf out t.ns with
@@ -117,22 +122,9 @@ def checkFile (leanDir : System.FilePath) (file : System.FilePath) (thms : List 
   if r.timedOut then pure (thms.map fun t => (t, .timeout))
   else pure (verdicts (r.stdout ++ "\n" ++ r.stderr) (ranges text thms))
 
-/-- 反例の値を、関数の引数の値にする -/
-def counterArgs (op : Op) (assign : List (String × String)) : Option (List Val) :=
-  op.params.zipIdx.mapM fun (t, i) =>
-    match t with
-    | .bool => (assign.lookup s!"b{i}").bind fun v => if v == "true" then some (Val.mk' .bool 1) else if v == "false" then some (Val.mk' .bool 0) else none
-    | _ =>
-      (assign.lookup s!"x{i}").bind fun v =>
-        -- `0x1f#8` の形
-        let hex := (v.splitOn "#").headD v
-        let digits := if hex.startsWith "0x" then Str.dropFirst hex 2 else hex
-        let n := digits.toList.foldl (fun acc c => acc * 16 + ((Llvm.Parse.hexVal c).getD 0)) 0
-        some (ofBits t (BitVec.ofNat t.width n))
-
 /-- 結果を行にする -/
 def toRow (opt : Nat) (t : Thm) (v : Verdict) : Row :=
-  let base : Row := { item := t.op.item, case := t.op.fname, opt, method := .proof, outcome := .pass, detail := "" }
+  let base : Row := { item := t.item, case := t.case.name, opt, method := .proof, outcome := .pass, detail := "" }
   match v with
   | .proved axs =>
     let thm := s!"{t.ns}.correct"
@@ -145,6 +137,6 @@ def toRow (opt : Nat) (t : Thm) (v : Verdict) : Row :=
   | .counterexample assign _ =>
     { base with outcome := .fail, detail := s!"反例: {", ".intercalate (assign.map fun (n, v) => s!"{n} = {v}")}" }
   | .timeout => { base with outcome := .notRun, detail := "証明が時間切れ（証明していない）" }
-  | .error msg => { base with outcome := .fail, detail := s!"定理を確かめられない: {msg}" }
+  | .error msg => { base with outcome := .fail, detail := s!"定理を証明できない: {msg}" }
 
 end CmVerify.Proof

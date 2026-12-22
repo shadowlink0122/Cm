@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-01",
+  "mutants": [
+    {
+      "name": "add-to-sub",
+      "kind": "ir",
+      "case": "add_int",
+      "find": "= add i32",
+      "replace": "= sub i32",
+      "why": "加算を減算に取り違える"
+    },
+    {
+      "name": "mul-to-add",
+      "kind": "source",
+      "case": "mul_long",
+      "find": "return a * b;",
+      "replace": "return a + b;",
+      "why": "乗算を加算に取り違える（実行の照合で検出する）"
+    }
+  ]
+}

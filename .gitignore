@@ -113,3 +113,5 @@ test_output.log
 
 # Leanの検証の作業ディレクトリ（lake のビルドの結果）
 lean/.lake/
+# 検証項目のモジュールの一覧は scripts/lean/registry.sh がビルドの前に作る
+lean/CmVerify/Items/All.lean

@@ -1,0 +1,13 @@
+{
+  "item": "CM-CONV-01",
+  "mutants": [
+    {
+      "name": "sext-to-zext",
+      "kind": "ir",
+      "case": "cast_tiny_int",
+      "find": "sext i8",
+      "replace": "zext i8",
+      "why": "符号付きの値の拡張をゼロ拡張に取り違える"
+    }
+  ]
+}

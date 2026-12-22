@@ -1,0 +1,13 @@
+{
+  "item": "CM-CONV-03",
+  "mutants": [
+    {
+      "name": "bool-inverted",
+      "kind": "ir",
+      "case": "cast_int_bool",
+      "find": "icmp ne i32",
+      "replace": "icmp eq i32",
+      "why": "as bool の真偽を逆にする"
+    }
+  ]
+}

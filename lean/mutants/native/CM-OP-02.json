@@ -1,0 +1,37 @@
+{
+  "item": "CM-OP-02",
+  "mutants": [
+    {
+      "name": "no-divzero-check",
+      "kind": "ir",
+      "case": "div_int",
+      "find": "br i1 %divzero.check, label %divzero.fail, label %divzero.cont",
+      "replace": "br label %divzero.cont",
+      "why": "ゼロ除算の検査を消す"
+    },
+    {
+      "name": "no-intmin-guard",
+      "kind": "ir",
+      "case": "div_long",
+      "find": "select i1 %divovf.check, i64 1,",
+      "replace": "select i1 false, i64 1,",
+      "why": "最小値を -1 で割る場合の回避を消す"
+    },
+    {
+      "name": "srem-to-urem",
+      "kind": "ir",
+      "case": "mod_short",
+      "find": "srem i16",
+      "replace": "urem i16",
+      "why": "負の数の余りを符号なしで求める"
+    },
+    {
+      "name": "div-to-mod",
+      "kind": "source",
+      "case": "div_uint",
+      "find": "return a / b;",
+      "replace": "return a % b;",
+      "why": "除算を余りに取り違える（実行の照合で検出する）"
+    }
+  ]
+}

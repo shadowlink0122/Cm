@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-04",
+  "mutants": [
+    {
+      "name": "ashr-to-lshr",
+      "kind": "ir",
+      "case": "shr_int",
+      "find": "ashr i32",
+      "replace": "lshr i32",
+      "why": "符号付きの右シフトを論理シフトに取り違える"
+    },
+    {
+      "name": "no-shift-mask",
+      "kind": "ir",
+      "case": "shl_long",
+      "find": "%shl_amt = and i64",
+      "replace": "%shl_amt = or i64",
+      "why": "シフト量を型の幅で割った余りにしない"
+    }
+  ]
+}

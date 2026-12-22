@@ -1,4 +1,6 @@
-import CmVerify.Gen.Case
+import CmVerify.Item
+import CmVerify.Gen.Basic
+import CmVerify.Spec.Int
 import CmVerify.Target.Llvm.Translate
 
 /-!
@@ -13,6 +15,8 @@ import CmVerify.Target.Llvm.Translate
 4. それ以外のときは何も出力せず、値を規定する場合は、戻り値がCmの意味論の値に等しい
 
 証明は両方の定義を展開し、条件で場合を分けてから `bv_decide` に渡す。
+展開の後に、`if` の条件を判定するインスタンスの中も展開する（`dsimp +instances`）。
+これをしないと、インスタンスの中に展開の前の式が残り、`bv_decide` がその `if` を扱えずに、見かけだけの反例を出すことがある。
 `bv_decide` はSATソルバの出したLRATの証明をLeanのカーネルで確かめる。
 -/
 
@@ -25,7 +29,9 @@ def panicCode : Nat := 1
 
 /-- 1つの定理 -/
 structure Thm where
-  op : Op
+  /-- 検証項目の番号 -/
+  item : String
+  case : ProofCase
   opt : Nat
   /-- 名前空間（ファイルの中で一意） -/
   ns : String
@@ -33,10 +39,10 @@ structure Thm where
   deriving Inhabited
 
 /-- 定理の本文 -/
-def theoremText (ns : String) (op : Op) (r : Translate.Result) (timeout : Nat) : String :=
-  let binders := " ".intercalate (op.binders.map fun (n, t) => s!"({n} : {t})")
-  let args := " ".intercalate op.irArgs
-  let (panic, unspec, val) := op.specTerms
+def theoremText (ns : String) (c : ProofCase) (r : Translate.Result) (timeout : Nat) : String :=
+  let binders := " ".intercalate (c.binders.map fun (n, t) => s!"({n} : {t})")
+  let args := " ".intercalate c.irArgs
+  let (panic, unspec, val) := (c.panic, c.unspec, c.val)
   let pid := r.outId [Spec.divZeroMsg]
   s!"namespace {ns}
 
@@ -48,6 +54,7 @@ theorem correct {binders} :
     ({panic} = false → printed {args} = 0#8 ∧
       ({unspec} = false → ret {args} = {val})) := by
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
+  try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
   all_goals bv_decide (config := \{ acNf := true, timeout := {timeout} })
 
@@ -56,12 +63,13 @@ end {ns}
 #print axioms {ns}.correct
 "
 
-/-- ファイルの先頭 -/
-def header : String :=
-  "-- cmverify が生成した定理（手で直さない）
+/-- ファイルの先頭（`imports` は、定理が使う追加のモジュール） -/
+def header (imports : List String) : String :=
+  let extra := "".intercalate (imports.map (s!"import {·}\n"))
+  s!"-- cmverify が生成した定理（手で直さない）
 import CmVerify.Spec.Int
 import CmVerify.Target.Llvm.Sem
-import Std.Tactic.BVDecide
+{extra}import Std.Tactic.BVDecide
 
 set_option linter.unusedVariables false
 set_option maxHeartbeats 4000000
@@ -71,7 +79,13 @@ open CmVerify
 
 /-- 複数の定理を1つのファイルにまとめる -/
 def assemble (thms : List Thm) : String :=
-  header ++ "\n" ++ "\n".intercalate (thms.map (·.text))
+  header (dedup (thms.flatMap (·.case.imports))) ++ "\n" ++ "\n".intercalate (thms.map (·.text))
+
+/-- 証明に使うIRを作るためのプログラム（全ての関数を1回ずつ呼ぶ） -/
+def proofModule (cases : List ProofCase) : String :=
+  "\n".intercalate (
+    [banner, "import std::io::println;", ""] ++ dedup (cases.flatMap (·.decls)) ++
+    ["", "int main() {"] ++ cases.map (s!"    {·.call}") ++ ["    return 0;", "}", ""])
 
 /-- ファイルの中で、それぞれの定理が始まる行と終わる行（1始まり）を探す -/
 def ranges (text : String) (thms : List Thm) : List (Thm × Nat × Nat) :=
