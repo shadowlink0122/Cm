@@ -1379,6 +1379,17 @@ if(BUILD_TESTING)
         target_link_libraries(mir_printer_test gtest_main)
         gtest_discover_tests(mir_printer_test PROPERTIES LABELS "unit")
 
+        # Unit tests - MIRのノードの既定の初期化（文と終端命令の位置が空になること）
+        add_executable(mir_nodes_test
+            tests/unit/mir/nodes_test.cpp
+            src/internal/mir/nodes.cpp
+            ${CM_AST_SOURCES}
+        )
+        set_target_properties(mir_nodes_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${TEST_RUNTIME_OUTPUT_DIRECTORY})
+        target_include_directories(mir_nodes_test BEFORE PRIVATE ${GTEST_INCLUDE_DIR} ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(mir_nodes_test gtest_main)
+        gtest_discover_tests(mir_nodes_test PROPERTIES LABELS "unit")
+
         # Integration tests - MIR Interpreter (disabled until MirBuilder is implemented)
         # add_executable(mir_interpreter_test
         #     tests/regression/mir_interpreter_test.cpp
