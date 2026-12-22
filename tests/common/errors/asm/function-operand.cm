@@ -1,0 +1,8 @@
+// __asm__ のオペランドには関数名を書けない
+void helper() {
+}
+
+int main() {
+    __asm__("nop ${r:helper}");
+    return 0;
+}

@@ -116,6 +116,14 @@ void MirLowering::emit_global_initializer(LoweringContext& ctx, const MirGlobalV
     if (!gv.type || !gv.init_expr) {
         return;
     }
+    // 初期化関数は1回だけ実行されるため、初期化子の中の値からインターフェースへの変換は、ヒープの無い出力先で静的領域へ複製する
+    const bool saved_global_initializer = ctx.in_global_initializer;
+    ctx.in_global_initializer = true;
+    emit_global_initializer_body(ctx, gv);
+    ctx.in_global_initializer = saved_global_initializer;
+}
+
+void MirLowering::emit_global_initializer_body(LoweringContext& ctx, const MirGlobalVar& gv) {
     auto gtype = resolve_typedef(gv.type);
     auto gid_opt = ctx.resolve_variable(gv.name);
     if (!gid_opt) {

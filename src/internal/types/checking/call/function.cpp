@@ -3,13 +3,13 @@
 // ============================================================
 
 #include "internal/base/i18n.hpp"
+#include "internal/base/inlineasm/operand.hpp"
 #include "internal/types/type_checker.hpp"
 
 #include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <regex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -116,15 +116,75 @@ ast::TypePtr TypeChecker::infer_call(ast::CallExpr& call) {
                           i18n::msgf(i18n::MsgId::TcArgumentMustStringLiteral, ident->name));
                     return ast::make_error();
                 }
-                // ${制約:変数名} で参照される変数を使用・変更・初期化済みとしてマークする（=r/+r制約はasmが書き込むため、Lintの誤検出を防ぐ）
+                // 命令列の ${制約:変数名} と ${定数名} の名前を検証する。
+                // 解決できない名前は従来HIR・MIRへの変換で黙って捨てられ、後ろのオペランドの番号がずれて別の値を使うコードになっていたため、ここで位置つきで診断する
                 const std::string& asm_text = std::get<std::string>(lit->value);
-                static const std::regex asm_operand_re(R"(\$\{[^:}]*:([A-Za-z_][A-Za-z0-9_]*)\})");
-                for (std::sregex_iterator it(asm_text.begin(), asm_text.end(), asm_operand_re), end;
-                     it != end; ++it) {
-                    const std::string var_name = (*it)[1].str();
-                    scopes_.current().mark_used(var_name);
-                    mark_variable_modified(var_name);
-                    mark_variable_initialized(var_name);
+                // 名前空間の中の非修飾名は修飾名（hw::K 等）へ解決される。HIR・MIRへの変換は命令列に書かれた名前で探すため、解決した名前へ書き換えた命令列を作る
+                std::string resolved_text;
+                size_t resolved_until = 0;
+                bool renamed = false;
+                for (const auto& ph : inlineasm::find_placeholders(asm_text)) {
+                    if (ph.has_constraint && ph.constraint.empty()) {
+                        error(current_span_,
+                              i18n::msgf(i18n::MsgId::TcAsmOperandEmptyConstraint, ph.text));
+                        continue;
+                    }
+                    if (!inlineasm::is_operand_name(ph.name)) {
+                        error(current_span_,
+                              i18n::msgf(i18n::MsgId::TcAsmOperandNotVariableName, ph.text));
+                        continue;
+                    }
+                    ast::IdentExpr probe(ph.name);
+                    auto sym = lookup_var_ident(probe);
+                    if (!sym) {
+                        error(current_span_, i18n::msgf(i18n::MsgId::TcUndefinedVariable, ph.name));
+                        continue;
+                    }
+                    // ラムダの外側の関数で宣言された名前か（グローバルは含まない）。
+                    // レジスタ・メモリのオペランドはキャプチャとして渡る（infer_lambda がキャプチャへ加える）が、即値と ${名前} の埋め込みにはコンパイル時の値が要り、キャプチャでは渡せない
+                    const bool outside_lambda = !lambda_body_scope_levels_.empty() &&
+                                                sym->scope_level > 0 &&
+                                                sym->scope_level < lambda_body_scope_levels_.back();
+                    if (probe.name != ph.name) {
+                        resolved_text += asm_text.substr(resolved_until, ph.begin - resolved_until);
+                        resolved_text += ph.has_constraint
+                                             ? "${" + ph.constraint + ":" + probe.name + "}"
+                                             : "${" + probe.name + "}";
+                        resolved_until = ph.end;
+                        renamed = true;
+                    }
+                    if (!ph.has_constraint) {
+                        // ${定数名} は定数・マクロの値を即値として埋め込む（MIRへの変換で展開する）
+                        if (!sym->is_const || sym->is_function) {
+                            error(current_span_, i18n::msgf(i18n::MsgId::TcAsmConstantNotConstant,
+                                                            ph.name, ph.text));
+                            continue;
+                        }
+                        scopes_.current().mark_used(probe.name);
+                        if (outside_lambda) {
+                            error(current_span_,
+                                  i18n::msgf(i18n::MsgId::TcAsmImmediateOutsideLambda, ph.name,
+                                             ph.text));
+                        }
+                        continue;
+                    }
+                    if (sym->is_function) {
+                        error(current_span_,
+                              i18n::msgf(i18n::MsgId::TcAsmOperandNotVariable, ph.name, ph.text));
+                        continue;
+                    }
+                    if (outside_lambda && inlineasm::constraint_accepts_immediate(ph.constraint)) {
+                        error(current_span_, i18n::msgf(i18n::MsgId::TcAsmImmediateOutsideLambda,
+                                                        ph.name, ph.text));
+                    }
+                    // オペランドの変数を使用・変更・初期化済みとしてマークする（=r/+r制約はasmが書き込むため、Lintの誤検出を防ぐ）
+                    scopes_.current().mark_used(probe.name);
+                    mark_variable_modified(probe.name);
+                    mark_variable_initialized(probe.name);
+                }
+                if (renamed) {
+                    resolved_text += asm_text.substr(resolved_until);
+                    lit->value = std::move(resolved_text);
                 }
             } else {
                 error(current_span_,

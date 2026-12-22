@@ -1,0 +1,14 @@
+// ラムダの中の __asm__ のレジスタのオペランドに書いた外側の関数の変数は、識別子と同じくキャプチャとしてラムダへ渡る
+long g_base = 40;
+
+int main() {
+    long outer = 41;
+    long*(long) read_outer = (long a) => {
+        long r = 0;
+        long local = a + 1;
+        const long INNER_K = 3;
+        __asm__("nop ${=r:r} ${r:outer} ${r:a} ${r:local} ${r:g_base} ${i:INNER_K}");
+        return r;
+    };
+    return read_outer(1) as int;
+}

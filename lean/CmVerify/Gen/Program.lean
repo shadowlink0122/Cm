@@ -107,26 +107,23 @@ def Op.execCases (op : Op) (level : Level) (seed : Nat) : List ExecCase :=
   (if normal.isEmpty then [] else [opCase op.fname op normal]) ++
   panic.map fun args => opCase s!"{op.fname}/zero" op [args]
 
-/-- 16進の1桁の値 -/
-def hexDigit (c : Char) : Option Nat :=
-  if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat)
-  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
-  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
-  else none
-
-/-- 反例の割り当て（`x0 = 0x1f#8`、`b0 = true` の形）を、関数の引数の値にする -/
+/-- 反例の割り当て（`x0 = 31#8`、`b0 = true` の形）を、関数の引数の値にする -/
 def counterArgs (op : Op) (assign : List (String × String)) : Option (List Val) :=
   op.params.zipIdx.mapM fun (t, i) =>
     match t with
     | .bool =>
       (assign.lookup s!"b{i}").bind fun v =>
         if v == "true" then some (Val.mk' .bool 1) else if v == "false" then some (Val.mk' .bool 0) else none
-    | _ =>
-      (assign.lookup s!"x{i}").bind fun v =>
-        let hex := (v.splitOn "#").headD v
-        let digits := if hex.startsWith "0x" then (hex.toList.drop 2) else hex.toList
-        (digits.mapM hexDigit).map fun ds =>
-          ofBits t (BitVec.ofNat t.width (ds.foldl (fun acc d => acc * 16 + d) 0))
+    | _ => (counterNat assign s!"x{i}").map fun n => ofBits t (BitVec.ofNat t.width n)
+
+-- 反例の値は、型の範囲に収めた数として読む（`128#8` は `tiny` では `-128`、`utiny` では `128`）
+#guard counterArgs (.bin .add .tiny) [("x0", "128#8"), ("x1", "100#8")] ==
+  some [Val.mk' (.int .tiny) (-128), Val.mk' (.int .tiny) 100]
+#guard counterArgs (.cmp .lt .utiny) [("x0", "128#8"), ("x1", "0x10#8")] ==
+  some [Val.mk' (.int .utiny) 128, Val.mk' (.int .utiny) 16]
+#guard counterArgs (.cmpBool false) [("b0", "true"), ("b1", "false")] ==
+  some [Val.mk' .bool 1, Val.mk' .bool 0]
+#guard counterArgs (.bin .add .int) [("x0", "7#32")] == none
 
 /-- 全ての入力についての証明の対象にする -/
 def Op.proofCase (op : Op) : ProofCase :=

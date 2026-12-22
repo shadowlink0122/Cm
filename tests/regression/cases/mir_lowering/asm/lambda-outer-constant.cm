@@ -1,0 +1,36 @@
+// ラムダの中の __asm__ は、外側の関数の定数を即値・埋め込みに使えず、外側の関数の変数へ書き込めない（キャプチャは値の複製で、コンパイル時の値も持たない）
+// 本体の式でも読むグローバル変数は値キャプチャになるため、書き込みは同じくエラーになる（命令列だけで使うグローバル変数は直接書き込める）
+long g_read = 7;
+long g_asm_only = 7;
+
+int main() {
+    long outer = 41;
+    const long OUTER_K = 2;
+    long*() imm_outer = () => {
+        long r = 0;
+        __asm__("nop ${=r:r} ${i:OUTER_K}");
+        return r;
+    };
+    long*() embed_outer = () => {
+        long r = 0;
+        __asm__("nop ${=r:r} ${OUTER_K}");
+        return r;
+    };
+    long*() write_outer = () => {
+        __asm__("nop ${=r:outer}");
+        return 0;
+    };
+    long*() write_read_global = () => {
+        __asm__("nop ${=r:g_read}");
+        return g_read;
+    };
+    long*() update_read_global = () => {
+        __asm__("nop ${+r:g_read}");
+        return g_read;
+    };
+    long*() write_asm_only_global = () => {
+        __asm__("nop ${=r:g_asm_only}");
+        return 0;
+    };
+    return (imm_outer() + embed_outer() + write_outer() + write_read_global() + update_read_global() + write_asm_only_global()) as int;
+}

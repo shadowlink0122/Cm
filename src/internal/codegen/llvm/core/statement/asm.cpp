@@ -2,6 +2,8 @@
 /// @brief MIRインラインアセンブリ文 → LLVM IR 変換（convertStatementのAsmケースを分離）
 
 #include "internal/base/debug/codegen.hpp"
+#include "internal/base/i18n.hpp"
+#include "internal/base/inlineasm/scan.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 
@@ -17,7 +19,6 @@
 #endif
 #include <map>
 #include <queue>
-#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -37,6 +38,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
     // 使用されるため、一律リマップは意図しない動作を引き起こす
     // ABI引数を参照する場合は ${r:varname} 構文を使用すること
     std::string asmCodeRemapped = asmData.code;
+    const auto asmTarget = inlineasm::target_from_triple(module->getTargetTriple());
 
     if (asmData.operands.empty()) {
         // オペランドなし: シンプルなasm
@@ -45,6 +47,9 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
         // must { __asm__("hlt"); } がループから脱出する問題を防止
         // LLVMがASM周辺の制御フローを不正に最適化しないようにする
         std::string constraints = "~{memory},~{dirflag},~{fpsr},~{flags}";
+        // 直書きの汎用レジスタ（%r8d・%sil・x9・w10 等の別名を含む）もクロバーにする。
+        // 従来はオペランドがある場合だけ検出しており、オペランドの無い __asm__ が書き換えたレジスタに生きている値が置かれたままになって黙って壊れていた
+        inlineasm::append_clobber_constraints(constraints, asmCodeRemapped, asmTarget);
         auto* inlineAsm = llvm::InlineAsm::get(asmFuncTy, asmCodeRemapped, constraints,
                                                true  // hasSideEffects: 常にtrue
         );
@@ -80,9 +85,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
 
         // AArch64ターゲット判定とオペランド型記録
         // LLVMのAArch64バックエンドがi32に対してxレジスタを割り当てる場合があるため、:w修飾子を付与して32bitレジスタ(w)を強制する
-        std::string asmTriple = module->getTargetTriple();
-        bool isAArch64Target = (asmTriple.find("aarch64") != std::string::npos ||
-                                asmTriple.find("arm64") != std::string::npos);
+        bool isAArch64Target = (asmTarget.arch == inlineasm::Arch::AArch64);
         std::map<size_t, llvm::Type*> operandElemTypes;  // オペランドindex→LLVM型
         std::map<size_t, bool> operandIsMemory;          // メモリ制約かどうか
 
@@ -107,6 +110,28 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
         std::vector<llvm::Value*> pureInputValues;
         std::vector<llvm::Type*> pureInputTypes;
 
+        // プリミティブ型へのimplのメソッドの self の値の型（該当しなければ nullptr）。
+        // self は言語の上ではプリミティブ型の値（`self + 1` は値の演算で、`*self` はエラー）だが、MIRでは値の在りかを指すポインタ（`*long` 等）として渡される。
+        // ポインタ型の変数としてアドレスを渡すと、利用者の書いた値でなくアドレスが命令列へ渡るため、指す先を変数の置き場所として扱う
+        auto primitiveSelfValueType = [&](mir::LocalId id) -> hir::TypePtr {
+            if (!currentMIRFunction || currentMIRFunction->arg_locals.empty() ||
+                currentMIRFunction->arg_locals[0] != id ||
+                id >= currentMIRFunction->locals.size()) {
+                return nullptr;
+            }
+            const auto& info = currentMIRFunction->locals[id];
+            if (info.name != "self" || !info.type || info.type->kind != hir::TypeKind::Pointer ||
+                !info.type->element_type) {
+                return nullptr;
+            }
+            const auto& elem = info.type->element_type;
+            const bool primitive = elem->is_numeric() || elem->kind == hir::TypeKind::Bool ||
+                                   elem->kind == hir::TypeKind::Char;
+            return primitive ? elem : nullptr;
+        };
+        // 指す先を置き場所として扱う self。書き込んだ後も locals の対応（値の在りかを指すポインタ）を保つため、allocatedLocals へ加えない
+        std::unordered_set<mir::LocalId> primitiveSelfLocals;
+
         for (size_t i = 0; i < asmData.operands.size(); ++i) {
             auto& operand = asmData.operands[i];
 
@@ -128,12 +153,46 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                 localPtr = locals[operand.local_id];
             }
 
-            if (!localPtr)
-                continue;
+            // オペランドを飛ばすと、命令列の $N と制約の並びがずれて別の値を使うコードになるため、生成を止める
+            if (!localPtr) {
+                std::string varName = "_" + std::to_string(operand.local_id);
+                if (currentMIRFunction && operand.local_id < currentMIRFunction->locals.size()) {
+                    varName = currentMIRFunction->locals[operand.local_id].name;
+                }
+                throw CodegenSourceError(
+                    i18n::msgf(i18n::MsgId::MirAsmOperandUnresolved,
+                               "${" + operand.constraint + ":" + varName + "}"));
+            }
+
+            // 変数の置き場所（alloca・グローバル変数・static変数）か。
+            // 置き場所を持たない変数（スタックへ写していない引数等）はLLVMの値そのものを持つ。
+            // 従来はLLVMの型がポインタかどうかで判定しており、ポインタ型の引数の値（アドレス）を置き場所と取り違えて指す先を読んでいた。
+            // 関数値を代入したローカル変数は、allocatedLocals に残ったまま locals が関数そのもの（llvm::Function）に置き換わるため、関数のアドレスを置き場所とみなして機械語を読まないよう除く。
+            // 同じく locals がポインタでない値に置き換わったローカル変数も、置き場所として読み込まない
+            // プリミティブ型へのimplのメソッドの self は、指す先（値の在りか）を置き場所とする
+            const hir::TypePtr primitiveSelfType = primitiveSelfValueType(operand.local_id);
+            if (primitiveSelfType) {
+                primitiveSelfLocals.insert(operand.local_id);
+                if (auto* spill = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
+                    // 仮引数を退避したallocaは、値の在りかのアドレスを持つ
+                    localPtr =
+                        builder->CreateLoad(spill->getAllocatedType(), spill, "asm_prim_self");
+                }
+            }
+            const bool isStorage =
+                primitiveSelfType != nullptr ||
+                (!llvm::isa<llvm::Function>(localPtr) && localPtr->getType()->isPointerTy() &&
+                 (allocatedLocals.count(operand.local_id) > 0 ||
+                  llvm::isa<llvm::AllocaInst>(localPtr) ||
+                  llvm::isa<llvm::GlobalVariable>(localPtr)));
 
             // ローカル変数の実際の型を取得
             llvm::Type* elemType = ctx.getI32Type();  // デフォルトint型
-            if (auto* allocaInst = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
+            if (primitiveSelfType) {
+                if (auto* selfValueType = convertType(primitiveSelfType)) {
+                    elemType = selfValueType;
+                }
+            } else if (auto* allocaInst = llvm::dyn_cast<llvm::AllocaInst>(localPtr)) {
                 // allocaから実際の型を取得
                 elemType = allocaInst->getAllocatedType();
             } else if (currentMIRFunction && operand.local_id < currentMIRFunction->locals.size()) {
@@ -153,10 +212,9 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
             bool isPureInput = operand.constraint[0] != '=' && operand.constraint[0] != '+';
             bool isTiedInput = operand.constraint[0] == '+';
 
-            // ローカル変数から値をロード
+            // ローカル変数から値をロード（置き場所を持たない変数は値をそのまま使う）
             auto loadValue = [&]() -> llvm::Value* {
-                if (llvm::isa<llvm::PointerType>(localPtr->getType()) ||
-                    llvm::isa<llvm::AllocaInst>(localPtr)) {
+                if (isStorage) {
                     auto* loadInst = builder->CreateLoad(elemType, localPtr);
                     if (auto* li = llvm::dyn_cast<llvm::LoadInst>(loadInst)) {
                         li->setVolatile(true);
@@ -164,6 +222,19 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     return loadInst;
                 }
                 return localPtr;
+            };
+            // メモリ制約（m・+m）へ渡す置き場所のアドレス。置き場所を持たない変数は一時領域へ写して渡す。
+            // 一時領域は関数のエントリブロックに置く（ループ内の __asm__ でスタックが伸び続けないようにする）
+            auto storageAddress = [&]() -> llvm::Value* {
+                if (isStorage) {
+                    return localPtr;
+                }
+                llvm::Function* curFn = builder->GetInsertBlock()->getParent();
+                llvm::IRBuilder<> entryBuilder(&curFn->getEntryBlock(),
+                                               curFn->getEntryBlock().begin());
+                auto* tmp = entryBuilder.CreateAlloca(elemType, nullptr, "asm_mem_in");
+                builder->CreateStore(localPtr, tmp);
+                return tmp;
             };
 
             if (isTiedInput) {
@@ -174,8 +245,9 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     // tiedInputValues内でのインデックスを記録（後でelementtype追加用）
                     memTiedInputIndices.push_back(tiedInputValues.size());
                     memTiedInputTypes.push_back(elemType);  // 要素型を記録
-                    tiedInputValues.push_back(localPtr);
-                    tiedInputTypes.push_back(localPtr->getType());
+                    auto* addr = storageAddress();
+                    tiedInputValues.push_back(addr);
+                    tiedInputTypes.push_back(addr->getType());
                 } else {
                     // +r: 値をロードして渡す
                     auto* val = loadValue();
@@ -195,8 +267,9 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     // pureInputValues内でのインデックスを記録（後でelementtype追加用）
                     memInputIndices.push_back(pureInputValues.size());
                     memInputTypes.push_back(elemType);  // 要素型を記録
-                    pureInputValues.push_back(localPtr);
-                    pureInputTypes.push_back(localPtr->getType());
+                    auto* addr = storageAddress();
+                    pureInputValues.push_back(addr);
+                    pureInputTypes.push_back(addr->getType());
                 } else if (isImmediateConstraint) {
                     // i,n制約: 即値（値をロードして渡す、LLVMが定数最適化）
                     auto* val = loadValue();
@@ -225,7 +298,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     // =m 制約: メモリ出力
                     // LLVMではメモリ出力はポインタを入力として渡す（void型）
                     // 出力オペランドの場合、ストア可能なポインタが必要
-                    if (!llvm::isa<llvm::AllocaInst>(localPtr) &&
+                    if (!primitiveSelfType && !llvm::isa<llvm::AllocaInst>(localPtr) &&
                         !llvm::isa<llvm::GlobalVariable>(localPtr) &&
                         !llvm::isa<llvm::GetElementPtrInst>(localPtr)) {
                         auto* alloca = builder->CreateAlloca(elemType, nullptr, "asm_mem_out");
@@ -244,7 +317,7 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     }
                 } else {
                     // =r 制約: レジスタ出力（従来通り）
-                    if (!llvm::isa<llvm::AllocaInst>(localPtr) &&
+                    if (!primitiveSelfType && !llvm::isa<llvm::AllocaInst>(localPtr) &&
                         !llvm::isa<llvm::GlobalVariable>(localPtr) &&
                         !llvm::isa<llvm::GetElementPtrInst>(localPtr)) {
                         auto* alloca = builder->CreateAlloca(elemType, nullptr, "asm_out_tmp");
@@ -435,93 +508,10 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
         }
 
         // ハードコードレジスタの自動クロバー検出
-        // ASMコード内の %reg パターンを検出し、入出力オペランドでないものを
-        // 自動的にクロバーとして追加する（LLVMのインライン展開時にレジスタの値が不正に再利用されることを防止）
-        {
-            // x86-64のレジスタ名一覧（LLVM形式）
-            // 64bit → LLVM名のマッピング
-            static const std::vector<std::pair<std::string, std::string>> regPatterns = {
-                // 64ビットレジスタ
-                {"%rax", "rax"},
-                {"%rbx", "rbx"},
-                {"%rcx", "rcx"},
-                {"%rdx", "rdx"},
-                {"%rsi", "rsi"},
-                {"%rdi", "rdi"},
-                {"%rbp", "rbp"},
-                {"%r8", "r8"},
-                {"%r9", "r9"},
-                {"%r10", "r10"},
-                {"%r11", "r11"},
-                {"%r12", "r12"},
-                {"%r13", "r13"},
-                {"%r14", "r14"},
-                {"%r15", "r15"},
-                // 32ビットレジスタ（対応する64ビットをクロバー）
-                {"%eax", "rax"},
-                {"%ebx", "rbx"},
-                {"%ecx", "rcx"},
-                {"%edx", "rdx"},
-                {"%esi", "rsi"},
-                {"%edi", "rdi"},
-                // 16ビットレジスタ
-                {"%ax", "rax"},
-                {"%bx", "rbx"},
-                {"%cx", "rcx"},
-                {"%dx", "rdx"},
-                // 8ビットレジスタ
-                {"%al", "rax"},
-                {"%bl", "rbx"},
-                {"%cl", "rcx"},
-                {"%dl", "rdx"},
-                {"%ah", "rax"},
-                {"%bh", "rbx"},
-                {"%ch", "rcx"},
-                {"%dh", "rdx"},
-            };
-
-            std::set<std::string> detectedClobbers;
-            std::string asmCode = asmCodeRemapped;
-
-            for (const auto& [pattern, llvmName] : regPatterns) {
-                size_t searchPos = 0;
-                while ((searchPos = asmCode.find(pattern, searchPos)) != std::string::npos) {
-                    // レジスタ名の直後が英数字やアンダースコアでないことを確認（%r12の検出で%r12bを誤検出しないように）
-                    size_t afterPos = searchPos + pattern.size();
-                    bool isFullMatch = true;
-                    if (afterPos < asmCode.size()) {
-                        char nextChar = asmCode[afterPos];
-                        // %r8, %r9等の短いパターンと%r8d等の区別
-                        if (std::isalnum(nextChar) || nextChar == '_') {
-                            // ただし%eax等→%eaxl等は普通ないので、32bit以上のパターンは次の文字がレジスタ拡張子でなければOK
-                            if (pattern.size() >= 4) {
-                                // %rax, %eax等: 後ろの文字は通常ない
-                                isFullMatch = false;
-                            } else {
-                                // %r8, %al等: %r8d のような拡張をチェック
-                                isFullMatch = false;
-                            }
-                        }
-                    }
-                    if (isFullMatch) {
-                        detectedClobbers.insert(llvmName);
-                    }
-                    searchPos += pattern.size();
-                }
-            }
-
-            // オペランドとして使用されているレジスタは除外しない（LLVMは入出力オペランドと重複するクロバーを自動的に無視する）
-            // 既に追加済みのクロバーとの重複チェック
-            for (const auto& reg : detectedClobbers) {
-                std::string clobStr = "~{" + reg + "}";
-                if (llvmConstraints.find(clobStr) == std::string::npos) {
-                    if (!llvmConstraints.empty()) {
-                        llvmConstraints += ",";
-                    }
-                    llvmConstraints += clobStr;
-                }
-            }
-        }
+        // ASMコード内に直書きされた汎用レジスタを検出し、自動的にクロバーとして追加する（LLVMのインライン展開時にレジスタの値が不正に再利用されることを防止）。
+        // %r8d・%sil・%ax 等の別名は64bitの名前へ、AArch64 の w0 等は x0 等へ対応づける（検出の規則は internal/base/inlineasm/scan.hpp）。
+        // オペランドとして使用されているレジスタは除外しない（LLVMはクロバーと重なるレジスタをオペランドへ割り当てない）
+        inlineasm::append_clobber_constraints(llvmConstraints, asmCodeRemapped, asmTarget);
 
         // asmコード内のオペランド番号を更新
         // 2段階方式: まず一時プレースホルダーに置換、次に最終番号に置換
@@ -619,8 +609,10 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                 if (llvm::isa<llvm::PointerType>(outputPtr->getType())) {
                     auto* storeInst = builder->CreateStore(outputValue, outputPtr);
                     storeInst->setVolatile(true);
-                    // allocatedLocalsに追加してvolatile loadを強制
-                    allocatedLocals.insert(local_id);
+                    // allocatedLocalsに追加してvolatile loadを強制（指す先へ格納した self は対応を変えない）
+                    if (primitiveSelfLocals.count(local_id) == 0) {
+                        allocatedLocals.insert(local_id);
+                    }
                 } else {
                     // 直接SSA値として格納（fallback）
                     locals[local_id] = outputValue;
@@ -665,9 +657,11 @@ void MIRToLLVM::convertAsmStatement(const mir::MirStatement::AsmData& asmData) {
                     callInst->addParamAttr(argIdx, elemTypeAttr);
                 }
 
-                // メモリ出力のローカル変数をallocatedLocalsに追加
+                // メモリ出力のローカル変数をallocatedLocalsに追加（指す先へ書き込む self は対応を変えない）
                 for (const auto& local_id : memOutputLocalIds) {
-                    allocatedLocals.insert(local_id);
+                    if (primitiveSelfLocals.count(local_id) == 0) {
+                        allocatedLocals.insert(local_id);
+                    }
                 }
             }
 

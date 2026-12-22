@@ -1,0 +1,30 @@
+// インターフェース型を型引数にしたジェネリックな列挙型の値を返す（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+enum Maybe<T> {
+    None,
+    Some(T)
+}
+
+Maybe<Shape> make(long n) {
+    Sq q = Sq{s: n};
+    Shape sh = q;
+    return Maybe::Some(sh);  // <- 検出位置
+}
+
+int main() {
+    Maybe<Shape> m = make(7);
+    match (m) {
+        Maybe::Some(x) => { return x.area() as int; }
+        Maybe::None => { return 0; }
+    }
+    return 0;
+}

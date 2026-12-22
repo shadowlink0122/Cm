@@ -1,0 +1,24 @@
+// 引数のポインタに添字を付けて、関数の中で変換した値を指す先の要素へ格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_h = Holder{sh: Sq{s: 1}, k: 0};
+
+void fill(Holder* h, long n) {
+    Sq q = Sq{s: n};
+    h[0].sh = q;  // <- 検出位置
+}
+
+int main() {
+    fill(&g_h, 7);
+    return g_h.sh.area() as int;
+}
