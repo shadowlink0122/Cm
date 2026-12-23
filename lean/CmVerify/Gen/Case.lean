@@ -9,7 +9,7 @@ import CmVerify.Spec.Int
 - 具体的な値での期待値（`Spec` の関数で計算する）
 - 全ての入力についての定理の左辺と右辺（`Proof/Emit.lean` で使う）
 
-検証項目のIDは `docs/design/v0.18.1/lean-verification-items.md` の共通の項目に合わせる。
+検証項目のIDは `docs/design/v0.18.0/lean-verification-items.md` の共通の項目に合わせる。
 -/
 
 namespace CmVerify.Gen

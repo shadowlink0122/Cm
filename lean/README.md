@@ -1,7 +1,7 @@
 # Leanによるバックエンドの検証
 
 `cm` が実際に出した出力が、Cmの意味論どおりに動くことを確かめる仕組みである。
-設計は [Leanによるバックエンドの検証](../docs/design/v0.18.1/lean-backend-verification.md)、nativeの実装は [nativeバックエンドの検証の実装](../docs/design/v0.18.1/lean-native.md) にある。
+設計は [Leanによるバックエンドの検証](../docs/design/v0.18.0/lean-backend-verification.md)、nativeの実装は [nativeバックエンドの検証の実装](../docs/design/v0.18.0/lean-native.md) にある。
 対象はnativeバックエンドで、検証項目を1つずつ足していく形にしている。
 検証項目の全て（実装していないものを含む）と結果は、`make verify-native` の報告に出る。
 
@@ -93,7 +93,7 @@ CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、Lin
 
 ## 検証項目の足し方
 
-検証項目の番号と内容は、[検証の項目の一覧](../docs/design/v0.18.1/lean-verification-items.md) で決まっている（`cmverify` はこの文書の表を読む）。
+検証項目の番号と内容は、[検証の項目の一覧](../docs/design/v0.18.0/lean-verification-items.md) で決まっている（`cmverify` はこの文書の表を読む）。
 1つの検証項目は、1つのPRで足す。
 他の項目のPRとどの順番でマージしても衝突しないように、新しいファイルだけを足す。
 
@@ -109,7 +109,7 @@ CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、Lin
 4. `make verify-native ITEM=<検証項目>` で確かめる
    - 不一致が出たら、まず `Spec/` の定義と仕様書を照らし、定義の誤りでなければ `cm` の不具合として扱う
    - `cm` の不具合は、既にあるissueを探し、無ければ起票してから、`known-failures/native/<検証項目>.json` に登録する
-5. 項目の文書を `docs/design/v0.18.1/lean-items/` に置く（対象、仕様書の節、組み合わせ、規定しない動作、既知の失敗、結果）
+5. 項目の文書を `docs/design/v0.18.0/lean-items/` に置く（対象、仕様書の節、組み合わせ、規定しない動作、既知の失敗、結果）
 
 既にある項目に検査を足すときも、新しいファイルを置く。
 

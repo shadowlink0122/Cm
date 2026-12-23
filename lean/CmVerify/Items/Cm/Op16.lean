@@ -11,7 +11,7 @@ import CmVerify.Spec.Constant.Test
 # CM-OP-16: コンパイル時の定数評価と実行時の計算の一致
 
 定数だけで決まる式を、コンパイル時に評価される場所（グローバル変数の初期化子、`const` の初期化子、配列の大きさ）と、実行時に計算する場所に書いて、値が同じになることを確かめる。
-意味論の定義は `CmVerify/Spec/Constant.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-16.md` にある。
+意味論の定義は `CmVerify/Spec/Constant.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-16.md` にある。
 
 - 全ての入力についての証明
   - 同じ式を仮引数で計算する関数（実行時の計算が、全ての引数の値で、意味論の値と同じになる）

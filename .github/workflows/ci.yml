@@ -60,7 +60,7 @@ jobs:
               - 'scripts/**'
               - 'lean/**'
               # Leanによる検証が、検証項目の一覧としてこの文書の表を読む
-              - 'docs/design/v0.18.1/lean-verification-items.md'
+              - 'docs/design/v0.18.0/lean-verification-items.md'
               - '.github/workflows/ci.yml'
             extension:
               - 'vscode-extension/**'
