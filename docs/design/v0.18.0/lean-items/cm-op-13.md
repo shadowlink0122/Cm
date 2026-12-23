@@ -85,7 +85,7 @@
   - 「インターフェース値を含む値（配列、スライス、`Option`など）の`==`・`!=`も同じくエラーです。」
 - `docs/tutorials/ja/basics/variables.md`
   - `ufloat` は32ビットの非負の浮動小数、`udouble` は64ビットの非負の浮動小数である
-- `docs/design/v0.18.1/lean-backend-verification.md` の「先に決める仕様」
+- `docs/design/v0.18.0/lean-backend-verification.md` の「先に決める仕様」
   - 規則がまだ無い動作として、「浮動小数の配列とスライスの `==` でのNaNと `-0.0`（今のLLVM系はバイト列、jsは値で比べる）」が挙がっている
 
 ### 規則

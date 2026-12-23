@@ -4,7 +4,7 @@ import CmVerify.Report.Result
 /-!
 # 検証項目の枠組み
 
-検証項目（`docs/design/v0.18.1/lean-verification-items.md` の1行）ごとに、1つの `Item` を定義する。
+検証項目（`docs/design/v0.18.0/lean-verification-items.md` の1行）ごとに、1つの `Item` を定義する。
 項目は次の3つの方法を、必要なものだけ持つ。
 
 - 全ての入力についての証明（`proof`）: 演算1つだけの関数を `cm` でコンパイルし、出たIRがCmの意味論と一致することを証明する

@@ -14,7 +14,7 @@ import CmVerify.Spec.Variant.Test
 # CM-OP-15: ユニオン、`null`、関数ポインタの `==`、`!=`
 
 ユニオン（`typedef IU = int | string;` の形の型）の値どうし、ユニオンの値と変種の値、ポインタと `null`、関数ポインタどうしの、`==` と `!=` の結果を確かめる。
-意味論の定義は `CmVerify/Spec/Variant.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-15.md` にある。
+意味論の定義は `CmVerify/Spec/Variant.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-15.md` にある。
 
 方法は、実行の照合だけである（ユニオンの比較は、変種ごとの分岐とランタイムの関数の呼び出しになるので、証明の対象にしない）。
 

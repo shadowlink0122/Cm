@@ -7,7 +7,7 @@ import CmVerify.Spec.Logic.Test
 # CM-OP-11: `&&`、`||`、三項演算子の値
 
 `&&`、`||`、三項演算子の式の値を確かめる。
-意味論の定義は `CmVerify/Spec/Logic.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-11.md` にある。
+意味論の定義は `CmVerify/Spec/Logic.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-11.md` にある。
 
 - 全ての入力についての証明
   - 式を1つだけ返す関数（`bool`、整数の8つの型、`char`）

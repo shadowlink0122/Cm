@@ -7,7 +7,7 @@ import CmVerify.Spec.Sequence.Test
 # CM-OP-13: 配列とスライスの `==`、`!=`（要素の型ごと）
 
 固定長の配列どうしと、スライスどうしの `==` と `!=` の結果を、要素の型ごとに確かめる。
-意味論の定義は `CmVerify/Spec/Sequence.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-13.md` にある。
+意味論の定義は `CmVerify/Spec/Sequence.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-13.md` にある。
 
 方法は、実行の照合だけである（比較は、ランタイムの関数の呼び出しになるので、証明の対象にしない）。
 
