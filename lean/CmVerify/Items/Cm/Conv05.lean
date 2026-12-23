@@ -10,7 +10,7 @@ import CmVerify.Spec.Enum.Test
 # CM-CONV-05: enumの値と整数の変換
 
 ペイロードの無いバリアントだけを持つenum（値enum）の、バリアントに割り当てられる値と、整数との変換を確かめる。
-意味論の定義は `CmVerify/Spec/Enum.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-conv-05.md` にある。
+意味論の定義は `CmVerify/Spec/Enum.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-conv-05.md` にある。
 
 - 全ての入力についての証明（`CmVerify/Items/Cm/Conv05/Functions.lean`）
   - enumの値を整数の8つの型へ変換する関数（`as` を書く形と、`int` と `long` へ `as` を書かずに変換する形）
