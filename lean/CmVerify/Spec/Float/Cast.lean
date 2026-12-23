@@ -21,7 +21,7 @@ import CmVerify.Spec.Float
 
 仕様に規則が無い次の動作は、値を規定しない。
 
-- 浮動小数から整数への変換で、NaN、無限大、小数部を切り捨てた値が変換先の型の範囲に収まらない値（`docs/design/v0.18.1/lean-backend-verification.md` の「先に決める仕様」）
+- 浮動小数から整数への変換で、NaN、無限大、小数部を切り捨てた値が変換先の型の範囲に収まらない値（`docs/design/v0.18.0/lean-backend-verification.md` の「先に決める仕様」）
 - `ufloat` と `udouble` へ、負の値を変換した結果（`docs/tutorials/ja/basics/variables.md` は、実行時に負になる値を検査しないと書くだけで、値を定めていない）
 - `ufloat` と `udouble` の値が負のときの、その値からの変換
 - `char` と浮動小数の間の変換（10.8節は、`char` と整数の間の変換だけを定めている）

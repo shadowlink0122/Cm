@@ -15,7 +15,7 @@ import CmVerify.Spec.Equal.Test
 # CM-OP-14: 構造体とenumの `==`、`!=`（派生した実装と利用者定義の実装）
 
 構造体どうしと、enumどうしの `==` と `!=` の結果を確かめる。
-意味論の定義は `CmVerify/Spec/Equal.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-14.md` にある。
+意味論の定義は `CmVerify/Spec/Equal.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-14.md` にある。
 
 方法は、実行の照合だけである（比較は、生成された関数とランタイムの関数の呼び出しになるので、証明の対象にしない）。
 

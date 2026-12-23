@@ -24,7 +24,7 @@ import CmVerify.Spec.Int
   - 組込みの比較がインターフェース値へ到達する値の `==` と `!=` はコンパイルエラーになり、その例に「インターフェース値を要素に持つ配列とスライス」が挙がっている
 - `docs/design/CANONICAL_SPEC.md` の10.8節
   - `char` は符号なし8ビットである
-- `docs/design/v0.18.1/lean-backend-verification.md` の「先に決める仕様」
+- `docs/design/v0.18.0/lean-backend-verification.md` の「先に決める仕様」
   - 規則がまだ無い動作として、「浮動小数の配列とスライスの `==` でのNaNと `-0.0`（今のLLVM系はバイト列、jsは値で比べる）」が挙がっている
 
 規則は次のとおりである。
