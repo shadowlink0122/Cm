@@ -3,7 +3,7 @@ import CmVerify.Str
 /-!
 # 検証項目の一覧
 
-`docs/design/v0.18.1/lean-verification-items.md` の表を読み、バックエンドが対象にする検証項目を並べる。
+`docs/design/v0.18.0/lean-verification-items.md` の表を読み、バックエンドが対象にする検証項目を並べる。
 一覧を文書とLeanの両方に書くとずれるので、文書だけを元にする。
 
 報告には、実装していない項目も含めて全ての項目を出す。
@@ -12,7 +12,7 @@ import CmVerify.Str
 namespace CmVerify.Report.Catalog
 
 /-- 検証項目の一覧の文書（`lean/` から見た場所） -/
-def docPath : System.FilePath := "../docs/design/v0.18.1/lean-verification-items.md"
+def docPath : System.FilePath := "../docs/design/v0.18.0/lean-verification-items.md"
 
 /-- 一覧の1件 -/
 structure Entry where

@@ -5,7 +5,7 @@ import CmVerify.Spec.Text.Test
 # CM-OP-12: 文字列の連結と比較
 
 `string` の `+` による連結の結果と、`==`、`!=`、`<`、`<=`、`>`、`>=` による比較の結果を確かめる。
-意味論の定義は `CmVerify/Spec/Text.lean` にあり、検証項目の説明は `docs/design/v0.18.1/lean-items/cm-op-12.md` にある。
+意味論の定義は `CmVerify/Spec/Text.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-12.md` にある。
 
 確かめる方法は、実行の照合だけである（文字列の演算はランタイムの関数の呼び出しになり、IRを読む部分が対応していないので、証明の対象にしない）。
 
