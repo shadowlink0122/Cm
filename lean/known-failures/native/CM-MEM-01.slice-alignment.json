@@ -1,0 +1,12 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "align_slice_int", "opt": [0, 3], "issue": 1085 },
+    { "case": "align_slice_tiny", "opt": [0, 3], "issue": 1085 },
+    { "case": "align_slice_mixed", "opt": [0, 3], "issue": 1085 },
+    { "case": "size_has_slice_int", "opt": [0, 3], "issue": 1085 },
+    { "case": "size_has_slice_tiny", "opt": [0, 3], "issue": 1085 },
+    { "case": "align_has_slice_int", "opt": [0, 3], "issue": 1085 },
+    { "case": "align_has_slice_tiny", "opt": [0, 3], "issue": 1085 }
+  ]
+}

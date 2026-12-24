@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "consistent_empty_struct", "opt": [0, 3], "issue": 1088 },
+    { "case": "consistent_empty_field", "opt": [0, 3], "issue": 1088 }
+  ]
+}

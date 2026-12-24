@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "generic_align_tiny", "opt": [0, 3], "issue": 491 },
+    { "case": "generic_align_int", "opt": [0, 3], "issue": 491 }
+  ]
+}
