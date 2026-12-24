@@ -1,0 +1,9 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "global_init_int_double_lit", "opt": [0, 3], "issue": 467},
+    {"case": "global_init_long_float_lit", "opt": [0, 3], "issue": 467},
+    {"case": "global_init_double_int_lit", "opt": [0, 3], "issue": 467},
+    {"case": "global_init_double_uint_lit", "opt": [0, 3], "issue": 467}
+  ]
+}
