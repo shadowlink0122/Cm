@@ -1,0 +1,117 @@
+{
+  "item": "CM-OP-16",
+  "mutants": [
+    {
+      "name": "runtime-signed-division-as-unsigned",
+      "kind": "ir",
+      "case": "fn_divmod_int_0",
+      "find": "sdiv i32",
+      "replace": "udiv i32",
+      "why": "仮引数で計算する `int` の割り算が、符号なしの割り算になる（定数の式の値と、実行時の計算が食い違う）"
+    },
+    {
+      "name": "runtime-logical-shift-as-arithmetic",
+      "kind": "ir",
+      "case": "fn_shift_uint_9",
+      "find": "lshr i32",
+      "replace": "ashr i32",
+      "why": "仮引数で計算する `uint` の右シフトが、符号ビットを埋める算術シフトになる"
+    },
+    {
+      "name": "widening-sign-extension-lost",
+      "kind": "ir",
+      "case": "fn_store_int_10",
+      "find": "sext i32",
+      "replace": "zext i32",
+      "why": "`int` の値を `long` の型へ入れるときの符号拡張が、ゼロ拡張になる"
+    },
+    {
+      "name": "constant-function-wrong-value",
+      "kind": "ir",
+      "case": "lit_nest_int_0",
+      "find": "i32 3",
+      "replace": "i32 4",
+      "why": "定数だけの式 `((1000 + 234) * 3) - 702` を返す関数の値が変わる（`-O3` では畳み込んだ結果の `3000` が `4000` に、`-O0` では式の中の `3` が `4` になる）"
+    },
+    {
+      "name": "global-const-subtraction-as-addition",
+      "kind": "source",
+      "case": "gconst_arith_int",
+      "find": "const int gconst_arith_int_5 = K_int_m2147483647 - K_int_1;",
+      "replace": "const int gconst_arith_int_5 = K_int_m2147483647 + K_int_1;",
+      "why": "グローバルの `const` の初期化子の `-` が、`+` として計算される"
+    },
+    {
+      "name": "global-unsigned-division-as-signed",
+      "kind": "source",
+      "case": "gvar_divmod_uint_top",
+      "find": "uint gvar_divmod_uint_top_1 = K_uint_4294967295 / K_uint_2;",
+      "replace": "uint gvar_divmod_uint_top_1 = ((K_uint_4294967295 as int) / (K_uint_2 as int)) as uint;",
+      "why": "グローバル変数の初期化子の `uint` の割り算が、符号つきの割り算として計算される"
+    },
+    {
+      "name": "global-element-shift-amount-not-masked",
+      "kind": "source",
+      "case": "gelem_shift_uint",
+      "find": "uint[2] gelem_shift_uint_3 = [(K_uint_1 << K_uint_32), (K_uint_1 << K_uint_32)];",
+      "replace": "uint[2] gelem_shift_uint_3 = [K_uint_0, K_uint_0];",
+      "why": "グローバル変数の配列の要素の初期化子で、シフト量を型の幅で割った余りにしない（`uint` の `1 << 32` が `1` でなく `0` になる）"
+    },
+    {
+      "name": "global-field-sign-extension-lost",
+      "kind": "source",
+      "case": "gfield_cast_int",
+      "find": "v: (K_int_m2137939277 as long)",
+      "replace": "v: ((K_int_m2137939277 as uint) as long)",
+      "why": "グローバル変数の構造体のフィールドの初期化子で、負の `int` から `long` への変換が、符号拡張でなくゼロ拡張になる"
+    },
+    {
+      "name": "array-size-addition-binds-first",
+      "kind": "source",
+      "case": "size_arith",
+      "find": "int[(N * 2) + 1] a0;",
+      "replace": "int[N * (2 + 1)] a0;",
+      "why": "配列の大きさの式 `N * 2 + 1` で、`+` が `*` より先に計算される（大きさが `5` でなく `6` になる）"
+    },
+    {
+      "name": "const-not-converted-to-declared-type",
+      "kind": "source",
+      "case": "gchain_implicit",
+      "find": "const short gchain_implicit_S = gchain_implicit_BIG;",
+      "replace": "const int gchain_implicit_S = gchain_implicit_BIG;",
+      "why": "`const short S = BIG;` の値を、宣言の型の `short` へ変換しないで持つ（`4464` でなく `70000` になる）"
+    },
+    {
+      "name": "float-division-as-multiplication",
+      "kind": "source",
+      "case": "gconst_float_arith_double",
+      "find": "const double gconst_float_arith_double_4 = K_double_4618441417868443648 / K_double_4609434218613702656;",
+      "replace": "const double gconst_float_arith_double_4 = K_double_4618441417868443648 * K_double_4609434218613702656;",
+      "why": "グローバルの `const` の初期化子の、浮動小数の割り算が掛け算として計算される（証明の対象でない型）"
+    },
+    {
+      "name": "local-const-arithmetic-shift-as-logical",
+      "kind": "source",
+      "case": "lconst_shift_int",
+      "find": "const int lconst_shift_int_9 = K_int_m2147483648 >> K_int_1;",
+      "replace": "const int lconst_shift_int_9 = ((K_int_m2147483648 as uint) >> (K_int_1 as uint)) as int;",
+      "why": "関数の中の `const` の初期化子で、負の `int` の右シフトが、符号ビットを埋めない論理シフトになる"
+    },
+    {
+      "name": "runtime-division-as-remainder",
+      "kind": "source",
+      "case": "param_divmod_int",
+      "find": "int param_divmod_int_7(int p0, int p1) { return p0 / p1; }",
+      "replace": "int param_divmod_int_7(int p0, int p1) { return p0 % p1; }",
+      "why": "同じ式を仮引数で計算する関数の `/` が、`%` として計算される（実行時の計算の側が違う値になる）"
+    },
+    {
+      "name": "global-element-second-char-differs",
+      "kind": "source",
+      "case": "charlit_gelem_direct",
+      "find": "char[2] charlit_gelem_direct_0 = ['a', 'a'];",
+      "replace": "char[2] charlit_gelem_direct_0 = ['a', 'b'];",
+      "why": "グローバル変数の配列の、2番目の要素を初期化する文字リテラルが別の文字になる"
+    }
+  ]
+}
