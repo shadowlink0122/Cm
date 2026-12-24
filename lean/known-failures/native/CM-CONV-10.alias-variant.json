@@ -1,0 +1,17 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "init_val_ak_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "init_as_ak_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "init_val_an_int_6", "opt": [0, 3], "issue": 1030},
+    {"case": "init_as_an_int_6", "opt": [0, 3], "issue": 1030},
+    {"case": "init_val_al_text_label", "opt": [0, 3], "issue": 1030},
+    {"case": "init_as_al_text_label", "opt": [0, 3], "issue": 1030},
+    {"case": "init_val_ap_pt", "opt": [0, 3], "issue": 1030},
+    {"case": "init_as_ap_pt", "opt": [0, 3], "issue": 1030},
+    {"case": "arg_val_ak_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "arg_val_an_int_6", "opt": [0, 3], "issue": 1030},
+    {"case": "arg_val_al_text_label", "opt": [0, 3], "issue": 1030},
+    {"case": "arg_val_ap_pt", "opt": [0, 3], "issue": 1030}
+  ]
+}
