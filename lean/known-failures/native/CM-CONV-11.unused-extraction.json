@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "panic_unused_tri_int_42_as_string", "opt": [3], "issue": 1032},
+    {"case": "panic_unused_nu_null_as_int", "opt": [3], "issue": 1032}
+  ]
+}

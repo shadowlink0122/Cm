@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "enumarm_as_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "enumarm_as_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "enumarm_panic_es_int_7_as_Shape", "opt": [0, 3], "issue": 1070}
+  ]
+}
