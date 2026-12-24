@@ -1,0 +1,93 @@
+{
+  "item": "CM-CONV-07",
+  "mutants": [
+    {
+      "name": "init-element-missing",
+      "kind": "source",
+      "case": "init_lit_int",
+      "find": "int[] s = [0, 1, 2147483647];",
+      "replace": "int[] s = [0, 1];",
+      "why": "変換したスライスの要素が1つ足りない（複製が途中で切れた出力にする）"
+    },
+    {
+      "name": "init-shares-array",
+      "kind": "source",
+      "case": "init_var_long",
+      "find": "a[0] = alt[0];",
+      "replace": "a[0] = alt[0]; s[0] = alt[0];",
+      "why": "変換の後の配列への書き込みがスライスへ届く（複製でなく共有にした出力にする）"
+    },
+    {
+      "name": "init-slice-write-reaches-array",
+      "kind": "source",
+      "case": "init_param_tiny",
+      "find": "s[1] = alt[1];",
+      "replace": "s[1] = alt[1]; a[1] = alt[1];",
+      "why": "変換したスライスへの書き込みが、元の配列へ届く"
+    },
+    {
+      "name": "arg-callee-write-reaches-caller",
+      "kind": "source",
+      "case": "arg_poke_var_string",
+      "find": "string got = poke_string(a, alt[1], alt[2], 4);",
+      "replace": "string got = poke_string(a, alt[1], alt[2], 4); a[0] = alt[1];",
+      "why": "呼び出し先での要素への代入が、呼び出し元の配列へ届く"
+    },
+    {
+      "name": "arg-element-high-bits-lost",
+      "kind": "source",
+      "case": "arg_var_long",
+      "find": "long[3] a = [0, 1, 9223372036854775807];",
+      "replace": "long[3] a = [0, 1, 4294967295];",
+      "why": "64ビットの要素の上位の32ビットが落ちる（要素の大きさを取り違えた出力にする）"
+    },
+    {
+      "name": "twice-slices-shared",
+      "kind": "source",
+      "case": "twice_var_int",
+      "find": "t.push(alt[2]);",
+      "replace": "t.push(alt[2]); s.push(alt[2]);",
+      "why": "同じ配列から変換した2つのスライスが、同じ中身を共有する"
+    },
+    {
+      "name": "init-neighbour-clobbered",
+      "kind": "source",
+      "case": "init_var_short",
+      "find": "int after = 22;",
+      "replace": "int after = 23;",
+      "why": "変換が、後ろに置いた変数の値を壊す"
+    },
+    {
+      "name": "long-array-tail-missing",
+      "kind": "source",
+      "case": "init_built_int_len40",
+      "find": "for (int i = 0; i < 40; i++) { a[i] = table[(i * 5 + 2) % 6]; }",
+      "replace": "for (int i = 0; i < 39; i++) { a[i] = table[(i * 5 + 2) % 6]; }",
+      "why": "長さ40の配列の末尾の要素が複製されない"
+    },
+    {
+      "name": "return-elements-swapped",
+      "kind": "source",
+      "case": "ret_direct_long",
+      "find": "return [0, 1, 9223372036854775807];",
+      "replace": "return [1, 0, 9223372036854775807];",
+      "why": "戻り値の変換で、要素の順が入れ替わる"
+    },
+    {
+      "name": "match-arm-mixed-up",
+      "kind": "source",
+      "case": "match_same_param_int",
+      "find": "    1 => a,",
+      "replace": "    1 => b2,",
+      "why": "式形式の match で、選ばれたアームと違うアームの配列が変換される"
+    },
+    {
+      "name": "global-array-write-reaches-slice",
+      "kind": "source",
+      "case": "global_init_array_tiny",
+      "find": "gv_global_init_array_tiny[0] = alt[0];",
+      "replace": "gv_global_init_array_tiny[0] = alt[0]; gs_global_init_array_tiny[0] = alt[0];",
+      "why": "グローバル変数の配列への書き込みが、その配列から変換したグローバル変数のスライスへ届く"
+    }
+  ]
+}
