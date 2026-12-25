@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "generic_method_elem_param_int", "opt": [0, 3], "issue": 1049 },
+    { "case": "generic_method_elem_lit_int", "opt": [0, 3], "issue": 1049 }
+  ]
+}
