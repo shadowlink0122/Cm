@@ -1,0 +1,7 @@
+{
+  "item": "CM-FLOW-10",
+  "entries": [
+    { "case": "string_field_equal", "opt": [0, 3], "issue": 457 },
+    { "case": "string_element_equal", "opt": [0, 3], "issue": 457 }
+  ]
+}

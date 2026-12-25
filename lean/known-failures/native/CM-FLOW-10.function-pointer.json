@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-10",
+  "entries": [
+    { "case": "function_pointer_end", "opt": [0, 3], "issue": 402 }
+  ]
+}
