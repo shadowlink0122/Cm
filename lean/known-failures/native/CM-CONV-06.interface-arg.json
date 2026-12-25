@@ -1,0 +1,31 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "iface_arg_int_long", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_long_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_short_int", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_short_int_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_ulong", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_ulong_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_double", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_double_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_long_float", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_long_float_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_uint_double", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_uint_double_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_ulong_float", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_ulong_float_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_int", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_int_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_long", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_long_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_uint", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_uint_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_double", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_double_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_float", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_double_float_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_udouble", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_float_udouble_lit", "opt": [0, 3], "issue": 454}
+  ]
+}
