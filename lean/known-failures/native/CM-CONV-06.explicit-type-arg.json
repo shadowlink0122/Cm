@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "generic_explicit_float_udouble", "opt": [0, 3], "issue": 1046},
+    {"case": "generic_explicit_float_udouble_lit", "opt": [0, 3], "issue": 1046}
+  ]
+}

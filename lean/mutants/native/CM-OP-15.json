@@ -1,0 +1,189 @@
+{
+  "item": "CM-OP-15",
+  "mutants": [
+    {
+      "name": "union-eq-as-ne",
+      "kind": "source",
+      "case": "pair_eq_IS_same",
+      "find": "return x == y;",
+      "replace": "return x != y;",
+      "why": "仮引数で受け取ったユニオンの == を != に取り違える"
+    },
+    {
+      "name": "union-tag-ignored",
+      "kind": "source",
+      "case": "pair_eq_Flag_cross",
+      "find": "char v1 = '\\x01'; return v1 as Flag;",
+      "replace": "bool v1 = true; return v1 as Flag;",
+      "why": "ビットの並びが同じで変種の違う値（char の '\\x01'）を、bool の true にすり替える（タグを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-payload-ignored",
+      "kind": "source",
+      "case": "pair_ne_IS_differ",
+      "find": "int v1 = 2;",
+      "replace": "int v1 = 1;",
+      "why": "同じ変種で値の違う組を、同じ値にすり替える（ペイロードを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-text-content-differs",
+      "kind": "source",
+      "case": "pair_eq_IS_same",
+      "find": "join(\"hel\", \"lo\")",
+      "replace": "join(\"hel\", \"lO\")",
+      "why": "連結で作る文字列の内容を変える（作り方の違う同じ内容の文字列を等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-high-bits-ignored",
+      "kind": "source",
+      "case": "pair_eq_Num_differ",
+      "find": "long v17 = 4294967297;",
+      "replace": "long v17 = 1;",
+      "why": "上位のビットだけが違う long の値を、同じ値にすり替える（ペイロードの下位の32ビットだけを比べる誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-width-ignored",
+      "kind": "source",
+      "case": "pair_eq_Mix_cross",
+      "find": "long v2 = 5;",
+      "replace": "tiny v2 = 5;",
+      "why": "大きさの違う変種の値（long の 5）を、tiny の同じ値にすり替える（変種の型を区別しない誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-slice-last-element-ignored",
+      "kind": "source",
+      "case": "pair_ne_Fig_differ",
+      "find": "int[] v5 = [1, 3];",
+      "replace": "int[] v5 = [1, 2];",
+      "why": "末尾の要素だけが違うスライスの変種を、同じ内容にすり替える（末尾の要素を比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "union-struct-field-ignored",
+      "kind": "source",
+      "case": "pair_eq_Fig_differ",
+      "find": "Pt v1 = Pt{x: 1, y: 3};",
+      "replace": "Pt v1 = Pt{x: 1, y: 2};",
+      "why": "末尾のフィールドだけが違う構造体の変種を、同じ内容にすり替える（末尾のフィールドを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "alias-ne-as-eq",
+      "kind": "source",
+      "case": "pair_ne_AU_cross",
+      "find": "return x != y;",
+      "replace": "return x == y;",
+      "why": "変種を型の別名で書いたユニオンの、仮引数で受け取った != を == に取り違える"
+    },
+    {
+      "name": "alias-null-eq-as-ne",
+      "kind": "source",
+      "case": "pair_eq_AN_same",
+      "find": "return x == y;",
+      "replace": "return x != y;",
+      "why": "null の変種の後に別名の変種を置いたユニオンの、仮引数で受け取った == を != に取り違える"
+    },
+    {
+      "name": "value-literal-other-variant",
+      "kind": "source",
+      "case": "value_literal_eq_Flag",
+      "find": "bool a4 = x == 97;",
+      "replace": "bool a4 = x == 'a';",
+      "why": "ユニオンと比べるリテラルの 97 を、ビットの並びが同じ別の変種の 'a' に取り違える"
+    },
+    {
+      "name": "value-text-content-differs",
+      "kind": "source",
+      "case": "value_eq_IS_string",
+      "find": "join(\"hel\", \"lo\")",
+      "replace": "join(\"hel\", \"lO\")",
+      "why": "ユニオンと比べる文字列の値の内容を変える（文字列の変種を内容で比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "field-union-ignored",
+      "kind": "source",
+      "case": "field_eq_Slot_differ",
+      "find": "Slot b = Slot{held: mk_IS_alt(rs[p]), id: 7};",
+      "replace": "Slot b = Slot{held: mk_IS_alt(ls[p]), id: 7};",
+      "why": "ユニオンのフィールドだけが違う構造体を、同じ内容にすり替える（ユニオンのフィールドを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "zero-union-assigned",
+      "kind": "source",
+      "case": "zero_eq_IS",
+      "find": "IS w;",
+      "replace": "IS w = 1 as IS;",
+      "why": "ゼロ値のユニオンの片方へ、値を入れる（ゼロ値どうしを等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "unused-big-variant-left",
+      "kind": "source",
+      "case": "unused_assign_Trio",
+      "find": "x = small(t);",
+      "replace": "",
+      "why": "大きい変種を入れた変数へ、小さい変種を代入し直さない（先に置いた値が残る誤りと同じ出力にする）"
+    },
+    {
+      "name": "constant-global-text-differs",
+      "kind": "source",
+      "case": "constant_global_const_IS_text",
+      "find": "const IS KC1_IS_text = \"hello\" as IS;",
+      "replace": "const IS KC1_IS_text = \"hellO\" as IS;",
+      "why": "グローバルの const に置いたユニオンの、文字列の内容を変える（定数の経路で、同じ内容の文字列の変種を等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "pointer-null-as-address",
+      "kind": "source",
+      "case": "ptr_null_eq_int",
+      "find": "int* pn = null as int*;",
+      "replace": "int* pn = &y;",
+      "why": "null のポインタを、変数のアドレスにすり替える（null との == が偽になる誤りと同じ出力にする）"
+    },
+    {
+      "name": "pointer-content-compared",
+      "kind": "source",
+      "case": "ptr_pair_eq_int",
+      "find": "int* py = &y;",
+      "replace": "int* py = &x;",
+      "why": "内容が同じ別の変数のアドレスを、同じ変数のアドレスにすり替える（指す先の内容で比べる誤りと同じ出力にする）"
+    },
+    {
+      "name": "pointer-walk-ne-as-eq",
+      "kind": "source",
+      "case": "ptr_walk",
+      "find": "iter != stop",
+      "replace": "iter == stop",
+      "why": "終わりの位置との != を == に取り違える（ループが1回も回らない）"
+    },
+    {
+      "name": "fnptr-null-assigned",
+      "kind": "source",
+      "case": "fnptr_null_eq",
+      "find": "int*(int) fz;",
+      "replace": "int*(int) fz = step_b;",
+      "why": "ゼロ値の関数ポインタへ、関数を入れる（null との == が偽になる誤りと同じ出力にする）"
+    },
+    {
+      "name": "fnptr-zero-pair-differs",
+      "kind": "source",
+      "case": "fnptr_zero_eq",
+      "find": "int*(int) fy;",
+      "replace": "int*(int) fy = step_a;",
+      "why": "ゼロ値の関数ポインタどうしの片方へ、関数を入れる（null どうしを等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "example-value-changed",
+      "kind": "source",
+      "case": "example_union_equality",
+      "find": "IU b = 1 as IU;",
+      "replace": "IU b = 3 as IU;",
+      "why": "チュートリアルの例の b の値を変える（同変種・同値の == が偽になる誤りと同じ出力にする）"
+    },
+    {
+      "name": "reject-accepted",
+      "kind": "source",
+      "case": "reject_interface_eq_local",
+      "find": "typedef SU = Shape | int;",
+      "replace": "typedef SU = bool | int;",
+      "why": "インターフェースの変種を bool に置き換える（拒否されるはずの比較が受理される誤りと同じ結果にする）"
+    }
+  ]
+}

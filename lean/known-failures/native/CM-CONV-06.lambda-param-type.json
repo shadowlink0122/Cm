@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "lambda_arg_float_udouble", "opt": [0, 3], "issue": 1047},
+    {"case": "lambda_arg_float_udouble_lit", "opt": [0, 3], "issue": 1047}
+  ]
+}
