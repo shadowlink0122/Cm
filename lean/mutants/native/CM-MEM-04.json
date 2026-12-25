@@ -1,0 +1,109 @@
+{
+  "item": "CM-MEM-04",
+  "mutants": [
+    {
+      "name": "negative-index-from-end",
+      "kind": "source",
+      "case": "read_int",
+      "find": "int i = at[n];",
+      "replace": "int i = at[n]; if (i < 0 && i > -4) { i = i + 3; }",
+      "why": "負の添字が、末尾からの位置として読まれる"
+    },
+    {
+      "name": "bound-off-by-one",
+      "kind": "source",
+      "case": "stale_long",
+      "find": "xs.pop();\n    xs.pop();",
+      "replace": "xs.pop();",
+      "why": "長さと同じ添字が範囲の中とされ、取り除いた要素の値が読まれる"
+    },
+    {
+      "name": "index-truncated-to-32bit",
+      "kind": "source",
+      "case": "long_index_int",
+      "find": "long i = at[n];",
+      "replace": "long i = (at[n] as int) as long;",
+      "why": "添字の上位の32ビットが落ちて、範囲の外の添字が、範囲の中の要素を指す"
+    },
+    {
+      "name": "oob-write-lands",
+      "kind": "source",
+      "case": "write_point",
+      "find": "xs[i] = mk_point(4);",
+      "replace": "xs[i] = mk_point(4); if (i == 3) { hi[0] = mk_point(4); }",
+      "why": "範囲の外への書き込みが、隣のスライスの要素を書き換える"
+    },
+    {
+      "name": "oob-write-grows",
+      "kind": "source",
+      "case": "write_big",
+      "find": "xs[i] = mk_big(4);",
+      "replace": "xs[i] = mk_big(4); if (i == 3) { xs.push(mk_big(4)); }",
+      "why": "長さと同じ添字への書き込みが、スライスを1つ伸ばす"
+    },
+    {
+      "name": "union-zero-wrong-variant",
+      "kind": "source",
+      "case": "read_num",
+      "find": "Num v = xs[i];",
+      "replace": "Num v = xs[i]; if (i == 7) { v = mk_num(3); }",
+      "why": "範囲の外の読み出しが、先頭でない変種の値を返す"
+    },
+    {
+      "name": "remove-negative-removes-last",
+      "kind": "source",
+      "case": "remove_string",
+      "find": "else { xs.delete(i); }",
+      "replace": "else { xs.delete(i); if (i == -1) { xs.pop(); } }",
+      "why": "負の添字の削除が、末尾の要素を消す"
+    },
+    {
+      "name": "empty-pop-changes-length",
+      "kind": "source",
+      "case": "empty_int",
+      "find": "int b = xs.pop();",
+      "replace": "int b = xs.pop(); xs.push(b);",
+      "why": "空のスライスのpopの後で、長さが変わる"
+    },
+    {
+      "name": "empty-last-keeps-old-row",
+      "kind": "source",
+      "case": "empty_pair",
+      "find": "int[2] l = xs.last();",
+      "replace": "int[2] l = xs.last(); l[1] = 12;",
+      "why": "固定長配列を要素とする空のスライスのlastが、ゼロ値でない要素を持つ配列を返す"
+    },
+    {
+      "name": "get-accepts-length",
+      "kind": "source",
+      "case": "get_array_int",
+      "find": "Option<int> o = xs.get(i);",
+      "replace": "Option<int> o = xs.get(i); if (i == 3) { o = Option::Some(0); }",
+      "why": "getが、長さと同じ添字を範囲の中とする"
+    },
+    {
+      "name": "check-removed",
+      "kind": "source",
+      "case": "checked_write",
+      "find": "xs[n] = 9;",
+      "replace": "if (n < 3) { xs[n] = 9; }",
+      "why": "--sanitize=boundsの検査が入らず、範囲の外への書き込みの後も動き続ける"
+    },
+    {
+      "name": "check-reports-wrong-length",
+      "kind": "source",
+      "case": "checked_after_pop",
+      "find": "xs.pop(); println",
+      "replace": "xs.pop(); xs.pop(); println",
+      "why": "検査の文面の長さが、実際の長さと違う"
+    },
+    {
+      "name": "array-check-removed",
+      "kind": "source",
+      "case": "checked_array_read",
+      "find": "println(\"{fx[n]}\");",
+      "replace": "println(\"{fx[2]}\");",
+      "why": "固定長配列の範囲の外の読み出しで、止まらない"
+    }
+  ]
+}
