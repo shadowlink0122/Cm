@@ -1,0 +1,109 @@
+{
+  "item": "CM-CONV-08",
+  "mutants": [
+    {
+      "name": "init-points-to-copy",
+      "kind": "source",
+      "case": "init_var_int",
+      "find": "int* p = a;",
+      "replace": "int[3] dup = a; int* p = &dup[0];",
+      "why": "変換したポインタが、配列そのものではなく、配列の複製を指す"
+    },
+    {
+      "name": "pointer-write-lost",
+      "kind": "source",
+      "case": "init_var_long",
+      "find": "if (p == &a[0]) { *p = alt[1]; }",
+      "replace": "if (p == &a[0]) { long lost = alt[1]; }",
+      "why": "ポインタ越しの書き込みが、元の配列へ届かない"
+    },
+    {
+      "name": "offset-write-shifted",
+      "kind": "source",
+      "case": "init_var_tiny",
+      "find": "*(p + 2) = alt[2];",
+      "replace": "*(p + 1) = alt[2];",
+      "why": "ポインタに整数を足した先への書き込みが、1つ前の要素へ入る（要素の位置の取り違え）"
+    },
+    {
+      "name": "element-high-bits-lost",
+      "kind": "source",
+      "case": "arg_var_long",
+      "find": "long[3] a = [0, 1, 9223372036854775807];",
+      "replace": "long[3] a = [0, 1, 4294967295];",
+      "why": "64ビットの要素の上位の32ビットが落ちる（要素の大きさを取り違えた出力）"
+    },
+    {
+      "name": "twice-different-element",
+      "kind": "source",
+      "case": "twice_var_int",
+      "find": "int* q = a;",
+      "replace": "int* q = &a[1];",
+      "why": "同じ配列から2回変換した2つのポインタが、別の要素を指す"
+    },
+    {
+      "name": "neighbour-clobbered",
+      "kind": "source",
+      "case": "init_var_short",
+      "find": "int after = 22;",
+      "replace": "int after = 23;",
+      "why": "変換やポインタ越しの書き込みが、後ろに置いた変数の値を壊す"
+    },
+    {
+      "name": "callee-write-not-reaching",
+      "kind": "source",
+      "case": "arg_fill_var_string",
+      "find": "poke_sub_string(a, &a[0], 0, alt[1]);",
+      "replace": "string[3] dup = a; poke_sub_string(dup, &dup[0], 0, alt[1]);",
+      "why": "実引数のポインタが配列の複製を指し、呼び出し先の書き込みが、呼び出し元の配列へ届かない"
+    },
+    {
+      "name": "value-param-write-reaches-caller",
+      "kind": "source",
+      "case": "arg_fill_var_int",
+      "find": "fill_copy3_int(a, 0, alt[0]);",
+      "replace": "fill_copy3_int(a, 0, alt[0]); a[0] = alt[0];",
+      "why": "固定長配列の仮引数への書き込みが、呼び出し元の配列へ届く（値渡しが共有になった出力）"
+    },
+    {
+      "name": "long-array-tail-unread",
+      "kind": "source",
+      "case": "init_var_int_len40",
+      "find": "sub_int(p, &a[0], 40)",
+      "replace": "sub_int(p, &a[0], 39)",
+      "why": "長さ40の配列の末尾の要素が、ポインタの添字で読めない"
+    },
+    {
+      "name": "global-source-neighbour",
+      "kind": "source",
+      "case": "init_global_int",
+      "find": "int* p = gv_init_global_int;",
+      "replace": "int* p = &gc_init_global_int;",
+      "why": "グローバル変数の配列から変換したポインタが、配列の先頭ではなく、後ろに置いたグローバル変数を指す"
+    },
+    {
+      "name": "method-arg-points-to-copy",
+      "kind": "source",
+      "case": "method_arg_int",
+      "find": "m.poke(a, &a[0], 2, alt[0]);",
+      "replace": "int[3] dup = a; m.poke(dup, &dup[0], 2, alt[0]);",
+      "why": "メソッドの実引数のポインタが配列の複製を指し、メソッドの中の書き込みが、呼び出し元の配列へ届かない"
+    },
+    {
+      "name": "tutorial-fill-ptr-not-reaching",
+      "kind": "source",
+      "case": "tut_fill",
+      "find": "fill_ptr(a);",
+      "replace": "fill_copy(a);",
+      "why": "チュートリアルの例で、ポインタの仮引数へ渡した配列への書き込みが、呼び出し元へ届かない（777 にならない）"
+    },
+    {
+      "name": "tutorial-index-shifted",
+      "kind": "source",
+      "case": "tut_equiv",
+      "find": "int v2 = p[2];",
+      "replace": "int v2 = p[1];",
+      "why": "チュートリアルの等価性の例で、ポインタの添字が、配列の添字と違う要素を読む"
+    }
+  ]
+}
