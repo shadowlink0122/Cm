@@ -6,11 +6,13 @@ import CmVerify.Target.Llvm.Ast
 import CmVerify.Target.Llvm.Parse
 import CmVerify.Target.Llvm.Sem
 import CmVerify.Target.Llvm.Translate
+import CmVerify.Target.Llvm.Translate.Test
 import CmVerify.Gen.Basic
 import CmVerify.Gen.Case
 import CmVerify.Gen.Compose
 import CmVerify.Gen.Compose.Test
 import CmVerify.Gen.Program
+import CmVerify.Proof.Norm
 import CmVerify.Proof.Emit
 import CmVerify.Proof.Run
 import CmVerify.Backend.Process

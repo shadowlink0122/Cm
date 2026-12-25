@@ -53,7 +53,7 @@
 | `CmVerify/Item.lean` | 検証項目の枠組み（検査、証明の対象、項目の型） |
 | `CmVerify/Items/` | 検証項目ごとのモジュール（`Cm/` は共通の項目、`Nat/` はnativeに固有の項目） |
 | `CmVerify/Gen/` | 演算の表（`Case`）、演算の検査の生成（`Program`）、検査をプログラムにまとめる処理（`Compose`） |
-| `CmVerify/Proof/` | 定理の生成（`Emit`）と確認（`Run`）、仕様書の例の証明（`SpecExamples`） |
+| `CmVerify/Proof/` | 定理の生成（`Emit`）と確認（`Run`）、証明の前の書き換え（`Norm`）、仕様書の例の証明（`SpecExamples`） |
 | `CmVerify/Backend/` | コマンドの実行（`Process`）、nativeの実行と照合（`Native/Exec`）、証明（`Native/Proof`） |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み（`Catalog`）、結果、既知の失敗、報告 |
 | `CmVerify/Meta.lean` | 検証の仕組みのソースの規則の検査 |
@@ -188,11 +188,31 @@ def item : Item :=
 - 対応する命令
   - 整数の二項演算（`nsw`、`nuw`、`exact` を含む）、`icmp`、`select`、`trunc`、`zext`、`sext`
   - `alloca`、`load`、`store`（アドレスが `load` と `store` にしか使われない場所だけ）
+  - ポインタの値の計算（下の「ポインタの値」）
   - `phi`、`br`、`switch`、`ret`、`unreachable`
   - `call`（`puts`、`exit`、同じモジュールで定義した関数）
 - 値は「式」と「poison かどうかの条件」の組で追い、未定義の動作になる条件を経路に沿って積み上げる
 - 同じモジュールの関数の呼び出しは、本体をその場に展開する（`-O3` では、同じ本体の関数が別の関数の呼び出しに併合されるため）
 - ループ、対応していない命令、アドレスのそれ以外の使い方があれば変換を止め、「証明していない」と報告する
+
+### ポインタの値
+
+ポインタは、64ビットのアドレスを持つ整数として扱う（nativeのターゲットは、どれも64ビットである）。
+メモリの中身は扱わないので、証明できるのは、アドレスの計算だけである。
+
+- 対応する形
+  - ポインタの仮引数と戻り値、`alloca` の変数に入れたポインタの読み書き
+  - 添字が1つの `getelementptr`（アドレスの計算は、2の補数で折り返す）
+  - `ptrtoint`、`inttoptr`、ポインタどうしの `icmp`、`select`、`phi`
+- 次の形は、値を決められないか、条件を確かめられないので、変換を止める
+  - ポインタを通した `load` と `store`
+  - `alloca` の場所のアドレスを、値として使う形（アドレスの計算、比較、関数の実引数、戻り値）
+  - `inbounds` の付いた `getelementptr`（指している領域の範囲の外に出ると poison になるが、範囲はアドレスだけからは分からない）
+  - 添字が2つ以上の `getelementptr`（配列と構造体の中の位置）
+  - `nonnull`、`dereferenceable`、`align` の付いた仮引数、戻り値、実引数（条件に合わない値は poison になる。定数のアドレスを渡す実引数だけは、条件に合うので受け付ける）
+- 変換を止める形は、`CmVerify/Target/Llvm/Translate/Test.lean` で、ビルドのときに確かめる
+
+### 変換の結果
 
 変換の結果は、経路ごとの終わりから作る5つのLeanの定義になる。
 
@@ -216,14 +236,18 @@ theorem correct (x0 : BitVec 32) (x1 : BitVec 32) :
     ((Spec.Int.binop .mod true x0 x1).panic = false → printed x0 x1 = 0#8 ∧
       ((Spec.Int.binop .mod true x0 x1).unspec = false → ret x0 x1 = (Spec.Int.binop .mod true x0 x1).val)) := by
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
+  try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
-  all_goals bv_decide (config := { acNf := true, timeout := 60 })
+  all_goals (try simp only [Proof.mulNegLit, BitVec.reduceSignExtend, Nat.reduceMul]) <;>
+    bv_decide (config := { acNf := true, timeout := 60 })
 ```
 
 - `bool` の引数は `Bool` で量化し、IRには `i8` の `0` か `1` にして渡す
 - 証明は、両方の定義を展開し、`if` の条件で場合を分けてから `bv_decide` に渡す
   - 場合を分けないと、`select` で除数を差し替える形と仕様の形とで別々の除算の回路ができ、64ビットの除算がSATソルバで時間切れになった
   - `-O3` は乗算の被演算子の順を入れ替えるので、`acNf` を有効にした
+  - `-O3` は、定数の倍数を引く計算（`p - n * 12`）を、負の定数の倍数を足す計算（`p + n * -12`）に変えるので、乗算の符号を先に外へ出す（`CmVerify/Proof/Norm.lean` の `mulNegLit`）
+    - 負の定数は上位のビットがほとんど立っているので、64ビットの幅では、そのまま渡すとSATソルバで時間切れになった
 - 反例が出たら、その値を引数にしたプログラムを作って実行し、実行でも違うか（`cm` の不具合）、実行では一致するか（意味論か変換の誤り）を報告に書く
 - 時間切れは「証明していない」として報告する
 

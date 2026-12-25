@@ -145,17 +145,36 @@ def splitAtCallee : List Tok → List Tok → Option (List Tok × String × List
   | .global g :: .punct '(' :: rest, pre => some (pre, g, .punct '(' :: rest)
   | t :: rest, pre => splitAtCallee rest (pre ++ [t])
 
+/--
+値が条件に合わないと poison になる属性（`nonnull` など）を含むかどうか。
+変換はこの条件を扱わないので、アドレスの分からない値に付いていたら読まない。
+-/
+def restricts (ts : List Tok) : Bool :=
+  ts.any fun t => match t with
+    | .word "nonnull" | .word "dereferenceable" | .word "dereferenceable_or_null" | .word "align" => true
+    | _ => false
+
+/-- 読んだ値が条件に合わないと、poison か未定義の動作になるメタデータを含むかどうか -/
+def restrictsLoad (ts : List Tok) : Bool :=
+  ts.any fun t => match t with
+    | .mdata s => ["nonnull", "dereferenceable", "dereferenceable_or_null", "align", "range", "noundef"].contains s
+    | _ => false
+
 /-- 型の後ろに値が続く引数（`i32 noundef %x`）を読む。間の属性は読み飛ばす -/
 def typedValue (ts : List Tok) : Option (Ty × Operand) := do
   let t ← ts.head?
   let ty ← typeOf? t
   let v ← ts.getLast?
-  if ts.length < 2 then none else some (ty, operandOf v)
+  if ts.length < 2 then none
+  else match operandOf v with
+    -- 定数のアドレスは、`nonnull` などの条件に合う
+    | .global g => some (ty, .global g)
+    | o => if restricts ts then none else some (ty, o)
 
 /-- 値を作る命令を読む -/
 def parseValueInst (dst : String) (op : String) (rest : List Tok) (line : String) : Inst :=
   let isFlag := fun (t : Tok) => match t with
-    | .word "nsw" | .word "nuw" | .word "exact" | .word "disjoint" | .word "nneg" => true
+    | .word "nsw" | .word "nuw" | .word "exact" => true
     | _ => false
   let flags := (rest.takeWhile isFlag).filterMap fun t => match t with
     | .word s => some s
@@ -188,7 +207,21 @@ def parseValueInst (dst : String) (op : String) (rest : List Tok) (line : String
     match r with
     | [tyT, aT, .word "to", ty2T] =>
       match typeOf? tyT, typeOf? ty2T with
-      | some ty, some ty2 => .cast dst op ty (operandOf aT) ty2
+      | some ty, some ty2 => if flags.isEmpty then .cast dst op ty (operandOf aT) ty2 else .unknown line
+      | _, _ => .unknown line
+    | _ => .unknown line
+  else if op == "getelementptr" then
+    let isGepFlag := fun (t : Tok) => match t with
+      | .word "inbounds" => true
+      | _ => false
+    let gepFlags := (r.takeWhile isGepFlag).filterMap fun t => match t with
+      | .word s => some s
+      | _ => none
+    -- 添字が2つ以上の形（配列と構造体の中の位置）は読まない
+    match splitTop (r.dropWhile isGepFlag) 0 [] [] with
+    | [[elemT], [.word "ptr", baseT], [idxTyT, idxT]] =>
+      match typeOf? elemT, typeOf? idxTyT with
+      | some elem, some idxTy => .gep dst gepFlags elem (operandOf baseT) idxTy (operandOf idxT)
       | _, _ => .unknown line
     | _ => .unknown line
   else if op == "alloca" then
@@ -200,9 +233,9 @@ def parseValueInst (dst : String) (op : String) (rest : List Tok) (line : String
     | _ => .unknown line
   else if op == "load" then
     match splitTop r 0 [] [] with
-    | [tyT] :: [.word "ptr", pT] :: _ =>
+    | [tyT] :: [.word "ptr", pT] :: rest =>
       match typeOf? tyT with
-      | some ty => .load dst ty (operandOf pT)
+      | some ty => if restrictsLoad rest.flatten then .unknown line else .load dst ty (operandOf pT)
       | none => .unknown line
     | _ => .unknown line
   else if op == "phi" then
@@ -228,7 +261,7 @@ def parseCall (dst : String) (rest : List Tok) (line : String) : Inst :=
     match pre.findSome? typeOf?, inParens post 0 [] with
     | some ret, some (argToks, _) =>
       let args := (splitTop argToks 0 [] []).map typedValue
-      if args.all (·.isSome) then .call dst ret callee (args.filterMap id) else .unknown line
+      if args.all (·.isSome) && !restricts pre then .call dst ret callee (args.filterMap id) else .unknown line
     | _, _ => .unknown line
 
 /-- `switch` の分岐先の並び（`i32 0, label %a i32 1, label %b`）を読む -/
@@ -333,6 +366,7 @@ def parseFunc (header : String) (body : List String) : Except String Func := do
     | throw s!"戻り値の型が読めない: {header}"
   let some (paramToks, _) := inParens post 0 []
     | throw s!"仮引数が読めない: {header}"
+  if restricts pre || restricts paramToks then throw s!"値の条件を付ける属性には対応していない: {header}"
   let params ← (splitTop paramToks 0 [] []).mapM fun p =>
     match p.head?.bind typeOf?, p.getLast? with
     | some ty, some (.local n) => pure (ty, n)

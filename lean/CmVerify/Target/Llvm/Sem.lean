@@ -1,7 +1,7 @@
 import CmVerify.Attr
 
 /-!
-# LLVM IRの整数の命令の意味論
+# LLVM IRの整数とポインタの命令の意味論
 
 [LLVM Language Reference](https://releases.llvm.org/17.0.1/docs/LangRef.html) の記述に合わせる。
 値の計算はLeanの `BitVec` の演算そのものを使い、ここでは次の条件だけを定める。
@@ -11,6 +11,10 @@ import CmVerify.Attr
 
 poison は、値と別に「poison かどうか」の真偽値で追う（`Translate.lean`）。
 `undef` は poison と同じに扱う（どちらも、結果に影響するなら失敗とみなすので、より厳しい側になる）。
+
+ポインタの値は、`ptrWidth` ビットのアドレスとして扱う。
+ポインタの比較（`icmp`）と、整数との変換（`ptrtoint`、`inttoptr`）は、アドレスを整数として扱う命令なので、`BitVec` の演算がそのまま使える。
+ポインタが指すメモリの中身は扱わない（`Translate.lean` が、ポインタを通した読み書きを見つけたら変換を失敗させる）。
 -/
 
 namespace CmVerify.Llvm
@@ -65,5 +69,16 @@ namespace CmVerify.Llvm
 /-- `sdiv` と `srem` が未定義の動作になる（ゼロ除算と、最小値を `-1` で割る場合） -/
 @[llvm_sem] def sdivUb (a b : BitVec w) : Bool :=
   b == 0#w || (a == BitVec.intMin w && b == -1#w)
+
+/-- ポインタの幅（nativeのターゲットは、どれも64ビットである） -/
+def ptrWidth : Nat := 64
+
+/--
+添字が1つの、`inbounds` の無い `getelementptr` が返すアドレス（`size` は、1つ分のバイト数）。
+添字は符号つきの整数として、ポインタの幅へ符号拡張するか切り詰める。
+ずらす量の計算とアドレスへの加算は、2の補数で折り返す。
+-/
+@[llvm_sem] def gepAddr (base : BitVec 64) (size : Nat) (idx : BitVec w) : BitVec 64 :=
+  base + idx.signExtend 64 * BitVec.ofNat 64 size
 
 end CmVerify.Llvm

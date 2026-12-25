@@ -1,7 +1,7 @@
 /-!
 # LLVM IRの構文木（`cm` が出す部分）
 
-`cm` が整数の演算と変換のために出す命令だけを表す。
+`cm` が整数の演算と変換、ポインタの加算のために出す命令だけを表す。
 ここに無い命令は `Inst.unknown` として読み、変換の段階で「対応していない」と報告する。
 -/
 
@@ -42,6 +42,8 @@ inductive Inst where
   | select (dst : String) (cond : Operand) (ty : Ty) (a b : Operand)
   /-- 変換（`trunc`、`zext`、`sext` など） -/
   | cast (dst : String) (op : String) (src : Ty) (a : Operand) (dstTy : Ty)
+  /-- 添字が1つの `getelementptr`。`flags` は `inbounds`、`elem` は1つ分の大きさを決める型 -/
+  | gep (dst : String) (flags : List String) (elem : Ty) (base : Operand) (idxTy : Ty) (idx : Operand)
   /-- `alloca` -/
   | alloca (dst : String) (ty : Ty)
   /-- `load` -/
