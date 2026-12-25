@@ -1,0 +1,93 @@
+{
+  "item": "CM-FLOW-02",
+  "mutants": [
+    {
+      "name": "while-one-more",
+      "kind": "source",
+      "case": "example_while",
+      "find": "while (i < 5)",
+      "replace": "while (i <= 5)",
+      "why": "while の本体が、1回多く実行される"
+    },
+    {
+      "name": "for-one-less",
+      "kind": "source",
+      "case": "for_plain",
+      "find": "i < n;",
+      "replace": "i < (n - 1);",
+      "why": "for の最後の1回が実行されない"
+    },
+    {
+      "name": "break-becomes-continue",
+      "kind": "source",
+      "case": "in_range_stop",
+      "find": "break;",
+      "replace": "continue;",
+      "why": "break が、ループを抜けずに次の反復へ進む"
+    },
+    {
+      "name": "continue-becomes-break",
+      "kind": "source",
+      "case": "for_down_skip",
+      "find": "continue;",
+      "replace": "break;",
+      "why": "continue が、次の反復へ進まずにループを抜ける"
+    },
+    {
+      "name": "index-off-by-one",
+      "kind": "source",
+      "case": "while_true_last",
+      "find": "s += i + 1;",
+      "replace": "s += i;",
+      "why": "本体の計算が、反復の番号より1つ小さい値を使う"
+    },
+    {
+      "name": "break-leaves-outer",
+      "kind": "source",
+      "case": "for_for_inner_stop",
+      "find": "println(\"row {i}\");",
+      "replace": "println(\"row {i}\");\n        break;",
+      "why": "内側の break の後で、外側のループも終わる"
+    },
+    {
+      "name": "continue-in-switch-ignored",
+      "kind": "source",
+      "case": "in_slice_in_switch",
+      "find": "continue;",
+      "replace": "s = s;",
+      "why": "switch の中の continue が無視され、反復の残りが実行される"
+    },
+    {
+      "name": "update-runs-twice",
+      "kind": "source",
+      "case": "count_for_continue",
+      "find": "continue;",
+      "replace": "i += say(3, 1);\n            continue;",
+      "why": "continue の後で、for の更新の式が2回評価される"
+    },
+    {
+      "name": "items-evaluated-twice",
+      "kind": "source",
+      "case": "count_in_made",
+      "find": "println(\"i {i}\");",
+      "replace": "println(\"i {i}\");\n        say(1, n);",
+      "why": "反復の対象の式が、反復のたびに評価される"
+    },
+    {
+      "name": "element-truncated",
+      "kind": "source",
+      "case": "elem_ulong_slice",
+      "find": "println(\"{x}\");",
+      "replace": "println(\"{x as uint}\");",
+      "why": "ulong の要素の上位の32ビットが落ちる"
+    },
+    {
+      "name": "long-loop-one-less",
+      "kind": "source",
+      "case": "long_sum",
+      "find": "i < n;",
+      "replace": "i < n - 1;",
+      "why": "回数の多いループの最後の1回が実行されない"
+    }
+  ]
+}
