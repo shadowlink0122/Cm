@@ -1,0 +1,15 @@
+{
+  "item": "CM-CONV-12",
+  "entries": [
+    { "case": "position_assign", "opt": [0, 3], "issue": 393 },
+    { "case": "position_field_assign", "opt": [0, 3], "issue": 393 },
+    { "case": "position_arg", "opt": [0, 3], "issue": 393 },
+    { "case": "position_method_arg", "opt": [0, 3], "issue": 393 },
+    { "case": "position_ctor_arg", "opt": [0, 3], "issue": 393 },
+    { "case": "position_return", "opt": [0, 3], "issue": 393 },
+    { "case": "position_slice_elem", "opt": [0, 3], "issue": 393 },
+    { "case": "position_array_elem", "opt": [0, 3], "issue": 393 },
+    { "case": "position_field", "opt": [0, 3], "issue": 393 },
+    { "case": "position_push", "opt": [0, 3], "issue": 393 }
+  ]
+}

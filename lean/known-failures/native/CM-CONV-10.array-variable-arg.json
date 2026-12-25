@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "arg_val_agg_array_three", "opt": [0, 3], "issue": 1050},
+    {"case": "arg_val_av_array_exact", "opt": [0, 3], "issue": 1050}
+  ]
+}
