@@ -1,0 +1,12 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "enumarm_is_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "enumarm_is_ei_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "enumarm_is_ei_int_7", "opt": [0, 3], "issue": 1069},
+    {"case": "enumarm_panic_ec_text_paint_as_Color", "opt": [0, 3], "issue": 1069},
+    {"case": "enumarm_panic_ei_int_7_as_Color", "opt": [0, 3], "issue": 1069},
+    {"case": "enumarm_panic_ei_color_green_as_int", "opt": [0, 3], "issue": 1069},
+    {"case": "match_enumarm_ec_color_green", "opt": [0, 3], "issue": 1069}
+  ]
+}

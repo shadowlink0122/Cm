@@ -1,0 +1,12 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "aliasarm_is_ak_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_is_al_text_label", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_is_ap_pt", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_is_an_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_is_ar_slice_three", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_plain_is_ak_int_5", "opt": [0, 3], "issue": 1030},
+    {"case": "aliasarm_panic_ak_text_label_as_int", "opt": [0, 3], "issue": 1030}
+  ]
+}

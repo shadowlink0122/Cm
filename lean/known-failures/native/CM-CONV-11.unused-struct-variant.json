@@ -1,0 +1,6 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "lone_param_is_li_int_5", "opt": [3], "issue": 1075}
+  ]
+}
