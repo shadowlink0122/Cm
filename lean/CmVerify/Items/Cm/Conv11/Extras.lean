@@ -391,15 +391,24 @@ def enumSound : List ExecCase :=
 /-- 値を1つも作らない構造体を、変種に持つユニオン -/
 def uLi : Subject := { name := "Li", arms := [.int .int, .record "CvLone"], samples := [sInt .int 5] }
 
+/-- `Li` の値が、値を1つも作らない構造体を持つかどうかで分岐する関数の宣言 -/
+def loneDecl : String := "string cv_if_Li(Li v) { if (v is CvLone) { return \"yes\"; } return \"no\"; }"
+
 /--
-値を1つも作らない構造体を変種に持つユニオンの、`is` の検査（ユニオンの値を、仮引数で受け取って調べる）。
-ほかの検査と違って、構造体の値を作る文（`Subject.keep`）を、本体に置かない。
+値を1つも作らない構造体を変種に持つユニオンの、`is` の検査（ユニオンの値を、仮引数で受け取って、`if` の条件で調べる）。
+
+- ほかの検査と違って、構造体の値を作る文（`Subject.keep`）を、本体に置かない
+- `is` の結果を、文字列へ直接入れない
+  - 今のコンパイラの `-O1` 以上では、この `is` の結果は、未定義の値になる
+  - 文字列へ入れると、出力は、そのときのレジスターの中身で決まるので、機械の種類によっては、期待する行と同じになる
+  - `if` の条件に書くと、コンパイルのときに、分岐から後ろの文が全て取り除かれるので、どの機械でも、期待する行が出力されない
 -/
 def loneCases : List ExecCase :=
-  [ { name := "lone_param_is_li_int_5"
-      decls := uLi.decls ++ [uLi.isDecl]
-      body := uLi.hold (sInt .int 5) ++ ["println(" ++ uLi.isFn ++ "(u));"]
-      expect := [.exact (flagsOf uLi (sInt .int 5)) "値を作らない構造体の変種を持つユニオンの、全ての変種の is"] } ]
+  [ { name := "lone_if_li_int_5"
+      decls := uLi.decls ++ [loneDecl]
+      body := uLi.hold (sInt .int 5) ++ ["println(cv_if_Li(u));"]
+      expect := [.exact (((holdsOf uLi (sInt .int 5) (.record "CvLone")).map yesNo).getD missing)
+        "値を作らない構造体の変種を持つユニオンの、その構造体への is で分岐した結果"] } ]
 
 /-- 同じ種類の型の変種を、2つ持つユニオン -/
 def uSs : Subject :=
@@ -517,8 +526,11 @@ def oddBatches : List Batch :=
 #guard (brokenCases.map fun c => c.expect.map (·.text)) ==
   [["null=;"], ["null=;"], ["int[]=3: 7 8 9;"], ["string[]=2: [a] [bc];"], ["int[]=3: 7 8 9;"], ["int=5;"],
    ["int[3]=7,8,9;"]]
--- 値を作らない構造体の検査は、構造体の値を作る文を持たない
-#guard loneCases.all fun c => c.body.all fun l => !hasPart l "CvLone{"
+-- 値を作らない構造体の検査は、構造体の値を作る文を持たず、`is` の結果を、分岐の条件だけに使う
+#guard loneCases.all fun c => c.body.all fun l => !hasPart l "CvLone{" && !hasPart l " is "
+#guard loneDecl == "string cv_if_Li(Li v) { if (v is CvLone) { return \"yes\"; } return \"no\"; }"
+#guard loneCases.map (fun c => (c.body, c.expect.map (·.text))) ==
+  [(["int s = 5;", "Li u = s as Li;", "println(cv_if_Li(u));"], ["no"])]
 
 #guard (afterCase uNu (sInt .int 31337) sNull).body ==
   ["int s = 31337;", "Nu u = s as Nu;", "int x = u as int;", "println(\"{u is int} {u is null}\");",
