@@ -1,0 +1,17 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "enum_payload_val_tri_text_hello", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_lit_tri_text_hello", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_val_tri_int_42", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_lit_tri_int_42", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_val_agg_trio_big", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_lit_nu_null", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_val_tri_text_hello", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_lit_tri_text_hello", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_val_tri_int_42", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_lit_tri_int_42", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_val_agg_trio_big", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_lit_nu_null", "opt": [0, 3], "issue": 453}
+  ]
+}
