@@ -1,0 +1,6 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "global_assign_ptr_low", "opt": [0, 3], "issue": 881 }
+  ]
+}

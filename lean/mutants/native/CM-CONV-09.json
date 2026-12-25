@@ -1,0 +1,77 @@
+{
+  "item": "CM-CONV-09",
+  "mutants": [
+    {
+      "name": "value-upcast-sees-source-write",
+      "kind": "source",
+      "case": "init_val_duo",
+      "find": "s.a = 838862950;",
+      "replace": "s.a = 838862950; k.put(0, 838862950 as long);",
+      "why": "値からの変換が複製を作らず、変換元への書き込みがインターフェース値から見える"
+    },
+    {
+      "name": "pointer-upcast-points-to-copy",
+      "kind": "source",
+      "case": "init_ptr_tri",
+      "find": "Probe* k = &s;",
+      "replace": "Tri dup = s; Probe* k = &dup;",
+      "why": "ポインタからの変換が、元の記憶域ではなく、構造体の複製を指す"
+    },
+    {
+      "name": "interface-copy-not-shared",
+      "kind": "source",
+      "case": "copy_val_duo",
+      "find": "Probe k2 = k;",
+      "replace": "Probe k2 = s;",
+      "why": "インターフェース値のコピーが data を共有せず、別の複製を持つ"
+    },
+    {
+      "name": "two-upcasts-share-one-copy",
+      "kind": "source",
+      "case": "twice_val_word",
+      "find": "Probe k2 = s;",
+      "replace": "Probe k2 = k1;",
+      "why": "同じ値から2回変換した2つのインターフェース値が、1つの複製を共有する"
+    },
+    {
+      "name": "wrong-method-table",
+      "kind": "source",
+      "case": "array_lit_val_duo",
+      "find": "int tag() { return 3; }",
+      "replace": "int tag() { return 4; }",
+      "why": "変換した値が、別の型のメソッドの表を持つ（tag() が別の型の値を返す）"
+    },
+    {
+      "name": "callee-write-reaches-source",
+      "kind": "source",
+      "case": "arg_val_tri",
+      "find": "cv_touch(s, 3, 50)",
+      "replace": "cv_ptouch(&s, 3, 50)",
+      "why": "実引数の値からの変換が複製を作らず、呼び出し先の書き込みが呼び出し元の値へ届く"
+    },
+    {
+      "name": "wide-struct-tail-not-copied",
+      "kind": "source",
+      "case": "field_init_val_mix",
+      "find": "println(cv_face(h.p, 6));",
+      "replace": "h.p.put(5, 0 as long); println(cv_face(h.p, 6));",
+      "why": "フィールドへ格納する変換で、16バイトを超える構造体の末尾のフィールドが複製されない"
+    },
+    {
+      "name": "assignment-keeps-old-value",
+      "kind": "source",
+      "case": "assign_val_duo",
+      "find": "k = s;",
+      "replace": "k = old;",
+      "why": "代入で変換が起こらず、インターフェース型の変数に前の複製が残る"
+    },
+    {
+      "name": "downcast-accepted",
+      "kind": "source",
+      "case": "reject_downcast_value",
+      "find": "Duo back = k as Duo;",
+      "replace": "Duo back = d;",
+      "why": "インターフェース値から具象の型への as を、型検査が通す式にすり替える（ダウンキャストを拒否しないコンパイラと同じ結果にする）"
+    }
+  ]
+}
