@@ -1,0 +1,125 @@
+{
+  "item": "CM-CONV-05",
+  "mutants": [
+    {
+      "name": "enum-widened-with-zero-extension",
+      "kind": "ir",
+      "case": "to_long_level",
+      "find": "sext i32",
+      "replace": "zext i32",
+      "why": "enumの値を `long` へ広げるときに、符号拡張でなくゼロ拡張になる（負の値のバリアントが、大きな正の値になる）"
+    },
+    {
+      "name": "unsigned-byte-sign-extended-into-enum",
+      "kind": "ir",
+      "case": "from_utiny_edge",
+      "find": "zext i8",
+      "replace": "sext i8",
+      "why": "`utiny` の値をenumへ変換するときに、符号拡張になる（`255` が、値が `-1` のバリアントになる）"
+    },
+    {
+      "name": "variant-constant-is-next-value",
+      "kind": "ir",
+      "case": "const_low_int_level",
+      "find": "i32 -5",
+      "replace": "i32 -4",
+      "why": "バリアントの名前を変換した定数が、次のバリアントの値になる"
+    },
+    {
+      "name": "enum-compared-as-unsigned",
+      "kind": "ir",
+      "case": "lt_level",
+      "find": "icmp slt i32",
+      "replace": "icmp ult i32",
+      "why": "enumの値どうしの `<` が、符号なしの比較になる（負の値のバリアントが、正の値のバリアントより大きくなる）"
+    },
+    {
+      "name": "omitted-value-uses-position",
+      "kind": "source",
+      "case": "value_name_direction",
+      "find": "South = 10, West",
+      "replace": "South = 10, West = 3",
+      "why": "値を省いたバリアントに、前の値に `1` を足した値でなく、宣言の順の番号が割り当てられる"
+    },
+    {
+      "name": "nested-declaration-consumes-value",
+      "kind": "source",
+      "case": "value_name_mixed",
+      "find": "}, One,",
+      "replace": "}, One = 2,",
+      "why": "入れ子の型の宣言が、外側のenumの値を1つ消費する（入れ子の宣言の次のバリアントの値が1つずれる）"
+    },
+    {
+      "name": "global-initializer-not-sign-extended",
+      "kind": "source",
+      "case": "imp_globalinit_long_level",
+      "find": "long iv_long_level_0 = Level::Low;",
+      "replace": "long iv_long_level_0 = 4294967291;",
+      "why": "`long` のグローバル変数の初期化子に書いた負の値のバリアントが、符号拡張されない"
+    },
+    {
+      "name": "int-converts-to-previous-variant",
+      "kind": "source",
+      "case": "into_implit_level",
+      "find": "Level a1 = (-4);",
+      "replace": "Level a1 = (-5);",
+      "why": "整数からenumへの変換で、数として同じ値のバリアントでなく、前のバリアントになる"
+    },
+    {
+      "name": "pattern-uses-position-not-value",
+      "kind": "source",
+      "case": "match_int_level",
+      "find": "enum Level { Low = -5, Mid, High = 100 }",
+      "replace": "enum Level { Low, Mid, High }",
+      "why": "`int` の値を照合するバリアントのパターンが、バリアントの値でなく、宣言の順の番号で照合される"
+    },
+    {
+      "name": "index-uses-position-not-value",
+      "kind": "source",
+      "case": "index_name_direction",
+      "find": "table[Direction::South]",
+      "replace": "table[2]",
+      "why": "配列の添字に書いたバリアントが、バリアントの値でなく、宣言の順の番号として読まれる"
+    },
+    {
+      "name": "narrowing-saturates",
+      "kind": "source",
+      "case": "name_utiny_edge",
+      "find": "Edge::ByteNext as utiny",
+      "replace": "Edge::Byte as utiny",
+      "why": "狭い型への変換が、下位のビットを残す切り詰めでなく、型の最大値で止まる（`256` が `0` でなく `255` になる）"
+    },
+    {
+      "name": "long-comparison-truncates",
+      "kind": "source",
+      "case": "operand_long_eq_level",
+      "find": "bool b0 = w == Level::Low;",
+      "replace": "bool b0 = (w as int) == Level::Low;",
+      "why": "`long` の変数とバリアントの名前の `==` が、バリアントを `long` へ広げずに、`long` の値の下位32ビットだけで比べられる"
+    },
+    {
+      "name": "enum-right-shift-is-logical",
+      "kind": "source",
+      "case": "operand_var_shr_level",
+      "find": "int r = xs[i] >> ns[j];",
+      "replace": "int r = ((xs[i] as uint) >> ns[j]) as int;",
+      "why": "enumの値の `>>` が、算術シフトでなく論理シフトになる（負の値のバリアントが、大きな正の値になる）"
+    },
+    {
+      "name": "tutorial-variant-value-shifted",
+      "kind": "source",
+      "case": "tutorial_http_status",
+      "find": "NotFound = 404,",
+      "replace": "NotFound = 403,",
+      "why": "値を書いたバリアントの値が1つずれる（チュートリアルの例で、`404` が `NotFound` のアームに一致しなくなる）"
+    },
+    {
+      "name": "payload-unit-variant-accepted-as-int",
+      "kind": "source",
+      "case": "reject_payload_decl",
+      "find": "int k = Opt::None;",
+      "replace": "int k = 0;",
+      "why": "ペイロード付きenumのユニットバリアントを `int` の変数へ渡しても、型エラーにならない"
+    }
+  ]
+}

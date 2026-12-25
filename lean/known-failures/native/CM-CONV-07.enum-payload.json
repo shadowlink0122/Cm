@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "enum_payload_param_int", "opt": [0, 3], "issue": 453 },
+    { "case": "option_some_param_int", "opt": [0, 3], "issue": 453 },
+    { "case": "result_ok_param_int", "opt": [0, 3], "issue": 453 }
+  ]
+}

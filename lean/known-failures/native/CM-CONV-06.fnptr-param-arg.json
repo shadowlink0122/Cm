@@ -1,0 +1,21 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "fnptr_param_arg_int_long", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_int_long_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_uint_long", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_uint_long_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_short_int", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_short_int_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_int", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_int_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_int_short", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_int_short_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_utiny", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_utiny_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_uint", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_long_uint_lit", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_int_ulong", "opt": [0, 3], "issue": 730},
+    {"case": "fnptr_param_arg_int_ulong_lit", "opt": [0, 3], "issue": 730}
+  ]
+}
