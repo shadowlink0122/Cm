@@ -1,0 +1,11 @@
+{
+  "item": "CM-MEM-05",
+  "entries": [
+    {"case": "first_value", "opt": [0, 3], "issue": 1167},
+    {"case": "last_value", "opt": [0, 3], "issue": 1167},
+    {"case": "first_cmd", "opt": [0, 3], "issue": 1167},
+    {"case": "last_cmd", "opt": [0, 3], "issue": 1167},
+    {"case": "first_digit", "opt": [0, 3], "issue": 1167},
+    {"case": "last_digit", "opt": [0, 3], "issue": 1167}
+  ]
+}
