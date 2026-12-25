@@ -1,0 +1,141 @@
+{
+  "item": "CM-FLOW-04",
+  "mutants": [
+    {
+      "name": "first-arm-narrowed",
+      "kind": "source",
+      "case": "order_overlap",
+      "find": "1...5 => {",
+      "replace": "1...2 => {",
+      "why": "先のアームが狭くなり、3を渡した呼び出しで、後のアームが実行される"
+    },
+    {
+      "name": "next-arm-also-runs",
+      "kind": "source",
+      "case": "order_twice",
+      "find": "println(\"a\");",
+      "replace": "println(\"a\"); println(\"b\");",
+      "why": "選ばれたアームの次のアームも実行される"
+    },
+    {
+      "name": "guard-always-true",
+      "kind": "source",
+      "case": "order_guard",
+      "find": "v if v > 8 =>",
+      "replace": "v if v > (-100) =>",
+      "why": "ガードが偽でも、そのアームが選ばれる"
+    },
+    {
+      "name": "guard-evaluated-before-pattern",
+      "kind": "source",
+      "case": "order_guard_calls",
+      "find": "5...9 if say(4, x) == 6 =>",
+      "replace": "0...9 if say(4, x) == 6 =>",
+      "why": "パターンが一致しないアームのガードも評価される"
+    },
+    {
+      "name": "guard-evaluated-twice",
+      "kind": "source",
+      "case": "order_guard_calls",
+      "find": "if say(3, v) > 8 =>",
+      "replace": "if say(3, v) > 8 || say(3, v) > 8 =>",
+      "why": "ガードが2回評価される"
+    },
+    {
+      "name": "scrutinee-evaluated-twice",
+      "kind": "source",
+      "case": "once_call",
+      "find": "match (say(1, x)) {",
+      "replace": "match (say(1, say(1, x))) {",
+      "why": "判別式を評価した行が増える"
+    },
+    {
+      "name": "binding-rereads-variable",
+      "kind": "source",
+      "case": "body_scrutinee",
+      "find": "println(\"v {v}\");",
+      "replace": "println(\"v {y}\");",
+      "why": "束縛した名前が、書き換えた後の変数の値になる"
+    },
+    {
+      "name": "break-ignored",
+      "kind": "source",
+      "case": "body_break",
+      "find": "break;",
+      "replace": "i = i;",
+      "why": "アームの中の `break` が、ループを抜けない"
+    },
+    {
+      "name": "continue-ignored",
+      "kind": "source",
+      "case": "body_continue",
+      "find": "continue;",
+      "replace": "r = r;",
+      "why": "アームの中の `continue` が、次の反復へ進まない"
+    },
+    {
+      "name": "payload-truncated",
+      "kind": "source",
+      "case": "bind_ulong_option",
+      "find": "Option::Some(v1)",
+      "replace": "Option::Some((v1 as uint) as ulong)",
+      "why": "束縛したペイロードの上位32ビットが落ちる"
+    },
+    {
+      "name": "payload-field-shifted",
+      "kind": "source",
+      "case": "bind_struct_enum",
+      "find": "right: 4294967296",
+      "replace": "right: 1",
+      "why": "構造体のペイロードのフィールドの値が違う"
+    },
+    {
+      "name": "range-end-excluded",
+      "kind": "source",
+      "case": "example_range",
+      "find": "1...5 =>",
+      "replace": "1...4 =>",
+      "why": "範囲のパターンが、終わりの値を含まない"
+    },
+    {
+      "name": "alternative-ignored",
+      "kind": "source",
+      "case": "by_char",
+      "find": "'b' | 'c' =>",
+      "replace": "'b' =>",
+      "why": "`|` で並べた2つ目のパターンに一致しない"
+    },
+    {
+      "name": "string-content-ignored",
+      "kind": "source",
+      "case": "by_string",
+      "find": "head + \"ne\"",
+      "replace": "head + \"nE\"",
+      "why": "実行時に作った文字列が、内容の同じパターンに一致しない"
+    },
+    {
+      "name": "exhaustiveness-unchecked",
+      "kind": "source",
+      "case": "refused_enum_open",
+      "find": "TrafficLight::Yellow => println(\"Caution\"),",
+      "replace": "_ => println(\"Caution\"),",
+      "why": "網羅していない `match` が、受け付けられる"
+    },
+    {
+      "name": "guarded-arm-counted",
+      "kind": "source",
+      "case": "refused_int_guard",
+      "find": "_ if v > 100 =>",
+      "replace": "_ =>",
+      "why": "ガードの付いたアームが、網羅性に数えられる"
+    },
+    {
+      "name": "binding-redeclared",
+      "kind": "source",
+      "case": "refused_name_body",
+      "find": "int k = 5; println(\"{k}\");",
+      "replace": "int j = 5; println(\"{j}\");",
+      "why": "アームの本体で、束縛と同じ名前の変数を宣言できる"
+    }
+  ]
+}

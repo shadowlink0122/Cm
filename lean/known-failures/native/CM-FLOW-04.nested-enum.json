@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "by_nested_struct", "opt": [0, 3], "issue": 1104 }
+  ]
+}

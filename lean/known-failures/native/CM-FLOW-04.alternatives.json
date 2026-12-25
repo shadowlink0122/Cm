@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "by_enum_or", "opt": [0, 3], "issue": 210 }
+  ]
+}
