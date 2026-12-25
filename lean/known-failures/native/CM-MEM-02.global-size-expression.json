@@ -1,0 +1,23 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "len_global_int_sum_4", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sum_4", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_plus_3", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_plus_3", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_paren_6", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_paren_6", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sizeof_int_4", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sizeof_int_4", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sizeof_pointer_8", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sizeof_pointer_8", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sizeof_array_3", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sizeof_array_3", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sizeof_sum_10", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sizeof_sum_10", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sum_4x3", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sum_4x3", "opt": [0, 3], "issue": 699 },
+    { "case": "len_global_int_sizeof_4x3", "opt": [0, 3], "issue": 699 },
+    { "case": "fill_loop_global_int_sizeof_4x3", "opt": [0, 3], "issue": 699 }
+  ]
+}
