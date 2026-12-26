@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "cast_array_typed", "opt": [0, 3], "issue": 565 },
+    { "case": "cast_array_void", "opt": [0, 3], "issue": 565 },
+    { "case": "cast_array_global", "opt": [0, 3], "issue": 565 },
+    { "case": "cast_array_equal", "opt": [0, 3], "issue": 565 }
+  ]
+}

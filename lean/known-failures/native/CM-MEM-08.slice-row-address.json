@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "slice_row_address", "opt": [0, 3], "issue": 1192 }
+  ]
+}
