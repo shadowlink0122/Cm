@@ -1,0 +1,6 @@
+{
+  "item": "CM-LIFE-07",
+  "entries": [
+    { "case": "odd_field_speak", "opt": [0, 3], "issue": 1166 }
+  ]
+}

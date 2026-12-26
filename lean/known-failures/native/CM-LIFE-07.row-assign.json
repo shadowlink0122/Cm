@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-07",
+  "entries": [
+    { "case": "odd_row_call", "opt": [0, 3], "issue": 748 },
+    { "case": "odd_row_literal", "opt": [0, 3], "issue": 748 }
+  ]
+}
