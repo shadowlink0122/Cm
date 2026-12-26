@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "reject_private_static", "opt": [0, 3], "issue": 431 },
+    { "case": "reject_private_generic", "opt": [0, 3], "issue": 431 }
+  ]
+}
