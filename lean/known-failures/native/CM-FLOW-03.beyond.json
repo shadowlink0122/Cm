@@ -1,0 +1,12 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "beyond_tiny", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_utiny", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_short", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_ushort", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_int", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_uint", "opt": [0, 3], "issue": 1181 },
+    { "case": "beyond_range", "opt": [0, 3], "issue": 1181 }
+  ]
+}

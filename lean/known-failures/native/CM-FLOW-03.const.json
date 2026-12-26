@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "const_one", "opt": [0, 3], "issue": 561 },
+    { "case": "const_two", "opt": [0, 3], "issue": 561 },
+    { "case": "const_or", "opt": [0, 3], "issue": 561 },
+    { "case": "const_range", "opt": [0, 3], "issue": 561 },
+    { "case": "const_range_end", "opt": [0, 3], "issue": 561 },
+    { "case": "const_long", "opt": [0, 3], "issue": 561 },
+    { "case": "const_char", "opt": [0, 3], "issue": 561 },
+    { "case": "const_local", "opt": [0, 3], "issue": 561 }
+  ]
+}
