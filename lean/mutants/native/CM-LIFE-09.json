@@ -1,0 +1,69 @@
+{
+  "item": "CM-LIFE-09",
+  "mutants": [
+    {
+      "name": "temporary-string-not-released",
+      "kind": "source",
+      "case": "text_two_assign",
+      "find": "long run_text_two_assign(int n, string a) {\n    long t = 0;\n    for (int i = 0; i < n; i++) {\n        t = t + (a + a).len() as long;",
+      "replace": "string[] life_lost = [];\nlong run_text_two_assign(int n, string a) {\n    long t = 0;\n    for (int i = 0; i < n; i++) {\n        life_lost.push(a + a);\n        t = t + 128;",
+      "why": "代入の文の中の連結の結果が、文の終わりで解放されずに残る（計算の結果は変わらず、使用量の判定だけが変わる）"
+    },
+    {
+      "name": "temporary-slice-not-released",
+      "kind": "source",
+      "case": "slice_map_long",
+      "find": "long run_slice_map_long(int n, string a) {\n    long t = 0;\n    long[] xs = [1, 5000000001, 3];\n    for (int i = 0; i < n; i++) {\n        t = t + xs.map((long x) => x + 1).len() as long;",
+      "replace": "long[][] life_lost = [];\nlong run_slice_map_long(int n, string a) {\n    long t = 0;\n    long[] xs = [1, 5000000001, 3];\n    for (int i = 0; i < n; i++) {\n        life_lost.push(xs.map((long x) => x + 1));\n        t = t + 3;",
+      "why": "`map` の結果の一時の値が、文の終わりで解放されずに残る"
+    },
+    {
+      "name": "old-value-not-released-on-reassignment",
+      "kind": "source",
+      "case": "reassign_concat",
+      "find": "long run_reassign_concat(int n, string a) {\n    long t = 0;\n    string s = a + \"!\";\n    for (int i = 0; i < n; i++) {\n        s = a + \"?\";",
+      "replace": "string[] life_lost = [];\nlong run_reassign_concat(int n, string a) {\n    long t = 0;\n    string s = a + \"!\";\n    for (int i = 0; i < n; i++) {\n        life_lost.push(s);\n        s = a + \"?\";",
+      "why": "文字列の変数へ代入するときに、旧い領域が解放されずに残る"
+    },
+    {
+      "name": "arm-temporary-not-released",
+      "kind": "source",
+      "case": "arm_one_inside",
+      "find": "long run_arm_one_inside(int n, string a) {\n    long t = 0;\n    for (int i = 0; i < n; i++) {\n        long k = i % 4 == 0 ? (a + a).len() as long : 7;",
+      "replace": "string[] life_lost = [];\nlong run_arm_one_inside(int n, string a) {\n    long t = 0;\n    for (int i = 0; i < n; i++) {\n        if (i % 4 == 0) { life_lost.push(a + a); }\n        long k = i % 4 == 0 ? 128 : 7;",
+      "why": "三項演算子の腕の中の一時の値が解放されずに残る（4回に1回だけ通る腕なので、残る量は少ない）"
+    },
+    {
+      "name": "early-return-skips-release",
+      "kind": "source",
+      "case": "place_early_return",
+      "find": "long life_early(string a, int i) { if (i % 3 == 0) { long k = (a + a).len() as long; return k; }",
+      "replace": "string[] life_lost = [];\nlong life_early(string a, int i) { if (i % 3 == 0) { life_lost.push(a + a); return 128; }",
+      "why": "途中の `return` を通る経路だけで、一時の値が解放されずに残る"
+    },
+    {
+      "name": "released-while-still-bound",
+      "kind": "source",
+      "case": "keep_local",
+      "find": "string s = a + \"1\";",
+      "replace": "string s = \"#\" + a;",
+      "why": "変数が持つ文字列の領域が早く解放され、後から確保した別の文字列の内容で上書きされる"
+    },
+    {
+      "name": "old-value-released-while-aliased",
+      "kind": "source",
+      "case": "keep_alias_in_slice",
+      "find": "rows.push(s);\n    s = a + \"2\";",
+      "replace": "rows.push(\"#\" + a);\n    s = a + \"2\";",
+      "why": "スライスの要素も指している旧い領域が、再代入で解放され、別の文字列の内容で上書きされる"
+    },
+    {
+      "name": "clear-allocates-new-buffer",
+      "kind": "source",
+      "case": "reuse_clear_push",
+      "find": "long run_reuse_clear_push(int n, string a) {\n    long t = 0;\n    int[] xs = [];\n    for (int i = 0; i < n; i++) {\n        xs.clear();",
+      "replace": "int[][] life_lost = [];\nlong run_reuse_clear_push(int n, string a) {\n    long t = 0;\n    int[] xs = [];\n    for (int i = 0; i < n; i++) {\n        life_lost.push([1, 2, 3]);\n        xs.clear();",
+      "why": "`clear` が、領域を保持せずに、反復ごとに新しい領域を残す"
+    }
+  ]
+}

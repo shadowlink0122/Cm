@@ -1,0 +1,12 @@
+{
+  "item": "CM-LIFE-09",
+  "entries": [
+    { "case": "interp_int", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_string", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_two", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_compare", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_concat", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_reassign", "opt": [0, 3], "issue": 1222 },
+    { "case": "interp_println", "opt": [0, 3], "issue": 1222 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-09",
+  "entries": [
+    { "case": "builder_len", "opt": [0, 3], "issue": 1224 },
+    { "case": "builder_println", "opt": [0, 3], "issue": 1224 }
+  ]
+}
