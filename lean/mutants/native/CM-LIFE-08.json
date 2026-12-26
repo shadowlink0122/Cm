@@ -1,0 +1,109 @@
+{
+  "item": "CM-LIFE-08",
+  "mutants": [
+    {
+      "name": "not-retained",
+      "kind": "source",
+      "case": "example_counter",
+      "find": "static int count = 0;",
+      "replace": "int count = 0;",
+      "why": "変数が、普通のローカル変数と同じく、呼び出しのたびに初期の値から始まる（どの行も `Count: 1` になる）"
+    },
+    {
+      "name": "initializer-ignored",
+      "kind": "source",
+      "case": "keep_mixed",
+      "find": "static Mixed s = Mixed{a: -100, b: -5000000001, c: \"ab\", d: true};",
+      "replace": "static Mixed s;",
+      "why": "初期化子が使われずに、変数がゼロ値から始まる"
+    },
+    {
+      "name": "initializer-evaluated-again",
+      "kind": "source",
+      "case": "once_parameter",
+      "find": "static int s = k;",
+      "replace": "static int s = k; s = k;",
+      "why": "定数でない初期化子が、2回目の呼び出しからも評価されて、変数へ入る"
+    },
+    {
+      "name": "initializer-side-effect-repeated",
+      "kind": "source",
+      "case": "dyn_long",
+      "find": "static long s = made_long(k);",
+      "replace": "static long s = made_long(k); made_long(k);",
+      "why": "値は保たれるが、初期化子の関数の呼び出しが、呼び出しのたびに実行される（評価の回数だけが違う）"
+    },
+    {
+      "name": "initialized-before-reached",
+      "kind": "source",
+      "case": "place_after_return",
+      "find": "if (k < 2) { return -1; } static int n = k * 10;",
+      "replace": "static int n = k * 10; if (k < 2) { return -1; }",
+      "why": "宣言を通らない呼び出しで、変数が初期化される"
+    },
+    {
+      "name": "shared-between-functions",
+      "kind": "source",
+      "case": "fn_same_name",
+      "find": "int sn_three(int d) { static int n = 5; n = n + d; return n; }",
+      "replace": "int sn_three(int d) { return sn_one(d); }",
+      "why": "初期の値も名前も同じ、別々の関数の変数が、1つの変数にまとめられる"
+    },
+    {
+      "name": "upper-half-lost",
+      "kind": "source",
+      "case": "slots_struct",
+      "find": "s.b += 5000000001 as long;",
+      "replace": "s.b = ((s.b + (5000000001 as long)) as int) as long;",
+      "why": "`long` のフィールドへ書いた値の、上位の32ビットが失われる"
+    },
+    {
+      "name": "write-hits-neighbor",
+      "kind": "source",
+      "case": "slots_small",
+      "find": "s[1]++;",
+      "replace": "s[1]++; s[2] = 0 as tiny;",
+      "why": "1バイトの要素への書き込みが、隣の要素を壊す"
+    },
+    {
+      "name": "copy-per-recursion",
+      "kind": "source",
+      "case": "fn_recursion",
+      "find": "println(\"in {k} {n}\"); if (k > 0) { dive(k - 1); } println(\"out {k} {n}\");",
+      "replace": "int m = n; println(\"in {k} {m}\"); if (k > 0) { dive(k - 1); } println(\"out {k} {m}\");",
+      "why": "再帰の深い呼び出しが書いた値が、浅い呼び出しから見えない（変数を読む値が、呼び出しの前の値に置き換わる）"
+    },
+    {
+      "name": "destroyed-on-return",
+      "kind": "source",
+      "case": "use_resource",
+      "find": "h.bump(d); return h.id;",
+      "replace": "h.bump(d); g_released = g_released + 1; return h.id;",
+      "why": "関数を抜けるたびに、`static` 変数のデストラクタが実行される"
+    },
+    {
+      "name": "double-held-as-float",
+      "kind": "source",
+      "case": "update_double",
+      "find": "static double s = 16777217.25;",
+      "replace": "static float s = 16777217.25;",
+      "why": "`double` の `static` 変数が、32ビットの幅で保持される"
+    },
+    {
+      "name": "written-through-pointer",
+      "kind": "source",
+      "case": "keep_ptr",
+      "find": "s = gen_ptr(k);",
+      "replace": "*s = *gen_ptr(k);",
+      "why": "`static` のポインタが入れ替わらずに、指す先へ値が書き込まれる"
+    },
+    {
+      "name": "old-value-kept",
+      "kind": "source",
+      "case": "drop_self_field",
+      "find": "self.t = Token{id: k};",
+      "replace": "self.t.id = k;",
+      "why": "代入した場所の前の値が破棄されない"
+    }
+  ]
+}

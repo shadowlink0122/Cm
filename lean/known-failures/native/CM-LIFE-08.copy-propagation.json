@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "old_value_bare", "opt": [3], "issue": 1011 },
+    { "case": "old_value_postfix", "opt": [3], "issue": 1011 }
+  ]
+}

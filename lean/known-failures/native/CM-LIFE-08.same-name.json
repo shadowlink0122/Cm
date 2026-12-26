@@ -1,0 +1,10 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "sibling_branches", "opt": [0, 3], "issue": 1214 },
+    { "case": "sibling_bare", "opt": [0, 3], "issue": 1214 },
+    { "case": "sibling_loops", "opt": [0, 3], "issue": 1214 },
+    { "case": "sibling_types", "opt": [0, 3], "issue": 1214 },
+    { "case": "joined_name", "opt": [0, 3], "issue": 1214 }
+  ]
+}
