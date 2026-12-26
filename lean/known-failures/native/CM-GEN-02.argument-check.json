@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "reject_alias_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_assign_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_init_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_pass_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_pointer_init", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_pointer_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_return_other", "opt": [0, 3], "issue": 459 },
+    { "case": "reject_slice_other", "opt": [0, 3], "issue": 459 }
+  ]
+}
