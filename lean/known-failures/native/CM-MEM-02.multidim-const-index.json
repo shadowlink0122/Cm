@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "reject_index_write_outer_4x3", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_write_inner_4x3", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_read_outer_4x3", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_read_inner_4x3", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_write_outer_2x3x5", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_write_middle_2x3x5", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_write_inner_2x3x5", "opt": [0, 3], "issue": 1093 },
+    { "case": "reject_index_sub_outer_4x3", "opt": [0, 3], "issue": 1093 }
+  ]
+}

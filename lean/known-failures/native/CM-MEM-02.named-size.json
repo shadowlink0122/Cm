@@ -1,0 +1,21 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "sized_return_int_named_4", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_return_int_derived_12", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_return_int_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_return_int_inner_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_return_int_outer_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_return_int_named_2x3x5", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_global_take_int_named_4", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_global_take_int_derived_12", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_global_take_int_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "sized_global_take_int_outer_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "len_partial_global_int_named_4", "opt": [0, 3], "issue": 698 },
+    { "case": "len_global_int_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "len_global_int_named_2x3x5", "opt": [0, 3], "issue": 698 },
+    { "case": "fill_loop_global_int_inner_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "fill_loop_global_int_named_4x3", "opt": [0, 3], "issue": 698 },
+    { "case": "fill_loop_global_int_named_2x3x5", "opt": [0, 3], "issue": 698 }
+  ]
+}
