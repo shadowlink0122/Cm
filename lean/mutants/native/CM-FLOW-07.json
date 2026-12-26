@@ -1,0 +1,133 @@
+{
+  "item": "CM-FLOW-07",
+  "mutants": [
+    {
+      "name": "swap-arguments",
+      "kind": "source",
+      "case": "args_function_call",
+      "find": "sum3(tick(0, 1), tick(1, 2), tick(2, 3))",
+      "replace": "sum3(tick(0, 1), tick(2, 3), tick(1, 2))",
+      "why": "2番目と3番目の実引数を入れ替える"
+    },
+    {
+      "name": "skip-unused-argument",
+      "kind": "source",
+      "case": "args_unused_call",
+      "find": "ignore_two(tick(0, 4), tick(1, 5));",
+      "replace": "ignore_two(4, tick(1, 5));",
+      "why": "関数の中で使わない実引数の評価を省く"
+    },
+    {
+      "name": "receiver-twice",
+      "kind": "source",
+      "case": "recv_chain_call",
+      "find": "int r = point_of(tick(0, 4))",
+      "replace": "point_of(tick(0, 4));\n    int r = point_of(tick(0, 4))",
+      "why": "レシーバの式を2回評価する"
+    },
+    {
+      "name": "index-twice",
+      "kind": "source",
+      "case": "read_array_post",
+      "find": "int r = a[i0++];",
+      "replace": "int r = a[i0++];\n    i0++;",
+      "why": "添字の i++ を2回評価する"
+    },
+    {
+      "name": "index-after-step",
+      "kind": "source",
+      "case": "write_array_post",
+      "find": "a[i0++] = i1++;",
+      "replace": "a[++i0] = i1++;",
+      "why": "代入先の添字に、進めた後の値を使う"
+    },
+    {
+      "name": "drop-unused-read",
+      "kind": "source",
+      "case": "read_unused_call",
+      "find": "a[tick(0, 2)];",
+      "replace": "",
+      "why": "値を使わない読み出しの文を消す"
+    },
+    {
+      "name": "drop-unused-operand",
+      "kind": "source",
+      "case": "make_unused_method",
+      "find": "t0.next() + t1.next();",
+      "replace": "t0.next();",
+      "why": "値を使わない加算の右の式を消す"
+    },
+    {
+      "name": "fields-in-written-order",
+      "kind": "source",
+      "case": "make_struct_swapped_call",
+      "find": "Point { y: tick(0, 4), x: tick(1, 5) }",
+      "replace": "Point { x: tick(0, 4), y: tick(1, 5) }",
+      "why": "構造体リテラルの値を、名前でなく書いた順にフィールドへ入れる"
+    },
+    {
+      "name": "constant-part-start",
+      "kind": "source",
+      "case": "part_slice_pop",
+      "find": "xs[s0.pop():s1.pop()]",
+      "replace": "xs[1:s1.pop()]",
+      "why": "部分スライスの始まりの式を、評価せずに定数にする"
+    },
+    {
+      "name": "iterable-twice",
+      "kind": "source",
+      "case": "stmt_for_in_call",
+      "find": "for (int x in row_of(tick(0, 4))) {",
+      "replace": "row_of(tick(0, 4));\n    for (int x in row_of(tick(0, 4))) {",
+      "why": "反復対象の式を2回評価する"
+    },
+    {
+      "name": "condition-twice",
+      "kind": "source",
+      "case": "stmt_if_pre",
+      "find": "if (++i0 > 3) {",
+      "replace": "++i0;\n    if (++i0 > 3) {",
+      "why": "条件の式を2回評価する"
+    },
+    {
+      "name": "wrong-column",
+      "kind": "source",
+      "case": "write_matrix_call",
+      "find": "m[tick(0, 1)][tick(1, 2)] = ",
+      "replace": "m[tick(0, 1)][tick(1, 1)] = ",
+      "why": "内側の添字を1つ手前にする"
+    },
+    {
+      "name": "right-side-twice",
+      "kind": "source",
+      "case": "compound_right_local_call",
+      "find": "x += tick(0, 7);",
+      "replace": "x += tick(0, 7);\n    tick(0, 7);",
+      "why": "複合代入の右辺を2回評価する"
+    },
+    {
+      "name": "new-value",
+      "kind": "source",
+      "case": "step_array_value_cond",
+      "find": "int r = a[(c0 ? tick(0, 2) : 0)]--;",
+      "replace": "int r = --a[(c0 ? tick(0, 2) : 0)];",
+      "why": "後置の -- の値を、減らした後の値にする"
+    },
+    {
+      "name": "defer-now",
+      "kind": "source",
+      "case": "stmt_defer_call",
+      "find": "defer keep_value(tick(0, 4));",
+      "replace": "keep_value(tick(0, 4));",
+      "why": "defer の呼び出しを、書いた場所で実行する"
+    },
+    {
+      "name": "initializer-twice",
+      "kind": "source",
+      "case": "example_global",
+      "find": "int g_id = next_id();",
+      "replace": "int g_id = next_id() + next_id() - 100;",
+      "why": "グローバル変数の初期化子を2回評価する"
+    }
+  ]
+}

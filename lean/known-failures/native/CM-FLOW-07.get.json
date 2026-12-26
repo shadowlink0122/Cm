@@ -1,0 +1,10 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "read_get_array_post", "opt": [0, 3], "issue": 754 },
+    { "case": "read_get_slice_post", "opt": [0, 3], "issue": 754 },
+    { "case": "read_get_array_pre", "opt": [0, 3], "issue": 754 },
+    { "case": "read_get_slice_pre", "opt": [0, 3], "issue": 754 },
+    { "case": "read_get_of_call_call", "opt": [0, 3], "issue": 754 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "with_array_len_call", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_dim_call", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_matrix_row_len_call", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_len_post", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_len_pre", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_len_pop", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_len_method", "opt": [0, 3], "issue": 1177 },
+    { "case": "with_array_len_cond", "opt": [0, 3], "issue": 1177 }
+  ]
+}

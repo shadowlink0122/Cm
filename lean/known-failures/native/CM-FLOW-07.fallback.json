@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "with_option_fallback_call", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_result_fallback_call", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_expect_call", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_option_fallback_post", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_option_fallback_pre", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_option_fallback_pop", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_option_fallback_method", "opt": [0, 3], "issue": 1178 },
+    { "case": "with_option_fallback_cond", "opt": [0, 3], "issue": 1178 }
+  ]
+}
