@@ -1,0 +1,6 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "reject_interface", "opt": [0, 3], "issue": 224 }
+  ]
+}

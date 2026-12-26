@@ -1,0 +1,11 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "mark_colon", "opt": [0, 3], "issue": 1297 },
+    { "case": "mark_close", "opt": [0, 3], "issue": 1297 },
+    { "case": "mark_open", "opt": [0, 3], "issue": 1297 },
+    { "case": "mark_quote", "opt": [0, 3], "issue": 1297 },
+    { "case": "mark_question_spec", "opt": [0, 3], "issue": 1297 },
+    { "case": "mark_bracket_spec", "opt": [0, 3], "issue": 1297 }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "digit_init", "opt": [0, 3], "issue": 625 },
+    { "case": "digit_argument", "opt": [0, 3], "issue": 625 },
+    { "case": "digit_return", "opt": [0, 3], "issue": 625 },
+    { "case": "digit_element", "opt": [0, 3], "issue": 625 },
+    { "case": "digit_print", "opt": [0, 3], "issue": 625 },
+    { "case": "digit_spec_init", "opt": [0, 3], "issue": 625 },
+    { "case": "bracket_init", "opt": [0, 3], "issue": 625 },
+    { "case": "bracket_field", "opt": [0, 3], "issue": 625 },
+    { "case": "quote_init", "opt": [0, 3], "issue": 625 }
+  ]
+}
