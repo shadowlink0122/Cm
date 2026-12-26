@@ -1,0 +1,9 @@
+{
+  "item": "CM-LIFE-02",
+  "entries": [
+    { "case": "omitted_ints", "opt": [0, 3], "issue": 751 },
+    { "case": "omitted_strings", "opt": [0, 3], "issue": 751 },
+    { "case": "literal_omitted_variable", "opt": [0, 3], "issue": 751 },
+    { "case": "literal_omitted_direct", "opt": [0, 3], "issue": 751 }
+  ]
+}
