@@ -1,0 +1,213 @@
+{
+  "item": "CM-MEM-03",
+  "mutants": [
+    {
+      "name": "unsigned-offset-sign-extended",
+      "kind": "ir",
+      "case": "add_long_utiny",
+      "find": "zext i8",
+      "replace": "sext i8",
+      "why": "`utiny` の128以上の値が、符号拡張されて負の数になり、手前を指す"
+    },
+    {
+      "name": "signed-offset-zero-extended",
+      "kind": "ir",
+      "case": "sub_tri_tiny",
+      "find": "sext i8",
+      "replace": "zext i8",
+      "why": "`tiny` の負の値が、ゼロ拡張されて大きい正の数になる"
+    },
+    {
+      "name": "stride-of-four-bytes",
+      "kind": "ir",
+      "case": "add_tri_uint",
+      "find": "%idx_zext, 12",
+      "replace": "%idx_zext, 4",
+      "why": "12バイトの要素を、4バイトの刻みで進める（要素の大きさの取り違え）"
+    },
+    {
+      "name": "difference-in-bytes",
+      "kind": "ir",
+      "case": "diff_tri",
+      "find": "%ptr_diff, 12",
+      "replace": "%ptr_diff, 1",
+      "why": "ポインタどうしの差が、要素の数ではなくバイト数になる"
+    },
+    {
+      "name": "difference-reversed",
+      "kind": "ir",
+      "case": "diff_long",
+      "find": "sub i64 %ptr_to_int, %ptr_to_int2",
+      "replace": "sub i64 %ptr_to_int2, %ptr_to_int",
+      "why": "ポインタどうしの差の、引く順が逆になる"
+    },
+    {
+      "name": "index-high-bits-dropped",
+      "kind": "source",
+      "case": "slice_get_local_long_long",
+      "find": "xs[n]",
+      "replace": "xs[n as int]",
+      "why": "`long` の添字の上位の32ビットが捨てられ、`-4294967291` が `xs[5]` を読む"
+    },
+    {
+      "name": "unsigned-index-negative",
+      "kind": "source",
+      "case": "array_get_field_int_utiny",
+      "find": "h.hi[n]",
+      "replace": "h.hi[n as tiny]",
+      "why": "`utiny` の128以上の添字が負の数になり、手前のフィールドの配列の要素を読む"
+    },
+    {
+      "name": "subtraction-becomes-addition",
+      "kind": "source",
+      "case": "trip_tri_ulong",
+      "find": "(p - n)",
+      "replace": "(p + n)",
+      "why": "ポインタの減算が、加算になる"
+    },
+    {
+      "name": "inner-index-ignored",
+      "kind": "source",
+      "case": "grid_get_both_long_int",
+      "find": "m[x][j]",
+      "replace": "m[x][0]",
+      "why": "多次元の配列の、内側の次元の添字が使われない"
+    },
+    {
+      "name": "negative-index-from-end",
+      "kind": "source",
+      "case": "slice_get_local_int_tiny",
+      "find": "xs[n]",
+      "replace": "xs[(n < 0) ? (n + 220) : (n + 0)]",
+      "why": "スライスの負の添字が、末尾から数えた要素を読む（ゼロ値にならない）"
+    },
+    {
+      "name": "outside-write-clamped",
+      "kind": "source",
+      "case": "slice_put_local_int_tiny",
+      "find": "xs[n] =",
+      "replace": "xs[(n < 0) ? (219) : (n + 0)] =",
+      "why": "スライスの範囲の外への書き込みが、末尾の要素へ入る（何もしない、にならない）"
+    },
+    {
+      "name": "constant-index-negative",
+      "kind": "source",
+      "case": "const_local_utiny",
+      "find": "xs[K_UTINY_3]",
+      "replace": "xs[K_UTINY_3 as tiny]",
+      "why": "定数の添字の `utiny` の `200` が、コンパイルの段階で負の数になる"
+    },
+    {
+      "name": "write-one-element-off",
+      "kind": "source",
+      "case": "ptr_put_minus_param_short_ushort",
+      "find": "*(p - n) = v;",
+      "replace": "*(p - n - 1) = v;",
+      "why": "ポインタの減算の先への書き込みが、1つ手前の要素へ入る"
+    },
+    {
+      "name": "increment-on-other-element",
+      "kind": "source",
+      "case": "compound_pointer_tiny",
+      "find": "p[n]++;",
+      "replace": "p[0]++;",
+      "why": "`++` の左辺の添字が使われず、ポインタの指す先の要素が増える"
+    },
+    {
+      "name": "part-bound-high-bits-dropped",
+      "kind": "source",
+      "case": "part_slice_int_long",
+      "find": "xs[lo:hi]",
+      "replace": "xs[lo as int:hi as int]",
+      "why": "部分スライスの `long` の添字の、上位の32ビットが捨てられる"
+    },
+    {
+      "name": "array-parameter-index-narrowed",
+      "kind": "source",
+      "case": "array_param_int_long",
+      "find": "show_int(m[n]);",
+      "replace": "show_int(m[n as utiny]);",
+      "why": "値渡しの仮引数の配列の添字の、上位のビットが捨てられ、`256` が先頭の要素を読む"
+    },
+    {
+      "name": "slice-parameter-index-negative",
+      "kind": "source",
+      "case": "slice_param_int_ushort",
+      "find": "show_int(s[n]);",
+      "replace": "show_int(s[n as short]);",
+      "why": "仮引数のスライスの添字の、`ushort` の `32768` が負の数になり、範囲の外のゼロ値を読む"
+    },
+    {
+      "name": "nested-index-high-bits-dropped",
+      "kind": "source",
+      "case": "rows_get_inner_long",
+      "find": "rows[nx][ny]",
+      "replace": "rows[nx][ny as int]",
+      "why": "入れ子のスライスの、内側の添字の上位の32ビットが捨てられ、`4294967301` が `rows[0][5]` を読む（ゼロ値にならない）"
+    },
+    {
+      "name": "compound-outside-wraps",
+      "kind": "source",
+      "case": "compound_slice_long",
+      "find": "xs[m] += 5;",
+      "replace": "xs[m as int] += 5;",
+      "why": "スライスの範囲の外の要素への複合代入で、添字の上位の32ビットが捨てられ、`xs[5]` を書き換える"
+    },
+    {
+      "name": "field-offset-high-bits-dropped",
+      "kind": "source",
+      "case": "far_place_field_long",
+      "find": "*(np + (n_key.at))",
+      "replace": "*(np + (n_key.at as int))",
+      "why": "構造体のフィールドに置いた、ずらす量の上位の32ビットが捨てられ、配列から `2^32` バイト離れた所を読む"
+    },
+    {
+      "name": "pointer-in-field-offset-negative",
+      "kind": "source",
+      "case": "far_seat_field_uint",
+      "find": "nh.at[n]",
+      "replace": "nh.at[n as int]",
+      "why": "構造体のフィールドに置いたポインタの添字の、`uint` の `3000000000` が負の数になる"
+    },
+    {
+      "name": "generic-offset-negative",
+      "kind": "source",
+      "case": "far_generic_uint",
+      "find": "return *(p + n);",
+      "replace": "return *(p + (n as int));",
+      "why": "要素の型を型パラメータにした関数の、ずらす量の `uint` の `3000000000` が負の数になる"
+    },
+    {
+      "name": "member-offset-high-bits-dropped",
+      "kind": "source",
+      "case": "far_member_long",
+      "find": "np[n].v",
+      "replace": "np[n as int].v",
+      "why": "構造体の要素のフィールドを読むときの、`long` の添字の上位の32ビットが捨てられ、配列から `2^32` バイト離れた所を読む"
+    },
+    {
+      "name": "constant-offset-negative",
+      "kind": "source",
+      "case": "far_const_local_uint",
+      "find": "np0[K_UINT_0]",
+      "replace": "np0[K_UINT_0 as int]",
+      "why": "`const` の名前で書いた、ポインタの添字の `uint` の `3000000000` が負の数になる"
+    },
+    {
+      "name": "loop-counter-wraps",
+      "kind": "source",
+      "case": "far_loop_uint",
+      "find": "p0[f0]",
+      "replace": "p0[f0 as int]",
+      "why": "ループの変数の `uint` の添字が、`2147483648` から負の数になる"
+    },
+    {
+      "name": "constant-outside-accepted",
+      "kind": "source",
+      "case": "reject_lit_read",
+      "find": "a[-1]",
+      "replace": "a[1]",
+      "why": "固定長配列の範囲の外の定数の添字が、コンパイルエラーにならずに受理される"
+    }
+  ]
+}
