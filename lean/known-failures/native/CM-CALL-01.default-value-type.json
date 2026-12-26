@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-01",
+  "entries": [
+    { "case": "reject_default_type_bool_int", "opt": [0, 3], "issue": 470 },
+    { "case": "reject_default_type_string_int", "opt": [0, 3], "issue": 470 },
+    { "case": "reject_default_type_int_string", "opt": [0, 3], "issue": 470 },
+    { "case": "reject_default_type_int_char", "opt": [0, 3], "issue": 470 }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-01",
+  "entries": [
+    { "case": "form_func_choice", "opt": [0, 3], "issue": 1229 }
+  ]
+}
