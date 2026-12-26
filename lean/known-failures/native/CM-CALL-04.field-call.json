@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "arg_single_field", "opt": [0, 3], "issue": 729},
+    {"case": "arg_pair_field", "opt": [0, 3], "issue": 729},
+    {"case": "arg_three_ints_field", "opt": [0, 3], "issue": 729},
+    {"case": "ret_pair_field", "opt": [0, 3], "issue": 729},
+    {"case": "ret_floats_field", "opt": [0, 3], "issue": 729},
+    {"case": "ret_three_ints_field", "opt": [0, 3], "issue": 729}
+  ]
+}
