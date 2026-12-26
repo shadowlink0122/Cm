@@ -1,0 +1,101 @@
+{
+  "item": "CM-CALL-07",
+  "mutants": [
+    {
+      "name": "operands-swapped",
+      "kind": "source",
+      "case": "form_Small_sub",
+      "find": "return l - r;",
+      "replace": "return r - l;",
+      "why": "二項演算の左右の値が、入れ替わって演算子の本体に渡る"
+    },
+    {
+      "name": "greater-not-swapped",
+      "kind": "source",
+      "case": "form_Small_gt",
+      "find": "return l > r;",
+      "replace": "return l < r;",
+      "why": "`>` が、左右を入れ替えずに `<` を呼ぶ"
+    },
+    {
+      "name": "less-equal-not-negated",
+      "kind": "source",
+      "case": "form_Large_le",
+      "find": "return l <= r;",
+      "replace": "return r < l;",
+      "why": "`<=` が、`<` の結果を反転しない"
+    },
+    {
+      "name": "built-in-equality",
+      "kind": "source",
+      "case": "form_Small_eq",
+      "find": "return l == r;",
+      "replace": "return l.x == r.x && l.y == r.y;",
+      "why": "`==` が、定義した本体でなく、全てのフィールドを比べる組み込みの比較になる"
+    },
+    {
+      "name": "compound-assign-dropped",
+      "kind": "source",
+      "case": "place_Small_global",
+      "find": "place_g_Small += w;",
+      "replace": "Small dropped = place_g_Small + w;",
+      "why": "グローバル変数への複合代入の結果が、左辺に入らない"
+    },
+    {
+      "name": "result-field-truncated",
+      "kind": "source",
+      "case": "kind_Twin_div",
+      "find": "return l / r;",
+      "replace": "Twin t = l / r; t.b = (t.b as int) as long; return t;",
+      "why": "16バイトの構造体の結果の、2つ目のフィールドの上位32ビットが失われる"
+    },
+    {
+      "name": "body-called-twice",
+      "kind": "source",
+      "case": "count_add",
+      "find": "Cn r = a + b;",
+      "replace": "Cn r = a + b; r = a + b;",
+      "why": "1回の演算で、演算子の本体が2回呼ばれる"
+    },
+    {
+      "name": "precedence-ignored",
+      "kind": "source",
+      "case": "count_chain",
+      "find": "r = a + b * a;",
+      "replace": "r = (a + b) * a;",
+      "why": "利用者が定義した演算子の優先順位が、組み込みの演算子と違う"
+    },
+    {
+      "name": "trailing-field-lost",
+      "kind": "source",
+      "case": "right_int_mul",
+      "find": "c: self.c + 1",
+      "replace": "c: 0",
+      "why": "右の値の型が違う演算子の結果の、後ろのフィールドが失われる"
+    },
+    {
+      "name": "unbounded-negation-accepted",
+      "kind": "source",
+      "case": "reject_neg_without_bound",
+      "find": "<T> T rj_minus",
+      "replace": "<T: Neg> T rj_minus",
+      "why": "境界の無い型パラメータの値への単項の演算が、コンパイルエラーにならずに受理される"
+    },
+    {
+      "name": "left-updated-in-place",
+      "kind": "source",
+      "case": "form_Large_add_assign",
+      "find": "l += r;",
+      "replace": "l.a = (l + r).a; l.b = (l + r).b; l.c = (l + r).c;",
+      "why": "複合代入の結果を、左辺の場所へ1フィールドずつ直接書き、後のフィールドの計算が、書き換えた後の左の値を読む"
+    },
+    {
+      "name": "double-field-narrowed",
+      "kind": "source",
+      "case": "kind_RealOne_shr",
+      "find": "struct RealOne { double d; }",
+      "replace": "struct RealOne { float d; }",
+      "why": "構造体の `double` のフィールドが、`float` の精度に落ちる"
+    }
+  ]
+}

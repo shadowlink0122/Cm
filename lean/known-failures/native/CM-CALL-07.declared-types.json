@@ -1,0 +1,10 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "result_int", "opt": [0, 3], "issue": 556 },
+    { "case": "result_struct", "opt": [0, 3], "issue": 556 },
+    { "case": "result_string", "opt": [0, 3], "issue": 556 },
+    { "case": "reject_right_type", "opt": [0, 3], "issue": 556 },
+    { "case": "reject_result_type", "opt": [0, 3], "issue": 556 }
+  ]
+}

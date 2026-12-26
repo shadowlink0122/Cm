@@ -1,0 +1,12 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "body_global_read", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_write", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_compound", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_increment", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_field_read", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_element_write", "opt": [0, 3], "issue": 1099 },
+    { "case": "body_global_string", "opt": [0, 3], "issue": 1099 }
+  ]
+}
