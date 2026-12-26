@@ -1,0 +1,10 @@
+{
+  "item": "CM-FLOW-06",
+  "entries": [
+    { "case": "effect_option_and", "opt": [0, 3], "issue": 601 },
+    { "case": "effect_option_or", "opt": [0, 3], "issue": 601 },
+    { "case": "effect_option_ternary", "opt": [0, 3], "issue": 601 },
+    { "case": "effect_option_result_and", "opt": [0, 3], "issue": 601 },
+    { "case": "effect_option_result_ternary", "opt": [0, 3], "issue": 601 }
+  ]
+}
