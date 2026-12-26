@@ -1,0 +1,165 @@
+{
+  "item": "CM-LIFE-01",
+  "mutants": [
+    {
+      "name": "stack-garbage",
+      "kind": "source",
+      "case": "local_int",
+      "find": "    int v;",
+      "replace": "    int v = -6;",
+      "why": "ローカル変数が、`0` でない値で始まる"
+    },
+    {
+      "name": "previous-call-left",
+      "kind": "source",
+      "case": "local_utiny",
+      "find": "    utiny v;",
+      "replace": "    static utiny v;",
+      "why": "前の呼び出しで書いた値が、次の呼び出しの宣言に残る"
+    },
+    {
+      "name": "upper-half-left",
+      "kind": "source",
+      "case": "partly_long",
+      "find": "    long v;",
+      "replace": "    long v = 4294967296;",
+      "why": "64ビットの整数の、下半分だけがゼロになる"
+    },
+    {
+      "name": "negative-zero",
+      "kind": "source",
+      "case": "local_double",
+      "find": "    double v;",
+      "replace": "    double v = -0.0;",
+      "why": "浮動小数が、`0.0` でなく `-0.0` で始まる"
+    },
+    {
+      "name": "bool-not-false",
+      "kind": "source",
+      "case": "returned_bool",
+      "find": "    bool v;",
+      "replace": "    bool v = true;",
+      "why": "`bool` が `true` で始まる"
+    },
+    {
+      "name": "char-zero-digit",
+      "kind": "source",
+      "case": "local_char",
+      "find": "    char v;",
+      "replace": "    char v = '0';",
+      "why": "`char` が、`'\\0'` でなく文字の `'0'` で始まる"
+    },
+    {
+      "name": "string-of-zero",
+      "kind": "source",
+      "case": "method_string",
+      "find": "        string v;",
+      "replace": "        string v = \"0\";",
+      "why": "`string` が、空文字列でなく `0` を文字にしたもので始まる"
+    },
+    {
+      "name": "pointer-not-null",
+      "kind": "source",
+      "case": "partly_pointer",
+      "find": "    int* v;",
+      "replace": "    int* v = &g_cell;",
+      "why": "ポインタが `null` で始まらない"
+    },
+    {
+      "name": "function-not-null",
+      "kind": "source",
+      "case": "function_field",
+      "find": "    Hold h;",
+      "replace": "    Hold h;\n    h.f = double_it;",
+      "why": "構造体のフィールドの関数ポインタが `null` で始まらない"
+    },
+    {
+      "name": "second-variant",
+      "kind": "source",
+      "case": "local_shape",
+      "find": "    Shape v;",
+      "replace": "    Shape v = Shape::Named(\"\");",
+      "why": "ペイロード付きenumが、2番目のバリアントで始まる"
+    },
+    {
+      "name": "last-field-left",
+      "kind": "source",
+      "case": "returned_deep",
+      "find": "    Deep v;",
+      "replace": "    Deep v = Deep { d: 1.0 };",
+      "why": "構造体の、最後のフィールドだけがゼロにならない"
+    },
+    {
+      "name": "last-element-left",
+      "kind": "source",
+      "case": "element_int",
+      "find": "    int[3] a;",
+      "replace": "    int[3] a = [0, 0, 1];",
+      "why": "固定長配列の、最後の要素だけがゼロにならない"
+    },
+    {
+      "name": "slice-with-one-element",
+      "kind": "source",
+      "case": "local_ints",
+      "find": "    int[] v;",
+      "replace": "    int[] v = [0];",
+      "why": "スライスが、値が `0` の要素を1つ持って始まる"
+    },
+    {
+      "name": "branch-value-leaks",
+      "kind": "source",
+      "case": "partly_int",
+      "find": "    if (n > 0) {",
+      "replace": "    if (n > -9) {",
+      "why": "片方の枝でだけ書いた値が、書かない経路でも読まれる"
+    },
+    {
+      "name": "static-zeroed-again",
+      "kind": "source",
+      "case": "static_int",
+      "find": "    static int v;",
+      "replace": "    int v;",
+      "why": "`static` 変数が、呼び出しのたびにゼロ値へ戻る"
+    },
+    {
+      "name": "recursion-shares-variable",
+      "kind": "source",
+      "case": "recursion_int",
+      "find": "    int v;",
+      "replace": "    static int v;",
+      "why": "再帰の内側の呼び出しの変数が、外側の変数の値で始まる"
+    },
+    {
+      "name": "omitted-field-keeps-value",
+      "kind": "source",
+      "case": "omitted_long",
+      "find": "    h = In_long { front: 3, back: 4 };",
+      "replace": "    h.front = 3;\n    h.back = 4;",
+      "why": "構造体リテラルで省いたフィールドに、前の値が残る"
+    },
+    {
+      "name": "inner-block-keeps-value",
+      "kind": "source",
+      "case": "random_local_1",
+      "find": "        R1x w;",
+      "replace": "        R1x w = v;",
+      "why": "内側のブロックで宣言した変数が、外側の変数の値で始まる"
+    },
+    {
+      "name": "constructor-called-for-parameter",
+      "kind": "source",
+      "case": "constructor_generic",
+      "find": "    Seed z = zero_like(given);",
+      "replace": "    Seed z;",
+      "why": "ジェネリック関数の `T z;` で、コンストラクタを呼ぶ"
+    },
+    {
+      "name": "constructor-not-called",
+      "kind": "source",
+      "case": "constructor_declare",
+      "find": "    Seed s;",
+      "replace": "    Seed s = Seed { m: 0 };",
+      "why": "初期化子なしの宣言で、引数なしのコンストラクタを呼ばない"
+    }
+  ]
+}

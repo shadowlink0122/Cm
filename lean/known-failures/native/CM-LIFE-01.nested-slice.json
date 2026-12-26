@@ -1,0 +1,15 @@
+{
+  "item": "CM-LIFE-01",
+  "entries": [
+    { "case": "push_element_ints", "opt": [0, 3], "issue": 735 },
+    { "case": "push_element_texts", "opt": [0, 3], "issue": 735 },
+    { "case": "push_nested_ints", "opt": [0, 3], "issue": 735 },
+    { "case": "push_nested_texts", "opt": [0, 3], "issue": 735 },
+    { "case": "push_row_ints", "opt": [0, 3], "issue": 735 },
+    { "case": "push_row_texts", "opt": [0, 3], "issue": 735 },
+    { "case": "push_inner_ints", "opt": [0, 3], "issue": 735 },
+    { "case": "push_inner_texts", "opt": [0, 3], "issue": 735 },
+    { "case": "push_omitted_nested_ints", "opt": [0, 3], "issue": 735 },
+    { "case": "push_omitted_nested_texts", "opt": [0, 3], "issue": 735 }
+  ]
+}
