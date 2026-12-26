@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "step_post_inc", "opt": [0, 3], "issue": 1144 },
+    { "case": "step_pre_dec", "opt": [0, 3], "issue": 1144 },
+    { "case": "step_post_value", "opt": [0, 3], "issue": 1144 },
+    { "case": "step_pre_value", "opt": [0, 3], "issue": 1144 },
+    { "case": "step_field", "opt": [0, 3], "issue": 1144 },
+    { "case": "step_cell", "opt": [0, 3], "issue": 1144 },
+    { "case": "checked_step", "opt": [0, 3], "issue": 1144 },
+    { "case": "checked_step_field", "opt": [0, 3], "issue": 1144 }
+  ]
+}
