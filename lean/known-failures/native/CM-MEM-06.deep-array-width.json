@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "width_sa3a2_tiny", "opt": [0, 3], "issue": 674 },
+    { "case": "width_sa3a2_short", "opt": [0, 3], "issue": 674 },
+    { "case": "width_sa3a2_long", "opt": [0, 3], "issue": 674 }
+  ]
+}

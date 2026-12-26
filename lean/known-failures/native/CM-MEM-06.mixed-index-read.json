@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "read_ssa2", "opt": [0, 3], "issue": 1174 },
+    { "case": "read_sa2s", "opt": [0, 3], "issue": 1174 },
+    { "case": "update_ssa2", "opt": [0, 3], "issue": 1174 }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "item": "CM-MEM-06",
+  "mutants": [
+    {
+      "name": "write-hits-other-row",
+      "kind": "source",
+      "case": "cell_ss_long",
+      "find": "rows[2][0] = -9223372036854775808;",
+      "replace": "rows[1][0] = -9223372036854775808;",
+      "why": "1つの行の要素への代入を、別の行の同じ位置への代入にすり替える（行の位置の計算を誤るのと同じ出力にする）"
+    },
+    {
+      "name": "push-shares-buffer",
+      "kind": "source",
+      "case": "outer_ss_mixed",
+      "find": "    int i7a0 = 3;",
+      "replace": "    src[1] = rows[3][1];\n    int i7a0 = 3;",
+      "why": "入れ子へ入れた行への書き込みを、元の変数にも及ぼす（`push` がデータの領域を複製せずに共有する誤りと同じ出力にする）"
+    },
+    {
+      "name": "loop-shares-buffer",
+      "kind": "source",
+      "case": "loop_ss_long",
+      "find": "line[0] = gen_long(36 + i);",
+      "replace": "line[0] = gen_long(36 + i);\n        rows[i][0] = line[0];",
+      "why": "ループの中で、行を入れた後の元の変数への書き込みを、入れた行にも及ぼす（同じ変数から作った行がデータの領域を共有する誤りと同じ出力にする）"
+    },
+    {
+      "name": "inner-pop-keeps-element",
+      "kind": "source",
+      "case": "inner_a3s_string",
+      "find": "string v4 = rows[0].pop();",
+      "replace": "string[] w4 = rows[0];\n    string v4 = w4[w4.len() - 1];",
+      "why": "内側のスライスの `pop` を、末尾の要素の読み出しにすり替える（行の複製から取り除いて、元の行が変わらない誤りと同じ出力にする）"
+    },
+    {
+      "name": "compound-wrong-operator",
+      "kind": "source",
+      "case": "update_ss_long",
+      "find": " ^= r7;",
+      "replace": " |= r7;",
+      "why": "要素への `^=` を `|=` にすり替える（複合代入の演算を取り違える誤りと同じ出力にする）"
+    },
+    {
+      "name": "deep-write-wrong-stride",
+      "kind": "source",
+      "case": "deep_sa3a2_mixed",
+      "find": "cube[0][1][1] = gen_mixed(21);",
+      "replace": "cube[0][2][0] = gen_mixed(21);",
+      "why": "3段の添字の書き込みを、1つ後ろの要素への書き込みにすり替える（2次元の固定長配列の中の間隔を誤るのと同じ出力にする）"
+    },
+    {
+      "name": "outer-index-narrowed",
+      "kind": "source",
+      "case": "index_ss_long_short",
+      "find": "rows[at][in_row] = -7;",
+      "replace": "rows[at % 256][in_row] = -7;",
+      "why": "外側の添字を下位の8ビットだけにする（添字の幅を切り詰める誤りと同じ出力にする）"
+    },
+    {
+      "name": "push-hits-first-row",
+      "kind": "source",
+      "case": "self_a3s_mixed",
+      "find": "self.cells[i3a0].push(",
+      "replace": "self.cells[0].push(",
+      "why": "2番目の行への `push` を、先頭の行への `push` にすり替える（`self` のフィールドの行の位置を捨てる誤りと同じ出力にする）"
+    }
+  ]
+}

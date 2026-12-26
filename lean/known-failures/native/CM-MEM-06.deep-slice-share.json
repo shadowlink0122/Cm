@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "share_deep_write", "opt": [0, 3], "issue": 1172 },
+    { "case": "share_deep_grow", "opt": [0, 3], "issue": 1172 }
+  ]
+}
