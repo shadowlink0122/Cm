@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "paren_index_set", "opt": [0, 3], "issue": 686 },
+    { "case": "paren_index_step", "opt": [0, 3], "issue": 686 }
+  ]
+}
