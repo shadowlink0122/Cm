@@ -1,0 +1,141 @@
+{
+  "item": "CM-CALL-06",
+  "mutants": [
+    {
+      "name": "similar-name-slot",
+      "kind": "source",
+      "case": "slots_eight",
+      "find": "{v.siz(3)}",
+      "replace": "{v.size(3)}",
+      "why": "名前の前半が同じ、別のメソッドの位置が選ばれる"
+    },
+    {
+      "name": "other-interface-table",
+      "kind": "source",
+      "case": "interfaces_value",
+      "find": "as_summed.push(5);",
+      "replace": "as_ready.ready(5);",
+      "why": "別のインターフェースのメソッドの表の、関数が呼ばれる"
+    },
+    {
+      "name": "first-table-for-all",
+      "kind": "source",
+      "case": "for_array",
+      "find": "make_meter(1, 5)",
+      "replace": "make_meter(0, 5)",
+      "why": "2番目の要素が、先頭の要素の型の実装で呼ばれる"
+    },
+    {
+      "name": "stale-table",
+      "kind": "source",
+      "case": "loop_reassign",
+      "find": "m = make_meter(i % 3, i);",
+      "replace": "m = make_meter(0, i);",
+      "why": "値を入れ直しても、前の型の実装が呼ばれる"
+    },
+    {
+      "name": "copied-when-assigned",
+      "kind": "source",
+      "case": "value_local",
+      "find": "Meter m0 = src;",
+      "replace": "Small fresh = Small{n: 3}; Meter m0 = fresh;",
+      "why": "インターフェース値の代入が、保持する値の共有でなく、複製になる"
+    },
+    {
+      "name": "conversion-without-copy",
+      "kind": "source",
+      "case": "param_convert",
+      "find": "long r0 = after_add(sm, 2);",
+      "replace": "long r0 = after_add(sm, 2); sm.n = 5;",
+      "why": "構造体の値からの変換が複製せず、呼び出した先の書き換えが、元の変数に届く"
+    },
+    {
+      "name": "pointer-to-copy",
+      "kind": "source",
+      "case": "pointer_local",
+      "find": "Meter* m0 = &sm;",
+      "replace": "Small copied = sm; Meter* m0 = &copied;",
+      "why": "ポインタからの変換が、元の変数でなく、複製を指す"
+    },
+    {
+      "name": "dereference-copies",
+      "kind": "source",
+      "case": "pointer_deref",
+      "find": "(*m0).add(6);",
+      "replace": "Wide copied = wi; Meter* m1 = &copied; (*m1).add(6);",
+      "why": "`(*p).add(…)` の書き換えが、複製に行われて、元の変数に届かない"
+    },
+    {
+      "name": "wrong-element",
+      "kind": "source",
+      "case": "value_element",
+      "find": "xs0[1].add(6);",
+      "replace": "xs0[0].add(6);",
+      "why": "隣の要素のメソッドが呼ばれる"
+    },
+    {
+      "name": "argument-truncated",
+      "kind": "source",
+      "case": "arg_long",
+      "find": "va.take(11, x0,",
+      "replace": "va.take(11, (x0 as int) as long,",
+      "why": "8バイトの実引数が、4バイトに切り詰められる"
+    },
+    {
+      "name": "result-truncated",
+      "kind": "source",
+      "case": "ret_long",
+      "find": "long r00 = va.make(0, -5000000001);",
+      "replace": "long r00 = (va.make(0, -5000000001) as int) as long;",
+      "why": "8バイトの戻り値が、4バイトに切り詰められる"
+    },
+    {
+      "name": "stack-arguments-swapped",
+      "kind": "source",
+      "case": "arity_stack_mix",
+      "find": "vb.take(x0, x1, x2, x3, x4, x5, x6, x7,",
+      "replace": "vb.take(x7, x1, x2, x3, x4, x5, x6, x0,",
+      "why": "レジスタで渡す実引数と、スタックで渡す実引数が入れ替わる"
+    },
+    {
+      "name": "payload-tail-lost",
+      "kind": "source",
+      "case": "type_b17",
+      "find": "m16: ((-64) as tiny)",
+      "replace": "m16: ((0) as tiny)",
+      "why": "16バイトを超えた部分の値が、複製されない"
+    },
+    {
+      "name": "ignored-call-dropped",
+      "kind": "source",
+      "case": "nested_ignored",
+      "find": "m0.add(2);",
+      "replace": "",
+      "why": "戻り値を使わない呼び出しが、副作用ごと消える"
+    },
+    {
+      "name": "operands-swapped",
+      "kind": "source",
+      "case": "tree_pointer",
+      "find": "PairP{l: &tlrl, minus: true, r: &tlrr}",
+      "replace": "PairP{l: &tlrr, minus: true, r: &tlrl}",
+      "why": "木の左右の子の呼び出しが、入れ替わる"
+    },
+    {
+      "name": "missing-method-accepted",
+      "kind": "source",
+      "case": "reject_missing",
+      "find": "interface Iface { int bar(int x); int other(); }",
+      "replace": "interface Iface { int bar(int x); }",
+      "why": "実装の漏れが、コンパイルエラーにならない"
+    },
+    {
+      "name": "comparison-accepted",
+      "kind": "source",
+      "case": "reject_equal",
+      "find": "bool r = f == g;",
+      "replace": "bool r = f.bar(1) == g.bar(1);",
+      "why": "インターフェース値の比較が、コンパイルエラーにならない"
+    }
+  ]
+}

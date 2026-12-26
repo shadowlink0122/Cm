@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "pointer_global", "opt": [0, 3], "issue": 881 },
+    { "case": "pointer_global_field", "opt": [0, 3], "issue": 881 }
+  ]
+}
