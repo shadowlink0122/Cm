@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "reject_nested_other_type", "opt": [0, 3], "issue": 1253 }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "item": "CM-CALL-09",
+  "mutants": [
+    {
+      "name": "inner-function-outer",
+      "kind": "source",
+      "case": "name_shadowed",
+      "find": "int see9_p09() { return f_p09(); }",
+      "replace": "int see9_p09() { return alpha_p09::f_p09(); }",
+      "why": "内側の名前空間の関数でなく、外側の同じ名前の関数を呼ぶ"
+    },
+    {
+      "name": "sibling-constant",
+      "kind": "source",
+      "case": "name_siblings",
+      "find": "println(\"1: {alpha_p08::K_p08}\");",
+      "replace": "println(\"1: {beta_p08::K_p08}\");",
+      "why": "別の名前空間の、同じ名前の定数を読む"
+    },
+    {
+      "name": "top-variable",
+      "kind": "source",
+      "case": "name_top_values",
+      "find": "int see7_p12() { return v_p12; }",
+      "replace": "int see7_p12() { return 312; }",
+      "why": "名前空間の変数でなく、トップレベルの同じ名前の変数を読む"
+    },
+    {
+      "name": "static-shared",
+      "kind": "source",
+      "case": "function_static",
+      "find": "int e = beta_r04::next_r04();",
+      "replace": "int e = alpha_r04::next_r04();",
+      "why": "別の名前空間の、同じ名前の関数の `static` 変数を使う"
+    },
+    {
+      "name": "outward-write-lost",
+      "kind": "source",
+      "case": "variable_outward_write",
+      "find": "depth_q02 += d;",
+      "replace": "int lost = depth_q02 + d;",
+      "why": "外側の名前空間の変数への書き込みが失われる"
+    },
+    {
+      "name": "default-from-top",
+      "kind": "source",
+      "case": "function_default",
+      "find": "int b = K_r03",
+      "replace": "int b = 1",
+      "why": "既定の実引数の定数が、トップレベルの同じ名前の定数になる"
+    },
+    {
+      "name": "other-outer-method",
+      "kind": "source",
+      "case": "same_methods",
+      "find": "{b.code()}",
+      "replace": "{a.code()}",
+      "why": "別の外側の型の、同じ名前の型のメソッドを呼ぶ"
+    },
+    {
+      "name": "nested-takes-slot",
+      "kind": "source",
+      "case": "slot_between",
+      "find": "B, struct Data",
+      "replace": "B = 2, struct Data",
+      "why": "ネストした型の宣言が、外側のenumの値を1つ使う"
+    },
+    {
+      "name": "copy-shared",
+      "kind": "source",
+      "case": "struct_copy_twice",
+      "find": "y.b = y.b + 1;",
+      "replace": "x.b = x.b + 1;",
+      "why": "コピーした構造体への書き込みが、元の構造体に及ぶ"
+    },
+    {
+      "name": "neighbour-written",
+      "kind": "source",
+      "case": "struct_field_space",
+      "find": "h.x.b = h.x.b + 1;",
+      "replace": "h.after = h.after + 1;",
+      "why": "名前空間の構造体のフィールドへの書き込みが、隣のフィールドへ入る"
+    },
+    {
+      "name": "method-dropped",
+      "kind": "source",
+      "case": "member_mutate_struct",
+      "find": "x.grow();",
+      "replace": "",
+      "why": "ネストした型のメソッドの呼び出しが、黙って捨てられる"
+    },
+    {
+      "name": "destructor-dropped",
+      "kind": "source",
+      "case": "member_destructor_enum",
+      "find": "note_m04(self.b as long);",
+      "replace": "",
+      "why": "ネストした型のデストラクタの本体が実行されない"
+    },
+    {
+      "name": "first-arm",
+      "kind": "source",
+      "case": "enum_switch_struct",
+      "find": "println(\"high\");",
+      "replace": "println(\"low\");",
+      "why": "ネストしたenumの `switch` が、いつも最初の `case` を選ぶ"
+    },
+    {
+      "name": "payload-lost",
+      "kind": "source",
+      "case": "enum_payload_enum",
+      "find": "r = \"circle {n}\";",
+      "replace": "r = \"circle 0\";",
+      "why": "ネストしたペイロード付きenumの、ペイロードの値が失われる"
+    },
+    {
+      "name": "missing-accepted",
+      "kind": "source",
+      "case": "reject_missing_member",
+      "find": "alpha_k06::L_k06",
+      "replace": "alpha_k06::K_k06",
+      "why": "名前空間に無い名前を受理する"
+    }
+  ]
+}

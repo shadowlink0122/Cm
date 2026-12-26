@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "member_interface_space", "opt": [0, 3], "issue": 938 },
+    { "case": "member_interface_space_in", "opt": [0, 3], "issue": 938 }
+  ]
+}
