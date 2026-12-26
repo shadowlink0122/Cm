@@ -1,0 +1,109 @@
+{
+  "item": "CM-FLOW-08",
+  "mutants": [
+    {
+      "name": "order-reversed",
+      "kind": "source",
+      "case": "example_order",
+      "find": "defer println(\"3rd\");\n    defer println(\"2nd\");",
+      "replace": "defer println(\"2nd\");\n    defer println(\"3rd\");",
+      "why": "登録の逆順でなくなり、`2nd` と `3rd` が入れ替わる"
+    },
+    {
+      "name": "deferred-dropped",
+      "kind": "source",
+      "case": "function_early",
+      "find": "defer println(\"b\");\n",
+      "replace": "",
+      "why": "`b` の行が出ない"
+    },
+    {
+      "name": "registered-too-early",
+      "kind": "source",
+      "case": "function_early",
+      "find": "if (x == 2) {\n        defer println(\"d\");",
+      "replace": "defer println(\"d\");\n    if (x == 2) {",
+      "why": "分岐を通らない呼び出しでも、`d` の行が出る"
+    },
+    {
+      "name": "runs-at-function-end",
+      "kind": "source",
+      "case": "example_branch",
+      "find": "if (x > 0) {\n        defer println(\"positive done\");",
+      "replace": "defer println(\"positive done\");\n    if (x > 0) {",
+      "why": "ブロックではなく関数の終わりで実行し、`end` の後に行が出る"
+    },
+    {
+      "name": "value-after-defer",
+      "kind": "source",
+      "case": "function_value",
+      "find": "r += 5;\n    return r;",
+      "replace": "r += 5;\n    r = 100;\n    return r;",
+      "why": "`defer` が書き換えた値が、戻り値になる"
+    },
+    {
+      "name": "value-read-at-registration",
+      "kind": "source",
+      "case": "function_later_value",
+      "find": "defer println(\"at exit {r}\");\n    println(\"now {r}\");\n    r = r + 10;\n    println(\"now {r}\");",
+      "replace": "int e = r;\n    defer println(\"at exit {e}\");\n    println(\"now {r}\");\n    r = r + 10;\n    println(\"now {r}\");",
+      "why": "登録したときの値を出力する"
+    },
+    {
+      "name": "once-per-loop",
+      "kind": "source",
+      "case": "for_end",
+      "find": "defer println(\"a first {i}\");",
+      "replace": "if (wa == 1) { println(\"a first {i}\"); }",
+      "why": "ループの反復ごとではなく、最後の反復だけで行が出る"
+    },
+    {
+      "name": "skipped-on-return",
+      "kind": "source",
+      "case": "in_block_must_return",
+      "find": "defer println(\"outer first {i}\");\n",
+      "replace": "if (i != x) { println(\"outer first {i}\"); }\n",
+      "why": "途中の `return` で、外側のブロックの `defer` が実行されない"
+    },
+    {
+      "name": "skipped-on-break",
+      "kind": "source",
+      "case": "while_break",
+      "find": "defer println(\"a leaving\");\n                break;",
+      "replace": "break;",
+      "why": "`break` の直前に登録した `defer` が実行されない"
+    },
+    {
+      "name": "skipped-on-attempt",
+      "kind": "source",
+      "case": "attempt_option_block",
+      "find": "defer println(\"function\");\n",
+      "replace": "",
+      "why": "`?` で抜けるときに、関数の本体の `defer` が実行されない"
+    },
+    {
+      "name": "argument-evaluated-early",
+      "kind": "source",
+      "case": "form_argument",
+      "find": "defer note(i * 2);",
+      "replace": "int e = i * 2;\n    defer note(e);",
+      "why": "実引数を、登録したときに評価する"
+    },
+    {
+      "name": "stack-order-swapped",
+      "kind": "source",
+      "case": "many_40",
+      "find": "if (x == 39) {\n        return 39;\n    }\n    defer seen_40 = ((seen_40 * 3) % 1000) + 39;",
+      "replace": "if (x == 39) {\n        return 39;\n    }\n    defer seen_40 = ((seen_40 * 3) % 1000) + 38;",
+      "why": "最後に登録した `defer` の値だけが変わる"
+    },
+    {
+      "name": "drop-before-defer",
+      "kind": "source",
+      "case": "drop_one_return",
+      "find": "defer println(\"second {b.id}\");\n",
+      "replace": "println(\"second {b.id}\");\n",
+      "why": "`defer` の行が、本体の行より先に出る"
+    }
+  ]
+}
