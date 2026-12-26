@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-02",
+  "entries": [
+    { "case": "extern_while", "opt": [3], "issue": 495 },
+    { "case": "extern_for", "opt": [3], "issue": 495 },
+    { "case": "extern_only_call", "opt": [3], "issue": 495 }
+  ]
+}
