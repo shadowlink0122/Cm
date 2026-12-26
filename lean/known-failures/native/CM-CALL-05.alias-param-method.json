@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "first_slice_alias", "opt": [0, 3], "issue": 812 }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "first_isize", "opt": [0, 3], "issue": 1047 },
+    { "case": "first_usize", "opt": [0, 3], "issue": 1047 },
+    { "case": "first_udouble", "opt": [0, 3], "issue": 1047 }
+  ]
+}

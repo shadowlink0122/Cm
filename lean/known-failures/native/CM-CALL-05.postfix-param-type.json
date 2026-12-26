@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "first_slice_postfix", "opt": [0, 3], "issue": 1056 },
+    { "case": "first_array_postfix", "opt": [0, 3], "issue": 1056 }
+  ]
+}
