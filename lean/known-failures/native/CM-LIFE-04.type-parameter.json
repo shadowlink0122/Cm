@@ -1,0 +1,10 @@
+{
+  "item": "CM-LIFE-04",
+  "entries": [
+    { "case": "generic_value", "opt": [0, 3], "issue": 723 },
+    { "case": "generic_local", "opt": [0, 3], "issue": 723 },
+    { "case": "generic_pointer", "opt": [0, 3], "issue": 723 },
+    { "case": "generic_element", "opt": [0, 3], "issue": 723 },
+    { "case": "generic_field", "opt": [0, 3], "issue": 723 }
+  ]
+}

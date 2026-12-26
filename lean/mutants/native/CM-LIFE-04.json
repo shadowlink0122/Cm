@@ -1,0 +1,237 @@
+{
+  "item": "CM-LIFE-04",
+  "mutants": [
+    {
+      "name": "local-copied",
+      "kind": "source",
+      "case": "local_point",
+      "find": "    a.go(1);",
+      "replace": "    Point a0 = a;\n    a0.go(1);",
+      "why": "変数がレシーバの呼び出しが、変数の複製に対して行われ、更新が失われる"
+    },
+    {
+      "name": "temporary-not-written-back",
+      "kind": "source",
+      "case": "arrow_pair",
+      "find": "    p->go(1);",
+      "replace": "    Pair t0 = *p;\n    t0.go(1);",
+      "why": "ポインタの指す先を写した一時の領域への更新が、呼び出しの後で書き戻されない"
+    },
+    {
+      "name": "write-back-short",
+      "kind": "source",
+      "case": "arrow_pair",
+      "find": "    p->go(2);",
+      "replace": "    Pair t0 = *p;\n    p->go(2);\n    p->b = t0.b;",
+      "why": "書き戻す大きさが足りず、後ろのフィールドの更新だけが失われる"
+    },
+    {
+      "name": "write-back-stale",
+      "kind": "source",
+      "case": "arrow_board",
+      "find": "    p->go(2);",
+      "replace": "    Board t0 = *p;\n    p->go(2);\n    p->ends[1] = t0.ends[1];",
+      "why": "入れ子のフィールドだけ、呼び出しの前の値が書き戻される"
+    },
+    {
+      "name": "element-neighbor",
+      "kind": "source",
+      "case": "element_variable_pair",
+      "find": "    xs[i + 1].go(2);",
+      "replace": "    xs[i].go(2);",
+      "why": "添字を計算した要素でなく、隣の要素を更新する"
+    },
+    {
+      "name": "element-copied",
+      "kind": "source",
+      "case": "element_variable_pair",
+      "find": "    xs[i + 1].go(1);",
+      "replace": "    Pair e0 = xs[i + 1];\n    e0.go(1);",
+      "why": "要素の複製を更新し、配列の要素が元のまま残る"
+    },
+    {
+      "name": "slice-copied",
+      "kind": "source",
+      "case": "slice_mixed",
+      "find": "    ss[i].go(1);",
+      "replace": "    Mixed e0 = ss[i];\n    e0.go(1);",
+      "why": "スライスの要素の複製を更新し、スライスの中の値が元のまま残る"
+    },
+    {
+      "name": "field-neighbor",
+      "kind": "source",
+      "case": "field_big",
+      "find": "    o.v.go(2);",
+      "replace": "    o.v.go(2);\n    o.back = 0;",
+      "why": "フィールドがレシーバの呼び出しで、レシーバの後ろのフィールドまで書き換える"
+    },
+    {
+      "name": "field-width",
+      "kind": "source",
+      "case": "slice_mixed",
+      "find": "        self.t += d as tiny;",
+      "replace": "        self.t += d as tiny;\n        self.l = 0;",
+      "why": "`tiny` のフィールドへの書き込みが、次のフィールドまで広がる"
+    },
+    {
+      "name": "index-ignored",
+      "kind": "source",
+      "case": "global_board",
+      "find": "        self.cells[d] += 5;",
+      "replace": "        self.cells[0] += 5;",
+      "why": "配列のフィールドの添字を使わず、先頭の要素を更新する"
+    },
+    {
+      "name": "global-neighbor",
+      "kind": "source",
+      "case": "global_board",
+      "find": "    g_board.go(2);",
+      "replace": "    g_next_board.go(2);",
+      "why": "レシーバのグローバル変数でなく、隣のグローバル変数を更新する"
+    },
+    {
+      "name": "exchange-overlap",
+      "kind": "source",
+      "case": "form_exchange_local_point",
+      "find": "        self.y = t;",
+      "replace": "        self.y = self.x;",
+      "why": "2つのフィールドの入れ替えで、書いた後の値を読む"
+    },
+    {
+      "name": "order-swapped",
+      "kind": "source",
+      "case": "form_in_order_local_point",
+      "find": "        self.y = self.x * 2;",
+      "replace": "        self.y = (self.x - self.y) * 2;",
+      "why": "前の文の更新を読む文が、更新の前の値を読む"
+    },
+    {
+      "name": "push-lost",
+      "kind": "source",
+      "case": "arrow_bag",
+      "find": "        self.xs.push(d * 10);\n",
+      "replace": "",
+      "why": "スライスのフィールドへ足した要素が、レシーバに届かない"
+    },
+    {
+      "name": "parameter-shares",
+      "kind": "source",
+      "case": "copy_param_wide",
+      "find": "    r = r + param_wide(a, 1) + \" \";",
+      "replace": "    r = r + param_wide(a, 1) + \" \";\n    a.go(1);",
+      "why": "値で渡した仮引数がレシーバの呼び出しが、呼び出し元の変数も更新する"
+    },
+    {
+      "name": "for-in-shares",
+      "kind": "source",
+      "case": "copy_for_in_rgb",
+      "find": "    r = r + walk_in_rgb(xs, 2) + \" \";",
+      "replace": "    r = r + walk_in_rgb(xs, 2) + \" \";\n    xs[1].go(2);",
+      "why": "`for-in` の変数がレシーバの呼び出しが、配列の要素も更新する"
+    },
+    {
+      "name": "static-again",
+      "kind": "source",
+      "case": "static_deep",
+      "find": "    static Deep v",
+      "replace": "    Deep v",
+      "why": "`static` 変数の更新が、次の呼び出しまで残らない"
+    },
+    {
+      "name": "chain-first-receiver",
+      "kind": "source",
+      "case": "chain_big",
+      "find": "    Big b = a.moved(1).moved(2);",
+      "replace": "    Big b = a.moved(1);\n    b = a.moved(2);",
+      "why": "つないだ呼び出しの2段目が、前の段の戻り値でなく、最初のレシーバを更新する"
+    },
+    {
+      "name": "loop-stops",
+      "kind": "source",
+      "case": "loop_same_one",
+      "find": "        a.go(i % 2 + 1);",
+      "replace": "        if (i < 2) { a.go(i % 2 + 1); }",
+      "why": "ループの中の呼び出しの更新が、途中の反復から届かなくなる"
+    },
+    {
+      "name": "retarget-ignored",
+      "kind": "source",
+      "case": "retarget_link",
+      "find": "    p = &after;",
+      "replace": "    p = &a;",
+      "why": "ポインタが指す先を変えた後も、前の指す先を更新する"
+    },
+    {
+      "name": "iface-pointer-copied",
+      "kind": "source",
+      "case": "iface_pointer_mixed",
+      "find": "    Step_mixed* p = &a;",
+      "replace": "    Mixed a0 = a;\n    Step_mixed* p = &a0;",
+      "why": "インターフェースへのポインタを通した呼び出しが、値の複製を更新する"
+    },
+    {
+      "name": "iface-value-shares",
+      "kind": "source",
+      "case": "iface_value_pair",
+      "find": "    v.step(1);",
+      "replace": "    v.step(1);\n    a.go(1);",
+      "why": "インターフェース値を通した呼び出しが、元の変数も更新する"
+    },
+    {
+      "name": "condition-half",
+      "kind": "source",
+      "case": "and_both_dot",
+      "find": "b.next() > 0",
+      "replace": "b.x > 0",
+      "why": "条件式の右側に書いた呼び出しの更新が失われる"
+    },
+    {
+      "name": "short-circuit",
+      "kind": "source",
+      "case": "and_stops_dot",
+      "find": "    bool c = a.next() > 1000 && b.next() > 0;",
+      "replace": "    bool c1 = a.next() > 1000;\n    bool c2 = b.next() > 0;\n    bool c = c1 && c2;",
+      "why": "条件式の左側だけで決まるときも、右側の呼び出しを行う"
+    },
+    {
+      "name": "receiver-twice",
+      "kind": "source",
+      "case": "receiver_call_dot",
+      "find": "    counted(&a, &n)->go(1);",
+      "replace": "    counted(&a, &n);\n    counted(&a, &n)->go(1);",
+      "why": "レシーバの式を、値の読み出しと書き戻しで2回評価する"
+    },
+    {
+      "name": "alias-cached",
+      "kind": "source",
+      "case": "alias_read_dot",
+      "find": "self.x = 1000; return o->x;",
+      "replace": "int x = o->x; self.x = 1000; return x;",
+      "why": "`self` への書き込みの後で、同じ場所を別のポインタから読んでも、前の値のままになる"
+    },
+    {
+      "name": "address-of-copy",
+      "kind": "source",
+      "case": "kept_pointer_dot",
+      "find": "    a.keep();",
+      "replace": "    Dot a0 = a;\n    a0.keep();",
+      "why": "メソッドが残した `self` のアドレスが、レシーバの複製を指す"
+    },
+    {
+      "name": "defer-early",
+      "kind": "source",
+      "case": "defer_block_dot",
+      "find": "        defer a.go(1);",
+      "replace": "        a.go(1);",
+      "why": "`defer` に書いた呼び出しが、ブロックの終わりでなく、書いた位置で行われる"
+    },
+    {
+      "name": "enum-shares",
+      "kind": "source",
+      "case": "value_enum",
+      "find": "    r = \"{m.last()} {m as int}\";",
+      "replace": "    r = \"{m.last()} {m as int}\";\n    m = Mode::Auto;\n    r = \"{m.last()} {m as int}\";",
+      "why": "値のenumの `self` への代入が、呼び出し元の変数へ届く"
+    }
+  ]
+}
