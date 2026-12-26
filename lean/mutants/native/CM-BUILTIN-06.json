@@ -1,0 +1,541 @@
+{
+  "item": "CM-BUILTIN-06",
+  "mutants": [
+    {
+      "name": "false-continues",
+      "kind": "source",
+      "case": "fail_if_false",
+      "find": "assert(false, \"false\");",
+      "replace": "assert(true, \"false\");",
+      "why": "偽の定数の `assert` が止まらない"
+    },
+    {
+      "name": "true-stops",
+      "kind": "source",
+      "case": "pass_if_true",
+      "find": "assert(true, \"true\");",
+      "replace": "assert(false, \"true\");",
+      "why": "真の定数の `assert` が止まる"
+    },
+    {
+      "name": "equal-inverted",
+      "kind": "source",
+      "case": "fail_if_equal_other",
+      "find": "assert(n == 4,",
+      "replace": "assert(n != 4,",
+      "why": "条件の真偽が逆になり、止まらない"
+    },
+    {
+      "name": "less-off-by-one",
+      "kind": "source",
+      "case": "pass_if_less",
+      "find": "assert(n < 4,",
+      "replace": "assert(n < 3,",
+      "why": "比較の境目が1つずれて、止まる"
+    },
+    {
+      "name": "low-bits",
+      "kind": "source",
+      "case": "fail_if_long_low",
+      "find": "assert(big == 3,",
+      "replace": "assert((big as int) == 3,",
+      "why": "`long` の下位の32ビットだけを比べて、止まらない"
+    },
+    {
+      "name": "unsigned-as-signed",
+      "kind": "source",
+      "case": "pass_if_uint",
+      "find": "assert(mask > 3000000000,",
+      "replace": "assert((mask as int) > 0,",
+      "why": "符号なしの値を符号つきで比べて、止まる"
+    },
+    {
+      "name": "negation-lost",
+      "kind": "source",
+      "case": "fail_if_flag_not",
+      "find": "assert(!(on),",
+      "replace": "assert((on),",
+      "why": "条件の否定が消えて、止まらない"
+    },
+    {
+      "name": "and-as-or",
+      "kind": "source",
+      "case": "fail_if_and",
+      "find": "on && off",
+      "replace": "on || off",
+      "why": "`&&` が `||` になり、止まらない"
+    },
+    {
+      "name": "text-prefix",
+      "kind": "source",
+      "case": "fail_if_text_other",
+      "find": "s == \"abc\"",
+      "replace": "s == \"abc\"[:2]",
+      "why": "文字列の先頭だけを比べて、止まらない"
+    },
+    {
+      "name": "union-tag-ignored",
+      "kind": "source",
+      "case": "fail_if_is_other",
+      "find": "id is string",
+      "replace": "id is int",
+      "why": "ユニオンの変種の判定が逆になり、止まらない"
+    },
+    {
+      "name": "callback-ignored",
+      "kind": "source",
+      "case": "fail_if_every",
+      "find": "xs.every(",
+      "replace": "xs.some(",
+      "why": "`every` が `some` になり、止まらない"
+    },
+    {
+      "name": "evaluated-twice",
+      "kind": "source",
+      "case": "pass_once",
+      "find": "turns = turns + 1;",
+      "replace": "turns = turns + 2;",
+      "why": "条件の式が2回評価される"
+    },
+    {
+      "name": "message-lost",
+      "kind": "source",
+      "case": "fail_text_plain",
+      "find": "\"x must be 5\"",
+      "replace": "\"\"",
+      "why": "`assert` のメッセージが空になる"
+    },
+    {
+      "name": "message-raw-hole",
+      "kind": "source",
+      "case": "fail_text_hole",
+      "find": "\"n={n}, s={s}\"",
+      "replace": "\"n=\\{n\\}, s={s}\"",
+      "why": "メッセージの補間が働かない"
+    },
+    {
+      "name": "message-cut",
+      "kind": "source",
+      "case": "fail_text_long",
+      "find": "s.repeat(5000)",
+      "replace": "s.repeat(4999)",
+      "why": "長いメッセージの最後が切れる"
+    },
+    {
+      "name": "message-one-line",
+      "kind": "source",
+      "case": "fail_text_lines",
+      "find": "\"one\\ntwo\"",
+      "replace": "\"one\"",
+      "why": "メッセージの2行目が出力されない"
+    },
+    {
+      "name": "message-percent",
+      "kind": "source",
+      "case": "fail_text_percent",
+      "find": "\"100% %d %s %n\"",
+      "replace": "\"100%  %n\"",
+      "why": "メッセージの `%d` が書式として読まれる"
+    },
+    {
+      "name": "panic-message-lost",
+      "kind": "source",
+      "case": "panic_text_plain",
+      "find": "\"x must be 5\"",
+      "replace": "\"\"",
+      "why": "`panic` のメッセージが空になる"
+    },
+    {
+      "name": "panic-message-wide",
+      "kind": "source",
+      "case": "panic_text_wide",
+      "find": "\"é日本😀\"",
+      "replace": "\"é日本\"",
+      "why": "`panic` のメッセージの最後の文字が切れる"
+    },
+    {
+      "name": "panic-message-value",
+      "kind": "source",
+      "case": "panic_text_call",
+      "find": "return \"<{n}>\";",
+      "replace": "return \"<{n + 1}>\";",
+      "why": "`panic` のメッセージの値が違う"
+    },
+    {
+      "name": "exit-zero",
+      "kind": "source",
+      "case": "fail_whole_code",
+      "find": "assert(false, \"code\");",
+      "replace": "if (true) { println(\"assertion failed: code\"); return 0; }",
+      "why": "`assert` の終了コードが `0` になる"
+    },
+    {
+      "name": "exit-other",
+      "kind": "source",
+      "case": "fail_whole_last",
+      "find": "assert(1 > 2, \"last\");",
+      "replace": "if (1 < 2) { println(\"assertion failed: last\"); return 2; }",
+      "why": "`assert` の終了コードが `1` でない"
+    },
+    {
+      "name": "panic-exit-zero",
+      "kind": "source",
+      "case": "panic_whole_last",
+      "find": "panic(\"last\");",
+      "replace": "return 0;",
+      "why": "`panic` が、文面を出力せずに正常に終わる"
+    },
+    {
+      "name": "main-returns-one",
+      "kind": "source",
+      "case": "pass_whole",
+      "find": "return 0;",
+      "replace": "return 1;",
+      "why": "成功するプログラムの終了コードが `0` でない"
+    },
+    {
+      "name": "success-prints",
+      "kind": "source",
+      "case": "pass_whole_output",
+      "find": "assert(true, \"\");",
+      "replace": "println(\"\");",
+      "why": "成功する `assert` が、空の行を出力する"
+    },
+    {
+      "name": "goes-on",
+      "kind": "source",
+      "case": "fail_at_function",
+      "find": "assert(!(n == 2), \"at function\");",
+      "replace": "if (n == 2) { println(\"assertion failed: at function\"); }",
+      "why": "失敗した `assert` の後の文が実行される"
+    },
+    {
+      "name": "panic-goes-on",
+      "kind": "source",
+      "case": "panic_at_main",
+      "find": "if (true) { panic(\"at main\"); }",
+      "replace": "",
+      "why": "`panic` が何もせずに続く"
+    },
+    {
+      "name": "open-output-lost",
+      "kind": "source",
+      "case": "fail_at_open",
+      "find": "    print(\"partial \");\n",
+      "replace": "",
+      "why": "改行していない出力が、止まるときに消える"
+    },
+    {
+      "name": "panic-output-lost",
+      "kind": "source",
+      "case": "panic_at_open",
+      "find": "    print(\"partial \");\n",
+      "replace": "",
+      "why": "改行していない出力が、`panic` で消える"
+    },
+    {
+      "name": "loop-late",
+      "kind": "source",
+      "case": "fail_at_for",
+      "find": "i == 3",
+      "replace": "i == 4",
+      "why": "ループの1回後で止まる"
+    },
+    {
+      "name": "loop-early",
+      "kind": "source",
+      "case": "panic_at_while",
+      "find": "k < 5",
+      "replace": "k < 8",
+      "why": "ループの1回前で止まる"
+    },
+    {
+      "name": "nested-early",
+      "kind": "source",
+      "case": "fail_at_nested",
+      "find": "i == 1 && j == 2",
+      "replace": "i == 1 && j == 1",
+      "why": "内側のループの1回前で止まる"
+    },
+    {
+      "name": "recursion-late",
+      "kind": "source",
+      "case": "fail_at_recursion",
+      "find": "n == 2",
+      "replace": "n == 1",
+      "why": "再帰の1段先で止まる"
+    },
+    {
+      "name": "deep-returns",
+      "kind": "source",
+      "case": "panic_at_deep",
+      "find": "if (true) { panic(\"at deep\"); }",
+      "replace": "",
+      "why": "深い呼び出しの中の `panic` が無視される"
+    },
+    {
+      "name": "callee-order",
+      "kind": "source",
+      "case": "fail_at_argument",
+      "find": "add(passed(4), 2)",
+      "replace": "add(2, 2)",
+      "why": "引数の式が評価されず、止まらない"
+    },
+    {
+      "name": "branch-other",
+      "kind": "source",
+      "case": "fail_at_branch",
+      "find": "n > 8",
+      "replace": "n > 4",
+      "why": "分岐の中の条件の境目が違う"
+    },
+    {
+      "name": "case-other",
+      "kind": "source",
+      "case": "fail_at_switch",
+      "find": "choose(7);",
+      "replace": "choose(2);",
+      "why": "`switch` の別の `case` が実行される"
+    },
+    {
+      "name": "arm-payload",
+      "kind": "source",
+      "case": "panic_at_match",
+      "find": "Shape::Circle(4)",
+      "replace": "Shape::Circle(9)",
+      "why": "`match` の腕が受け取る値が違う"
+    },
+    {
+      "name": "method-state",
+      "kind": "source",
+      "case": "fail_at_method",
+      "find": "self.level > 10",
+      "replace": "self.level > 8",
+      "why": "レシーバの値の更新が、1回分ずれる"
+    },
+    {
+      "name": "dispatch-other",
+      "kind": "source",
+      "case": "fail_at_interface",
+      "find": "hear(c, 9);",
+      "replace": "hear(d, 9);",
+      "why": "インターフェースの呼び出しが、別の型のメソッドへ行く"
+    },
+    {
+      "name": "constructor-skipped",
+      "kind": "source",
+      "case": "panic_at_constructor",
+      "find": "Port b(-1);",
+      "replace": "Port b(1);",
+      "why": "コンストラクタの引数の符号が失われる"
+    },
+    {
+      "name": "destructor-early",
+      "kind": "source",
+      "case": "fail_at_destructor",
+      "find": "self.id == 2",
+      "replace": "self.id == 1",
+      "why": "別の値のデストラクタで止まる"
+    },
+    {
+      "name": "defer-early",
+      "kind": "source",
+      "case": "fail_at_defer",
+      "find": "    println(\"body\");\n",
+      "replace": "",
+      "why": "`defer` のブロックが、先に実行される"
+    },
+    {
+      "name": "short-circuit-lost",
+      "kind": "source",
+      "case": "fail_at_short_circuit",
+      "find": "off && risky(9)",
+      "replace": "risky(9) && off",
+      "why": "`&&` の右側が、先に評価される"
+    },
+    {
+      "name": "pointer-other",
+      "kind": "source",
+      "case": "panic_at_pointer_call",
+      "find": "println(f(4));",
+      "replace": "println(f(3));",
+      "why": "関数ポインタの呼び出しの引数が違う"
+    },
+    {
+      "name": "lines-lost",
+      "kind": "source",
+      "case": "fail_at_many_lines",
+      "find": "i < 3000",
+      "replace": "i < 2999",
+      "why": "止まる前の最後の行が消える"
+    },
+    {
+      "name": "panic-lines-lost",
+      "kind": "source",
+      "case": "panic_at_many_lines",
+      "find": "i < 3000",
+      "replace": "i < 2999",
+      "why": "`panic` の前の最後の行が消える"
+    },
+    {
+      "name": "pass-place",
+      "kind": "source",
+      "case": "pass_at_generic",
+      "find": "keep(\"cd\", true)",
+      "replace": "keep(\"ab\", true)",
+      "why": "ジェネリック関数の戻り値が違う"
+    },
+    {
+      "name": "eq-low-bits",
+      "kind": "source",
+      "case": "fail_eq_long",
+      "find": "assert_eq(left, right);",
+      "replace": "assert_eq(left as int, right as int);",
+      "why": "`long` の下位の32ビットだけを比べて、止まらない"
+    },
+    {
+      "name": "eq-high-lost",
+      "kind": "source",
+      "case": "fail_eq_ulong",
+      "find": "assert_eq(left, right);",
+      "replace": "assert_eq((left << 1), right);",
+      "why": "`ulong` の最上位のビットが失われて、止まらない"
+    },
+    {
+      "name": "eq-text-prefix",
+      "kind": "source",
+      "case": "fail_eq_string",
+      "find": "assert_eq(left, right);",
+      "replace": "assert_eq(left, right[:6]);",
+      "why": "文字列の先頭だけを比べて、止まらない"
+    },
+    {
+      "name": "eq-second-field",
+      "kind": "source",
+      "case": "pass_ne_struct",
+      "find": "Point{x: 1, y: 1}",
+      "replace": "Point{x: 1, y: 4294967297}",
+      "why": "構造体の2つ目のフィールドを比べず、止まる"
+    },
+    {
+      "name": "eq-nested-field",
+      "kind": "source",
+      "case": "fail_eq_nested",
+      "find": "to_end: Point{x: 3, y: 5}",
+      "replace": "to_end: Point{x: 3, y: 4}",
+      "why": "入れ子の構造体の最後のフィールドを比べず、止まらない"
+    },
+    {
+      "name": "ne-continues",
+      "kind": "source",
+      "case": "fail_ne_bool",
+      "find": "assert_ne(left, right);",
+      "replace": "assert_ne(left, !right);",
+      "why": "等しい `bool` の `assert_ne` が止まらない"
+    },
+    {
+      "name": "eq-char-case",
+      "kind": "source",
+      "case": "fail_eq_char",
+      "find": "'A'",
+      "replace": "'a'",
+      "why": "大文字と小文字を区別せず、止まらない"
+    },
+    {
+      "name": "eq-shown-sign",
+      "kind": "source",
+      "case": "shown_eq_int",
+      "find": "int left = -7;",
+      "replace": "int left = 7;",
+      "why": "表示する左の値の符号が失われる"
+    },
+    {
+      "name": "ne-shown-other",
+      "kind": "source",
+      "case": "shown_ne_int",
+      "find": "assert_ne(left, right);",
+      "replace": "assert_ne(left + 1, right + 1);",
+      "why": "表示する値が違う"
+    },
+    {
+      "name": "unwrap-garbage",
+      "kind": "source",
+      "case": "panic_unwrap_result",
+      "find": "int v = half(7).unwrap();",
+      "replace": "int v = half(7).unwrap_or(0);",
+      "why": "失敗した `Result` の `unwrap` が、止まらずに値を返す"
+    },
+    {
+      "name": "expect-message",
+      "kind": "source",
+      "case": "panic_unwrap_expect",
+      "find": "\"must be even\"",
+      "replace": "\"odd\"",
+      "why": "`expect` のメッセージが使われない"
+    },
+    {
+      "name": "option-garbage",
+      "kind": "source",
+      "case": "panic_unwrap_option",
+      "find": "string v = label(9).unwrap();",
+      "replace": "string v = label(9).unwrap_or(\"\");",
+      "why": "`None` の `unwrap` が、止まらずに値を返す"
+    },
+    {
+      "name": "accept-int",
+      "kind": "source",
+      "case": "reject_cond_int",
+      "find": "assert(n, \"m\");",
+      "replace": "assert(n != 0, \"m\");",
+      "why": "整数の条件が、真偽の値として受け付けられる"
+    },
+    {
+      "name": "accept-pointer",
+      "kind": "source",
+      "case": "reject_cond_pointer",
+      "find": "assert(p, \"m\");",
+      "replace": "assert(p != null, \"m\");",
+      "why": "ポインタの条件が、真偽の値として受け付けられる"
+    },
+    {
+      "name": "accept-message",
+      "kind": "source",
+      "case": "reject_message_int",
+      "find": "assert(ok, n);",
+      "replace": "assert(ok, \"{n}\");",
+      "why": "整数のメッセージが、文字列に変換されて受け付けられる"
+    },
+    {
+      "name": "accept-plain",
+      "kind": "source",
+      "case": "reject_eq_plain",
+      "find": "assert_eq(q, q);",
+      "replace": "assert_eq(q.x, q.x);",
+      "why": "`Eq` を満たさない構造体の比較が受け付けられる"
+    },
+    {
+      "name": "accept-three",
+      "kind": "source",
+      "case": "reject_three",
+      "find": "assert(ok, \"a\", \"b\");",
+      "replace": "assert(ok, \"a\");",
+      "why": "余分な引数が無視される"
+    },
+    {
+      "name": "example-sum",
+      "kind": "source",
+      "case": "example_core_broken",
+      "find": "1 + 2 == 2",
+      "replace": "1 + 1 == 2",
+      "why": "文書の例の条件が、いつも真になる"
+    },
+    {
+      "name": "example-second",
+      "kind": "source",
+      "case": "example_test_second",
+      "find": "return a * a + 1;",
+      "replace": "return a + b;",
+      "why": "2つ目の `assert` が止まらない"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-06",
+  "entries": [
+    { "case": "pass_eq_isize", "opt": [0, 3], "issue": 933 },
+    { "case": "pass_eq_usize", "opt": [0, 3], "issue": 933 }
+  ]
+}
