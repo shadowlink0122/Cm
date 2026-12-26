@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    {"case": "deref_step", "opt": [0, 3], "issue": 421},
+    {"case": "deref_pre", "opt": [0, 3], "issue": 421},
+    {"case": "deref_used", "opt": [0, 3], "issue": 421},
+    {"case": "address_field", "opt": [0, 3], "issue": 421}
+  ]
+}
