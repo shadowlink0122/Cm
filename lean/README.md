@@ -30,12 +30,14 @@ make verify-native
 
 - `make verify-proofs`: 検証項目の一覧（`CmVerify/Items/All.lean`）を作ってからLeanのソースをビルドし、Cmの意味論が仕様書の例を再現すること（`CmVerify/Proof/SpecExamples.lean`）と、検証の仕組みの規則を確かめる
 - `make verify-native`: nativeバックエンドを検証する
+- `make verify-native-run`: ビルドをせずに、nativeバックエンドの検証だけを動かす（Leanのソースを変えた後は、`make verify-native` を使う）
 - `make verify`: 検証できる全てのバックエンドを検証する
 
-CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で `make verify-native` を動かす。
-件数にまとめた概要（`summary.md`）はジョブのサマリーに、組み合わせごとの報告（`report.md`）はアーティファクト（`lean-verify-native-<OS>`）に出る。
+CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で検証する。
+OSごとに1回だけビルドし、検証項目を4つの組に分けて、組ごとのジョブで `make verify-native-run` を動かす。
+件数にまとめた概要（`summary.md`）はジョブのサマリーに、組み合わせごとの報告（`report.md`）はアーティファクト（`lean-verify-native-<OS>-<組の番号>`）に出る。
 
-`make verify-native` には次の変数を渡せる。
+`make verify-native` と `make verify-native-run` には次の変数を渡せる。
 
 | 変数 | 既定 | 意味 |
 |---|---|---|
@@ -45,6 +47,7 @@ CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、Lin
 | `VERIFY_JOBS` | `4` | 同時に動かす数 |
 | `VERIFY_FLAGS` | 空 | `cmverify native` へそのまま渡す指定（`--check-issues` など） |
 | `ITEM` | 空 | 検証する項目の番号（`ITEM=CM-OP-01,CM-OP-02` の形。空なら実装した全ての項目） |
+| `SHARD` | 空 | 検証する組（`SHARD=2/4` は、項目を重さが同じくらいの4つの組に分けた2番目。どの項目がどの組に入ったかは、ログの初めに出る） |
 
 報告は `.tmp/verify/native/report.md` に書く。
 件数にまとめた概要は `.tmp/verify/native/summary.md` に書く（ジョブのサマリーは1つのステップで1MiBまでなので、CIはこちらを出す）。

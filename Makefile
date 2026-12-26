@@ -132,7 +132,8 @@ help:
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査"
-	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号）"
+	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数）"
+	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
 	@echo "  make verify           - 検証できる全てのバックエンド"
 	@echo ""
 	@echo "  make test-all         - すべてのテストを実行"
@@ -667,22 +668,33 @@ VERIFY_WORK ?= .tmp/verify
 VERIFY_FLAGS ?=
 # 検証する項目の番号（空なら全て。例: ITEM=CM-OP-01,CM-OP-02）
 ITEM ?=
+# 検証する組（空なら分けない。例: SHARD=2/4 は、項目を4つの組に分けた2番目だけを検証する）
+SHARD ?=
+
+.PHONY: verify-require-lake
+verify-require-lake:
+	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
 
 # Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査
 # 検証項目のモジュールの一覧（lean/CmVerify/Items/All.lean）は、ビルドの前に毎回作る
 .PHONY: verify-proofs
-verify-proofs:
-	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
+verify-proofs: verify-require-lake
 	@scripts/lean/registry.sh
 	@cd lean && lake build && ./.lake/build/bin/cmverify meta
 
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
 .PHONY: verify-native
 verify-native: verify-proofs
+	@$(MAKE) --no-print-directory verify-native-run
+
+# ビルドをせずに、nativeバックエンドの検証だけを動かす（CIは、別のジョブでビルドしたものを使う）
+.PHONY: verify-native-run
+verify-native-run: verify-require-lake
+	@test -x lean/.lake/build/bin/cmverify || (echo "❌ Leanのビルドの結果がありません。先に make verify-proofs を実行するか、ビルドもする make verify-native を使ってください" && exit 1)
 	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
 	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
 		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) \
-		$(if $(ITEM),--item $(ITEM),) $(VERIFY_FLAGS)
+		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(VERIFY_FLAGS)
 
 # 検証できる全てのバックエンド（今はnativeだけ）
 .PHONY: verify

@@ -310,17 +310,65 @@ jobs:
           retention-days: 7
 
   # ========================================
-  # Leanによる検証（ビルド共有、nativeバックエンドの O0/O3 × 2OS）
-  # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
-  # 件数にまとめた概要はジョブのサマリーに、報告（合格した組み合わせと根拠を含む）はアーティファクトに出す
+  # Leanによる検証のビルド（OS別1回のみ。cm を使わないので、cm のビルドを待たない）
   # ========================================
-  lean-verify:
-    name: Leanによる検証 native (${{ matrix.os }})
-    needs: build
+  lean-build:
+    name: Leanのビルド (${{ matrix.os }})
+    needs: [changes, lint]
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check shards of lean-verify
+        run: scripts/ci/lean/shards.sh
+
+      # elanを固定したバージョンで入れ、lean/lean-toolchain の版のLeanを入れて動くことを確かめる
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      # 仕様書の例の証明と、検証の仕組みの規則の検査も、ここで1回だけ行う
+      - name: Build Lean verification
+        run: make verify-proofs
+
+      - name: Pack Lean build
+        run: scripts/ci/lean/pack.sh lean-build.tar.gz
+
+      - name: Upload Lean build
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-build-${{ matrix.os }}
+          path: lean-build.tar.gz
+          if-no-files-found: error
+          # 中身は圧縮してあるので、もう一度は圧縮しない
+          compression-level: 0
+          retention-days: 1
+
+  # ========================================
+  # Leanによる検証（cm とLeanのビルド共有、nativeバックエンドの O0/O3 × 2OS × 検証項目の組）
+  # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
+  # 件数にまとめた概要はジョブのサマリーに、報告（合格した組み合わせと根拠を含む）はアーティファクトに出す
+  # ========================================
+  lean-verify:
+    name: Leanによる検証 native ${{ matrix.shard }}/${{ matrix.shards }} (${{ matrix.os }})
+    needs: [build, lean-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        # 組の数を変えるときは、shard の並び（1 から組の数まで）と shards（組の数）の2つを一緒に直す（そろっていなければ、lean-build の scripts/ci/lean/shards.sh が失敗にする。どの項目がどの組に入るかは、cmverify が重さから決める）
+        shard: [1, 2, 3, 4]
+        shards: [4]
+        # 同時に動かす数は、ランナーのCPUの数に合わせる（証明は1件で1GB余りのメモリを使うので、これより増やさない）
+        include:
+          - { os: ubuntu-24.04, jobs: 4 }
+          - { os: macos-15, jobs: 3 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     # 既知の失敗が閉じたissueを指していないかを gh で確かめるため、issueの読み取りを許す
@@ -337,20 +385,27 @@ jobs:
 
       - run: chmod +x cm 2>/dev/null || true
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: lean-build-${{ matrix.os }}
+
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
-      # elanを固定したバージョンで入れ、lean/lean-toolchain の版のLeanを入れて動くことを確かめる
+      # 証明は lake env lean で確かめるので、ビルドしない検証のジョブにもLeanのツールチェーンが要る
       - name: Install Lean
         run: scripts/ci/install_lean.sh
 
-      # 証明は1件で1GB余りのメモリを使うため、同時に動かす数をランナーのCPUの数（macOSは3）に抑える
+      - name: Unpack Lean build
+        run: scripts/ci/lean/unpack.sh lean-build.tar.gz
+
       - name: Run Lean verification (native)
         env:
           GH_TOKEN: ${{ github.token }}
-          VERIFY_JOBS: "3"
+          VERIFY_JOBS: ${{ matrix.jobs }}
           VERIFY_FLAGS: "--check-issues"
-        run: make verify-native
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+        run: make verify-native-run
 
       # ジョブのサマリーは1つのステップで1MiBまでなので、件数にまとめた概要を出す（組み合わせごとの一覧は、アーティファクトの report.md にある）
       - name: Write summary to job summary
@@ -365,7 +420,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lean-verify-native-${{ matrix.os }}
+          name: lean-verify-native-${{ matrix.os }}-${{ matrix.shard }}
           path: |
             .tmp/verify/native/report.md
             .tmp/verify/native/summary.md

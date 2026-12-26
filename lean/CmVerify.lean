@@ -23,6 +23,10 @@ import CmVerify.Backend.Native
 import CmVerify.Backend.Native.Exec
 import CmVerify.Backend.Native.Exec.Test
 import CmVerify.Backend.Native.Proof
+import CmVerify.Backend.Native.Shard
+import CmVerify.Backend.Native.Shard.Test
+import CmVerify.Backend.Issue
+import CmVerify.Backend.Issue.Test
 import CmVerify.Report.Result
 import CmVerify.Report.Result.Test
 import CmVerify.Report.Known

@@ -13,7 +13,10 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | verify_build.sh [--strict] | 成果物検証（--strictは欠落を即エラー） | ci / release |
 | install_wasmtime.sh | wasmtimeインストール+検証（macOS=brew。失敗時はnodeフォールバックを警告付きで許可） | ci (wasm) |
 | install_sv_tools.sh | iverilogインストール | ci (sv) |
-| install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | ci (lean-verify) |
+| install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | ci (lean-build / lean-verify) |
+| lean/shards.sh [yml] | `lean-verify` の `shard` の並びが、1から組の数までそろっていることの確認（検証されない組を防ぐ） | ci (lean-build) |
+| lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run` に要るファイルを1つの `.tar.gz` にまとめる | ci (lean-build) |
+| lean/unpack.sh <in> | `lean/pack.sh` でまとめたファイルを、Leanのビルドの場所に広げる | ci (lean-verify) |
 | run_gtests.sh [dir] | ビルド済みの全てのgtest（`*_test`、既定は `build/bin`）を実行し、失敗したテストをAnnotationに出す（1件も無ければ失敗） | ci (cpp-test) |
 | run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行のAnnotation出力 | ci (integration) |
 | run_benchmarks.sh | JITベンチマーク実行 | ci (benchmark) |
