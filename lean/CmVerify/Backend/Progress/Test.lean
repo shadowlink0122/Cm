@@ -3,7 +3,7 @@ import CmVerify.Backend.Progress
 /-!
 # 進み具合の出力の確認
 
-ビルドのときに、行の形、項目の終わりの数え方、同時に呼んだときの出力、例外の扱いを確かめる。
+ビルドのときに、行の形、項目の終わりの数え方、同時に呼んだときの出力、例外の扱い、全体の時間の上限を確かめる。
 -/
 
 namespace CmVerify.Backend.Progress.Test
@@ -88,9 +88,9 @@ def row (outcome : Outcome) : Row := { item := "A", case := "c", opt := 3, metho
 /-! ## 記録と出力 -/
 
 /-- 出力を集めながら動かす（始めてからの時刻と、段階にかかった時間は除く） -/
-def capture (quietMs : Nat) (act : Progress → IO Unit) : IO (List String) := do
+def capture (quietMs : Nat) (act : Progress → IO Unit) (limit : Option Nat := none) : IO (List String) := do
   let out ← IO.mkRef #[]
-  let p ← Progress.new 2 quietMs fun l => out.modify (·.push l)
+  let p ← Progress.new 2 quietMs (fun l => out.modify (·.push l)) limit
   try p.watching (act p) catch e => out.modify (·.push s!"[00:00] 例外: {e}")
   pure <| (← out.get).toList.map fun l =>
     let l := " ".intercalate ((l.splitOn " ").drop 1)
@@ -149,9 +149,14 @@ def failFast : IO (Bool × String) := do
   let out ← IO.mkRef #[]
   let p ← Progress.new 2 (put := fun l => out.modify (·.push l))
   let seen ← IO.mkRef false
+  let started ← IO.mkRef false
   try
     let _ ← parMap 2 [0, 1] fun k => p.track s!"{k}" "準備" fun _ => do
-      if k == 0 then throw (IO.userError "止める")
+      if k == 0 then
+        -- 先に例外で終わると、もう1つは始まらない
+        while !(← started.get) do IO.sleep 1
+        throw (IO.userError "止める")
+      started.set true
       for _ in [0:2000] do
         if (← out.get).any (Str.hasSub · "手順の失敗: 0 準備: 例外が起きた: 止める") then
           seen.set true
@@ -180,5 +185,24 @@ def failFast : IO (Bool × String) := do
   p.watching do
     p.say "x"
     pure 3
+
+-- 時間の上限を過ぎたことは、何度調べても1回だけ出力する
+/--
+info: 時間の上限（0分）を過ぎたので、新しい仕事を始めず、動いているものが終わるのを待つ
+some "時間の上限（0分）を過ぎたので動かしていない"
+true
+-/
+#guard_msgs in #eval do
+  let out ← capture 60000 (limit := some 0) fun p => do
+    let _ ← parMap 4 (List.range 20) fun _ => p.skipReason
+    p.say s!"{repr (← p.skipReason)}"
+    p.say s!"{← p.settle}"
+  out.forM fun l => IO.println l
+
+-- 上限が無いか、まだ過ぎていなければ、何も出力しない
+/-- info: (["none false"], ["none false"]) -/
+#guard_msgs in #eval do
+  let ask := fun (p : Progress) => do p.say s!"{repr (← p.skipReason)} {← p.settle}"
+  pure (← capture 60000 ask, ← capture 60000 ask (some 60))
 
 end CmVerify.Backend.Progress.Test

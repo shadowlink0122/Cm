@@ -91,4 +91,27 @@ def xs (n : Nat) : String := String.ofList (List.replicate n 'x')
 #guard hasSub full "| CM-OP-01 | swap | IR | -O0 | `add` | 足し算を引き算にする | 検出した: 反例がある |"
 #guard !hasSub full "残りの"
 
+/-- 既知の失敗に登録した検査の、失敗の行 -/
+def registered : Row := (knownRow 0 1).1
+
+def registry : List Known := [{ item := "CM-OP-02", case := "known1", opt := [0], issue := 7 }]
+
+#guard classify registry registered == .knownFail 7
+-- 動かさないまま失敗にした検査は、登録したとおりに失敗するかどうかが分からないので、既知の失敗にしない
+#guard classify registry { registered with untried := true } == .newFail
+#guard (mergeRows [registered, { registered with untried := true }]).map (classify registry) == [.newFail]
+
+/-- 試していない壊した出力がある結果 -/
+def untried : Summary :=
+  { sample with rows := [], mutants := [mutant "swap" true, { mutant "late" false with notRun := true, detail := "動かしていない" }] }
+
+-- 試していない壊した出力は、検出できないものとは数えず、件数と理由を書く
+#guard untried.problems == 0
+#guard hasSub (untried.digest "native" "") "| CM-OP-01 | 2 | 1 |"
+#guard hasSub (untried.digest "native" "") "このうち 1 件は未実施である"
+#guard !hasSub (untried.digest "native" "") "検出できなかった出力"
+#guard hasSub (untried.markdown "native" "") "| 未実施: 動かしていない |"
+#guard hasSub untried.console "わざと壊した出力: 1/2 件を検出（未実施 1 件）"
+#guard !hasSub untried.console "検出できない変異"
+
 end CmVerify.Report.Markdown.Test

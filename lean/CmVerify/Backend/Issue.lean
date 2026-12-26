@@ -32,7 +32,7 @@ def fetchStates (track : Option Track := none) (limit : Nat := fetchLimit) : IO 
   match ← (runTracked track "`gh issue list` の実行" "gh" args (timeoutMs := 120000)).toBaseIO with
   | .error e => pure (.error s!"`gh` を動かせない: {e}")
   | .ok r =>
-    if r.timedOut then pure (.error "`gh issue list` が時間切れ")
+    if r.halted then pure (.error s!"`gh issue list` が{r.halt.text}")
     else if r.code != some 0 then
       pure (.error s!"`gh issue list` が失敗した（終了コード {r.code.getD 0}）: {firstLines r.stderr}")
     else pure ((parseStates r.stdout limit).mapError fun e => s!"`gh issue list` の出力を使えない: {e}")

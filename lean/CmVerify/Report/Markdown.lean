@@ -29,7 +29,12 @@ structure MutantResult where
   opt : Option Nat
   detected : Bool
   detail : String
+  /-- 試さなかったかどうか（理由を `detail` に入れる） -/
+  notRun : Bool := false
   deriving Inhabited
+
+/-- 試したのに、検出できなかったかどうか -/
+def MutantResult.missed (m : MutantResult) : Bool := !m.detected && !m.notRun
 
 /-- 最適化レベルの表記 -/
 def optLabel (o : Option Nat) : String :=
@@ -61,7 +66,7 @@ structure Summary where
 /-- 行を既知の失敗と照らし合わせる -/
 def classify (known : List Known) (r : Row) : Status :=
   match known.find? (·.matches r), r.outcome with
-  | some k, .fail => .knownFail k.issue
+  | some k, .fail => if r.untried then .newFail else .knownFail k.issue
   | some k, .pass => .unexpectedPass k.issue
   | _, .notRun => .notRun
   | none, .fail => .newFail
@@ -72,7 +77,7 @@ def Summary.problems (s : Summary) : Nat :=
   (s.rows.filter fun (_, st) => match st with
     | .newFail | .unexpectedPass _ => true
     | _ => false).length
-  + (s.mutants.filter (!·.detected)).length + s.stale.length + s.closed.length + s.errors.length
+  + (s.mutants.filter (·.missed)).length + s.stale.length + s.closed.length + s.errors.length
 
 /-- 表の1行 -/
 def tableRow (cells : List String) : String := "| " ++ " | ".intercalate cells ++ " |"
@@ -229,7 +234,7 @@ def Summary.markdown (s : Summary) (backend : String) (settings : String) : Stri
   out := out.push (tableRow ["---", "---", "---", "---", "---", "---", "---"])
   for m in s.mutants do
     out := out.push (tableRow [m.mutant.item, m.mutant.name, m.mutant.kind.label, optLabel m.opt, s!"`{m.mutant.case}`", cell m.mutant.why,
-      cell ((if m.detected then "検出した: " else "検出できない: ") ++ m.detail)])
+      cell ((if m.detected then "検出した: " else if m.notRun then "未実施: " else "検出できない: ") ++ m.detail)])
   out := out.push ""
   out := out.push s!"## 成功した組み合わせと根拠（{(s.rows.filter (·.2 == .ok)).length}件）"
   out := out.push ""
@@ -282,7 +287,10 @@ def Summary.digest (s : Summary) (backend : String) (settings : String) : String
     if !mine.isEmpty then
       out := out.push (tableRow [e.id, toString mine.length, toString (mine.filter (·.detected)).length])
   out := out.push ""
-  let missed := s.mutants.filter (!·.detected)
+  let skipped := (s.mutants.filter (·.notRun)).length
+  if skipped > 0 then
+    out := out.push s!"このうち {skipped} 件は未実施である（理由は、報告（`report.md`）にある）。" |>.push ""
+  let missed := s.mutants.filter (·.missed)
   if !missed.isEmpty then
     out := out.push s!"### 検出できなかった出力（{missed.length}件）" |>.push ""
     out := out.push (tableRow ["検証項目", "名前", "対象", "最適化", "壊した組み合わせ", "壊した内容", "結果"])
@@ -321,14 +329,15 @@ def Summary.console (s : Summary) : String := Id.run do
         n fun (_, st) => st == .notRun])
   out := out.push s!"検証項目: 全部で {s.catalog.length} 件、今回検証した {s.selected.length} 件、未実装 {(s.catalog.filter fun e => !s.implemented.contains e.id).length} 件"
   let detected := (s.mutants.filter (·.detected)).length
-  out := out.push s!"わざと壊した出力: {detected}/{s.mutants.length} 件を検出"
+  let skipped := (s.mutants.filter (·.notRun)).length
+  out := out.push s!"わざと壊した出力: {detected}/{s.mutants.length} 件を検出{if skipped == 0 then "" else s!"（未実施 {skipped} 件）"}"
   for (r, st) in s.rows do
     match st with
     | .newFail => out := out.push s!"新しい失敗: {r.item} {r.case} -O{r.opt} {r.method.label}: {r.detail}"
     | .unexpectedPass i => out := out.push s!"予期しない成功: {r.item} {r.case} -O{r.opt}（#{i} の登録を消す）"
     | _ => pure ()
   for m in s.mutants do
-    if !m.detected then out := out.push s!"検出できない変異: {m.mutant.item} {m.mutant.name} {optLabel m.opt}: {m.detail}"
+    if m.missed then out := out.push s!"検出できない変異: {m.mutant.item} {m.mutant.name} {optLabel m.opt}: {m.detail}"
   for k in s.stale do
     out := out.push s!"どの組み合わせにも当たらない既知の失敗: {k.item} {k.case}（#{k.issue}）"
   for k in s.closed do

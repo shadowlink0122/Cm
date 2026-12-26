@@ -41,12 +41,18 @@ structure ExecConfig where
 /-- コンパイルと実行の結果（コンパイルできなければ `compileError` に理由を入れる） -/
 structure RunOut where
   compileError : Option String
-  /-- コンパイラの終了コード（時間切れなら `none`） -/
+  /-- コンパイラの終了コード（終わりまでの結果を得られなければ `none`） -/
   compileCode : Option UInt32 := some 0
+  /-- コンパイルの終わりまでの結果を得られなかった理由 -/
+  compileHalt : Option Halt := none
   /-- コンパイラの出力（標準エラー出力と標準出力） -/
   compileOutput : String := ""
   run : ProcOut
   deriving Inhabited
+
+/-- コンパイルか実行の、終わりまでの結果を得られなかった理由（得られたら `none`） -/
+def RunOut.halt (o : RunOut) : Option Halt :=
+  if o.compileError.isSome then o.compileHalt else if o.run.halted then some o.run.halt else none
 
 /-- 動かしている機械の種類（`macos-arm64`、`linux-x86_64` の形。Leanのツールチェーンの種類から決める） -/
 def platform : String :=
@@ -92,7 +98,7 @@ def compileC (dir : System.FilePath) (sources : List (String × String)) (track 
     | .error e => return .error s!"Cのコンパイラ（`{cCompiler}`）を動かせない: {e}"
     | .ok r =>
       if r.code != some 0 || !(← obj.pathExists) then
-        let why := if r.timedOut then "時間切れ" else firstLines (r.stderr ++ r.stdout)
+        let why := if r.halted then r.halt.text else firstLines (r.stderr ++ r.stdout)
         return .error s!"Cのソース {name} をコンパイルできない: {why}"
     objects := objects.push obj.toString
   pure (.ok objects.toList)
@@ -127,8 +133,8 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   let c ← runTracked cfg.track s!"{name} のコンパイル" cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
   let output := c.stderr ++ c.stdout
   if c.code != some 0 then
-    let why := if c.timedOut then "コンパイルが時間切れ" else s!"コンパイルできない: {firstLines output}"
-    pure { compileError := some why, compileCode := c.code, compileOutput := output, run := default }
+    let why := if c.halted then s!"コンパイルが{c.halt.text}" else s!"コンパイルできない: {firstLines output}"
+    pure { compileError := some why, compileCode := c.code, compileHalt := if c.halted then some c.halt else none, compileOutput := output, run := default }
   else if !(← exe.pathExists) then
     pure { compileError := some s!"コンパイルは成功を返したが、実行ファイルが無い: {firstLines output}", compileOutput := output, run := default }
   else
@@ -142,7 +148,8 @@ def emitIr (cm : String) (dir : System.FilePath) (opt : Nat) (src : System.FileP
   let out := dir / "module.out"
   let args := #["compile", "--lir-opt", s!"-O{opt}", "-o", out.toString, src.toString]
   let r ← runTracked track "証明の対象のIRの出力" cm args (timeoutMs := 120000) (env := cleanEnv)
-  if r.code != some 0 then pure (.error s!"IRを出せない: {firstLines (r.stderr ++ r.stdout)}")
+  if r.halted then pure (.error s!"IRを出せない: `cm` が{r.halt.text}")
+  else if r.code != some 0 then pure (.error s!"IRを出せない: {firstLines (r.stderr ++ r.stdout)}")
   else
     IO.FS.writeFile (dir / "module.ll") r.stdout
     pure (.ok r.stdout)

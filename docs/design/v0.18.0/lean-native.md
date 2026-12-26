@@ -132,7 +132,7 @@ def item : Item :=
 | ターゲット | 内容 |
 |---|---|
 | `make verify-proofs` | 検証項目の一覧の生成、Leanのビルド（仕様書の例の証明を含む）、検証の仕組みの規則の検査 |
-| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`、`SHARD`） |
+| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`、`SHARD`、`VERIFY_LIMIT`） |
 | `make verify-native-run` | ビルドをせずに、`make verify-native` の検証だけを動かす（変数は同じ） |
 | `make verify` | 検証できる全てのバックエンド（今はnativeだけ） |
 
@@ -141,7 +141,17 @@ def item : Item :=
 - `SHARD=2/4` のように渡すと、項目を重さが同じくらいの4つの組に分け、2番目の組だけを検証する
   - 重さは、動かすプログラム、変異、定理のファイルの数から見積もる（`lean/CmVerify/Backend/Native/Shard.lean`）
   - どの機械でも同じ分け方になり、4つの組を合わせると、全ての項目を1回ずつ検証する
+- `VERIFY_LIMIT=30` のように渡すと、30分を過ぎた後は新しい仕事を始めず、残りを未実施として報告を書き、失敗で終わる
 - Leanが無い環境では、`scripts/ci/install_lean.sh` で入れる
+
+検証が止まり続けないように、動かすコマンドには上限がある（`lean/CmVerify/Backend/Process.lean`）。
+
+- 上限は、時間（実行は20秒、コンパイルは120秒、証明の1ファイルは最長10分）と、出力の量（標準出力と標準エラー出力のそれぞれで16MiB）である
+- 止めたプロセスの終わりと、残った子プロセスが持つ出力は、10秒までしか待たず、合格にしない
+- 1つのまとまりで何度も上限に達したら（8個なら6回、325個なら11回）、残りの検査は動かさずに、新しい失敗にする
+  - 回数は、まとめて動かす検査、単独で動かす検査、既知の失敗で分けて数え、既知の失敗は3倍まで待つ
+- 証明を止めるときは、`lean` が動かすソルバ（`cadical`）も止める（ほかのコマンドの子プロセスは、残ることがある）
+- 検査の生成や報告の作成など、Leanの中の計算には上限が無く、道具を使う検査は、始めた後は `VERIFY_LIMIT` を見ない
 
 ## CI
 
@@ -164,6 +174,7 @@ def item : Item :=
 - Leanは `scripts/ci/install_lean.sh` で入れる
   - elanは固定したバージョンのリリースを直接取得し、Leanは `lean/lean-toolchain` の版を入れる
   - 入れた後に `lean/` で `lake` と `lean` が動くことを確かめ、動かなければ失敗にする
+- `lean-verify` は `VERIFY_LIMIT` に30分を渡し、ジョブの上限（45分）で打ち切られる前に、報告を残して終わる
 - 組の数を変えるときは、`lean-verify` の `matrix` の `shard` と `shards` を一緒に直す（そろっていなければ、`lean-build` が失敗する）
 - 既知の失敗のissueの状態は、`gh issue list` の1回のコマンドで調べる（`GITHUB_TOKEN` で問い合わせられる回数に、1時間ごとの上限があるため）
 - LeanのツールチェーンとLeanのビルドの結果は、キャッシュに保存しない（保存と復元の時間で、短縮できる時間が打ち消される）

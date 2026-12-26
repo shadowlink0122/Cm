@@ -11,6 +11,10 @@ import CmVerify.Report.Known
 - 途中でプロセスが終わる検査（実行時エラーなど）と、プログラムの全体を指定した検査は、単独で動かす
 - まとまりにCのソースがあれば、先にオブジェクトファイルにして、まとまりの全てのプログラムと一緒にリンクする
 - 既知の失敗に登録した検査は、他の検査と分けて動かす
+- 1つのまとまりで、時間か出力の量の上限に何度も達したら、残りの検査は動かさずに失敗にする（分け直すたびに上限まで待つと、とても長くなるため）
+  - 回数は、まとめて動かす検査、単独で動かす検査、既知の失敗で分けて数える（ある種類の時間切れで、別の種類の検査が動かなくならないようにするため）
+  - 動かさなかった検査は、既知の失敗に登録してあっても、新しい失敗にする（成功するようになったことを見逃さないため）
+- 検証の全体の時間の上限を過ぎたら、残りの検査は動かさずに未実施にする
 -/
 
 namespace CmVerify.Backend.Native
@@ -44,7 +48,7 @@ def judgeAlone (c : ExecCase) (o : RunOut) : Option String :=
   | .reject diags, _ => judgeReject diags o
   | _, some why => some why
   | _, none =>
-    if o.run.timedOut then some "実行が時間切れ"
+    if o.run.halted then some s!"実行が{o.run.halt.text}"
     else
       let lines := outputLines o.run.stdout
       let (actual, ended) :=
@@ -84,38 +88,85 @@ def judgeTogether (cases : List ExecCase) (o : RunOut) : Option (List (ExecCase 
     else some (cases.zipIdx.map fun (c, i) =>
       (c, compareLines c.expect (((segs.find? (·.1 == i + 1)).map (·.2)).getD [])))
 
-/-- 検査の並びを動かして判定する（`fuel` は分け直す回数の上限） -/
-def runCases (cfg : ExecConfig) (name : String) : Nat → List ExecCase → IO (List (ExecCase × Option String))
-  | _, [] => pure []
-  | _, [c] => do
-    let o ← compileRun cfg name (compose [c])
-    pure [(c, judgeAlone c o)]
-  | 0, cases => pure (cases.map fun c => (c, some "まとめて動かすと最後まで動かず、分けても確かめられなかった"))
-  | fuel + 1, cases => do
-    let o ← compileRun cfg name (compose cases)
-    match judgeTogether cases o with
-    | some r => pure r
-    | none =>
-      let half := cases.length / 2
-      let a ← runCases cfg s!"{name}-a" fuel (cases.take half)
-      let b ← runCases cfg s!"{name}-b" fuel (cases.drop half)
-      pure (a ++ b)
+/-- 1つの検査の結果 -/
+inductive CaseResult where
+  | pass
+  | fail (why : String)
+  /-- 同じまとまりのプログラムが何度も上限に達したので、動かさずに失敗にした -/
+  | untried (why : String)
+  | notRun (why : String)
 
-/-- 判定を行にする -/
-def execRow (item : String) (opt : Nat) (c : ExecCase) (verdict : Option String) : Row :=
+/-- 判定（違えばその理由）を結果にする -/
+def CaseResult.ofJudge : Option String → CaseResult
+  | none => .pass
+  | some why => .fail why
+
+/--
+`n` 個の検査を動かす間に、時間か出力の量の上限にこの回数だけ達したら、残りを動かさない。
+半分ずつに分けて、終わらない検査を1つに絞るまでに、`n` の2を底とする対数（切り上げ）より1つ多い回数だけ達するので、それより多くする。
+-/
+def haltLimit (n : Nat) : Nat := n.log2 + 3
+
+/-- 時間か出力の量の上限に達した回数の記録 -/
+structure Halts where
+  /-- この回数だけ達したら、残りを動かさない -/
+  limit : Nat
+  /-- 達したプログラムの名前（新しいものが先） -/
+  names : IO.Ref (List String)
+
+def Halts.new (limit : Nat) : IO Halts := do pure { limit, names := ← IO.mkRef [] }
+
+/-- まとまりの次のプログラムを動かす（動かさないなら、残りの検査の結果を返す） -/
+def runNext (cfg : ExecConfig) (halts : Halts) (name source : String) : IO (Except CaseResult RunOut) := do
+  if let some why ← skipReason cfg.track then return .error (.notRun why)
+  let names ← halts.names.get
+  if names.length ≥ halts.limit then
+    return .error (.untried s!"同じまとまりのプログラムが、時間か出力の上限に {halts.limit} 回達したので、動かしていない（最後に達したもの: {names.headD ""}）")
+  let o ← compileRun cfg name source
+  if o.halt.isSome then halts.names.modify (name :: ·)
+  pure (.ok o)
+
+/-- 1つの検査を単独で動かして判定する -/
+def runAlone (cfg : ExecConfig) (halts : Halts) (name : String) (c : ExecCase) : IO (ExecCase × CaseResult) := do
+  match ← runNext cfg halts name (compose [c]) with
+  | .error r => pure (c, r)
+  | .ok o => pure (c, .ofJudge (judgeAlone c o))
+
+/-- 検査の並びを動かして判定する（`fuel` は分け直す回数の上限） -/
+def runCases (cfg : ExecConfig) (halts : Halts) (name : String) : Nat → List ExecCase → IO (List (ExecCase × CaseResult))
+  | _, [] => pure []
+  | _, [c] => do pure [← runAlone cfg halts name c]
+  | 0, cases => pure (cases.map fun c => (c, .fail "まとめて動かすと最後まで動かず、分けても確かめられなかった"))
+  | fuel + 1, cases => do
+    match ← runNext cfg halts name (compose cases) with
+    | .error r => pure (cases.map fun c => (c, r))
+    | .ok o =>
+      match judgeTogether cases o with
+      | some rs => pure (rs.map fun (c, v) => (c, .ofJudge v))
+      | none =>
+        let half := cases.length / 2
+        let a ← runCases cfg halts s!"{name}-a" fuel (cases.take half)
+        let b ← runCases cfg halts s!"{name}-b" fuel (cases.drop half)
+        pure (a ++ b)
+
+/-- 結果を行にする -/
+def execRow (item : String) (opt : Nat) (c : ExecCase) (result : CaseResult) : Row :=
   let n := c.expect.length
-  match verdict with
-  | none =>
-    let unspec := (c.expect.filter (·.isUnspec)).length
-    let unspecNote := if unspec == 0 then "" else s!"（うち値を規定しない {unspec} 行は、形だけを確かめた）"
-    let detail := match c.ending with
-      | .normal => s!"出力 {n} 行が一致{unspecNote}"
-      | .stop code _ => s!"出力 {n} 行が一致{unspecNote}、終了コード {code} で止まる"
-      | .abort _ => s!"出力 {n} 行が一致{unspecNote}、0以外の終了コードで止まる（値は規定しない）"
-      | .reject diags => s!"コンパイラが拒否し、診断に「{"」「".intercalate diags}」がある"
-    { item, case := c.name, opt, method := .exec, outcome := .pass, detail, count := n }
-  | some why =>
-    { item, case := c.name, opt, method := .exec, outcome := .fail, detail := why, count := n }
+  let (outcome, detail) : Outcome × String := match result with
+    | .fail why | .untried why => (.fail, why)
+    | .notRun why => (.notRun, why)
+    | .pass =>
+      let unspec := (c.expect.filter (·.isUnspec)).length
+      let unspecNote := if unspec == 0 then "" else s!"（うち値を規定しない {unspec} 行は、形だけを確かめた）"
+      (.pass, match c.ending with
+        | .normal => s!"出力 {n} 行が一致{unspecNote}"
+        | .stop code _ => s!"出力 {n} 行が一致{unspecNote}、終了コード {code} で止まる"
+        | .abort _ => s!"出力 {n} 行が一致{unspecNote}、0以外の終了コードで止まる（値は規定しない）"
+        | .reject diags => s!"コンパイラが拒否し、診断に「{"」「".intercalate diags}」がある")
+  let untried := match result with
+    | .untried _ => true
+    | _ => false
+  { item, case := c.name, opt, method := .exec, outcome, detail, count := n, untried }
 
 /-- まとまりを動かす設定を作る（Cのソースがあれば、フォルダ `cdir` でオブジェクトファイルにする。できなければ理由を返す） -/
 def prepareBatch (cfg0 : ExecConfig) (b : Batch) (cdir : String := s!"{fileName b.name}-c") : IO (Except String ExecConfig) := do
@@ -125,21 +176,44 @@ def prepareBatch (cfg0 : ExecConfig) (b : Batch) (cdir : String := s!"{fileName 
 
 /-- 1つのまとまりを動かす（`known` は既知の失敗に登録した検査の名前） -/
 def runBatch (cfg0 : ExecConfig) (item : String) (known : List String) (b : Batch) : IO (List Row) := do
+  let all := fun (r : CaseResult) => b.cases.map fun c => execRow item cfg0.opt c r
+  if let some why ← skipReason cfg0.track then return all (.notRun why)
   let cfg ← match ← prepareBatch cfg0 b with
     | .ok cfg => pure cfg
     -- Cのソースをオブジェクトファイルにできなければ、まとまりの全ての検査を失敗にする
-    | .error why => return b.cases.map fun c => execRow item cfg0.opt c (some why)
+    | .error why => return all (.fail why)
+  let isKnown := fun (c : ExecCase) => known.contains c.name
   let alone := b.cases.filter (·.alone)
   let together := b.cases.filter (!·.alone)
-  let knownCases := together.filter (known.contains ·.name)
-  let rest := together.filter (!known.contains ·.name)
-  let mut out : Array (ExecCase × Option String) := #[]
-  out := out ++ (← runCases cfg b.name rest.length rest).toArray
-  out := out ++ (← runCases cfg s!"{b.name}-known" knownCases.length knownCases).toArray
+  let knownCases := together.filter isKnown
+  let rest := together.filter (!isKnown ·)
+  let restHalts ← Halts.new (haltLimit rest.length)
+  let aloneHalts ← Halts.new (haltLimit (alone.filter (!isKnown ·)).length)
+  -- 終わらないことが既知の失敗になっている検査が何個かあっても、最後まで確かめられるように、上限を多くする
+  let knownHalts ← Halts.new (3 * haltLimit (b.cases.filter isKnown).length)
+  let mut out : Array (ExecCase × CaseResult) := #[]
+  out := out ++ (← runCases cfg restHalts b.name rest.length rest).toArray
+  out := out ++ (← runCases cfg knownHalts s!"{b.name}-known" knownCases.length knownCases).toArray
   for c in alone do
-    let o ← compileRun cfg s!"{b.name}-{c.name}" (compose [c])
-    out := out.push (c, judgeAlone c o)
-  pure (out.toList.map fun (c, v) => execRow item cfg.opt c v)
+    out := out.push (← runAlone cfg (if isKnown c then knownHalts else aloneHalts) s!"{b.name}-{c.name}" c)
+  pure (out.toList.map fun (c, r) => execRow item cfg.opt c r)
+
+/-- わざと壊したソースを動かした結果から、検出したかどうかと、その理由を決める -/
+def judgeMutant (c : ExecCase) (o : RunOut) : Bool × String :=
+  let isReject := match c.ending with
+    | .reject _ => true
+    | _ => false
+  match o.halt, o.compileError with
+  -- 残った子プロセスが出力を閉じないのは、壊したことの効果とは限らない
+  | some .pipe, _ => (false, s!"壊したソースを動かせない: {Halt.pipe.text}")
+  | _, some why =>
+    -- 拒否するはずの検査でなければ、コンパイルできない変異は、照合を試せていない
+    if !isReject then (false, s!"壊したソースを動かせない: {why}") else verdict
+  | _, none => verdict
+where
+  verdict := match judgeAlone c o with
+    | some why => (true, why)
+    | none => (false, "壊したソースでも照合が一致してしまう")
 
 /-- ソースをわざと壊し、実行の照合が不一致になることを確かめる -/
 def runSourceMutant (cfg0 : ExecConfig) (batches : List Batch) (m : Mutant) : IO (Bool × String) := do
@@ -156,16 +230,6 @@ def runSourceMutant (cfg0 : ExecConfig) (batches : List Batch) (m : Mutant) : IO
       pure (false, s!"検査 {m.case} のソースに「{m.find}」が無い（生成するプログラムが変わったので、変異を直す）")
     else
       let o ← compileRun cfg s!"mutant-{m.name}" (m.replace.intercalate (src.splitOn m.find))
-      let isReject := match c.ending with
-        | .reject _ => true
-        | _ => false
-      match o.compileError with
-      | some why =>
-        -- 拒否するはずの検査でなければ、コンパイルできない変異は、照合を試せていない
-        if !isReject then return (false, s!"壊したソースを動かせない: {why}")
-      | none => pure ()
-      match judgeAlone c o with
-      | some why => pure (true, why)
-      | none => pure (false, "壊したソースでも照合が一致してしまう")
+      pure (judgeMutant c o)
 
 end CmVerify.Backend.Native

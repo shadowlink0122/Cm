@@ -30,12 +30,14 @@ structure Config where
   items : List String := []
   /-- 検証する組（無ければ、項目を分けない） -/
   shard : Option Shard := none
+  /-- 検証の全体の時間の上限（分。無ければ、上限は無い） -/
+  limit : Option Nat := none
 
 def usage : String :=
   "使い方:
   cmverify meta
   cmverify native [--cm PATH] [--work DIR] [--level quick|full] [--seed N] [--opt 0,3]
-                  [--jobs N] [--timeout 秒] [--only proof|exec|tool] [--item 番号,番号] [--shard 組の番号/組の数] [--check-issues]"
+                  [--jobs N] [--timeout 秒] [--only proof|exec|tool] [--item 番号,番号] [--shard 組の番号/組の数] [--limit 分] [--check-issues]"
 
 /-- 引数を読む -/
 def parseArgs : List String → Config → Except String Config
@@ -69,6 +71,10 @@ def parseArgs : List String → Config → Except String Config
     match Shard.parse v with
     | some s => parseArgs r { c with shard := some s }
     | none => .error s!"--shard には、組の番号と組の数を 2/4 の形で渡す（番号は 1 から組の数まで）: {v}"
+  | "--limit" :: v :: r, c =>
+    match v.toNat? with
+    | some (n + 1) => parseArgs r { c with limit := some (n + 1) }
+    | _ => .error s!"--limit には、1 以上の分を渡す: {v}"
   | "--check-issues" :: r, c => parseArgs r { c with checkIssues := true }
   | x :: _, _ => .error s!"知らない引数: {x}\n{usage}"
 
@@ -204,15 +210,24 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
       let found ← p.stage (breakName opt) "変異" s!"{sourceMutants.length} 個の変異" sourceMutants.length do
         parMap c.jobs sourceMutants fun mu => p.track s!"{mu.item} -O{opt}" s!"mutant-{mu.name} の準備と照合" fun t => do
           let mine := (batches.filter (·.1.id == mu.item)).flatMap (·.2)
-          let (detected, detail) ← runSourceMutant { cm, dir := c.work / mu.item / s!"mutant-O{opt}", opt, track := some t } mine mu
-          let r : MutantResult := { mutant := mu, opt := some opt, detected, detail }
+          let r : MutantResult ← match ← skipReason (some t) with
+            | some why => pure { mutant := mu, opt := some opt, detected := false, detail := why, notRun := true }
+            | none =>
+              let (detected, detail) ← runSourceMutant { cm, dir := c.work / mu.item / s!"mutant-O{opt}", opt, track := some t } mine mu
+              pure { mutant := mu, opt := some opt, detected, detail }
           p.mutant r
           p.finish mu.item []
           pure r
       mres := mres ++ found
   if examining then
     let results ← p.stage toolName "項目" s!"{toolItems.length} 項目" toolItems.length (items := toolItems.map fun it => (it.id, 1)) do
-      toolItems.mapM fun it => p.track it.id "道具を使う検査" fun _ => do
+      toolItems.mapM fun it => p.track it.id "道具を使う検査" fun t => do
+        if let some why ← skipReason (some t) then
+          -- 検査の名前は動かすまで分からないので、最適化レベルごとに1行にまとめる
+          let rows : List Row := c.opts.map fun opt =>
+            { item := it.id, case := "道具を使う検査の全て", opt, method := .tool, outcome := .notRun, detail := why }
+          p.finish it.id (rows.map judged)
+          return (rows, [])
         let ctx : ToolCtx := { cm, work := c.work / it.id / "tool", opts := c.opts, level := c.level, seed := c.seed, jobs := c.jobs }
         let found ← match it.tool with
           | some f => f ctx
@@ -229,16 +244,18 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
         pure (found, broken)
     rows := rows ++ results.flatMap (·.1)
     mres := mres ++ results.flatMap (·.2)
+  -- 動かしていないものがあるときは、件数の下限などを確かめられない
+  let complete := whole && (← p.skipReason).isNone
   let collected := rows
   let (classified, stale) ← p.track "全体" "結果の集計" fun _ => IO.lazyPure fun _ =>
     let merged := mergeRows collected
     -- 今回動かした最適化レベルについて、当たる結果が1件も無い登録を探す
-    let stale := if whole then
+    let stale := if complete then
         myKnown.filter fun k => (k.opt.filter c.opts.contains).any fun o => !merged.any fun r => r.opt == o && k.matches r
       else []
     (merged.map judged, stale)
   let mut closed : List Known := []
-  if whole then
+  if complete then
     for it in items do
       -- 1件も検証せずに成功になるのを防ぐ
       for opt in c.opts do
@@ -252,7 +269,9 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
     -- 他の機械だけで使う登録のissueも確かめる
     let states ← p.stage issueName "問い合わせ" s!"{issues.length} 件" 1 do
       p.track "issue" "状態の判定" fun t => do
-        let states ← Issue.fetchStates (some t)
+        let states ← match ← skipReason (some t) with
+          | some why => pure (.error why)
+          | none => Issue.fetchStates (some t)
         p.finish "" []
         pure states
     match states with
@@ -263,11 +282,18 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
         | some true => closed := closed ++ allKnown.filter (·.issue == n)
         | some false => pure ()
         | none => errors := errors ++ [s!"#{n} の状態を確かめられない"]
+  let over ← p.settle
+  if over then
+    let rest := (classified.filter (·.2 == .notRun)).length
+    let untried := (mres.filter (·.notRun)).length
+    errors := errors ++ [s!"時間の上限（{c.limit.getD 0}分）を過ぎた（未実施の組み合わせ {rest} 件、試していない壊した出力 {untried} 件）"]
   let summary : Summary := {
     catalog, implemented := all.map (·.id), selected, known := allKnown
     rows := classified, mutants := mres, stale, closed, issuesChecked := c.checkIssues, errors }
   let version ← p.track "全体" "報告の準備" fun t => runTracked (some t) "`cm --version` の実行" cm #["--version"] (env := cleanEnv)
-  let scope := if whole then "" else "\n- 方法の一部だけを動かした（件数の下限、変異の有無、どの組み合わせにも当たらない既知の失敗は確かめていない）"
+  let unchecked := "（件数の下限、変異の有無、どの組み合わせにも当たらない既知の失敗は確かめていない）"
+  let scope := (if whole then "" else s!"\n- 方法の一部だけを動かした{unchecked}") ++
+    (if over then s!"\n- 時間の上限（{c.limit.getD 0}分）を過ぎた{if complete then "" else unchecked}" else "")
   let methods := (if c.proof then ["証明"] else []) ++ (if c.exec then ["実行"] else []) ++ (if c.tool then ["検査"] else [])
   let part := match c.shard with
     | some shard => s!"\n- 組: {shard.label}（検証項目を {shard.count} 個の組に分け、{shard.index} 番目の組の {items.length} 項目だけを検証した）"
@@ -289,7 +315,8 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
     IO.println s!"❌ 検証に失敗した（{summary.problems} 件）"
     pure 1
 
-def main (args : List String) : IO UInt32 := do
+/-- 引数のとおりに動かし、終了コードを返す -/
+def dispatch (args : List String) : IO UInt32 := do
   match args with
   | ["meta"] =>
     let v ← Meta.check "."
@@ -301,7 +328,7 @@ def main (args : List String) : IO UInt32 := do
   | "native" :: rest =>
     match parseArgs rest {} with
     | .ok c =>
-      let p ← Progress.new c.jobs
+      let p ← Progress.new c.jobs (limit := c.limit)
       p.watching (runNative c p)
     | .error e =>
       IO.eprintln e
@@ -309,3 +336,15 @@ def main (args : List String) : IO UInt32 := do
   | _ =>
     IO.eprintln usage
     pure 2
+
+/--
+終わるときは、残ったスレッドを待たない。
+止められなかったプロセスの出力を読むスレッドが残っていると、`main` から普通に返っても、その出力が閉じられるまでプログラムが終わらないためである。
+-/
+def main (args : List String) : IO UInt32 := do
+  let code ← try dispatch args catch e =>
+    let _ ← (IO.eprintln s!"例外で終わった: {e}").toBaseIO
+    pure 1
+  for stream in [← IO.getStdout, ← IO.getStderr] do
+    let _ ← stream.flush.toBaseIO
+  IO.Process.exit code.toUInt8

@@ -132,7 +132,7 @@ help:
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査"
-	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数）"
+	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
 	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
 	@echo "  make verify           - 検証できる全てのバックエンド"
 	@echo ""
@@ -670,6 +670,8 @@ VERIFY_FLAGS ?=
 ITEM ?=
 # 検証する組（空なら分けない。例: SHARD=2/4 は、項目を4つの組に分けた2番目だけを検証する）
 SHARD ?=
+# 検証の全体の時間の上限（分。空なら上限は無い。過ぎたら残りを動かさず、報告を書いて失敗で終わる）
+VERIFY_LIMIT ?=
 
 .PHONY: verify-require-lake
 verify-require-lake:
@@ -694,7 +696,7 @@ verify-native-run: verify-require-lake
 	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
 	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
 		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) \
-		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(VERIFY_FLAGS)
+		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(if $(VERIFY_LIMIT),--limit $(VERIFY_LIMIT),) $(VERIFY_FLAGS)
 
 # 検証できる全てのバックエンド（今はnativeだけ）
 .PHONY: verify

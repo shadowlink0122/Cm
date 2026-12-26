@@ -43,6 +43,8 @@ structure Row where
   detail : String
   /-- 照合した件数（実行の場合） -/
   count : Nat := 0
+  /-- 動かさないまま失敗にしたかどうか（登録したとおりの失敗かどうかが分からないので、既知の失敗として扱わない） -/
+  untried : Bool := false
   deriving Repr, Inhabited
 
 /-- 同じ組み合わせの結果を1行にまとめる（失敗 > 未実施 > 成功の順に優先する） -/
@@ -54,7 +56,7 @@ def merge (a b : Row) : Row :=
   let outcome := if rank a.outcome ≥ rank b.outcome then a.outcome else b.outcome
   let detail := if a.outcome == outcome && b.outcome == outcome then s!"{a.detail}; {b.detail}"
     else if a.outcome == outcome then a.detail else b.detail
-  { a with outcome, detail, count := a.count + b.count }
+  { a with outcome, detail, count := a.count + b.count, untried := a.untried || b.untried }
 
 /-- 組み合わせごとにまとめる（組み合わせが初めて出た順に並べる） -/
 def mergeRows (rows : List Row) : List Row := Id.run do

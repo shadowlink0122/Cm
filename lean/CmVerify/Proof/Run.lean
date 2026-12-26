@@ -35,6 +35,10 @@ inductive Verdict where
   | counterexample (assign : List (String × String)) (msg : String)
   | timeout
   | error (msg : String)
+  /-- 確かめる手順が失敗した（証明も反例も得られない） -/
+  | broken (why : String)
+  /-- 確かめなかった -/
+  | skipped (why : String)
   deriving Repr, Inhabited
 
 /-- Leanの出力の1つのメッセージ -/
@@ -114,12 +118,50 @@ def verdicts (out : String) (ranges : List (Thm × Nat × Nat)) : List (Thm × V
       | some axs => (t, .proved axs)
       | none => (t, .error "公理の一覧が出力に無い")
 
-/-- `lean` でファイルを確かめる -/
-def checkFile (leanDir : System.FilePath) (file : System.FilePath) (thms : List Thm) (timeoutMs : Nat)
+/-- `lean` を直接の子プロセスとして動かすための設定 -/
+structure LeanCommand where
+  path : String
+  env : Array (String × Option String)
+  deriving Inhabited
+
+/-- `lake env` の出力（`名前=値` の行の並び）を読む（`lake` は、値の無い変数も空の値で出す） -/
+def parseEnv (text : String) : Array (String × Option String) :=
+  ((text.splitOn "\n").filterMap fun l =>
+    match l.splitOn "=" with
+    | name :: v :: rest =>
+      let value := "=".intercalate (v :: rest)
+      some (name, if value.isEmpty then none else some value)
+    | _ => none).toArray
+
+#guard parseEnv "LEAN=/a/lean\nLEAN_CC=\nX=1=2\n" == #[("LEAN", some "/a/lean"), ("LEAN_CC", none), ("X", some "1=2")]
+
+/--
+`lake env` が作る環境変数を調べる（できなければ理由を返す）。
+`lake env lean` で動かすと `lean` が孫になり、時間の上限で止めたときに残ってしまうので、環境変数だけをもらう。
+-/
+def findLean (leanDir : System.FilePath) (track : Option Track := none) : IO (Except String LeanCommand) := do
+  let r ← match ← (runTracked track "`lake env` の実行" "lake" #["env"] (cwd := some leanDir)).toBaseIO with
+    | .ok r => pure r
+    | .error e => return .error s!"`lake` を動かせない: {e}"
+  if r.halted then return .error s!"`lake env` が{r.halt.text}"
+  let env := parseEnv r.stdout
+  match r.code, env.find? (·.1 == "LEAN") with
+  | some 0, some (_, some path) => pure (.ok { path, env })
+  | _, _ => pure (.error s!"`lake env` で `lean` の場所を調べられない: {oneLine (Str.trim r.stderr)}")
+
+/--
+`lean` でファイルを確かめる。
+上限で止めるときは、`lean` が動かすソルバ（`cadical`）も止める（ソルバの時間の上限は `lean` が見ているので、残ると、解き終わるまで動き続ける）。
+-/
+def checkFile (lean : LeanCommand) (leanDir : System.FilePath) (file : System.FilePath) (thms : List Thm) (timeoutMs : Nat)
     (track : Option Track := none) : IO (List (Thm × Verdict)) := do
   let text ← IO.FS.readFile file
-  let r ← runTracked track s!"{file.fileName.getD ""} の証明" "lake" #["env", "lean", file.toString] (cwd := some leanDir) (timeoutMs := timeoutMs)
-  if r.timedOut then pure (thms.map fun t => (t, .timeout))
+  let r ← runTracked track s!"{file.fileName.getD ""} の証明" lean.path #[file.toString] (cwd := some leanDir) (timeoutMs := timeoutMs) (env := lean.env) (beforeKill := killChildren)
+  if r.halted then
+    let v := match r.halt with
+      | .output _ => .broken s!"`lean` が{r.halt.text}"
+      | .time | .pipe => .timeout
+    pure (thms.map fun t => (t, v))
   else pure (verdicts (r.stdout ++ "\n" ++ r.stderr) (ranges text thms))
 
 /-- 結果を行にする -/
@@ -138,5 +180,7 @@ def toRow (opt : Nat) (t : Thm) (v : Verdict) : Row :=
     { base with outcome := .fail, detail := s!"反例: {", ".intercalate (assign.map fun (n, v) => s!"{n} = {v}")}" }
   | .timeout => { base with outcome := .notRun, detail := "証明が時間切れ（証明していない）" }
   | .error msg => { base with outcome := .fail, detail := s!"定理を証明できない: {msg}" }
+  | .broken why => { base with outcome := .fail, detail := s!"証明を確かめられない: {why}" }
+  | .skipped why => { base with outcome := .notRun, detail := why }
 
 end CmVerify.Proof

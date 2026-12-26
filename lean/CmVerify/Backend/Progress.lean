@@ -192,6 +192,10 @@ structure ProgressState where
   problems : List (Problem × String) := []
   /-- 最後に出力した時刻（ミリ秒） -/
   lastOutput : Nat
+  /-- 検証の全体の時間の上限を過ぎたかどうか -/
+  over : Bool := false
+  /-- 上限を過ぎたかどうかを、もう調べないかどうか -/
+  settled : Bool := false
   stop : Bool := false
 
 /-- 進み具合を出力する仕組み -/
@@ -203,6 +207,8 @@ structure Progress where
   jobs : Nat
   /-- 何も出力しないまま、この時間（ミリ秒）がたったら、動いているものを出力する -/
   quietMs : Nat := 30000
+  /-- 検証の全体の時間の上限（分。無ければ、上限は無い） -/
+  limit : Option Nat := none
   /-- 1行を出力する -/
   put : String → IO Unit
 
@@ -214,9 +220,9 @@ def putStdout (line : String) : IO Unit := do
 
 namespace Progress
 
-def new (jobs : Nat) (quietMs : Nat := 30000) (put : String → IO Unit := putStdout) : IO Progress := do
+def new (jobs : Nat) (quietMs : Nat := 30000) (put : String → IO Unit := putStdout) (limit : Option Nat := none) : IO Progress := do
   let now ← IO.monoMsNow
-  pure { state := ← Std.Mutex.new { lastOutput := now }, start := now, jobs, quietMs, put }
+  pure { state := ← Std.Mutex.new { lastOutput := now }, start := now, jobs, quietMs, limit, put }
 
 /-- 記録を更新し、返した行を時刻を付けて出力する（`f` には今の時刻も渡す） -/
 def update (p : Progress) (f : Nat → ProgressState → List String × ProgressState) : IO Unit :=
@@ -229,6 +235,19 @@ def update (p : Progress) (f : Nat → ProgressState → List String × Progress
 
 /-- 1行を出力する -/
 def say (p : Progress) (line : String) : IO Unit := p.update fun _ s => ([line], s)
+
+/-- 検証の全体の時間の上限を過ぎていれば、残りを動かさない理由を返す（初めて過ぎたときに、1回だけ出力する） -/
+def skipReason (p : Progress) : IO (Option String) := do
+  let some limit := p.limit | return none
+  p.update fun now s =>
+    if s.over || s.settled || now - p.start < limit * 60000 then ([], s)
+    else ([s!"時間の上限（{limit}分）を過ぎたので、新しい仕事を始めず、動いているものが終わるのを待つ"], { s with over := true })
+  pure (if (← p.state.atomically get).over then some s!"時間の上限（{limit}分）を過ぎたので動かしていない" else none)
+
+/-- 上限を過ぎたかどうかを決める（この後に過ぎても、過ぎたことにはしない） -/
+def settle (p : Progress) : IO Bool := do
+  let _ ← p.skipReason
+  p.state.atomically do modifyGet fun s => (s.over, { s with settled := true })
 
 /-- 段階の一覧を出力する -/
 def plan (p : Progress) (names : List String) : IO Unit := p.update fun _ s =>
@@ -259,7 +278,7 @@ def problem (p : Progress) (kind : Problem) (subject name reason : String) : IO 
 
 /-- 検出できない変異なら、出力する -/
 def mutant (p : Progress) (m : MutantResult) : IO Unit := do
-  if !m.detected then p.problem .undetected s!"{m.mutant.item} {optLabel m.opt}" m.mutant.name m.detail
+  if m.missed then p.problem .undetected s!"{m.mutant.item} {optLabel m.opt}" m.mutant.name m.detail
 
 /-- 今の段階の `units` 個の単位が終わったことを、項目 `id` の結果と一緒に記録する -/
 def finish (p : Progress) (id : String) (rows : List (Row × Status)) (units : Nat := 1) : IO Unit :=
@@ -275,6 +294,7 @@ def finish (p : Progress) (id : String) (rows : List (Row × Status)) (units : N
 
 /-- 動いているものを、`quietMs` の間なにも出力していなければ出力する（止めるように言われていたら `true`） -/
 def beat (p : Progress) : IO Bool := do
+  let _ ← p.skipReason
   p.update fun now s =>
     if !s.stop && now - s.lastOutput ≥ p.quietMs then ([runningLine s.stage s.active p.jobs now], s) else ([], s)
   pure (← p.state.atomically get).stop
@@ -296,6 +316,12 @@ structure Track where
   key : Nat
   subject : String
   rest : String
+
+/-- 検証の全体の時間の上限を過ぎていれば、残りを動かさない理由を返す -/
+def skipReason (track : Option Track) : IO (Option String) :=
+  match track with
+  | some t => t.progress.skipReason
+  | none => pure none
 
 /-- 今していることを変える -/
 def Track.set (t : Track) (step : String) : IO Unit := t.progress.update fun now s =>
@@ -319,20 +345,20 @@ def Progress.track (p : Progress) (subject rest : String) (act : Track → IO α
   finally p.update fun _ s => ([], { s with active := s.active.filter (·.key != key) })
 
 /--
-コマンドを動かす（`track` があれば、動いている間は `step` をしていると記録し、時間切れで止めたらその行を出力する）。
+コマンドを動かす（`track` があれば、動いている間は `step` をしていると記録し、普通に終わらなければ、起きたときにその行を出力する）。
 
-- 時間切れの行は、止めた時点で出力する（止めたコマンドの子が残っていると、その後の出力の読み取りが終わらないことがあるため）
-- 例外で終わったら、していることの記録を `step` のまま残す（`Progress.track` が、どこで例外が起きたかを出力できるようにするため）
+例外で終わったら、していることの記録を `step` のまま残す（`Progress.track` が、どこで例外が起きたかを出力できるようにするため）。
 -/
 def runTracked (track : Option Track) (step cmd : String) (args : Array String) (cwd : Option System.FilePath := none)
-    (timeoutMs : Nat := 60000) (env : Array (String × Option String) := #[]) : IO ProcOut :=
+    (timeoutMs : Nat := 60000) (env : Array (String × Option String) := #[])
+    (beforeKill : UInt32 → IO Unit := fun _ => pure ()) : IO ProcOut :=
   match track with
-  | none => run cmd args cwd timeoutMs env
+  | none => run cmd args cwd timeoutMs env (beforeKill := beforeKill)
   | some t => do
     t.set step
-    let r ← run cmd args cwd timeoutMs env (onTimeout := do
-      t.progress.say s!"時間切れ: {t.subject} {step}（{timeoutMs / 1000}秒）"
-      t.set s!"{step}を時間切れで止めた後の待ち")
+    let r ← run cmd args cwd timeoutMs env (beforeKill := beforeKill) (notice := fun label detail => do
+      t.progress.say s!"{label}: {t.subject} {step}（{detail}）"
+      t.set s!"{step}を止めた後の待ち")
     t.set t.rest
     pure r
 

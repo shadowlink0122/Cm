@@ -392,7 +392,7 @@ jobs:
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
-      # 証明は lake env lean で確かめるので、ビルドしない検証のジョブにもLeanのツールチェーンが要る
+      # 証明は lean で確かめるので、ビルドしない検証のジョブにもLeanのツールチェーンが要る
       - name: Install Lean
         run: scripts/ci/install_lean.sh
 
@@ -405,6 +405,8 @@ jobs:
           VERIFY_JOBS: ${{ matrix.jobs }}
           VERIFY_FLAGS: "--check-issues"
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+          # ジョブの上限（45分）で打ち切られると報告が残らないので、準備（1分ほど）と、動いているものの終わり（証明は1ファイルで最長10分余り）を待って報告を出す時間を引いた値にする
+          VERIFY_LIMIT: 30
         run: make verify-native-run
 
       # ジョブのサマリーは1つのステップで1MiBまでなので、件数にまとめた概要を出す（組み合わせごとの一覧は、アーティファクトの report.md にある）
