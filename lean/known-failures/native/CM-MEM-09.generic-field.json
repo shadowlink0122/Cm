@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-09",
+  "entries": [
+    {"case": "beside_optbig", "opt": [0, 3], "issue": 782},
+    {"case": "beside_resbig", "opt": [0, 3], "issue": 782},
+    {"case": "beside_maybig", "opt": [0, 3], "issue": 782},
+    {"case": "field_optbig", "opt": [0, 3], "issue": 782}
+  ]
+}
