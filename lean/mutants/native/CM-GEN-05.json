@@ -1,0 +1,165 @@
+{
+  "item": "CM-GEN-05",
+  "mutants": [
+    {
+      "name": "implementation-of-another-type",
+      "kind": "source",
+      "case": "mark_li",
+      "find": "n * 3 + 5000003000",
+      "replace": "n * 3 + 5000004000",
+      "why": "境界を通した呼び出しが、別の型の実装を呼ぶ"
+    },
+    {
+      "name": "second-argument-lost",
+      "kind": "source",
+      "case": "mark_ushort",
+      "find": "v.mark(n + 1)",
+      "replace": "v.mark(n)",
+      "why": "2回目の呼び出しの実引数が、1回目と同じになる"
+    },
+    {
+      "name": "local-assignment-lost",
+      "kind": "source",
+      "case": "local_l3",
+      "find": "x = b; ",
+      "replace": "",
+      "why": "型パラメータの型のローカル変数への代入が失われる"
+    },
+    {
+      "name": "pointer-to-another-variable",
+      "kind": "source",
+      "case": "through_txt",
+      "find": "run_through(&w, 9)",
+      "replace": "run_through(&v, 9)",
+      "why": "`T*` の実引数が、別の変数を指す"
+    },
+    {
+      "name": "element-first",
+      "kind": "source",
+      "case": "each_string",
+      "find": "xs[i].tell()",
+      "replace": "xs[0].tell()",
+      "why": "スライスの、いつも最初の要素のメソッドを呼ぶ"
+    },
+    {
+      "name": "relay-same-value",
+      "kind": "source",
+      "case": "relay_double",
+      "find": "run_tell(b)",
+      "replace": "run_tell(a)",
+      "why": "別のジェネリック関数へ渡す値を取り違える"
+    },
+    {
+      "name": "second-interface-arguments",
+      "kind": "source",
+      "case": "both_tiny",
+      "find": "v.rank(3, 4)",
+      "replace": "v.rank(4, 3)",
+      "why": "ANDの境界の2つ目のインターフェースのメソッドで、実引数の順序が入れ替わる"
+    },
+    {
+      "name": "result-other-value",
+      "kind": "source",
+      "case": "result_nest",
+      "find": "{ return b; }",
+      "replace": "{ return a; }",
+      "why": "メソッドの結果で選ぶ戻り値を取り違える"
+    },
+    {
+      "name": "held-field-shifted",
+      "kind": "source",
+      "case": "held_float",
+      "find": "\"{self.n} {s} {self.z}\"",
+      "replace": "\"{self.z} {s} {self.n}\"",
+      "why": "境界を持つジェネリック構造体の、2つのフィールドが入れ替わる"
+    },
+    {
+      "name": "converted-value-lost",
+      "kind": "source",
+      "case": "dynamic_li",
+      "find": "return \"{s} {a}\"; }",
+      "replace": "return \"{a} {s}\"; }",
+      "why": "インターフェースへ変換した値の、2つのメソッドの結果が入れ替わる"
+    },
+    {
+      "name": "two-parameters-swapped",
+      "kind": "source",
+      "case": "duo_box_text_pair_it",
+      "find": "string s = b.tell();",
+      "replace": "string s = a.tell();",
+      "why": "2つ目の型パラメータの代わりに、1つ目の値の実装を呼ぶ"
+    },
+    {
+      "name": "operands-swapped",
+      "kind": "source",
+      "case": "op_sub_mixed",
+      "find": "return x - y;",
+      "replace": "return y - x;",
+      "why": "演算子の左と右の値が入れ替わる"
+    },
+    {
+      "name": "compound-same-value",
+      "kind": "source",
+      "case": "assign_shl_wide",
+      "find": "r <<= x;",
+      "replace": "r <<= y;",
+      "why": "複合代入の右の値を取り違える"
+    },
+    {
+      "name": "precedence-lost",
+      "kind": "source",
+      "case": "tree_add_mul_int",
+      "find": "return x + y * z;",
+      "replace": "return (x + y) * z;",
+      "why": "2つの演算子の優先順位が失われる"
+    },
+    {
+      "name": "equality-of-all-fields",
+      "kind": "source",
+      "case": "order_eq_mixed",
+      "find": "return self.m0 == o.m0;",
+      "replace": "return self.m0 == o.m0 && self.m1 == o.m1;",
+      "why": "`==` が、実装ではなく、全てのフィールドの比較になる"
+    },
+    {
+      "name": "derived-comparison-reversed",
+      "kind": "source",
+      "case": "order_lt_reals",
+      "find": "bool r1 = x > y;",
+      "replace": "bool r1 = x < y;",
+      "why": "`<` から導く `>` が、`<` と同じ結果になる"
+    },
+    {
+      "name": "negation-lost",
+      "kind": "source",
+      "case": "negate_int",
+      "find": "return -x;",
+      "replace": "return x;",
+      "why": "符号の反転が行われない"
+    },
+    {
+      "name": "larger-becomes-smaller",
+      "kind": "source",
+      "case": "core_max_int",
+      "find": "int r2_0 = max(v2, v0);",
+      "replace": "int r2_0 = min(v2, v0);",
+      "why": "`std::core` の `max` が、小さい方を返す"
+    },
+    {
+      "name": "written-clone-ignored",
+      "kind": "source",
+      "case": "clone_written",
+      "find": "return v.clone();",
+      "replace": "return v;",
+      "why": "利用者が書いた `clone` を呼ばずに、値をそのまま返す"
+    },
+    {
+      "name": "interface-of-another-order",
+      "kind": "source",
+      "case": "generic_method",
+      "find": "a.order(b) < 0 ? b : a",
+      "replace": "a.order(b) < 0 ? a : b",
+      "why": "ジェネリックなインターフェースのメソッドの結果で、選ぶ側が逆になる"
+    }
+  ]
+}

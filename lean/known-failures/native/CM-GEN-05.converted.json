@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "dynamic_box_int", "opt": [0, 3], "issue": 1281 },
+    { "case": "dynamic_long", "opt": [0, 3], "issue": 1281 },
+    { "case": "dynamic_pair_lt", "opt": [0, 3], "issue": 1281 },
+    { "case": "dynamic_string", "opt": [0, 3], "issue": 1281 }
+  ]
+}

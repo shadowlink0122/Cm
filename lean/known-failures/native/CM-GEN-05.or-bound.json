@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "or_first", "opt": [0, 3], "issue": 159 },
+    { "case": "or_second", "opt": [0, 3], "issue": 159 }
+  ]
+}

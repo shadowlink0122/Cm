@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "compare_all_string", "opt": [0, 3], "issue": 479 },
+    { "case": "compare_order_string", "opt": [0, 3], "issue": 479 }
+  ]
+}

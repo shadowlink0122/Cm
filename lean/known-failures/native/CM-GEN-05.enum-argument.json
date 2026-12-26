@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "given_tone", "opt": [0, 3], "issue": 765 },
+    { "case": "tell_tone", "opt": [0, 3], "issue": 765 }
+  ]
+}
