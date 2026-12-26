@@ -1,0 +1,11 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "eq_levels", "opt": [0, 3], "issue": 1287 },
+    { "case": "eq_inners", "opt": [0, 3], "issue": 1287 },
+    { "case": "eq_slice_level", "opt": [0, 3], "issue": 1287 },
+    { "case": "eq_slice_inner", "opt": [0, 3], "issue": 1287 },
+    { "case": "eq_generic_inners", "opt": [0, 3], "issue": 1287 },
+    { "case": "eq_generic_slice_level", "opt": [0, 3], "issue": 1287 }
+  ]
+}

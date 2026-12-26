@@ -1,0 +1,15 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "hash_generic_tiny", "opt": [0, 3], "issue": 623 },
+    { "case": "hash_generic_short", "opt": [0, 3], "issue": 623 },
+    { "case": "hash_generic_usize", "opt": [0, 3], "issue": 623 },
+    { "case": "debug_generic_bool", "opt": [0, 3], "issue": 623 },
+    { "case": "debug_generic_char", "opt": [0, 3], "issue": 623 },
+    { "case": "debug_generic_short", "opt": [0, 3], "issue": 623 },
+    { "case": "display_generic_uint", "opt": [0, 3], "issue": 623 },
+    { "case": "display_generic_ulong", "opt": [0, 3], "issue": 623 },
+    { "case": "display_generic_utiny", "opt": [0, 3], "issue": 623 },
+    { "case": "debug_couple_tl", "opt": [0, 3], "issue": 623 }
+  ]
+}
