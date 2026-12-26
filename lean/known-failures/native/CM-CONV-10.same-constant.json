@@ -1,0 +1,16 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "pair_char_int_adjacent", "opt": [3], "issue": 1031},
+    {"case": "pair_null_zero_adjacent", "opt": [3], "issue": 1031},
+    {"case": "pair_int_long_adjacent", "opt": [3], "issue": 1031},
+    {"case": "pair_other_union_adjacent", "opt": [3], "issue": 1031},
+    {"case": "pair_text_adjacent", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_as", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_assign", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_arg", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_field", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_elem", "opt": [3], "issue": 1031},
+    {"case": "pair_char_int_global", "opt": [3], "issue": 1031}
+  ]
+}

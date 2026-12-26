@@ -1,0 +1,93 @@
+{
+  "item": "CM-CONV-10",
+  "mutants": [
+    {
+      "name": "wrong-variant-same-value",
+      "kind": "source",
+      "case": "init_val_il_int_10",
+      "find": "Il u = s;",
+      "replace": "Il u = s as long;",
+      "why": "int の値を、値は同じまま long の変種へ入れる（変種の選び方の誤りと同じ出力にする）"
+    },
+    {
+      "name": "payload-upper-bits-lost",
+      "kind": "source",
+      "case": "init_val_num_long_m9223372036854775808",
+      "find": "long s = -9223372036854775807 - 1;",
+      "replace": "long s = 0;",
+      "why": "最上位のビットだけが立った long の値を 0 にすり替える（ペイロードの上位の32ビットを落とす誤りと同じ出力にする）"
+    },
+    {
+      "name": "assignment-keeps-old-variant",
+      "kind": "source",
+      "case": "assign_val_tri_int_42",
+      "find": "u = s;",
+      "replace": "u = b as Tri;",
+      "why": "代入する値を、先に入れた string の値にすり替える（代入が効かずに前の変種が残る誤りと同じ出力にする）"
+    },
+    {
+      "name": "neighbor-field-overwritten",
+      "kind": "source",
+      "case": "field_init_val_tri_int_42",
+      "find": "post: 22",
+      "replace": "post: 23",
+      "why": "ユニオンのフィールドの後ろのフィールドの値を変える（ペイロードが隣のフィールドへはみ出す誤りと同じ出力にする）"
+    },
+    {
+      "name": "copy-shares-storage",
+      "kind": "source",
+      "case": "copy_assign_tri",
+      "find": "b = sy;",
+      "replace": "b = sy; a = sy;",
+      "why": "複製への代入と同時に元の変数も書き換える（ユニオンの複製が元の値と独立でない誤りと同じ出力にする）"
+    },
+    {
+      "name": "rejected-conversion-accepted",
+      "kind": "source",
+      "case": "reject_init_lit_is_null",
+      "find": "Is u = null;",
+      "replace": "Is u = 0;",
+      "why": "null の変種の無いユニオンへ入れる null を、受理される int の値にすり替える（型エラーの検査が抜けて受理される誤りと同じ結果にする）"
+    },
+    {
+      "name": "array-length-lost",
+      "kind": "source",
+      "case": "init_val_agg_array_three",
+      "find": "int[3] s = [7, 8, 9];",
+      "replace": "int[2] s = [7, 8];",
+      "why": "スライスの変種へ入れる固定長の配列の末尾の要素を落とす（スライスの長さを誤る出力にする）"
+    },
+    {
+      "name": "float-sign-bit-lost",
+      "kind": "source",
+      "case": "init_val_mix_float_negzero",
+      "find": "float s = -0.0 as float;",
+      "replace": "float s = 0.0 as float;",
+      "why": "-0.0 を 0.0 にすり替える（浮動小数の値をビット列のまま入れずに符号のビットを落とす誤りと同じ出力にする）"
+    },
+    {
+      "name": "smaller-variant-not-stored",
+      "kind": "source",
+      "case": "switch_agg",
+      "find": "u = s1;",
+      "replace": "u = s0;",
+      "why": "大きい構造体の変種の後に入れる小さい構造体を、前の値にすり替える（変種の入れ替えで前の値が残る誤りと同じ出力にする）"
+    },
+    {
+      "name": "second-constant-reuses-first",
+      "kind": "source",
+      "case": "pair_bool_int_adjacent",
+      "find": "Fl b = 1;",
+      "replace": "Fl b = true;",
+      "why": "続けて変換する2つ目の定数を、1つ目の定数にすり替える（定数の変換の結果を使い回して変種を誤る出力にする）"
+    },
+    {
+      "name": "variant-chosen-by-representation",
+      "kind": "source",
+      "case": "init_val_uf_float_2p5",
+      "find": "float s = 2.5 as float;",
+      "replace": "ufloat s = 2.5 as ufloat;",
+      "why": "float の値を、ビット列は同じまま ufloat の値にすり替える（値の表し方だけで変種を選び、先に書いた ufloat の変種にする誤りと同じ出力にする）"
+    }
+  ]
+}
