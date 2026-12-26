@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "static_udouble", "opt": [0, 3], "issue": 1046 },
+    { "case": "static_ufloat", "opt": [0, 3], "issue": 1046 }
+  ]
+}

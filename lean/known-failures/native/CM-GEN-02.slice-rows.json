@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "rows_ints", "opt": [0, 3], "issue": 741 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "size_row_l3", "opt": [0, 3], "issue": 926 },
+    { "case": "size_row_tiny", "opt": [0, 3], "issue": 926 }
+  ]
+}

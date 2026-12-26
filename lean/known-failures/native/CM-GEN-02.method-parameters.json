@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "own_double", "opt": [0, 3], "issue": 507 },
+    { "case": "own_long", "opt": [0, 3], "issue": 507 },
+    { "case": "own_plain", "opt": [0, 3], "issue": 507 },
+    { "case": "own_string", "opt": [0, 3], "issue": 507 }
+  ]
+}
