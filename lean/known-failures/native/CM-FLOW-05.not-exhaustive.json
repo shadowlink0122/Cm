@@ -1,0 +1,10 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "refused_string_open", "opt": [0, 3], "issue": 471 },
+    { "case": "refused_char_open", "opt": [0, 3], "issue": 471 },
+    { "case": "refused_union_open", "opt": [0, 3], "issue": 471 },
+    { "case": "refused_string_guard", "opt": [0, 3], "issue": 471 },
+    { "case": "refused_union_guard", "opt": [0, 3], "issue": 471 }
+  ]
+}

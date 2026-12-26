@@ -1,0 +1,109 @@
+{
+  "item": "CM-FLOW-05",
+  "mutants": [
+    {
+      "name": "first-arm-narrowed",
+      "kind": "source",
+      "case": "order_overlap",
+      "find": "1...5 => 10",
+      "replace": "1...2 => 10",
+      "why": "先のアームが狭くなり、3を渡した呼び出しが、2つ目のアームの値になる"
+    },
+    {
+      "name": "guard-always-true",
+      "kind": "source",
+      "case": "order_guard",
+      "find": "v if (v > 8) => 10",
+      "replace": "v if (v > (-100)) => 10",
+      "why": "ガードが常に真になり、次のアームへ進まない"
+    },
+    {
+      "name": "later-arm-first",
+      "kind": "source",
+      "case": "order_twice",
+      "find": "1 => 10, 1 | 3 => 20",
+      "replace": "1 | 3 => 20, 1 => 10",
+      "why": "重なる値で、後のアームが選ばれる"
+    },
+    {
+      "name": "scrutinee-evaluated-twice",
+      "kind": "source",
+      "case": "call_init",
+      "find": "match (say(1, x))",
+      "replace": "match (say(1, say(1, x)))",
+      "why": "判別式を評価した行が増える"
+    },
+    {
+      "name": "unselected-arm-evaluated",
+      "kind": "source",
+      "case": "order_arm_calls",
+      "find": "_ => say(3, 30)",
+      "replace": "_ => (say(3, 30) + (say(2, 20) - 20))",
+      "why": "選ばれなかったアームの式を評価した行が出る"
+    },
+    {
+      "name": "else-if-evaluated-early",
+      "kind": "source",
+      "case": "call_else_if",
+      "find": "if (x > 4)",
+      "replace": "if ((say(1, x) > 4))",
+      "why": "先の条件が真のときにも、後の条件の判別式を評価した行が出る"
+    },
+    {
+      "name": "range-end-excluded",
+      "kind": "source",
+      "case": "by_int",
+      "find": "2...5 => 2",
+      "replace": "2...4 => 2",
+      "why": "範囲の終わりの値が、範囲に入らない"
+    },
+    {
+      "name": "alternative-dropped",
+      "kind": "source",
+      "case": "by_char",
+      "find": "'b' | 'c' => 2",
+      "replace": "'b' => 2",
+      "why": "並べたパターンの後の値が、一致しなくなる"
+    },
+    {
+      "name": "wide-pattern-truncated",
+      "kind": "source",
+      "case": "by_ulong",
+      "find": "18446744073709551615 => 1",
+      "replace": "4294967295 => 1",
+      "why": "64ビットのパターンの上位の32ビットが落ちる"
+    },
+    {
+      "name": "arm-value-truncated",
+      "kind": "source",
+      "case": "ulong_return",
+      "find": "4294967296 as ulong",
+      "replace": "0 as ulong",
+      "why": "64ビットのアームの値の上位の32ビットが落ちる"
+    },
+    {
+      "name": "payload-changed",
+      "kind": "source",
+      "case": "by_payload",
+      "find": "Shape::Circle(r) => r * 2",
+      "replace": "Shape::Circle(r) => r + 2",
+      "why": "束縛した中の値から求める値が変わる"
+    },
+    {
+      "name": "deep-arm-shifted",
+      "kind": "source",
+      "case": "arms_60",
+      "find": "59 => 416",
+      "replace": "59 => 409",
+      "why": "60個目のアームの値が、1つ前のアームの値になる"
+    },
+    {
+      "name": "receiver-called-twice",
+      "kind": "source",
+      "case": "method_option_call",
+      "find": "find(4).is_some()",
+      "replace": "(find(4).is_some() || find(4).is_none()) && find(4).is_some()",
+      "why": "レシーバの関数を呼び出した回数が増える"
+    }
+  ]
+}
