@@ -1,4 +1,5 @@
 import CmVerify.Backend.Process
+import CmVerify.Backend.Progress
 import CmVerify.Str
 
 /-!
@@ -33,6 +34,8 @@ structure ExecConfig where
   objects : List String := []
   /-- 1つのプログラムの実行の上限（ミリ秒） -/
   timeoutMs : Nat := 20000
+  /-- 動いているものの記録（無ければ、進み具合を出力しない） -/
+  track : Option Track := none
   deriving Inhabited
 
 /-- コンパイルと実行の結果（コンパイルできなければ `compileError` に理由を入れる） -/
@@ -70,7 +73,7 @@ Cのソースをオブジェクトファイルにする（できなければ理�
 最適化を有効にするのは、Cの関数が、呼び出し規約どおりに引数を受け取ることを前提にしたコードになるようにするためである。
 最適化が無いと、受け取った引数を型の幅へ切り詰め直すコードになり、呼び出し側が値を拡張していない誤りが結果に現れないことがある。
 -/
-def compileC (dir : System.FilePath) (sources : List (String × String)) : IO (Except String (List String)) := do
+def compileC (dir : System.FilePath) (sources : List (String × String)) (track : Option Track := none) : IO (Except String (List String)) := do
   if sources.isEmpty then return .ok []
   IO.FS.createDirAll dir
   let mut objects := #[]
@@ -84,7 +87,8 @@ def compileC (dir : System.FilePath) (sources : List (String × String)) : IO (E
     -- 前のオブジェクトファイルが残っていても、コンパイルできなかったことが分かるようにする
     if ← obj.pathExists then IO.FS.removeFile obj
     let args := #["-std=c11", "-O2", "-c", src.toString, "-o", obj.toString]
-    match ← (run cCompiler args (timeoutMs := 120000) (env := cleanEnv)).toBaseIO with
+    let step := s!"{dir.fileName.getD ""}/{name} のコンパイル"
+    match ← (runTracked track step cCompiler args (timeoutMs := 120000) (env := cleanEnv)).toBaseIO with
     | .error e => return .error s!"Cのコンパイラ（`{cCompiler}`）を動かせない: {e}"
     | .ok r =>
       if r.code != some 0 || !(← obj.pathExists) then
@@ -120,7 +124,7 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   -- 前の実行ファイルが残っていても、コンパイルできなかったことが分かるようにする
   if ← exe.pathExists then IO.FS.removeFile exe
   let args := #["compile", s!"-O{cfg.opt}"] ++ cfg.flags.toArray ++ #["-o", exe.toString, src.toString]
-  let c ← run cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
+  let c ← runTracked cfg.track s!"{name} のコンパイル" cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
   let output := c.stderr ++ c.stdout
   if c.code != some 0 then
     let why := if c.timedOut then "コンパイルが時間切れ" else s!"コンパイルできない: {firstLines output}"
@@ -128,14 +132,16 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   else if !(← exe.pathExists) then
     pure { compileError := some s!"コンパイルは成功を返したが、実行ファイルが無い: {firstLines output}", compileOutput := output, run := default }
   else
-    let r ← run exe.toString #[] (timeoutMs := cfg.timeoutMs) (env := cleanEnv)
+    let r ← runTracked cfg.track s!"{name} の実行" exe.toString #[] (timeoutMs := cfg.timeoutMs) (env := cleanEnv)
     pure { compileError := none, compileOutput := output, run := r }
 
 /-- 最適化の後のLLVM IRを出す（`--lir-opt`） -/
-def emitIr (cm : String) (dir : System.FilePath) (opt : Nat) (src : System.FilePath) : IO (Except String String) := do
+def emitIr (cm : String) (dir : System.FilePath) (opt : Nat) (src : System.FilePath)
+    (track : Option Track := none) : IO (Except String String) := do
   IO.FS.createDirAll dir
   let out := dir / "module.out"
-  let r ← run cm #["compile", "--lir-opt", s!"-O{opt}", "-o", out.toString, src.toString] (timeoutMs := 120000) (env := cleanEnv)
+  let args := #["compile", "--lir-opt", s!"-O{opt}", "-o", out.toString, src.toString]
+  let r ← runTracked track "証明の対象のIRの出力" cm args (timeoutMs := 120000) (env := cleanEnv)
   if r.code != some 0 then pure (.error s!"IRを出せない: {firstLines (r.stderr ++ r.stdout)}")
   else
     IO.FS.writeFile (dir / "module.ll") r.stdout
