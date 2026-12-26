@@ -8,6 +8,7 @@ import CmVerify.Target.Llvm.Sem
 書き出した定義は `CmVerify.Llvm` の意味論（`Sem.lean`）とLeanの `BitVec` の演算だけを使う。
 
 - 値は「式」と「poison かどうかの条件」の組で追う
+- ポインタの値は、アドレスを表す整数として扱う（`alloca` で取った場所のアドレスは、アドレスの値を決められないので、整数として使う形には対応しない）
 - 未定義の動作になる条件は、経路に沿って論理和で積み上げる
 - `alloca` で取った場所は、アドレスが `load` と `store` にしか使われない場合だけ、変数として扱う
 - 同じモジュールで定義された関数の呼び出しは、本体をその場に展開する
@@ -30,7 +31,7 @@ open CmVerify.Llvm
 
 /-- 記号の値 -/
 inductive SVal where
-  /-- `iN`（`N > 1`）の値。`e` はLeanの式、`p` は poison になる条件のLeanの式 -/
+  /-- `iN`（`N > 1`）の値と、ポインタの値（アドレス）。`e` はLeanの式、`p` は poison になる条件のLeanの式 -/
   | bv (w : Nat) (e : String) (p : String)
   /-- `i1` の値（LeanのBoolの式） -/
   | b1 (e : String) (p : String)
@@ -99,13 +100,14 @@ def operand (m : Module) (st : St) (w : Nat) (o : Operand) : M SVal :=
     match m.findString? g with
     | some s => pure (.str s)
     | none => pure (.opaque s!"@{g}")
-  | .null => pure (.opaque "null")
+  | .null => pure (.bv ptrWidth (constBv ptrWidth 0) "false")
   | .other s => throw s!"読めない被演算子: {s}"
 
-/-- 整数の値（`iN`、`N > 1`）として取り出す -/
+/-- 整数の値（`iN`、`N > 1`）か、ポインタの値（アドレス）として取り出す -/
 def asBv (v : SVal) : M (Nat × String × String) :=
   match v with
   | .bv w e p => pure (w, e, p)
+  | .slot n => throw s!"alloca の場所（%{n}）のアドレスを、値として使う形には対応していない"
   | _ => throw s!"整数の値ではない: {reprStr v}"
 
 /-- 真偽値（`i1`）として取り出す -/
@@ -114,11 +116,32 @@ def asB1 (v : SVal) : M (String × String) :=
   | .b1 e p => pure (e, p)
   | _ => throw s!"i1 の値ではない: {reprStr v}"
 
-/-- 型の幅 -/
+/-- 型の幅（ポインタは、アドレスの幅） -/
 def widthOf (t : Ty) : M Nat :=
   match t with
   | .int w => pure w
+  | .ptr => pure ptrWidth
   | _ => throw s!"整数の型ではない: {reprStr t}"
+
+/-- `getelementptr` の添字1つ分のバイト数 -/
+def strideOf (t : Ty) : M Nat :=
+  match t with
+  | .int 1 | .int 8 => pure 1
+  | .int 16 => pure 2
+  | .int 32 => pure 4
+  | .int 64 => pure 8
+  | .ptr => pure (ptrWidth / 8)
+  | _ => throw s!"getelementptr の型の大きさが分からない: {reprStr t}"
+
+/--
+関数の外へ渡せる値かどうかを確かめる。
+`alloca` の場所と文字列の定数のアドレスは、値を決められないので、関数の実引数と戻り値には対応しない。
+-/
+def escaping (what : String) (v : SVal) : M SVal :=
+  match v with
+  | .slot n => throw s!"alloca の場所（%{n}）のアドレスを、{what}にする形には対応していない"
+  | .str _ => throw s!"文字列の定数のアドレスを、{what}にする形には対応していない"
+  | _ => pure v
 
 /-- 値を受け取るときの `let`。値と poison の条件に名前を付けて、式が大きくならないようにする -/
 def bindVal (st : St) (dst : String) (v : SVal) (k : St → M Tree) : M Tree := do
@@ -271,7 +294,20 @@ def runInsts (fuel : Nat) (m : Module) (insts : List Inst) (st : St) (k : St →
         else
           let (_, ea, pa) ← asBv va
           bindVal st dst (.bv wd s!"(BitVec.signExtend {wd} {ea})" pa) next
+      -- 幅が違うときは、どちらの向きの変換も、ゼロ拡張か切り詰めになる
+      | "ptrtoint" | "inttoptr" =>
+        if ws == 1 || wd == 1 then throw s!"i1 との {op} には対応していない"
+        let (_, ea, pa) ← asBv va
+        bindVal st dst (.bv wd s!"(BitVec.setWidth {wd} {ea})" pa) next
       | _ => throw s!"対応していない変換: {op}"
+    | .gep dst flags elem base idxTy idx => do
+      -- `inbounds` の条件は、指している領域の範囲で決まるので、アドレスだけからは確かめられない
+      if !flags.isEmpty then throw s!"{" ".intercalate flags} の付いた getelementptr には対応していない"
+      let size ← strideOf elem
+      let w ← widthOf idxTy
+      let (_, eb, pb) ← asBv (← operand m st ptrWidth base)
+      let (_, ei, pi) ← asBv (← operand m st w idx)
+      bindVal st dst (.bv ptrWidth s!"(Llvm.gepAddr {eb} {size} {ei})" (orE pb pi)) next
     | .alloca dst _ =>
       next { st with vals := (dst, .slot dst) :: st.vals, slots := (dst, none) :: st.slots }
     | .store ty v p => do
@@ -315,7 +351,7 @@ def runInsts (fuel : Nat) (m : Module) (insts : List Inst) (st : St) (k : St →
         | some g => do
           let vals ← (args.zip g.params).mapM fun ((ty, a), (_, pn)) => do
             let w ← widthOf ty
-            pure (pn, ← operand m st w a)
+            pure (pn, ← escaping "関数の実引数" (← operand m st w a))
           if args.length != g.params.length then throw s!"@{callee} の引数の数が違う"
           let callee_st := { st with vals := vals, slots := [], visited := [] }
           runFunc fuel m g callee_st fun rv st' =>
@@ -349,7 +385,7 @@ def runBlock (fuel : Nat) (m : Module) (f : Func) (label pred : String) (st : St
       match blk.term with
       | .ret ty (some v) => do
         let w ← widthOf ty
-        k (← operand m st w v) st
+        k (← escaping "関数の戻り値" (← operand m st w v)) st
       | .ret _ none => k (.opaque "void") st
       | .br t => runBlock fuel m f t label st k
       | .condBr c t e => do

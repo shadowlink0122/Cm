@@ -17,6 +17,7 @@ import CmVerify.Target.Llvm.Translate
 証明は両方の定義を展開し、条件で場合を分けてから `bv_decide` に渡す。
 展開の後に、`if` の条件を判定するインスタンスの中も展開する（`dsimp +instances`）。
 これをしないと、インスタンスの中に展開の前の式が残り、`bv_decide` がその `if` を扱えずに、見かけだけの反例を出すことがある。
+`bv_decide` の前に、負の定数との乗算の符号を外へ出す（`Proof/Norm.lean`）。
 `bv_decide` はSATソルバの出したLRATの証明をLeanのカーネルで確かめる。
 -/
 
@@ -56,7 +57,8 @@ theorem correct {binders} :
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
   try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
-  all_goals bv_decide (config := \{ acNf := true, timeout := {timeout} })
+  all_goals (try simp only [Proof.mulNegLit, BitVec.reduceSignExtend, Nat.reduceMul]) <;>
+    bv_decide (config := \{ acNf := true, timeout := {timeout} })
 
 end {ns}
 
@@ -69,6 +71,7 @@ def header (imports : List String) : String :=
   s!"-- cmverify が生成した定理（手で直さない）
 import CmVerify.Spec.Int
 import CmVerify.Target.Llvm.Sem
+import CmVerify.Proof.Norm
 {extra}import Std.Tactic.BVDecide
 
 set_option linter.unusedVariables false
