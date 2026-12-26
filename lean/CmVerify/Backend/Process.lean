@@ -50,13 +50,13 @@ where
 #guard decodeLossy (ByteArray.mk #[]) == ""
 
 /--
-子プロセスの終了を待ち、動いていた時間が `budgetMs` ミリ秒を超えたら止める。
+子プロセスの終了を待ち、動いていた時間が `budgetMs` ミリ秒を超えたら止める（止めた直後に `onTimeout` を動かす）。
 
 時計が一度に大きく進んだ分は、経過に数えない。
 機械がスリープすると、起きたときに時計だけが進み、子プロセスは動いていないのに時間切れになってしまうためである。
 -/
 partial def waitWithBudget (child : IO.Process.Child { stdin := .null, stdout := .piped, stderr := .piped })
-    (budgetMs : Nat) : IO (Option UInt32) := do
+    (budgetMs : Nat) (onTimeout : IO Unit := pure ()) : IO (Option UInt32) := do
   loop 0 (← IO.monoMsNow)
 where
   loop (used last : Nat) : IO (Option UInt32) := do
@@ -68,21 +68,23 @@ where
       let used := used + min (now - last) 1000
       if used > budgetMs then
         child.kill
+        onTimeout
         let _ ← child.wait
         pure none
       else
         IO.sleep 10
         loop used now
 
-/-- コマンドを動かす -/
+/-- コマンドを動かす（時間切れで止めたら、その直後に `onTimeout` を動かす） -/
 def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none)
-    (timeoutMs : Nat := 60000) (env : Array (String × Option String) := #[]) : IO ProcOut := do
+    (timeoutMs : Nat := 60000) (env : Array (String × Option String) := #[])
+    (onTimeout : IO Unit := pure ()) : IO ProcOut := do
   let child ← IO.Process.spawn {
     cmd, args, cwd, env
     stdin := .null, stdout := .piped, stderr := .piped }
   let outT ← IO.asTask (prio := .dedicated) child.stdout.readBinToEnd
   let errT ← IO.asTask (prio := .dedicated) child.stderr.readBinToEnd
-  let code ← waitWithBudget child timeoutMs
+  let code ← waitWithBudget child timeoutMs onTimeout
   let out ← IO.ofExcept (← IO.wait outT)
   let err ← IO.ofExcept (← IO.wait errT)
   pure { code, stdout := decodeLossy out, stderr := decodeLossy err }
@@ -92,13 +94,33 @@ def chunks (n : Nat) (xs : List α) : List (List α) :=
   if n == 0 then [xs]
   else (List.range ((xs.length + n - 1) / n)).map fun i => (xs.drop (i * n)).take n
 
-/-- 同時に `jobs` 個まで動かして、全ての結果を順に返す -/
+/--
+同時に `jobs` 個まで動かして、全ての結果を順に返す。
+
+- 1つ終わるたびに、次のものを始める（時間のかかるものがあっても、他のものを待たせない）
+- どれかが例外で終わったら、まだ始めていないものは動かさずに、その例外を返す
+-/
 def parMap (jobs : Nat) (xs : List α) (f : α → IO β) : IO (List β) := do
-  let mut out := #[]
-  for c in chunks (max jobs 1) xs do
-    let ts ← c.mapM fun x => IO.asTask (prio := .dedicated) (f x)
-    for t in ts do
-      out := out.push (← IO.ofExcept (← IO.wait t))
-  pure out.toList
+  let items := xs.toArray
+  let next ← IO.mkRef 0
+  let results ← IO.mkRef (Array.replicate items.size (none : Option β))
+  let worker : IO Unit := do
+    repeat
+      let i ← next.modifyGet fun i => (i, i + 1)
+      let some x := items[i]? | break
+      try
+        let y ← f x
+        results.modify (·.setIfInBounds i (some y))
+      catch e =>
+        next.set items.size
+        throw e
+  let tasks ← (List.range (min (max jobs 1) items.size)).mapM fun _ => IO.asTask (prio := .dedicated) worker
+  -- 例外が出ても、動いているものが全て終わるのを待ってから返す
+  let ends ← tasks.mapM fun t => IO.wait t
+  ends.forM fun r => IO.ofExcept r
+  (← results.get).toList.mapM fun r =>
+    match r with
+    | some y => pure y
+    | none => throw (IO.userError "同時に動かしたものの一部の結果が無い")
 
 end CmVerify.Backend

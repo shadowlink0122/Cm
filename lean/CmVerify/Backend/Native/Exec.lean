@@ -117,9 +117,9 @@ def execRow (item : String) (opt : Nat) (c : ExecCase) (verdict : Option String)
   | some why =>
     { item, case := c.name, opt, method := .exec, outcome := .fail, detail := why, count := n }
 
-/-- まとまりを動かす設定を作る（Cのソースがあれば、オブジェクトファイルにする。できなければ理由を返す） -/
-def prepareBatch (cfg0 : ExecConfig) (b : Batch) : IO (Except String ExecConfig) := do
-  match ← compileC (cfg0.dir / s!"{fileName b.name}-c") b.cSources with
+/-- まとまりを動かす設定を作る（Cのソースがあれば、フォルダ `cdir` でオブジェクトファイルにする。できなければ理由を返す） -/
+def prepareBatch (cfg0 : ExecConfig) (b : Batch) (cdir : String := s!"{fileName b.name}-c") : IO (Except String ExecConfig) := do
+  match ← compileC (cfg0.dir / cdir) b.cSources cfg0.track with
   | .ok objects => pure (.ok { cfg0 with flags := b.flags, env := b.env, objects })
   | .error why => pure (.error why)
 
@@ -147,7 +147,8 @@ def runSourceMutant (cfg0 : ExecConfig) (batches : List Batch) (m : Mutant) : IO
   match found with
   | none => pure (false, s!"検査 {m.case} が無い")
   | some (b, c) =>
-    let cfg ← match ← prepareBatch cfg0 b with
+    -- 同じまとまりの検査を壊すものどうしを同時に動かしても、同じファイルに書かないように、フォルダを分ける
+    let cfg ← match ← prepareBatch cfg0 b s!"mutant-{fileName m.name}-c" with
       | .ok cfg => pure cfg
       | .error why => return (false, why)
     let src := compose [c]

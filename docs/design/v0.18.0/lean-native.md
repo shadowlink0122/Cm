@@ -132,31 +132,40 @@ def item : Item :=
 | ターゲット | 内容 |
 |---|---|
 | `make verify-proofs` | 検証項目の一覧の生成、Leanのビルド（仕様書の例の証明を含む）、検証の仕組みの規則の検査 |
-| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`） |
+| `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`、`SHARD`） |
+| `make verify-native-run` | ビルドをせずに、`make verify-native` の検証だけを動かす（変数は同じ） |
 | `make verify` | 検証できる全てのバックエンド（今はnativeだけ） |
 
 - `VERIFY_FLAGS` は `cmverify native` へそのまま渡す（CIは `--check-issues` を渡す）
 - `ITEM=CM-OP-01,CM-OP-02` のように番号を渡すと、その項目だけを検証する
+- `SHARD=2/4` のように渡すと、項目を重さが同じくらいの4つの組に分け、2番目の組だけを検証する
+  - 重さは、動かすプログラム、変異、定理のファイルの数から見積もる（`lean/CmVerify/Backend/Native/Shard.lean`）
+  - どの機械でも同じ分け方になり、4つの組を合わせると、全ての項目を1回ずつ検証する
 - Leanが無い環境では、`scripts/ci/install_lean.sh` で入れる
 
 ## CI
 
-`ci.yml` のジョブ「Leanによる検証 native」が、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件と、同じ `cm` で動く。
+`ci.yml` の2種類のジョブが、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件で動く。
+
+- `lean-build`（OSごとに1つ）: `make verify-proofs` でビルドし、実行に要るファイルだけをまとめる（`scripts/ci/lean/pack.sh`）
+- `lean-verify`（OSごとに4つ）: まとめたファイルを広げ（`scripts/ci/lean/unpack.sh`）、`make verify-native-run` で1つの組を検証する
 
 | 項目 | 内容 |
 |---|---|
 | 起動 | `main` 向けのPR、`main` と `develop` へのpush、手動実行（`workflow_dispatch`） |
 | 変更の検出 | `changes` の `code` に、`lean/**` と検証項目の一覧の文書を含める |
-| 前のジョブ | `build`（OSごとにビルドした `cm` のアーティファクトを使う） |
+| 前のジョブ | `lean-build` は `lint`、`lean-verify` は `build`（他のテストと同じ `cm` を使う）と `lean-build` |
 | OS | `ubuntu-24.04`（x86_64）と `macos-15`（arm64） |
 | 最適化と量 | `-O0` と `-O3`（統合テストと同じ）、`LEVEL=quick` |
-| 同時に動かす数 | 3（証明は1件で1GB余りのメモリを使うので、macOSのランナーのCPUの数に合わせた） |
+| 同時に動かす数 | Linuxは4、macOSは3（証明は1件で1GB余りのメモリを使うので、ランナーのCPUの数に合わせた） |
 | 既知の失敗 | `--check-issues` で、閉じたissueを指す登録も失敗にする（ジョブに `issues: read` を許す） |
 | 報告 | 概要 `summary.md` をジョブのサマリーに出し、組み合わせごとの報告 `report.md` を、IR、定理、生成したプログラムと一緒にアーティファクトに残す |
 
 - Leanは `scripts/ci/install_lean.sh` で入れる
   - elanは固定したバージョンのリリースを直接取得し、Leanは `lean/lean-toolchain` の版を入れる
   - 入れた後に `lean/` で `lake` と `lean` が動くことを確かめ、動かなければ失敗にする
+- 組の数を変えるときは、`lean-verify` の `matrix` の `shard` と `shards` を一緒に直す（そろっていなければ、`lean-build` が失敗する）
+- 既知の失敗のissueの状態は、`gh issue list` の1回のコマンドで調べる（`GITHUB_TOKEN` で問い合わせられる回数に、1時間ごとの上限があるため）
 - LeanのツールチェーンとLeanのビルドの結果は、キャッシュに保存しない（保存と復元の時間で、短縮できる時間が打ち消される）
 - ジョブのサマリーは1つのステップで1MiBまでしか出せないので、報告の全体でなく、件数にまとめた概要を出す
   - 失敗と未実施は節ごとに先頭の50件だけを出し、既知の失敗、わざと壊した出力、成功した組み合わせは件数にまとめる
@@ -167,7 +176,7 @@ def item : Item :=
 
 - 意味論は1つの評価器にせず、検証項目が確かめる規則ごとの定義に分けた（項目が新しいファイルだけを足せて、仕様書の節と照らしてレビューできる大きさに保てる。複数の項目が使う規則は、共有のモジュールに置く）
 - そのため、設計の「機能の組」と「無作為な合成」はまだ作れず、共通の意味論（#904）とテストの生成（#905）で、構文木の評価器と一緒に実装する
-- CIは `verify-proofs` と `verify-backend` に分けず、OSごとに1つのジョブにした（`make verify-native` は `make verify-proofs` を含むので、分けるとLeanの導入とビルドが2回になる）
+- CIは、設計の `verify-proofs` と `verify-backend` にあたる `lean-build` と `lean-verify` に分け、検証項目も4つの組に分けた（1つのジョブでは、上限の45分に収まらない。ビルドの結果を渡すので、ビルドは1回で済む）
 - PRのCIは、設計のLinuxだけでなく、他のテストと同じくmacOSでも動かす
 - `LEVEL=full` の定期実行は、まだ足していない
 - わざと壊した出力に、生成したCmのプログラムを書き換える種類を足した（設計は、`cm` の出力を直接書き換えるものだけを挙げていた）

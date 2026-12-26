@@ -1,3 +1,5 @@
+import Std.Data.HashMap
+
 /-!
 # 検証の結果
 
@@ -54,11 +56,17 @@ def merge (a b : Row) : Row :=
     else if a.outcome == outcome then a.detail else b.detail
   { a with outcome, detail, count := a.count + b.count }
 
-/-- 組み合わせごとにまとめる -/
-def mergeRows (rows : List Row) : List Row :=
-  rows.foldl (init := []) fun acc r =>
-    match acc.findIdx? fun x => x.item == r.item && x.case == r.case && x.opt == r.opt && x.method == r.method with
-    | some i => acc.set i (merge acc[i]! r)
-    | none => acc ++ [r]
+/-- 組み合わせごとにまとめる（組み合わせが初めて出た順に並べる） -/
+def mergeRows (rows : List Row) : List Row := Id.run do
+  let mut places : Std.HashMap (String × String × Nat × String) Nat := {}
+  let mut out : Array Row := #[]
+  for r in rows do
+    let key := (r.item, r.case, r.opt, r.method.label)
+    match places[key]? with
+    | some i => out := out.modify i (merge · r)
+    | none =>
+      places := places.insert key out.size
+      out := out.push r
+  return out.toList
 
 end CmVerify.Report

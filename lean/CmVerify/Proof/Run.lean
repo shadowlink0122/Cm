@@ -1,5 +1,5 @@
 import CmVerify.Proof.Emit
-import CmVerify.Backend.Process
+import CmVerify.Backend.Progress
 import CmVerify.Report.Result
 import CmVerify.Str
 
@@ -115,10 +115,10 @@ def verdicts (out : String) (ranges : List (Thm × Nat × Nat)) : List (Thm × V
       | none => (t, .error "公理の一覧が出力に無い")
 
 /-- `lean` でファイルを確かめる -/
-def checkFile (leanDir : System.FilePath) (file : System.FilePath) (thms : List Thm) (timeoutMs : Nat) :
-    IO (List (Thm × Verdict)) := do
+def checkFile (leanDir : System.FilePath) (file : System.FilePath) (thms : List Thm) (timeoutMs : Nat)
+    (track : Option Track := none) : IO (List (Thm × Verdict)) := do
   let text ← IO.FS.readFile file
-  let r ← run "lake" #["env", "lean", file.toString] (cwd := some leanDir) (timeoutMs := timeoutMs)
+  let r ← runTracked track s!"{file.fileName.getD ""} の証明" "lake" #["env", "lean", file.toString] (cwd := some leanDir) (timeoutMs := timeoutMs)
   if r.timedOut then pure (thms.map fun t => (t, .timeout))
   else pure (verdicts (r.stdout ++ "\n" ++ r.stderr) (ranges text thms))
 
