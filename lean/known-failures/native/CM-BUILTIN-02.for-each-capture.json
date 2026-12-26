@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "forEach_capture_int", "opt": [0, 3], "issue": 716 },
+    { "case": "forEach_capture_double", "opt": [0, 3], "issue": 716 }
+  ]
+}

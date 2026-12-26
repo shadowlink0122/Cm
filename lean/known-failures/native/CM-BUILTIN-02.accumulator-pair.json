@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "acc_int_double", "opt": [0, 3], "issue": 776 },
+    { "case": "acc_tiny_long", "opt": [0, 3], "issue": 776 }
+  ]
+}

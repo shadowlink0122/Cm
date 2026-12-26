@@ -1,0 +1,10 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "small_pair", "opt": [0, 3], "issue": 715 },
+    { "case": "small_longs", "opt": [0, 3], "issue": 715 },
+    { "case": "small_self", "opt": [0, 3], "issue": 715 },
+    { "case": "small_array", "opt": [0, 3], "issue": 715 },
+    { "case": "small_union", "opt": [0, 3], "issue": 715 }
+  ]
+}
