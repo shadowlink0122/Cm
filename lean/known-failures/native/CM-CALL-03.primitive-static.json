@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "prim_static_int", "opt": [0, 3], "issue": 1045 }
+  ]
+}

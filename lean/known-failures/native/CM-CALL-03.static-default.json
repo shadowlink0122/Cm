@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "default_static", "opt": [0, 3], "issue": 435 },
+    { "case": "default_generic_static", "opt": [0, 3], "issue": 435 }
+  ]
+}

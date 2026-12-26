@@ -1,0 +1,16 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "prim_print_uint", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_long", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_ulong", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_bool", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_char", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_float", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_print_double", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_index_int", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_index_long", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_text_ulong", "opt": [0, 3], "issue": 1237 },
+    { "case": "prim_constant_ulong", "opt": [0, 3], "issue": 1237 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "merged_generic", "opt": [3], "issue": 1236, "platform": ["macos-arm64"] },
+    { "case": "merged_static", "opt": [3], "issue": 1236, "platform": ["macos-arm64"] }
+  ]
+}
