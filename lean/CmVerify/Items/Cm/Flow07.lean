@@ -1,5 +1,6 @@
 import CmVerify.Gen.Basic
 import CmVerify.Items.Cm.Flow07.Writes
+import CmVerify.Spec.EvalCount.Test
 
 /-!
 # CM-FLOW-07 実引数、添字、左辺の評価の回数
