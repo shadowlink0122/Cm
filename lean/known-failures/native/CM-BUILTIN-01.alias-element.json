@@ -1,0 +1,15 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "odd_last_slice_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_last_array_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_index_slice_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_index_array_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_includes_slice_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_sort_slice_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_sort_array_alias_long", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_sort_slice_alias_uint", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_index_slice_alias_double", "opt": [0, 3], "issue": 1121 },
+    { "case": "odd_index_slice_alias_string", "opt": [0, 3], "issue": 1121 }
+  ]
+}
