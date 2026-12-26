@@ -1,0 +1,6 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "odd_pop_slice_nest", "opt": [0, 3], "issue": 1123 }
+  ]
+}

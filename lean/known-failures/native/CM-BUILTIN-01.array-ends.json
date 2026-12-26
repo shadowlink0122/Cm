@@ -1,0 +1,9 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "odd_first_array_string", "opt": [0, 3], "issue": 1125 },
+    { "case": "odd_last_array_string", "opt": [0, 3], "issue": 1125 },
+    { "case": "odd_first_array_ref", "opt": [0, 3], "issue": 1125 },
+    { "case": "odd_last_array_ref", "opt": [0, 3], "issue": 1125 }
+  ]
+}
