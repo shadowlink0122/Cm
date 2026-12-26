@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Flow03.Known
+import CmVerify.Spec.Switch.Test
 
 /-!
 # CM-FLOW-03 `switch`
