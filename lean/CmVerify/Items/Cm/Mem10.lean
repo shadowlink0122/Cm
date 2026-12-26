@@ -1,5 +1,6 @@
 import CmVerify.Items.Cm.Mem10.Proofs
 import CmVerify.Str
+import CmVerify.Spec.Layout.Enum.Test
 
 /-!
 # CM-MEM-10: ユニオンの配置
