@@ -1,0 +1,93 @@
+{
+  "item": "CM-MEM-01",
+  "mutants": [
+    {
+      "name": "struct-size-without-padding",
+      "kind": "ir",
+      "case": "sizeof32_mixed",
+      "find": "i32 12",
+      "replace": "i32 6",
+      "why": "構造体の大きさが、詰め物を入れずにフィールドの大きさを足した値になる"
+    },
+    {
+      "name": "struct-align-of-first-field",
+      "kind": "ir",
+      "case": "alignof32_outer",
+      "find": "i32 8",
+      "replace": "i32 1",
+      "why": "構造体のアライメントが、フィールドのアライメントの最大でなく、最初のフィールドのアライメントになる"
+    },
+    {
+      "name": "fields-in-reverse-order",
+      "kind": "source",
+      "case": "offset_inner",
+      "find": "struct Inner { tiny t; long l; }",
+      "replace": "struct Inner { long l; tiny t; }",
+      "why": "フィールドが、宣言の順と逆に並ぶ"
+    },
+    {
+      "name": "field-at-next-field-offset",
+      "kind": "source",
+      "case": "offset_mixed",
+      "find": "(&v.b) as long",
+      "replace": "(&v.c) as long",
+      "why": "2番目のフィールドが、3番目のフィールドと同じ位置に置かれる"
+    },
+    {
+      "name": "outer-size-of-inner-struct",
+      "kind": "source",
+      "case": "size_outer",
+      "find": "__sizeof__(Outer)",
+      "replace": "__sizeof__(Inner)",
+      "why": "入れ子の構造体を持つ構造体の大きさが、内側の構造体の大きさになる"
+    },
+    {
+      "name": "struct-align-of-smallest-field",
+      "kind": "source",
+      "case": "align_inner",
+      "find": "__alignof__(Inner)",
+      "replace": "__alignof__(tiny)",
+      "why": "構造体のアライメントが、いちばん小さいフィールドのアライメントになる"
+    },
+    {
+      "name": "second-element-overlaps-first",
+      "kind": "source",
+      "case": "stride_mixed",
+      "find": "(&arr[2]) as long",
+      "replace": "(&arr[1]) as long",
+      "why": "配列の2つ先の要素が、隣の要素と同じ位置に置かれる"
+    },
+    {
+      "name": "pointer-advances-two-elements",
+      "kind": "source",
+      "case": "advance_mixed",
+      "find": "p + 1",
+      "replace": "p + 2",
+      "why": "ポインタに1を足すと、要素2つ分進む"
+    },
+    {
+      "name": "write-lands-in-previous-element",
+      "kind": "source",
+      "case": "store_mixed",
+      "find": "arr[1].a = ",
+      "replace": "arr[0].a = ",
+      "why": "配列の2番目の要素のフィールドへの書き込みが、1番目の要素の同じフィールドへ届く"
+    },
+    {
+      "name": "array-length-from-wrong-size",
+      "kind": "source",
+      "case": "const_array_length_int",
+      "find": "int[sizeof(int)] d;",
+      "replace": "int[sizeof(long)] d;",
+      "why": "配列の要素の数に書いた `sizeof(int)` が、`long` の大きさになる"
+    },
+    {
+      "name": "generic-size-ignores-type-argument",
+      "kind": "source",
+      "case": "generic_value_tiny",
+      "find": "__sizeof__(T)",
+      "replace": "__sizeof__(long)",
+      "why": "ジェネリック関数の中の `__sizeof__(T)` が、型引数によらない値になる"
+    }
+  ]
+}
