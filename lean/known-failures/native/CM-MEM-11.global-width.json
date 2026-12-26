@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "width_chain_long_global", "opt": [0, 3], "issue": 682 },
+    { "case": "width_chain_ushort_global", "opt": [0, 3], "issue": 682 },
+    { "case": "width_compound_chain_ushort_global", "opt": [0, 3], "issue": 682 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "alias_struct_field", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_struct_elem", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_struct_step", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_array_elem", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_pointer_set", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_pointer_add", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_pointer_step", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_pointer_elem", "opt": [0, 3], "issue": 1110 }
+  ]
+}

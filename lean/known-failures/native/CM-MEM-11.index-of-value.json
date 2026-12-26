@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "drop_call_set", "opt": [0, 3], "issue": 1143 },
+    { "case": "drop_call_add", "opt": [0, 3], "issue": 1143 },
+    { "case": "drop_address_set", "opt": [0, 3], "issue": 1143 },
+    { "case": "drop_cast_set", "opt": [0, 3], "issue": 1143 }
+  ]
+}
