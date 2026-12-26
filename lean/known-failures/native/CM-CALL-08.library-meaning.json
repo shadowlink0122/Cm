@@ -1,0 +1,22 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "runtime_floor", "opt": [3], "issue": 1256 },
+    { "case": "runtime_ceil", "opt": [3], "issue": 1256 },
+    { "case": "runtime_fabs", "opt": [3], "issue": 1256 },
+    { "case": "runtime_round", "opt": [3], "issue": 1256 },
+    { "case": "runtime_trunc", "opt": [3], "issue": 1256 },
+    { "case": "runtime_fmin", "opt": [3], "issue": 1256 },
+    { "case": "runtime_fmax", "opt": [3], "issue": 1256 },
+    { "case": "same_abs", "opt": [3], "issue": 1256 },
+    { "case": "same_isdigit", "opt": [3], "issue": 1256 },
+    { "case": "same_labs", "opt": [3], "issue": 1256 },
+    { "case": "same_strlen", "opt": [3], "issue": 1256 },
+    { "case": "same_atoi", "opt": [3], "issue": 1256 },
+    { "case": "same_strcmp", "opt": [3], "issue": 1256 },
+    { "case": "same_puts", "opt": [3], "issue": 1256 },
+    { "case": "same_memset", "opt": [3], "issue": 1256 },
+    { "case": "same_memcpy", "opt": [3], "issue": 1256 },
+    { "case": "same_memcmp", "opt": [3], "issue": 1256 }
+  ]
+}
