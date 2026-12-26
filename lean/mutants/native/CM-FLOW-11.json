@@ -1,0 +1,117 @@
+{
+  "item": "CM-FLOW-11",
+  "mutants": [
+    {
+      "name": "overwritten-write-removed",
+      "kind": "source",
+      "case": "order_int",
+      "find": "    must { *p = 1; }\n",
+      "replace": "",
+      "why": "後の書き込みで上書きされる書き込みが、行われない"
+    },
+    {
+      "name": "writes-reordered",
+      "kind": "source",
+      "case": "order_int",
+      "find": "    must { *p = 1; }\n    *q = 5;\n",
+      "replace": "    *q = 5;\n    must { *p = 1; }\n",
+      "why": "2つの書き込みの順序が入れ替わる"
+    },
+    {
+      "name": "loop-collapsed",
+      "kind": "source",
+      "case": "count_for",
+      "find": "for (int i = 0; i < 4; i++)",
+      "replace": "for (int i = 3; i < 4; i++)",
+      "why": "ループの最後の反復の書き込みだけが行われる"
+    },
+    {
+      "name": "generic-write-removed",
+      "kind": "source",
+      "case": "owner_generic",
+      "find": "    must { *p = v; }\n",
+      "replace": "",
+      "why": "ジェネリック関数の `must` の中の書き込みが、行われない"
+    },
+    {
+      "name": "dead-local-removed",
+      "kind": "source",
+      "case": "keep_int",
+      "find": "    must { x = 1526600244; }\n",
+      "replace": "",
+      "why": "読まれないローカル変数への書き込みが、行われない"
+    },
+    {
+      "name": "last-field-not-written",
+      "kind": "source",
+      "case": "keep_struct",
+      "find": "z: 1526600247 }; }\n}",
+      "replace": "z: 0 }; }\n}",
+      "why": "構造体の代入で、最後のフィールドだけが書き込まれない"
+    },
+    {
+      "name": "clear-removed",
+      "kind": "source",
+      "case": "clear_chars",
+      "find": "        must { secret[i] = '\\0'; }\n",
+      "replace": "",
+      "why": "データを消す書き込みが、行われない"
+    },
+    {
+      "name": "clear-one-short",
+      "kind": "source",
+      "case": "clear_ints",
+      "find": "i < 8",
+      "replace": "i < 7",
+      "why": "データを消すループの、最後の反復が行われない"
+    },
+    {
+      "name": "last-assignment-lost",
+      "kind": "source",
+      "case": "put_local_int",
+      "find": "        v = 0;\n",
+      "replace": "",
+      "why": "`must` の中の、最後の代入が失われる"
+    },
+    {
+      "name": "compound-twice",
+      "kind": "source",
+      "case": "form_compound",
+      "find": "        r += x;\n",
+      "replace": "        r += x;\n        r += x;\n",
+      "why": "`must` の中の複合代入が、2回行われる"
+    },
+    {
+      "name": "defer-after-must",
+      "kind": "source",
+      "case": "form_defer",
+      "find": "    must {\n        defer println(\"later\");\n",
+      "replace": "    defer println(\"later\");\n    must {\n",
+      "why": "`must` の中の `defer` が、`must` を抜けるときでなく、関数を抜けるときに実行される"
+    },
+    {
+      "name": "continue-ignored",
+      "kind": "source",
+      "case": "form_continue",
+      "find": "                continue;\n",
+      "replace": "",
+      "why": "`must` の中の `continue` が働かない"
+    },
+    {
+      "name": "return-ignored",
+      "kind": "source",
+      "case": "form_return",
+      "find": "            return 1;\n",
+      "replace": "",
+      "why": "`must` の中の `return` が、`must` だけを抜ける"
+    },
+    {
+      "name": "static-reset",
+      "kind": "source",
+      "case": "other_static",
+      "find": "static int count = 0;",
+      "replace": "int count = 0;",
+      "why": "`must` の中で `static` 変数へ代入した値が、次の呼び出しまで残らない"
+    }
+  ]
+}
