@@ -1,0 +1,11 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "operator_block", "opt": [0, 3], "issue": 1212 },
+    { "case": "operator_early", "opt": [0, 3], "issue": 1212 },
+    { "case": "operator_local", "opt": [0, 3], "issue": 1212 },
+    { "case": "operator_loop", "opt": [0, 3], "issue": 1212 },
+    { "case": "operator_temporary", "opt": [0, 3], "issue": 1212 },
+    { "case": "operand_move", "opt": [0, 3], "issue": 1212 }
+  ]
+}

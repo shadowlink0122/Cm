@@ -1,0 +1,141 @@
+{
+  "item": "CM-LIFE-06",
+  "mutants": [
+    {
+      "name": "block-end-ignored",
+      "kind": "source",
+      "case": "locals_res",
+      "find": "        Res d = Res{id: 400};\n    }\n    println(\"out\");",
+      "replace": "        Res d = Res{id: 400};\n        println(\"out\");\n    }",
+      "why": "入れ子のブロックの変数を、ブロックの終わりより後で破棄する"
+    },
+    {
+      "name": "elements-in-order",
+      "kind": "source",
+      "case": "locals_res3",
+      "find": "[Res{id: 100}, Res{id: 101}, Res{id: 102}]",
+      "replace": "[Res{id: 102}, Res{id: 101}, Res{id: 100}]",
+      "why": "固定長配列を、先頭の要素から破棄する"
+    },
+    {
+      "name": "fields-in-order",
+      "kind": "source",
+      "case": "locals_pair",
+      "find": "struct Pair { Res x; Res y; }",
+      "replace": "struct Pair { Res y; Res x; }",
+      "why": "構造体のフィールドを、宣言の順に破棄する"
+    },
+    {
+      "name": "zero-not-destroyed",
+      "kind": "source",
+      "case": "zero_res",
+      "find": "        Res c;\n",
+      "replace": "        Res[] c = [];\n",
+      "why": "初期化子の無い変数のゼロ値を破棄しない"
+    },
+    {
+      "name": "old-value-kept",
+      "kind": "source",
+      "case": "assign_res",
+      "find": "    b = Res{id: 300};",
+      "replace": "    b.id = 300;",
+      "why": "代入で、旧い値を破棄しない"
+    },
+    {
+      "name": "old-value-destroyed-late",
+      "kind": "source",
+      "case": "enum_assign",
+      "find": "    s = Slot::Empty;\n    match (s) {",
+      "replace": "    Slot e = Slot::Empty;\n    match (e) {",
+      "why": "代入の旧い値を、代入の時点ではなく、ブロックの終わりに破棄する"
+    },
+    {
+      "name": "break-skips-destructor",
+      "kind": "source",
+      "case": "loops_res",
+      "find": "                Res d = make_Res(400);",
+      "replace": "                Res[] d = [make_Res(400)];",
+      "why": "`break` で抜けるときに、内側のブロックの変数を破棄しない"
+    },
+    {
+      "name": "loop-variable-kept",
+      "kind": "source",
+      "case": "head_res",
+      "find": "    for (Res a = Res{id: 100}; i < 3; i += 1) {",
+      "replace": "    Res a = Res{id: 100};\n    for (int z = 0; i < 3; i += 1) {",
+      "why": "`for` の初期化の変数を、囲むブロックの終わりまで持ち越す"
+    },
+    {
+      "name": "temporary-kept",
+      "kind": "source",
+      "case": "receiver_res",
+      "find": "    println(\"a{make_Res(100).first()}\");",
+      "replace": "    Res t = make_Res(100);\n    println(\"a{t.first()}\");",
+      "why": "一時の値を、文の終わりではなく、ブロックの終わりに破棄する"
+    },
+    {
+      "name": "condition-temporary-late",
+      "kind": "source",
+      "case": "temp_if",
+      "find": "    if (make_Res(n).first() == 1) {",
+      "replace": "    Res t = make_Res(n);\n    if (t.first() == 1) {",
+      "why": "条件の式の一時の値を、分岐の前ではなく、後で破棄する"
+    },
+    {
+      "name": "binding-owns-payload",
+      "kind": "source",
+      "case": "enum_look",
+      "find": "Slot::Full(q) => { println(\"a{q.id}\"); }",
+      "replace": "Slot::Full(q) => { println(\"a{q.id}\"); println(\"D{q.id}\"); }",
+      "why": "`match` の束縛が値を所有し、枝の終わりに破棄する"
+    },
+    {
+      "name": "argument-destroyed-by-caller",
+      "kind": "source",
+      "case": "params_res",
+      "find": "    sink_Res(Res{id: 400});",
+      "replace": "    Res t = Res{id: 400};\n    println(\"sink\");",
+      "why": "引数の値を、呼び出し先を抜けるときではなく、呼び出した側のブロックの終わりに破棄する"
+    },
+    {
+      "name": "moved-value-destroyed-twice",
+      "kind": "source",
+      "case": "build_record",
+      "find": "Owner{id: 4, r: move b}",
+      "replace": "Owner{id: 4, r: b}",
+      "why": "`move` で渡した値を、元の変数も破棄する"
+    },
+    {
+      "name": "question-skips-destructor",
+      "kind": "source",
+      "case": "attempt_plain",
+      "find": "    Owner b = Owner{id: 2, r: Res{id: 3}};",
+      "replace": "    Owner[] b = [Owner{id: 2, r: Res{id: 3}}];",
+      "why": "`?` で抜けるときに、変数を破棄しない"
+    },
+    {
+      "name": "defer-after-destructors",
+      "kind": "source",
+      "case": "defers_res",
+      "find": "        defer println(\"d3\");\n        println(\"in\");\n    }",
+      "replace": "        println(\"in\");\n    }\n    println(\"d3\");",
+      "why": "`defer` を、同じブロックの変数の破棄より後で実行する"
+    },
+    {
+      "name": "slice-elements-destroyed",
+      "kind": "source",
+      "case": "kept_slice",
+      "find": "    Res[] ys = [Res{id: 4}, Res{id: 5}];",
+      "replace": "    Res[2] ys = [Res{id: 4}, Res{id: 5}];",
+      "why": "動的スライスの要素を破棄する"
+    },
+    {
+      "name": "field-old-value-kept",
+      "kind": "source",
+      "case": "member_put",
+      "find": "self.r = make_Res(n);",
+      "replace": "self.r.id = n;",
+      "why": "メソッドの中で、フィールドへ代入するときに、旧い値を破棄しない"
+    }
+  ]
+}
