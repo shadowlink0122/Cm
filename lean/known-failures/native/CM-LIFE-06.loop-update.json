@@ -1,0 +1,9 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "update_continue", "opt": [0, 3], "issue": 1206 },
+    { "case": "update_drop", "opt": [0, 3], "issue": 1206 },
+    { "case": "update_field", "opt": [0, 3], "issue": 1206 },
+    { "case": "update_receiver", "opt": [0, 3], "issue": 1206 }
+  ]
+}

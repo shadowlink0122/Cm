@@ -1,0 +1,18 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "method_local_assign", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_compound", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_loop", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_overwritten", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_equal_overwritten", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_largest", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_constructor", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_destructor", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_operator_body", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_interface_impl", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_local_static_method", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_self_assign_value", "opt": [0, 3], "issue": 1250 },
+    { "case": "method_self_compound_value", "opt": [0, 3], "issue": 1250 }
+  ]
+}

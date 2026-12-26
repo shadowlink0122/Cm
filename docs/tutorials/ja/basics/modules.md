@@ -108,6 +108,10 @@ int main() {
 }
 ```
 
+名前空間を付けて呼び出せる `std::io` の関数は `print`・`println`・`eprint`・`eprintln` で、引数は `string` 1個です（v0.18.0以降）。
+`io::println("n={n}")` のような文字列補間は使えますが、`io::println(42)` のように文字列以外の値を直接渡すと型エラーになります。
+`io::input` などそれ以外の関数は、`import std::io::input;` のような単一シンボルのインポートで使ってください。
+
 ---
 
 ## 選択的インポート

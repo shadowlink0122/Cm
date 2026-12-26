@@ -1,0 +1,26 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "step_deref_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_call_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_call_index_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_down_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_call_down_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_down_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_call_index_down_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_call_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_call_index_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_new_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_deref_call_new_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_new_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_call_index_new_value_call", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_post", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_pre", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_pop", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_method", "opt": [0, 3], "issue": 421 },
+    { "case": "step_arrow_cond", "opt": [0, 3], "issue": 421 }
+  ]
+}

@@ -1,0 +1,90 @@
+import std::io::println;
+// enum型とtypedefユニオンのsizeof/alignof: codegenの実レイアウトと同じ値を全バックエンドで返すことを検証する
+// ペイロード無しenumはint（4）、ペイロード付きenumとtypedefユニオンはタグ付きユニオン {i32 tag, [N x i8] payload}（Nは最大ペイロードを最低8へ切り上げ、アライメント4）
+// 期待値はポインタ幅に依存しない型だけで組み、64bit/wasm32のどちらでも同じ値になるようにする
+
+enum Color { Red, Green, Blue }
+
+// 1文字名のenum（総称パラメータ風の名前はsizeof_forマーカー経路を通る）
+enum E { Non, Val(int) }
+
+enum Txt { Empty, Name(string) }
+
+struct Pt {
+    long x;
+    long y;
+}
+
+// ペイロードが8バイトを超えるenum
+enum Big { Nothing, Pos(Pt) }
+
+struct EntC {
+    E value;
+    int key;
+    bool occupied;
+}
+
+struct Ent<K, V> {
+    V value;
+    K key;
+    bool occupied;
+}
+
+struct Holder {
+    Big b;
+    int tail;
+}
+
+struct Plain {
+    Color c;
+    int key;
+}
+
+typedef IntOrLong = int | long;
+typedef Small = int | char;
+
+int check(string label, long actual, long expected) {
+    if (actual != expected) {
+        println("FAIL: {label} = {actual} (expected {expected})");
+        return 1;
+    }
+    return 0;
+}
+
+int main() {
+    int fails = 0;
+
+    // ペイロード無しenumはint
+    fails = fails + check("sizeof(Color)", __sizeof__(Color), 4);
+    fails = fails + check("alignof(Color)", __alignof__(Color), 4);
+
+    // ペイロード付きenum: タグ4 + ペイロード（最低8）
+    fails = fails + check("sizeof(E)", __sizeof__(E), 12);
+    fails = fails + check("alignof(E)", __alignof__(E), 4);
+    fails = fails + check("sizeof(Txt)", __sizeof__(Txt), 12);
+    fails = fails + check("sizeof(Big)", __sizeof__(Big), 20);
+    fails = fails + check("alignof(Big)", __alignof__(Big), 4);
+
+    // 式のsizeofも静的型のenumレイアウトで畳む
+    E e = E::Val(3);
+    fails = fails + check("sizeof(e)", __sizeof__(e), 12);
+
+    // enumフィールド入り構造体: value(12) + key(4) + occupied(1) を4で整列
+    fails = fails + check("sizeof(EntC)", __sizeof__(EntC), 20);
+    fails = fails + check("alignof(EntC)", __alignof__(EntC), 4);
+    fails = fails + check("sizeof(Ent<int, E>)", __sizeof__(Ent<int, E>), 20);
+    fails = fails + check("sizeof(Ent<int, Big>)", __sizeof__(Ent<int, Big>), 28);
+    fails = fails + check("sizeof(Ent<int, Color>)", __sizeof__(Ent<int, Color>), 12);
+    fails = fails + check("sizeof(Holder)", __sizeof__(Holder), 24);
+    fails = fails + check("sizeof(Plain)", __sizeof__(Plain), 8);
+
+    // typedefユニオンも {i32 tag, [N x i8] payload}
+    fails = fails + check("sizeof(IntOrLong)", __sizeof__(IntOrLong), 12);
+    fails = fails + check("alignof(IntOrLong)", __alignof__(IntOrLong), 4);
+    fails = fails + check("sizeof(Small)", __sizeof__(Small), 12);
+
+    if (fails == 0) {
+        println("All enum sizeof tests passed!");
+    }
+    return fails;
+}

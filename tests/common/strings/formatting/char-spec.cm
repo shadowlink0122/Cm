@@ -1,0 +1,16 @@
+//! platform: !sv
+// {v:c}の文字変換を全バックエンドで統一する。
+// long/ulongの:cはjsでBigInt引数になるため、Number変換なしのString.fromCharCodeがTypeErrorになる回帰も兼ねる
+import std::io::println;
+
+int main() {
+    int code = 65;
+    uint ucode = 66 as uint;
+    long lcode = 67 as long;
+    ulong ulcode = 68 as ulong;
+    println("i={code:c}");
+    println("u={ucode:c}");
+    println("l={lcode:c}");
+    println("ul={ulcode:c}");
+    return 0;
+}

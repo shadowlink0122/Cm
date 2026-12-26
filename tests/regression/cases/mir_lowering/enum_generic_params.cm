@@ -1,0 +1,6 @@
+// 総称enum定義（型パラメータ名がMIRへ伝搬されることの確認用）
+enum MyRes<T, E> { Ok2(T), Err2(E) }
+
+int main() {
+    return 0;
+}

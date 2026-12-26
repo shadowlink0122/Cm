@@ -1,0 +1,6 @@
+Some5==Some5: true
+Some5==Some6: false
+Some5==None: false
+None==None: true
+Some5!=Some6: true
+Some5!=Some5: false

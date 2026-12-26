@@ -1,0 +1,10 @@
+{
+  "item": "CM-FLOW-08",
+  "entries": [
+    { "case": "drop_two_return", "opt": [0, 3], "issue": 1153 },
+    { "case": "drop_two_break", "opt": [0, 3], "issue": 1153 },
+    { "case": "drop_two_continue", "opt": [0, 3], "issue": 1153 },
+    { "case": "drop_two_attempt", "opt": [0, 3], "issue": 1153 },
+    { "case": "drop_guard", "opt": [0, 3], "issue": 1153 }
+  ]
+}

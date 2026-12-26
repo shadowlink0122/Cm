@@ -1,0 +1,237 @@
+{
+  "item": "CM-CALL-04",
+  "mutants": [
+    {
+      "name": "field-assignment-dropped",
+      "kind": "source",
+      "case": "place_field_name",
+      "find": "    h.f = fn_2;\n",
+      "replace": "",
+      "why": "フィールドへの2回目の代入を無くす"
+    },
+    {
+      "name": "neighbour-element-written",
+      "kind": "source",
+      "case": "place_element_param",
+      "find": "fs[1] = given_2;",
+      "replace": "fs[0] = given_2;",
+      "why": "代入先を、隣の要素に変える"
+    },
+    {
+      "name": "other-element-field",
+      "kind": "source",
+      "case": "place_indexed_field_name",
+      "find": "hs[at_f].f = fn_2;",
+      "replace": "hs[at_f - 1].f = fn_2;",
+      "why": "代入先を、隣の構造体のフィールドに変える"
+    },
+    {
+      "name": "copy-follows-original",
+      "kind": "source",
+      "case": "copy_global_param",
+      "find": "acc = copied(acc);",
+      "replace": "acc = g_copy_global_param(acc);",
+      "why": "複製した変数の代わりに、代入した後の元の場所を呼び出す"
+    },
+    {
+      "name": "names-swapped",
+      "kind": "source",
+      "case": "names_local_name",
+      "find": "f = fn_1;",
+      "replace": "f = fn_4;",
+      "why": "変数へ代入する関数の名前を変える"
+    },
+    {
+      "name": "loop-assignment-late",
+      "kind": "source",
+      "case": "branch_for_field_values",
+      "find": "if (i == 0) {",
+      "replace": "if (i == 1) {",
+      "why": "ループの中で代入する周回を、1つ遅らせる"
+    },
+    {
+      "name": "branch-swapped",
+      "kind": "source",
+      "case": "branch_if_else_param_values",
+      "find": "if (k == 1) {",
+      "replace": "if (k != 1) {",
+      "why": "分岐の条件を、反対にする"
+    },
+    {
+      "name": "ternary-swapped",
+      "kind": "source",
+      "case": "branch_ternary_field_values",
+      "find": "k == 1 ?",
+      "replace": "k != 1 ?",
+      "why": "三項演算子の条件を、反対にする"
+    },
+    {
+      "name": "long-argument-truncated",
+      "kind": "source",
+      "case": "arg_long_param",
+      "find": "return held(x, n);",
+      "replace": "return held((x as int) as long, n);",
+      "why": "引数を、32ビットに切り詰める"
+    },
+    {
+      "name": "byte-argument-replaced",
+      "kind": "source",
+      "case": "arg_tiny_field",
+      "find": "v2, 72",
+      "replace": "v0, 72",
+      "why": "渡す値を、別の値に変える"
+    },
+    {
+      "name": "string-argument-replaced",
+      "kind": "source",
+      "case": "arg_string_param",
+      "find": "return held(x, n);",
+      "replace": "return held(\"あ\", n);",
+      "why": "文字列の引数を、別の文字列に変える"
+    },
+    {
+      "name": "float-argument-rounded",
+      "kind": "source",
+      "case": "arg_double_param",
+      "find": "return held(x, n);",
+      "replace": "return held((x as float) as double, n);",
+      "why": "引数を、`float` の精度に丸める"
+    },
+    {
+      "name": "struct-field-lost",
+      "kind": "source",
+      "case": "ret_triple_param",
+      "find": "println(\"out {r0.m0}/{r0.m1}/{r0.m2}\");",
+      "replace": "println(\"out {r0.m0}/{r0.m1}/{r0.m1}\");",
+      "why": "戻り値の3つ目のフィールドの代わりに、2つ目のフィールドを読む"
+    },
+    {
+      "name": "other-result-selected",
+      "kind": "source",
+      "case": "ret_long_element",
+      "find": "long r1 = held(71);",
+      "replace": "long r1 = held(70);",
+      "why": "戻り値を選ぶ引数を変える"
+    },
+    {
+      "name": "arguments-swapped",
+      "kind": "source",
+      "case": "arity_ints12_returned",
+      "find": "v10, v11",
+      "replace": "v11, v10",
+      "why": "最後の2つの引数を入れ替える"
+    },
+    {
+      "name": "compose-order",
+      "kind": "source",
+      "case": "higher_compose",
+      "find": "return f(g(v));",
+      "replace": "return g(f(v));",
+      "why": "2つの関数を呼び出す順序を、反対にする"
+    },
+    {
+      "name": "recursion-without-swap",
+      "kind": "source",
+      "case": "higher_recursion_swap",
+      "find": "swing_fn(g, f, n - 1, w)",
+      "replace": "swing_fn(f, g, n - 1, w)",
+      "why": "自分を呼ぶときに、2つの関数を入れ替えない"
+    },
+    {
+      "name": "handler-not-installed",
+      "kind": "source",
+      "case": "higher_handler",
+      "find": "    g_handler = f;\n",
+      "replace": "    f(0);\n",
+      "why": "グローバル変数へ、受け取った関数を代入しない"
+    },
+    {
+      "name": "defer-runs-first",
+      "kind": "source",
+      "case": "higher_defer",
+      "find": "defer f(1);",
+      "replace": "f(1);",
+      "why": "`defer` を外して、すぐに呼び出す"
+    },
+    {
+      "name": "null-comparison-negated",
+      "kind": "source",
+      "case": "null_field",
+      "find": "{h.f == null}",
+      "replace": "{h.f != null}",
+      "why": "`null` との比較を、反対にする"
+    },
+    {
+      "name": "null-not-stored",
+      "kind": "source",
+      "case": "null_assigned",
+      "find": "    h.f = null as Fn1;\n",
+      "replace": "",
+      "why": "フィールドへの `null` の代入を無くす"
+    },
+    {
+      "name": "lambda-body-changed",
+      "kind": "source",
+      "case": "lambda_places",
+      "find": "(int v) => v * 10 + 3",
+      "replace": "(int v) => v * 10 + 4",
+      "why": "配列の2番目のラムダの本体を変える"
+    },
+    {
+      "name": "payload-ignored",
+      "kind": "source",
+      "case": "payload_statement",
+      "find": "return f(5);",
+      "replace": "return fn_1(5);",
+      "why": "取り出した関数の代わりに、決まった関数を呼び出す"
+    },
+    {
+      "name": "union-variant-confused",
+      "kind": "source",
+      "case": "payload_union",
+      "find": "b = 8;",
+      "replace": "b = fn_1;",
+      "why": "ユニオンの変数へ、整数の代わりに関数を代入する"
+    },
+    {
+      "name": "loop-variable-is-alias",
+      "kind": "source",
+      "case": "each_alias",
+      "find": "        f = fn_4;",
+      "replace": "        fs[0] = fn_4;",
+      "why": "`for-in` の変数の代わりに、元の配列の要素へ代入する"
+    },
+    {
+      "name": "array-shared",
+      "kind": "source",
+      "case": "copied_array",
+      "find": "b[1] = fn_4;",
+      "replace": "a[1] = fn_4;",
+      "why": "複製した配列の代わりに、元の配列へ代入する"
+    },
+    {
+      "name": "variable-ignored",
+      "kind": "source",
+      "case": "same_name_read",
+      "find": "int*(int) g = step;",
+      "replace": "int*(int) g = fn_1;",
+      "why": "変数の値の代わりに、別の関数を使う"
+    },
+    {
+      "name": "bound-before-call",
+      "kind": "source",
+      "case": "reject_element",
+      "find": "int a = fs[1](5);",
+      "replace": "int*(int) f = fs[1];\n    int a = f(5);",
+      "why": "拒否されるはずの式を、変数へ束ねてから呼び出す、正しい式に変える"
+    },
+    {
+      "name": "printer-not-replaced",
+      "kind": "source",
+      "case": "example_void",
+      "find": "printer = print_lower;",
+      "replace": "printer = print_upper;",
+      "why": "2回目の代入の関数を変える"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+// インターフェース値のフィールドを持つ構造体へのOrdのderiveは診断で拒否される（合成本体の<がインターフェース値の順序比較になるため）
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+struct W with Ord {
+    I v;
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 2};
+    I a = s1;
+    I b = s2;
+    W w1 = W{v: a};
+    W w2 = W{v: b};
+    println("{w1 < w2}");
+    return 0;
+}

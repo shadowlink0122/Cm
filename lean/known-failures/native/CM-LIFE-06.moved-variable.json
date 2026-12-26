@@ -1,0 +1,12 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "rebind_array", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_block", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_enum", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_loop", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_order", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_owner", "opt": [0, 3], "issue": 1209 },
+    { "case": "rebind_param", "opt": [0, 3], "issue": 1209 }
+  ]
+}

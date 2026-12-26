@@ -1,0 +1,101 @@
+{
+  "item": "CM-CALL-05",
+  "mutants": [
+    {
+      "name": "captured-when-created",
+      "kind": "source",
+      "case": "capture_long_local",
+      "find": "v = w;",
+      "replace": "long unused = w;",
+      "why": "呼び出した時点の値でなく、ラムダを作った時点の値が使われる"
+    },
+    {
+      "name": "captured-global-kept",
+      "kind": "source",
+      "case": "capture_int_global",
+      "find": "g_int = w;",
+      "replace": "int unused = w;",
+      "why": "グローバル変数の書き換えが、次の呼び出しに届かない"
+    },
+    {
+      "name": "captures-swapped",
+      "kind": "source",
+      "case": "rule_order",
+      "find": "((n3 * 10000) + (a * 1000))",
+      "replace": "((a * 10000) + (n3 * 1000))",
+      "why": "2つのキャプチャの値が、入れ替わって届く"
+    },
+    {
+      "name": "arguments-swapped",
+      "kind": "source",
+      "case": "rule_order",
+      "find": "f(7, 8)",
+      "replace": "f(8, 7)",
+      "why": "ラムダの2つの実引数が、入れ替わって届く"
+    },
+    {
+      "name": "captured-value-truncated",
+      "kind": "source",
+      "case": "capture_long_local",
+      "find": "return v;",
+      "replace": "return (v as int) as long;",
+      "why": "8バイトのキャプチャの値が、4バイトに切り詰められる"
+    },
+    {
+      "name": "argument-truncated",
+      "kind": "source",
+      "case": "arg_ulong",
+      "find": "return v;",
+      "replace": "return (v as uint) as ulong;",
+      "why": "8バイトの仮引数の値が、4バイトに切り詰められる"
+    },
+    {
+      "name": "nested-capture-lost",
+      "kind": "source",
+      "case": "nested_int",
+      "find": "return v;",
+      "replace": "return 0;",
+      "why": "内側のラムダだけが使う変数の値が、届かない"
+    },
+    {
+      "name": "pointer-write-lost",
+      "kind": "source",
+      "case": "rule_pointer_write",
+      "find": "*p = (((*p) * 10) + x);",
+      "replace": "int lost = (((*p) * 10) + x);",
+      "why": "ポインタ越しの書き込みが、元の変数に届かない"
+    },
+    {
+      "name": "method-changes-original",
+      "kind": "source",
+      "case": "copy_method_struct",
+      "find": "println(\"{f(4)}\");",
+      "replace": "p.x = 7; println(\"{f(4)}\");",
+      "why": "メソッドによる複製の書き換えが、元の変数に届く"
+    },
+    {
+      "name": "assignment-accepted",
+      "kind": "source",
+      "case": "reject_rule_assign",
+      "find": "a = 42;",
+      "replace": "int own = 42;",
+      "why": "キャプチャした変数への代入が、1つだけ見逃される"
+    },
+    {
+      "name": "return-accepted",
+      "kind": "source",
+      "case": "reject_return_direct",
+      "find": "return x + n;",
+      "replace": "return x + 1;",
+      "why": "関数から返したキャプチャ付きクロージャが、受理される"
+    },
+    {
+      "name": "pass-accepted",
+      "kind": "source",
+      "case": "reject_pass_functions",
+      "find": "fn_pass_address(&f, 1)",
+      "replace": "1",
+      "why": "アドレスの形で渡したキャプチャ付きクロージャが、受理される"
+    }
+  ]
+}

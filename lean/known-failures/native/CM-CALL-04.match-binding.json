@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "payload_arm_call", "opt": [0, 3], "issue": 409},
+    {"case": "payload_guard_call", "opt": [0, 3], "issue": 409}
+  ]
+}

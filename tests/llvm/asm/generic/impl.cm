@@ -1,0 +1,143 @@
+// ジェネリック構造体の impl の中の __asm__ が単相化の後も実行されることを確かめる回帰テスト
+// 単相化で特殊化したメソッドの asm 文が Nop に置き換わり、r が初期値のまま返っていた
+// メソッド、フィールドの値をオペランドにするメソッド、インターフェースの実装、ジェネリックなインターフェースの実装、演算子、コンストラクタとデストラクタを扱う
+
+import std::io::println;
+
+struct Box<T> {
+    T v;
+}
+
+impl<T> Box<T> {
+    // 型引数を使わない asm（r に 43 を書き込む）
+    ulong method() {
+        ulong r = 0;
+        #ifdef __x86_64__
+            __asm__("movq $$43, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #43");
+        #end
+        return r;
+    }
+
+    // 型パラメータ T のフィールドの値をオペランドにして2倍にする
+    T doubled() {
+        T v = self.v;
+        #ifdef __x86_64__
+            __asm__("add ${+r:v}, ${+r:v}");
+        #else
+            __asm__("add ${+r:v}, ${+r:v}, ${+r:v}");
+        #end
+        return v;
+    }
+}
+
+interface Answer {
+    ulong answer();
+}
+
+// ジェネリック構造体へのインターフェースの実装
+impl<T> Box<T> for Answer {
+    ulong answer() {
+        ulong r = 0;
+        #ifdef __x86_64__
+            __asm__("movq $$44, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #44");
+        #end
+        return r;
+    }
+}
+
+struct Cell<T> {
+    T item;
+}
+
+interface Holder<T> {
+    T get();
+}
+
+// ジェネリックなインターフェースの実装（T のフィールドの値を2倍にして返す）
+impl<T> Cell<T> for Holder<T> {
+    T get() {
+        T v = self.item;
+        #ifdef __x86_64__
+            __asm__("add ${+r:v}, ${+r:v}");
+        #else
+            __asm__("add ${+r:v}, ${+r:v}, ${+r:v}");
+        #end
+        return v;
+    }
+}
+
+struct Vec2<T> {
+    T x;
+    T y;
+}
+
+// ジェネリック構造体の演算子（asm が書き込んだ値で結果が決まる）
+impl Vec2<T> for Eq {
+    operator bool ==(Vec2<T> other) {
+        ulong r = 0;
+        #ifdef __x86_64__
+            __asm__("movq $$1, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #1");
+        #end
+        return r == 1;
+    }
+}
+
+struct Counter<T> {
+    T tag;
+    ulong n;
+}
+
+// ジェネリック構造体のコンストラクタとデストラクタ
+impl<T> Counter<T> {
+    self() {
+        ulong r = 0;
+        #ifdef __x86_64__
+            __asm__("movq $$5, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #5");
+        #end
+        self.n = r;
+    }
+
+    ~self() {
+        ulong r = 0;
+        #ifdef __x86_64__
+            __asm__("movq $$6, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, #6");
+        #end
+        println("dtor: {r}");
+    }
+}
+
+void use_counter() {
+    Counter<int> c;
+    println("ctor: {c.n}");
+}
+
+int main() {
+    Box<int> b = Box<int>{v: 21};
+    const ulong m = b.method();
+    const int d = b.doubled();
+    println("method: {m} doubled={d}");
+
+    const ulong a = b.answer();
+    println("interface: {a}");
+
+    Cell<long> cl = Cell<long>{item: 3000000000};
+    const long h = cl.get();
+    println("generic interface: {h}");
+
+    Vec2<int> va = Vec2<int>{x: 1, y: 2};
+    Vec2<int> vb = Vec2<int>{x: 3, y: 4};
+    println("operator: {va == vb}");
+
+    use_counter();
+    return 0;
+}

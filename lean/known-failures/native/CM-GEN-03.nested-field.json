@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "spot_both", "opt": [0, 3], "issue": 745 },
+    { "case": "spot_cells", "opt": [0], "issue": 745 }
+  ]
+}

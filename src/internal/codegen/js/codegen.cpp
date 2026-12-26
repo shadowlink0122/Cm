@@ -51,6 +51,8 @@ void JSCodeGen::compile(const mir::MirProgram& program) {
     // typedefマップ（ユニオンtypedef名→実体の解決用。変種が引けない名前のままではタグ計算が失敗する）
     typedef_map_ = program.typedef_defs;
 
+    enum_defs_ = &program.enums;
+
     // インターフェース名を収集
     for (const auto& iface : program.interfaces) {
         if (iface) {
@@ -109,8 +111,22 @@ void JSCodeGen::compile(const mir::MirProgram& program) {
     // 生成コードから必要なランタイムヘルパーを抽出
     used_runtime_helpers_ = collectUsedRuntimeHelpers(emitter_.getCode());
     bool needs_web_runtime = emitter_.getCode().find("cm.web.") != std::string::npos;
+    // 構造体コピーの型駆動ヘルパー: 本文が参照する__cm_copy_*を閉包生成し、ヘルパー本体が呼ぶランタイム（フォールバックの__cm_clone・インターフェース値の__cm_iface_copy）を依存に含める
+    const std::string struct_copy_helpers = buildStructCopyHelpers();
+    for (const char* runtime_helper : {"__cm_clone", "__cm_iface_copy"}) {
+        if (struct_copy_helpers.find(std::string(runtime_helper) + "(") != std::string::npos) {
+            used_runtime_helpers_.insert(runtime_helper);
+        }
+    }
     expandRuntimeHelperDependencies(used_runtime_helpers_);
     emitRuntime(emitter_, used_runtime_helpers_);
+    if (!struct_copy_helpers.empty()) {
+        std::istringstream helper_lines(struct_copy_helpers);
+        for (std::string line; std::getline(helper_lines, line);) {
+            emitter_.emitLine(line);
+        }
+        emitter_.emitLine();
+    }
     if (needs_web_runtime) {
         emitWebRuntime(emitter_);
     }
@@ -327,15 +343,17 @@ void JSCodeGen::emitVTables(const mir::MirProgram& program) {
         emitter_.emitLine("const " + vtableName + " = {");
         emitter_.increaseIndent();
 
-        for (size_t i = 0; i < vtable->entries.size(); ++i) {
-            const auto& entry = vtable->entries[i];
-            std::string line = sanitizeIdentifier(entry.method_name) + ": " +
-                               sanitizeIdentifier(entry.impl_function_name);
-            if (i < vtable->entries.size() - 1) {
-                line += ",";
-            }
-            emitter_.emitLine(line);
+        for (const auto& entry : vtable->entries) {
+            emitter_.emitLine(sanitizeIdentifier(entry.method_name) + ": " +
+                              sanitizeIdentifier(entry.impl_function_name) + ",");
         }
+        // 末尾は破棄スロット: インターフェース値が所有するboxを破棄するときに呼ぶ具象型のdtor（無ければ何もしない）
+        const std::string dtorName = vtable->type_name + "__dtor";
+        std::string dropImpl = options_.emitTypeScript ? "(_self: unknown) => {}" : "(_self) => {}";
+        if (function_map_.count(dtorName) > 0) {
+            dropImpl = sanitizeIdentifier(dtorName);
+        }
+        emitter_.emitLine(sanitizeIdentifier(mir::kInterfaceBoxDropMethod) + ": " + dropImpl);
 
         emitter_.decreaseIndent();
         emitter_.emitLine("};");

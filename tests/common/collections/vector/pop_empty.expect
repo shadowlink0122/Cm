@@ -1,0 +1,12 @@
+fresh pop=0 len=0 empty=true
+a=10 b=0 c=0 len=0
+after push len=1 empty=false v0=42
+len=2 v0=42 v1=77
+string=[] double=0 bool=false len=0 0 0
+popped id=1
+dtor id=1
+empty pop id=0 len=0
+dtor id=0
+scope end len=1
+dtor id=2
+end

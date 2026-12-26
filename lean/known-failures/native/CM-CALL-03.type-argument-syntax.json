@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "generic_slice_argument", "opt": [0, 3], "issue": 773 }
+  ]
+}

@@ -32,7 +32,27 @@ flag.store(false);
 | `AtomicInt::new(v)` / `AtomicLong::new(v)` / `AtomicBool::new(v)` | 生成 |
 | `.load()` / `.store(v)` | 読み取り・書き込み |
 | `.fetch_add(v)` / `.fetch_sub(v)` | 加減算（旧値を返す。Int/Longのみ） |
-| `.compare_exchange(expected, desired)` | CAS（Int/Longのみ） |
+| `.compare_exchange(&expected, desired)` | CAS（Int/Longのみ。`expected` は変数のアドレスで渡す） |
+
+`compare_exchange` の第1引数は期待値を入れた変数へのポインタで、`AtomicInt` では `int*`、`AtomicLong` では `long*` です。
+
+```cm
+import native::sync::AtomicLong;
+
+AtomicLong a = AtomicLong::new(100);
+
+long expected = 100;
+bool ok = a.compare_exchange(&expected, 200);     // 一致: 200へ交換
+println("{ok} {a.load()}");                       // true 200
+
+long stale = 999;
+bool ng = a.compare_exchange(&stale, 300);        // 不一致: 交換しない
+println("{ng} {a.load()} {stale}");               // false 200 200（staleへ現在値が書き戻される）
+```
+
+- 現在値が `expected` と一致すれば、`desired` へ交換して `true` を返します。
+- 一致しなければ交換せずに `false` を返し、`expected` の変数へ現在値を書き戻します。
+- `a.compare_exchange(expected, 200)` のように値を直接渡すと、型の不一致でコンパイルエラーになります。
 
 ## 基本的な使い方
 

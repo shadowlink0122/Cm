@@ -10,6 +10,7 @@
 #include "internal/mir/lowering/mono/utils.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -22,6 +23,67 @@
 #include <vector>
 
 namespace cm::mir {
+
+// 特殊化で値型が確定したジェネリック関数の本体のインターフェースへのCastをiface_upcastへ置き換える（宣言はmonomorphization.hpp）
+void Monomorphization::promote_iface_upcast_cast(
+    MirRvalue::CastData& cast_data, const MirFunction& func,
+    const std::unordered_map<std::string, hir::TypePtr>& type_subst) const {
+    if (cast_data.check_only || !cast_data.target_type || !cast_data.operand) {
+        return;
+    }
+    // 具象型名が確定済みのupcast（型パラメータを含まない値・ポインタ）はそのまま使う
+    if (!cast_data.iface_concrete.empty() && type_subst.count(cast_data.iface_concrete) == 0) {
+        return;
+    }
+    if (cast_data.operand->kind != MirOperand::Copy &&
+        cast_data.operand->kind != MirOperand::Move) {
+        return;
+    }
+    const auto* place = std::get_if<MirPlace>(&cast_data.operand->data);
+    if (!place) {
+        return;
+    }
+    hir::TypePtr src;
+    if (!place->projections.empty()) {
+        src = place->projections.back().result_type;
+    } else if (place->local < func.locals.size()) {
+        src = func.locals[place->local].type;
+    }
+    if (!src) {
+        return;
+    }
+    auto is_iface = [this](const hir::TypePtr& t) {
+        return t && t->kind == hir::TypeKind::Struct && is_interface_type(t->name);
+    };
+    auto is_concrete_struct = [this](const hir::TypePtr& t) {
+        return t && t->kind == hir::TypeKind::Struct && !t->name.empty() &&
+               !is_interface_type(t->name);
+    };
+    const hir::TypePtr& tgt = cast_data.target_type;
+    // 具象構造体値 → インターフェース値（ペイロードをboxして包む）
+    if (is_iface(tgt) && is_concrete_struct(src)) {
+        cast_data.iface_concrete = src->name;
+        cast_data.iface_from_pointer = false;
+        cast_data.iface_boxed = true;
+        return;
+    }
+    // 具象構造体ポインタ → インターフェースポインタ（boxせず既存ストレージを指す）
+    if (tgt->kind == hir::TypeKind::Pointer && is_iface(tgt->element_type) &&
+        src->kind == hir::TypeKind::Pointer && is_concrete_struct(src->element_type)) {
+        cast_data.iface_concrete = src->element_type->name;
+        cast_data.iface_from_pointer = true;
+        cast_data.iface_boxed = false;
+        cast_data.iface_static = false;
+        return;
+    }
+    // 型パラメータが具象構造体以外（インターフェース自身等）に確定した場合は、型パラメータ名のままvtableを引かないよう恒等の生Castへ戻す
+    if (!cast_data.iface_concrete.empty()) {
+        cast_data.iface_concrete.clear();
+        cast_data.iface_from_pointer = false;
+        cast_data.iface_boxed = false;
+        cast_data.iface_static = false;
+    }
+}
 
 // ジェネリック関数の特殊化を生成
 
@@ -55,9 +117,6 @@ void Monomorphization::generate_generic_specializations(
 
         // 型置換マップを作成（パラメータ名→型引数ツリー。名前からの型復元は行わない）
         std::unordered_map<std::string, hir::TypePtr> type_subst;
-        // 型名置換マップ（クローン本体内のマングル済み呼び出し名の書き換え用。
-        // arg_symbol_keyのフラット規約でエンコードし、次パスのスキャンが同じ規約で復元する）
-        std::unordered_map<std::string, std::string> type_name_subst;
 
         // 型パラメータ名の取得: 総称関数はgeneric_params、implメソッドは総称シンボル名の<...>部
         std::vector<std::string> param_names;
@@ -77,7 +136,6 @@ void Monomorphization::generate_generic_specializations(
         }
         for (size_t i = 0; i < param_names.size() && i < type_args.size(); ++i) {
             type_subst[param_names[i]] = type_args[i];
-            type_name_subst[param_names[i]] = arg_symbol_key(type_args[i]);
             debug_msg("MONO", "Type substitution: " + param_names[i] + " -> " +
                                   get_type_name(type_args[i]));
         }
@@ -189,10 +247,13 @@ void Monomorphization::generate_generic_specializations(
                 }
             }
 
-            // 終端命令をコピー（型置換を適用してメソッド呼び出しを書き換え）
+            // 終端命令をコピーし、呼び出し名に埋め込まれた型パラメータを型ツリーで置換して特殊化シンボル名へ書き換える
+            // 次パスのスキャンは書き換え後の名前から同じ規約で型引数を復元する
             if (block->terminator) {
                 new_block->terminator =
-                    clone_terminator_with_subst(block->terminator, type_name_subst);
+                    clone_terminator_with_subst(block->terminator, [&](const std::string& callee) {
+                        return substitute_callee_type_params(callee, type_subst);
+                    });
             }
 
             specialized->basic_blocks.push_back(std::move(new_block));
@@ -359,6 +420,7 @@ void Monomorphization::generate_generic_specializations(
                                 cast_data.target_type = substitute_type_in_type(
                                     cast_data.target_type, type_subst, this);
                             }
+                            promote_iface_upcast_cast(cast_data, *specialized, type_subst);
                             break;
                         }
                         case MirRvalue::Aggregate: {
@@ -396,6 +458,28 @@ void Monomorphization::generate_generic_specializations(
             }
         }
 
+        // 暗黙return（return漏れ経路）のゼロ値を補う。総称の戻り型（T）はlowering時にゼロ値を決められず未代入のため、具体化した戻り型がスカラ・文字列なら非総称関数と同一の型付きゼロ定数を暗黙returnのブロック末尾へ格納する。
+        // 未代入のままだとLLVM系は未初期化の戻り値スロットを返し、native -O0ではstring戻りがクラッシュする
+        // ゼロ値は初期化子なしのTのローカルと同じ規則で選び、型引数のtypedef別名は実体の型へ、値enumはintへ解決する
+        specialized->falloff_block = original_mir->falloff_block;
+        if (specialized->falloff_block && specialized->return_local < specialized->locals.size()) {
+            LoweringContext zero_ctx(specialized.get());
+            zero_ctx.typedef_defs = typedef_defs_;
+            zero_ctx.mir_enums = mir_enums_;
+            auto zero = zero_ctx.zero_constant_for_specialized(
+                specialized->locals[specialized->return_local].type);
+            if (zero) {
+                for (auto& block : specialized->basic_blocks) {
+                    if (block && block->id == *specialized->falloff_block) {
+                        block->statements.push_back(MirStatement::assign(
+                            MirPlace{specialized->return_local},
+                            MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+                        break;
+                    }
+                }
+            }
+        }
+
         // cm_slice_new の要素サイズ定数を置換後の宛先スライス型から再計算する。
         // ジェネリック関数のMIRは要素サイズを未解決のK（blob幅の既定値）で定数化しており、
         // 特殊化後もヘッダelem_sizeが誤ったままだと呼び出し側の静的ストライドと食い違い、
@@ -413,10 +497,13 @@ void Monomorphization::generate_generic_specializations(
             const std::string& slice_fn = std::get<std::string>(call_data.func->data);
             const bool is_slice_new = slice_fn == "cm_slice_new";
             const bool is_array_to_slice = slice_fn == "cm_array_to_slice";
-            if (!is_slice_new && !is_array_to_slice)
+            // 要素ポインタ取得の第3引数は範囲外・NULLスライス時の代替領域サイズで、宛先は要素型へのポインタ
+            const bool is_elem_ptr = slice_fn == "cm_slice_elem_ptr_for_load" ||
+                                     slice_fn == "cm_slice_elem_ptr_for_store";
+            if (!is_slice_new && !is_array_to_slice && !is_elem_ptr)
                 continue;
             // elem_size引数の位置: cm_slice_new(elem_size, cap)は第1引数、
-            // cm_array_to_slice(ptr, len, elem_size)は第3引数
+            // cm_array_to_slice(ptr, len, elem_size)とcm_slice_elem_ptr_for_*(slice, index, elem_size)は第3引数
             const size_t size_arg_idx = is_slice_new ? 0 : 2;
             if (call_data.args.size() <= size_arg_idx || !call_data.destination)
                 continue;
@@ -431,12 +518,29 @@ void Monomorphization::generate_generic_specializations(
             } else if (call_data.destination->local < specialized->locals.size()) {
                 dest_type = specialized->locals[call_data.destination->local].type;
             }
-            if (!dest_type || dest_type->kind != hir::TypeKind::Array ||
-                dest_type->array_size.has_value() || !dest_type->element_type)
+            hir::TypePtr elem_type = nullptr;
+            if (is_elem_ptr) {
+                if (dest_type && dest_type->kind == hir::TypeKind::Pointer)
+                    elem_type = dest_type->element_type;
+            } else if (dest_type && dest_type->kind == hir::TypeKind::Array &&
+                       !dest_type->array_size.has_value()) {
+                elem_type = dest_type->element_type;
+            }
+            if (!elem_type)
                 continue;
-            const int64_t stride = layout::slice_elem_stride_of(
-                dest_type->element_type,
-                [this](const hir::TypePtr& t) { return calculate_specialized_type_size(t); });
+            int64_t stride = layout::slice_elem_stride_of(elem_type, [this](const hir::TypePtr& t) {
+                return calculate_specialized_type_size(t);
+            });
+            if (is_elem_ptr) {
+                // 代替領域サイズは大きい側が常に安全なため、lowering時の定数を下回る再計算値では上書きしない
+                const auto& old_arg = call_data.args[size_arg_idx];
+                if (old_arg && old_arg->kind == MirOperand::Constant) {
+                    const auto& old_const = std::get<MirConstant>(old_arg->data);
+                    if (const auto* old_size = std::get_if<int64_t>(&old_const.value)) {
+                        stride = std::max(stride, *old_size);
+                    }
+                }
+            }
             MirConstant stride_const;
             stride_const.value = stride;
             stride_const.type = hir::make_long();
@@ -532,9 +636,29 @@ void Monomorphization::generate_generic_specializations(
             }
         }
 
-        // ========== デストラクタループ挿入（Vector<T>等の要素デストラクタ呼び出し） ==========
-        // 関数名が__dtorで終わり、type_argsが存在し、要素型にデストラクタがある場合
-        if (specialized_name.find("__dtor") != std::string::npos && !type_args.empty()) {
+        // ========== デストラクタループ挿入（Vectorレイアウトの要素デストラクタ呼び出し） ==========
+        // 要素dtorループは「先頭フィールド data: T* / 第2フィールド size: int」のVector実レイアウトを持つ総称構造体のdtorに限って本体の前に挿入する
+        // この形状以外へ挿入すると、1フィールド構造体では存在しないフィールドへの不正GEPでLLVM検証が失敗する
+        // 2フィールド以上の構造体ではフィールド値をサイズ/データポインタと誤読したdtor呼び出しでSIGSEGV・メモリ破壊になる
+        const bool is_vector_layout_dtor = [&]() {
+            if (specialized_name.find("__dtor") == std::string::npos || type_args.empty())
+                return false;
+            if (!hir_struct_defs || angle_pos == std::string::npos)
+                return false;
+            auto sit = hir_struct_defs->find(func_name.substr(0, angle_pos));
+            if (sit == hir_struct_defs->end() || !sit->second)
+                return false;
+            const hir::HirStruct& self_def = *sit->second;
+            if (self_def.generic_params.empty() || self_def.fields.size() < 2)
+                return false;
+            const auto& data_f = self_def.fields[0];
+            const auto& size_f = self_def.fields[1];
+            return data_f.name == "data" && data_f.type &&
+                   data_f.type->kind == hir::TypeKind::Pointer && data_f.type->element_type &&
+                   data_f.type->element_type->name == self_def.generic_params[0].name &&
+                   size_f.name == "size" && size_f.type && size_f.type->kind == hir::TypeKind::Int;
+        }();
+        if (is_vector_layout_dtor) {
             // 要素型のデストラクタ名を型引数ツリーのシンボルキーから構築する
             // 要素の構造体正準キー（$）を関数名ドメイン（base__argkey）へ変換してdtor名を組む
             std::string element_type = arg_symbol_key(type_args[0]);
@@ -737,68 +861,12 @@ void Monomorphization::generate_generic_specializations(
 
         // 特殊化後の正準化: 総称本体の生Eq/Neはローワ時に型がT（未確定）でHIRの脱糖対象外のため、
         // 型確定後のここでユニオン=タグ+ペイロード比較・動的スライス=内容比較（cm_slice_equal）へ書き換える。
-        // 放置すると生MIR Eqがcodegenでタグのみ比較/strcmp扱いになり、無言の誤値・境界外アクセスになる
+        // 放置すると生MIR Eqがcodegenでタグのみ比較/strcmp扱いになり、無言の誤値・境界外アクセスになる。
+        // 同様にジェネリック関数の本体のT op リテラルの比較（x < 0等）は型検査が昇格Castを挿入できないため、浮動小数と整数の混在が確定した特殊化で整数側を昇格する
+        // 初期化子なしで宣言したTのローカルへのゼロ値マーカーも、ここで置換後の型の型別ゼロ値へ確定させる
         canonicalize_specialized_function(*specialized);
         program.functions.push_back(std::move(specialized));
-
-        // 呼び出し箇所を書き換え
-        for (const auto& [caller_name, block_idx] : req.call_sites) {
-            for (auto& func : program.functions) {
-                if (func && func->name == caller_name) {
-                    if (block_idx < func->basic_blocks.size()) {
-                        auto& block = func->basic_blocks[block_idx];
-                        if (block && block->terminator &&
-                            block->terminator->kind == MirTerminator::Call) {
-                            auto& call_data =
-                                std::get<MirTerminator::CallData>(block->terminator->data);
-                            // 関数名を取得して比較
-                            if (call_data.func && call_data.func->kind == MirOperand::FunctionRef) {
-                                auto& current_func_name =
-                                    std::get<std::string>(call_data.func->data);
-                                if (current_func_name == func_name) {
-                                    // 関数名を特殊化された名前に変更
-                                    call_data.func = MirOperand::function_ref(specialized_name);
-                                    // 呼び出し結果ローカルの未置換ジェネリック型（T・T[]）を具体型へ差し替える（N2）。
-                                    // 残ったままだと後続利用の型解決がptrtointへフォールバックし、値でなくアドレスが流れる
-                                    if (call_data.destination && hir_func) {
-                                        LocalId dl = call_data.destination->local;
-                                        if (dl < func->locals.size() && func->locals[dl].type) {
-                                            auto& dtype = func->locals[dl].type;
-                                            const auto& gps = hir_func->generic_params;
-                                            bool patched = false;
-                                            for (size_t gi = 0;
-                                                 gi < gps.size() && gi < type_args.size(); ++gi) {
-                                                if (dtype->name == gps[gi].name) {
-                                                    func->locals[dl].type = type_args[gi];
-                                                    patched = true;
-                                                    break;
-                                                }
-                                                if (dtype->kind == hir::TypeKind::Array &&
-                                                    dtype->element_type &&
-                                                    dtype->element_type->name == gps[gi].name) {
-                                                    auto nt = std::make_shared<hir::Type>(*dtype);
-                                                    nt->element_type = type_args[gi];
-                                                    func->locals[dl].type = nt;
-                                                    patched = true;
-                                                    break;
-                                                }
-                                            }
-                                            // println/print系のディスパッチは単相化前のT型（int既定）で
-                                            // 焼き付いているため、パッチしたローカルを引数に取る出力呼び出しを
-                                            // 具体型に合わせて選び直す
-                                            if (patched) {
-                                                fixup_println_dispatch(func.get(), dl);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-        }
+        // 呼び出しサイトの書き換えは生成済みの特殊化への要求と合わせてrewrite_generic_callsが一括で行う
     }
 }
 

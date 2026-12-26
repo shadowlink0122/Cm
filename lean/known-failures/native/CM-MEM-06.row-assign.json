@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "assign_ss_long", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_ss_string", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_ss_mixed", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_field", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_returned", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_row_to_row", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_deep_row", "opt": [0, 3], "issue": 748 },
+    { "case": "assign_deep_plane", "opt": [0, 3], "issue": 748 }
+  ]
+}

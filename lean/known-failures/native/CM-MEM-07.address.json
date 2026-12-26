@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    {"case": "address_ref", "opt": [0, 3], "issue": 1148},
+    {"case": "address_row", "opt": [0, 3], "issue": 1148}
+  ]
+}

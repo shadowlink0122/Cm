@@ -1,0 +1,38 @@
+// 回帰: fnptr引数の戻り値型位置にのみ現れる型パラメータUの推論（旧: 既定intで偽単相化されdouble/longはゴミ値・stringはSIGSEGVだった）
+import std::io::println;
+
+<T, U> U[] mapv(T[] xs, U*(T) f) {
+    U[] out = [];
+    for (int i = 0; i < xs.len(); i++) {
+        out.push(f(xs[i]));
+    }
+    return out;
+}
+
+double half(int x) {
+    return x * 0.5;
+}
+
+int main() {
+    int[] xs = [1, 2, 3];
+
+    // ラムダの戻り値型double/long/stringからUを推論する
+    double[] ds = mapv(xs, (int x) => x * 0.5);
+    println("{ds[0]} {ds[1]} {ds[2]}");
+
+    long[] ls = mapv(xs, (int x) => (x as long) * 1000000000000);
+    println("{ls[0]} {ls[1]} {ls[2]}");
+
+    string[] ss = mapv(xs, (int x) => "fixed");
+    println("{ss[0]} {ss[1]} {ss[2]}");
+
+    // 名前付き関数のシグネチャからも推論する
+    double[] ns = mapv(xs, half);
+    println("{ns[0]} {ns[1]} {ns[2]}");
+
+    // 明示型引数は推論結果に上書きされず維持される
+    double[] es = mapv<int, double>(xs, (int x) => x * 2.5);
+    println("{es[0]} {es[1]} {es[2]}");
+
+    return 0;
+}

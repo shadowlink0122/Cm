@@ -1,0 +1,16 @@
+// ペイロード付きバリアントを覆うアームにガードが付いていると、ガードが偽の値を取りこぼすため網羅的でない
+import std::io::println;
+
+enum Shape {
+    Circle(int),
+    Dot,
+}
+
+int main() {
+    Shape s = Shape::Circle(3);
+    match (s) {
+        Shape::Circle(r) if r > 10 => { println("big circle {r}"); }
+        Shape::Dot => { println("dot"); }
+    }
+    return 0;
+}

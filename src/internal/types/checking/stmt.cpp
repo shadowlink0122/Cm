@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace cm {
 
@@ -239,7 +240,14 @@ void TypeChecker::check_statement(ast::Stmt& stmt) {
         }
     } else if (auto* defer_stmt = stmt.as<ast::DeferStmt>()) {
         if (defer_stmt->body) {
+            // defer本体はこのブロックの退出時に実行されるため、本体が参照する変数を記録して登録後のmoveと突き合わせる（記録はdefer登録後に有効になる）
+            deferred_use_frames_.push_back({scopes_.current().level(), {}});
             check_statement(*defer_stmt->body);
+            auto uses = std::move(deferred_use_frames_.back().uses);
+            deferred_use_frames_.pop_back();
+            for (const auto& [name, decl_level] : uses) {
+                scopes_.current().add_deferred_use(name, decl_level);
+            }
         }
     } else if (auto* must_block = stmt.as<ast::MustBlockStmt>()) {
         scopes_.push();
@@ -295,9 +303,94 @@ void TypeChecker::warn_addr_of_const_into_mutable_ptr(const ast::TypePtr& dest_t
     }
 }
 
+bool TypeChecker::diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id,
+                                         bool warn_global_shadow) {
+    // 以前の宣言の位置が分かるときは注記で示す（位置を持たないmatchの束縛等は示さない）
+    auto report = [&](const Symbol& previous, i18n::MsgId id) {
+        error(span, i18n::msgf(id, name));
+        if (!previous.decl_span.is_empty()) {
+            note(previous.decl_span, i18n::msgf(i18n::MsgId::TcPreviousDeclarationHere, name));
+        }
+        return true;
+    };
+    // 同じスコープでの再宣言
+    if (const Symbol* previous = scopes_.current().find_local_variable(name)) {
+        return report(*previous, msg_id);
+    }
+    // グローバルスコープの宣言（グローバル変数）には外側のスコープが無い
+    const Scope* enclosing = scopes_.current().parent();
+    if (!enclosing) {
+        return false;
+    }
+    // 同じ関数の外側のスコープでの宣言（引数、外側のブロックの変数、for文の見出しの変数、matchの束縛。ラムダの中からは外側の関数の変数も含む）
+    // グローバルスコープ（親を持たないスコープ）は対象にしない
+    for (; enclosing->parent(); enclosing = enclosing->parent()) {
+        if (const Symbol* previous = enclosing->find_local_variable(name)) {
+            return report(*previous, i18n::MsgId::TcVariableRedeclaredInEnclosingScope);
+        }
+    }
+    // グローバル変数と同じ名前の宣言は許可するが、その有効範囲でグローバル変数を参照できなくなるため警告する
+    if (!warn_global_shadow) {
+        return false;
+    }
+    if (const Symbol* global = find_shadowed_global_variable(name, span)) {
+        warning(span, i18n::msgf(i18n::MsgId::TcVariableShadowsGlobalVariable, name));
+        if (!global->decl_span.is_empty()) {
+            note(global->decl_span, i18n::msgf(i18n::MsgId::TcGlobalVariableDeclaredHere, name));
+        }
+    }
+    return false;
+}
+
+const Symbol* TypeChecker::find_shadowed_global_variable(const std::string& name, Span span) const {
+    // importしたモジュールのグローバル変数は非修飾名でも登録されるため、別のファイルの宣言はexportされたものだけを対象にする（モジュールの内部のグローバル変数と名前が重なっただけの宣言を警告しない）
+    auto visible = [&](const std::string& global_name) -> const Symbol* {
+        const Symbol* global = scopes_.global().find_local_variable(global_name);
+        if (!global) {
+            return nullptr;
+        }
+        if (declared_in_same_file(global->decl_span, span) ||
+            exported_global_variables_.count(global_name) > 0) {
+            return global;
+        }
+        return nullptr;
+    };
+    // 名前空間の中の非修飾名は内側の名前空間の宣言から順に解決されるため、同じ順で探す
+    for (std::string ns = current_namespace_; !ns.empty();) {
+        if (const Symbol* global = visible(ns + "::" + name)) {
+            return global;
+        }
+        const auto pos = ns.rfind("::");
+        ns = pos == std::string::npos ? std::string() : ns.substr(0, pos);
+    }
+    return visible(name);
+}
+
+bool TypeChecker::declared_in_same_file(Span a, Span b) const {
+    if (!module_ranges_ || module_ranges_->empty()) {
+        return true;
+    }
+    // 位置を含むファイルの範囲を引く（どの範囲にも入らない位置どうしは同じファイルとして扱う）
+    auto range_of = [this](uint32_t offset) -> const cm::ModuleRange* {
+        for (const auto& range : *module_ranges_) {
+            if (offset >= range.start_offset && offset < range.end_offset) {
+                return &range;
+            }
+        }
+        return nullptr;
+    };
+    return range_of(a.start) == range_of(b.start);
+}
+
 void TypeChecker::check_let(ast::LetStmt& let) {
     // エラー表示用に文のSpanを保存
     Span stmt_span = current_span_;
+
+    // 宣言の時点で同じ関数の中に利用者が宣言した同名の変数が見えていれば、再宣言としてエラーにする（auto・const・staticの宣言も同じ）
+    // 本体の直下は、関数・メソッド・ラムダの引数、for文の見出しの宣言、matchのアームの束縛と同じスコープとして扱う（いずれも本体の直下と同じスコープに登録されている）
+    // 入れ子のブロック（{}・while本体・if/elseの本体・switchのcase・must {}・ラムダの本体）から外側の変数と同じ名前を宣言することも再宣言として扱う（for文の見出しの宣言もここを通る）
+    // グローバル変数と同じ名前の宣言はエラーにせず警告にする
+    diagnose_redeclaration(let.name, stmt_span, i18n::MsgId::TcVariableRedeclaredInSameScope);
 
     // ジェネリック型引数の個数を検証する（H15。ローカル変数宣言はis_valid_typeを通らないためここで検査）
     if (let.type) {
@@ -391,6 +484,10 @@ void TypeChecker::check_let(ast::LetStmt& let) {
         } else {
             closure_vars_.erase(let.name);
         }
+        // static変数は呼び出しをまたいで生存し、クロージャがキャプチャするローカル変数より長生きするため束縛を拒否する
+        if (let.is_static && closure_vars_.count(let.name) > 0) {
+            error(stmt_span, i18n::msgf(i18n::MsgId::TcCannotBindCapturingClosureStatic, let.name));
+        }
     }
 
     if (let.has_ctor_call && let.type) {
@@ -402,8 +499,9 @@ void TypeChecker::check_let(ast::LetStmt& let) {
         std::string ctor_name =
             mangle::ctor_name(type_name, !let.ctor_args.empty(), let.ctor_args.size());
 
-        for (auto& arg : let.ctor_args) {
-            infer_type(*arg);
+        for (size_t i = 0; i < let.ctor_args.size(); ++i) {
+            infer_type(*let.ctor_args[i]);
+            reject_capturing_closure_arg(*let.ctor_args[i], i, ast::type_to_string(*let.type));
         }
 
         debug::tc::log(debug::tc::Id::Resolved, "Constructor call: " + ctor_name,
@@ -414,8 +512,8 @@ void TypeChecker::check_let(ast::LetStmt& let) {
     if (let.type && let.type->kind == ast::TypeKind::Inferred) {
         if (init_type) {
             let.type = init_type;
-            scopes_.current().define(let.name, init_type, let.is_const, let.is_static, stmt_span,
-                                     const_int_value);
+            scopes_.current().define_variable(let.name, init_type, stmt_span, let.is_const,
+                                              let.is_static, stmt_span, const_int_value);
             debug::tc::log(debug::tc::Id::TypeInfer,
                            "auto " + let.name + " : " + ast::type_to_string(*init_type),
                            debug::Level::Trace);
@@ -493,12 +591,12 @@ void TypeChecker::check_let(ast::LetStmt& let) {
             check_literal_assignment(resolved_type, let.init.get(), stmt_span);
         }
         let.type = resolved_type;
-        scopes_.current().define(let.name, resolved_type, let.is_const, let.is_static, stmt_span,
-                                 const_int_value);
+        scopes_.current().define_variable(let.name, resolved_type, stmt_span, let.is_const,
+                                          let.is_static, stmt_span, const_int_value);
     } else if (init_type) {
         let.type = init_type;
-        scopes_.current().define(let.name, init_type, let.is_const, let.is_static, stmt_span,
-                                 const_int_value);
+        scopes_.current().define_variable(let.name, init_type, stmt_span, let.is_const,
+                                          let.is_static, stmt_span, const_int_value);
         debug::tc::log(debug::tc::Id::TypeInfer, let.name + " : " + ast::type_to_string(*init_type),
                        debug::Level::Trace);
     } else {
@@ -562,12 +660,26 @@ void TypeChecker::check_let(ast::LetStmt& let) {
 
 void TypeChecker::check_return(ast::ReturnStmt& ret) {
     Span stmt_span = current_span_;
-    if (!current_return_type_)
+    if (!current_return_type_) {
+        // ラムダ文ボディの推論モード: 実行順で最初の値付きreturnが戻り値型を確定する
+        if (lambda_return_inference_ && ret.value) {
+            current_return_type_ = infer_type(*ret.value);
+            // 推論でラムダのcapturesが確定した後に、キャプチャ付きクロージャのreturnを拒否する
+            if (is_capturing_closure_expr(*ret.value)) {
+                error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+            }
+        }
         return;
+    }
 
     if (ret.value) {
         // 戻り値型を期待型として渡す（return {..}; / return [..]; の無名リテラルを許容）
         auto val_type = infer_type_expecting(*ret.value, current_return_type_);
+        // キャプチャ付きクロージャのreturnを拒否する（引数渡し・フィールド格納・slice pushの拒否V5〜V7と同系。
+        // クロージャは値として返すとキャプチャ環境を失い、未定義動作になる）
+        if (is_capturing_closure_expr(*ret.value)) {
+            error(stmt_span, i18n::msg(i18n::MsgId::TcCannotReturnCapturingClosure));
+        }
         if (!types_compatible(current_return_type_, val_type)) {
             // ジェネリクスenum variant型推論: return Option::None のようなケース
             bool is_enum_variant_coercion = false;
@@ -598,26 +710,14 @@ void TypeChecker::check_return(ast::ReturnStmt& ret) {
         // dtor持ち構造体をreturnで値返しする場合もコピー元ローカルのdtorが走るため診断する（return moveを促す）
         check_dtor_copy_policy(val_type, ret.value.get(), stmt_span);
 
-        // ライフタイムチェック: ローカル変数への参照を返すことを禁止
-        // return &x の場合、xがローカル変数ならダングリングポインタになる
-        // ただし、static変数はプログラム全体のライフタイムを持つので許可
-        if (val_type && val_type->kind == ast::TypeKind::Pointer) {
-            if (auto* unary = ret.value->as<ast::UnaryExpr>()) {
-                if (unary->op == ast::UnaryOp::AddrOf) {
-                    if (auto* ident = unary->operand->as<ast::IdentExpr>()) {
-                        // 変数のスコープレベルを確認
-                        int var_level = scopes_.current().get_scope_level(ident->name);
-                        // static変数かどうか確認
-                        auto sym = scopes_.current().lookup(ident->name);
-                        bool is_static = sym && sym->is_static;
-                        // レベル1以上はローカル変数（0=グローバル）、ただしstaticは除外
-                        if (var_level >= 1 && !is_static) {
-                            error(stmt_span,
-                                  i18n::msgf(i18n::MsgId::TcCannotReturnReferenceLocalVariable,
-                                             ident->name));
-                        }
-                    }
-                }
+        // ライフタイムチェック: 関数ローカルの記憶域を指すアドレスを返すことを禁止する（関数のreturn時に破棄されダングリングポインタになる）
+        // &x だけでなく &p.x・&arr[i]・固定長配列のポインタへの暗黙変換も根の変数で判定する
+        // static変数はプログラム全体のライフタイムを持つので許可
+        if (val_type) {
+            if (auto root =
+                    local_address_escape_root(*ret.value, resolve_typedef(current_return_type_))) {
+                error(stmt_span,
+                      i18n::msgf(i18n::MsgId::TcCannotReturnReferenceLocalVariable, *root));
             }
         }
     } else if (current_return_type_->kind != ast::TypeKind::Void) {
@@ -687,20 +787,28 @@ void TypeChecker::check_while(ast::WhileStmt& while_stmt) {
 
     scopes_.push();
     loop_depth_++;
+    // 本体スコープより外で宣言された変数のmoveを次反復use-after-moveとして検出する
+    loop_body_scope_levels_.push_back(scopes_.current().level());
     for (auto& s : while_stmt.body) {
         check_statement(*s);
     }
+    loop_body_scope_levels_.pop_back();
     loop_depth_--;
     scopes_.pop();
 }
 
 void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     Span stmt_span = current_span_;
+
+    // 初期化宣言はforスコープの宣言としてcheck_letが検査し、その時点でfor文の外側のスコープに同名の変数があれば再宣言としてエラーになる
+    // 有効範囲はfor文の中だけなので、ループの後の同名の宣言や、同名の初期化宣言を持つforの連続は許可する（宣言の時点で外側のスコープに同名の変数が無いため）
     scopes_.push();
 
     if (for_stmt.init) {
         check_statement(*for_stmt.init);
     }
+    // 条件・更新・本体は反復実行されるため、forスコープより外で宣言された変数のmoveを検出する（initは1回のみ実行なので対象外）
+    loop_body_scope_levels_.push_back(scopes_.current().level());
     if (for_stmt.condition) {
         auto cond_type = infer_type(*for_stmt.condition);
         if (cond_type && cond_type->kind != ast::TypeKind::Bool) {
@@ -713,17 +821,23 @@ void TypeChecker::check_for(ast::ForStmt& for_stmt) {
     }
 
     loop_depth_++;
+    // 本体の直下はfor文の見出し（初期化宣言）と同じスコープとして扱うため、初期化宣言と同じスコープで検査する（同名の宣言はcheck_letが、入れ子のforの同名の初期化宣言はcheck_forが再宣言として診断する）
     for (auto& s : for_stmt.body) {
         check_statement(*s);
     }
     loop_depth_--;
+    loop_body_scope_levels_.pop_back();
 
     scopes_.pop();
 }
 
 void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
     Span stmt_span = current_span_;
+
     scopes_.push();
+    // ループ変数はforスコープの宣言で、その時点でfor文の外側のスコープに同名の変数があれば再宣言としてエラーにする（有効範囲はfor文の中だけ）
+    diagnose_redeclaration(for_in.var_name, stmt_span,
+                           i18n::MsgId::TcVariableRedeclaredInSameScope);
 
     auto iterable_type = infer_type(*for_in.iterable);
     if (!iterable_type) {
@@ -824,7 +938,7 @@ void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
         // 配列型: 従来のインデックスベース展開
         element_type = iterable_type->element_type;
     } else if (iterable_type->kind == ast::TypeKind::String) {
-        // 文字列: char をバイト単位で反復する（添字 s[i] と同じバイト意味論。局所処理調査「その他」の for-in string 非対応の解消）
+        // 文字列: char（符号なし8bit）で生バイトを1つずつ反復する（byte_len()/byte_at() と同じバイト系。コードポイント列の反復は s.chars() を使う）
         element_type = ast::make_char();
     } else {
         error(stmt_span, i18n::msgf(i18n::MsgId::TcRequiresIterableTypeArray,
@@ -849,14 +963,18 @@ void TypeChecker::check_for_in(ast::ForInStmt& for_in) {
         for_in.var_type = element_type;
     }
 
-    scopes_.current().define(for_in.var_name, for_in.var_type, false);
+    scopes_.current().define_variable(for_in.var_name, for_in.var_type, stmt_span);
     // ループ変数はイテレーションで毎回代入されるため初期化済みとして扱う
     mark_variable_initialized(for_in.var_name);
 
     loop_depth_++;
+    // 本体は反復実行されるため、for-inスコープより外で宣言された変数のmoveを検出する（iterable式は1回のみ評価なので対象外、ループ変数は毎周再束縛されるため対象外）
+    loop_body_scope_levels_.push_back(scopes_.current().level());
+    // 本体の直下はループ変数と同じスコープとして扱うため、ループ変数と同じスコープで検査する（同名の宣言はcheck_letが、入れ子のfor-inの同名のループ変数はcheck_for_inが再宣言として診断する）
     for (auto& s : for_in.body) {
         check_statement(*s);
     }
+    loop_body_scope_levels_.pop_back();
     loop_depth_--;
 
     scopes_.pop();
@@ -871,6 +989,7 @@ void TypeChecker::check_array_literal_elements(ast::ArrayLiteralExpr& lit,
     const bool elem_is_void_ptr = elem_expected && elem_expected->kind == ast::TypeKind::Pointer &&
                                   elem_expected->element_type &&
                                   elem_expected->element_type->kind == ast::TypeKind::Void;
+    bool closure_reported = false;
     for (auto& elem : lit.elements) {
         auto elem_type = infer_type_expecting(*elem, elem_expected);
         // 多次元配列: 要素が配列リテラルで宣言要素型も配列なら内側要素へ再帰検査する（従来は期待型伝播で内側の不一致が無診断になっていた）
@@ -891,6 +1010,12 @@ void TypeChecker::check_array_literal_elements(ast::ArrayLiteralExpr& lit,
         // 配列要素リテラルの縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）
         if (!elem_is_void_ptr && elem_expected && elem && elem_type) {
             check_numeric_conversion_policy(elem_expected, elem_type, elem.get(), elem->span);
+        }
+        // キャプチャ付きクロージャの配列要素格納は環境喪失でゴミ値になるため拒否する（infer_array_literalと同じ規則。診断はリテラルごとに1件）
+        if (!closure_reported && elem && is_capturing_closure_expr(*elem)) {
+            error(elem->span.is_empty() ? current_span_ : elem->span,
+                  i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            closure_reported = true;
         }
     }
 }

@@ -1,0 +1,18 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "given_arr_double2", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_arr_int3", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_arr_rec2", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_arr_text2", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_arr_tiny5", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_func", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_grid", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_ints", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_longs", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_pairs", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_record_ref", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_ref", "opt": [0, 3], "issue": 1262 },
+    { "case": "given_texts", "opt": [0, 3], "issue": 1262 }
+  ]
+}

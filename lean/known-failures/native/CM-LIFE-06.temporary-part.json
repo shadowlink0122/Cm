@@ -1,0 +1,17 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "part_element", "opt": [0, 3], "issue": 1208 },
+    { "case": "part_element_method", "opt": [0, 3], "issue": 1208 },
+    { "case": "part_inner", "opt": [0, 3], "issue": 1208 },
+    { "case": "part_method", "opt": [0, 3], "issue": 1208 },
+    { "case": "part_slice_element", "opt": [0, 3], "issue": 1208 },
+    { "case": "part_slice_length", "opt": [0, 3], "issue": 1208 },
+    { "case": "result_chain", "opt": [0, 3], "issue": 1208 },
+    { "case": "result_drop", "opt": [0, 3], "issue": 1208 },
+    { "case": "result_field", "opt": [0, 3], "issue": 1208 },
+    { "case": "result_receiver", "opt": [0, 3], "issue": 1208 },
+    { "case": "operand_left", "opt": [0, 3], "issue": 1208 },
+    { "case": "operand_right", "opt": [0, 3], "issue": 1208 }
+  ]
+}

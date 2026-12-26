@@ -54,6 +54,11 @@ Testing/
 # Generated output directories
 cm_build_ts/
 target/
+# コンパイルターゲットの名前の表（ソースと単体テスト）は、ビルド出力の target/ と同じ名前なので除外を解除する
+!src/internal/base/target/
+!tests/unit/base/target/
+# Leanの検証の出力先の意味論のソース（大文字と小文字を区別しない環境では target/ に一致する）
+!lean/CmVerify/Target/
 
 # Test output
 *.out
@@ -105,3 +110,8 @@ output_tb.sv
 *.vvp
 obj_dir/
 test_output.log
+
+# Leanの検証の作業ディレクトリ（lake のビルドの結果）
+lean/.lake/
+# 検証項目のモジュールの一覧は scripts/lean/registry.sh がビルドの前に作る
+lean/CmVerify/Items/All.lean

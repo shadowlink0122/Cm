@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-08",
+  "entries": [
+    { "case": "push_int", "opt": [0], "issue": 1060 },
+    { "case": "slice_lit_int", "opt": [0], "issue": 1060 }
+  ]
+}

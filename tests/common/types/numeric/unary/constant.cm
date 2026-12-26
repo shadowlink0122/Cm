@@ -1,0 +1,19 @@
+// const宣言の初期化式に現れる単項マイナス・ビットNOTが型幅の2の補数でラップすることを検証する
+import std::io::println;
+
+const int IMIN = -2147483647 - 1;
+const int NEG_IMIN = -IMIN;
+const uint FIVE = 5;
+const uint NEG_FIVE = -FIVE;
+const uint NOT_FIVE = ~FIVE;
+
+int main() {
+    println("{NEG_IMIN} {NEG_IMIN < 0}");
+    println("{NEG_FIVE} {NOT_FIVE}");
+    const int lmin = -2147483647 - 1;
+    const int lneg = -lmin;
+    const uint lfive = 5;
+    const uint lnegu = -lfive;
+    println("{lneg} {lneg < 0} {lnegu}");
+    return 0;
+}

@@ -124,7 +124,11 @@ int run_check(const cli::Options& opts) {
 
             // 型チェック
             TypeChecker checker;
+            // 重複定義の検査でモジュール展開による同一宣言の再出現を見分けるため、元ソース位置の写像を渡す
+            checker.set_source_origin(code, &preprocess_result.source_map);
             checker.set_sv_platform(front.is_sv);  // SV入力ポート代入検査（R16）
+            // 同名のグローバル変数の宣言が同じファイルにあるかを判定できるよう、ファイルごとの範囲を渡す
+            checker.set_module_ranges(&preprocess_result.module_ranges);
             // check/lintではLint警告（W001等）を有効化する
             checker.set_enable_lint_warnings(true);
             // --strict指定時は宣言の命名規則チェック（L001）を有効化
@@ -143,6 +147,12 @@ int run_check(const cli::Options& opts) {
             config.parse_disable_comments(code);
 
             for (const auto& diag : checker.diagnostics()) {
+                // 注記（再宣言の以前の宣言の位置など、直前の診断の補足）はそのまま表示し、エラー・警告の件数には数えない
+                if (diag.severity == DiagKind::Note) {
+                    emitter.emit(diag, "note");
+                    continue;
+                }
+
                 // ルールIDを抽出 (メッセージ末尾の [W001] や [L100] など)。
                 // 誤爆防止のため「メッセージ末尾」かつ「英字1-3字+数字2-4桁」の形式に限定する（[0:0] や int[3] 等の型表記はルールIDではない）
                 std::string rule_id;
@@ -199,7 +209,10 @@ int run_check(const cli::Options& opts) {
                     count_as_error = (diag.severity == DiagKind::Error);
                 }
 
-                emitter.emit(diag, prefix);
+                // 同じ位置・同じ本文の診断を既に表示していれば、件数にも数えない
+                if (!emitter.emit(diag, prefix)) {
+                    continue;
+                }
                 if (count_as_error) {
                     total_errors++;
                 } else {

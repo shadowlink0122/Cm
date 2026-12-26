@@ -10,6 +10,8 @@ import native.io.error::{IoResult, IoError, IoErrorKind};
 use libc {
     long read(int fd, void* buf, long count);
     long write(int fd, void* buf, long count);
+    // ランタイムの長さ指定コンストラクタ（指定バイト数をヒープ上の長さ付き文字列へコピーしNUL終端する）
+    string cm_string_from_bytes(void* data, long len);
 }
 
 // ============================================================
@@ -95,11 +97,11 @@ impl BufReader {
 
     /// 1行読み取り（改行文字を含まない）
     IoResult<string> read_line() {
-        // 簡易実装：改行まで読み取り
-        utiny[1024] line_buf;
-        int line_pos = 0;
+        // 返す文字列は呼び出し後も有効である必要があり、内部バッファの内容はNUL終端されていないため、行の区間を長さ指定でヒープへコピーして組み立てる
+        string line = "";
+        bool has_part = false;
 
-        while (line_pos < 1023) {
+        while (true) {
             // バッファフィル
             if (self._pos >= self._cap) {
                 const IoResult<int> fill_result = self.fill_buf();
@@ -120,30 +122,48 @@ impl BufReader {
                 }
             }
 
-            // 改行を探す
-            const utiny c = self._buf[self._pos];
-            self._pos = self._pos + 1;
-
-            if (c == '\n' as utiny) {
-                break;
+            // 内部バッファ内で行末（\n または \r）を探す
+            const int start = self._pos;
+            int end = start;
+            while (end < self._cap) {
+                const utiny b = self._buf[end];
+                if (b == '\n' as utiny || b == '\r' as utiny) {
+                    break;
+                }
+                end = end + 1;
             }
+
+            // 行末の手前までをコピーし、内部バッファの再充填をまたぐ長い行は区間を連結する
+            if (end > start) {
+                utiny* part_ptr = &self._buf[start];
+                const string part = cm_string_from_bytes(part_ptr as void*, (end - start) as long);
+                if (has_part) {
+                    line = line + part;
+                } else {
+                    line = part;
+                    has_part = true;
+                }
+            }
+
+            if (end >= self._cap) {
+                // 行末が内部バッファに無いため、再充填して続きを読む
+                self._pos = self._cap;
+                continue;
+            }
+
+            // 行末文字を消費する
+            const utiny c = self._buf[end];
+            self._pos = end + 1;
             if (c == '\r' as utiny) {
                 // \r\nの場合は\nもスキップ
                 if (self._pos < self._cap && self._buf[self._pos] == '\n' as utiny) {
                     self._pos = self._pos + 1;
                 }
-                break;
             }
-
-            line_buf[line_pos] = c;
-            line_pos = line_pos + 1;
+            break;
         }
 
-        // 文字列に変換
-        // 簡易実装：バッファを文字列として返す
-        utiny* str_ptr = &line_buf[0];
-        const string result = str_ptr as string;
-        return IoResult::Ok(result);
+        return IoResult::Ok(line);
     }
 
     /// バッファ内の残りデータ量

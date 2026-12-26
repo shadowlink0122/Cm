@@ -1,0 +1,51 @@
+// 総称関数の特殊化本体から別の総称関数を呼ぶとき、呼び出し先の特殊化が先行パスで生成済みでも特殊化シンボルへ書き換えられることを検証する
+// （生成済みの特殊化への呼び出しが総称名のまま残ると、jsは未定義名でReferenceErrorになり、LLVM系は名前の前方一致で別の型の特殊化へ着地していた）
+import std::io::println;
+
+struct Box<T> {
+    T v;
+}
+
+<T> T repeatApply(T x, int n) {
+    if (n <= 0) {
+        return x;
+    }
+    return repeatApply(x, n - 1);
+}
+
+<T> Box<T> wrapN(T x) {
+    return Box{v: repeatApply(x, 3)};
+}
+
+<T> T inner(T x) {
+    return x;
+}
+
+<T> T mid(T x) {
+    return inner(x);
+}
+
+<T> T viaInner(T x) {
+    return inner(x);
+}
+
+<T> T viaMid(T x) {
+    return mid(x);
+}
+
+int main() {
+    // mainから直接呼んで特殊化を生成してから、同じ型引数で別の総称関数の本体から呼ぶ
+    println("a={repeatApply(5, 2)}");
+    println("b={wrapN(9).v}");
+    string rc = wrapN("rec").v;
+    println("c={rc}");
+
+    // 型の異なる特殊化が並存しても、それぞれの型の特殊化が呼ばれる
+    println("d={repeatApply(1.5, 2)}");
+    println("e={wrapN(2.5).v}");
+
+    // 呼び出し先の特殊化が先行パスの特殊化本体から生成される多段の連鎖
+    println("f={viaInner(7)}");
+    println("g={viaMid(8)}");
+    return 0;
+}

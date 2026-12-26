@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-02",
+  "entries": [
+    { "case": "repeat_blocks", "opt": [0, 3], "issue": 868 },
+    { "case": "repeat_blocks_default", "opt": [0, 3], "issue": 868 },
+    { "case": "repeat_blocks_record", "opt": [0, 3], "issue": 868 },
+    { "case": "method_destructor_blocks", "opt": [0, 3], "issue": 868 }
+  ]
+}

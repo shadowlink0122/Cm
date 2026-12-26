@@ -1,0 +1,125 @@
+{
+  "item": "CM-GEN-01",
+  "mutants": [
+    {
+      "name": "explicit-argument-ignored",
+      "kind": "source",
+      "case": "given_long",
+      "find": "long r0 = same<long>(b);",
+      "replace": "long r0 = same<int>(b as int);",
+      "why": "明示した型引数が伝わらず、`int` の特殊化が呼ばれる"
+    },
+    {
+      "name": "first-literal-decides",
+      "kind": "source",
+      "case": "literal_int_long",
+      "find": "long r = right(1, 3000000000);",
+      "replace": "long r = right(1, 3000000000 as int);",
+      "why": "型引数が、幅の広いリテラルの型でなく、最初のリテラルの型で決まる"
+    },
+    {
+      "name": "last-argument-decides",
+      "kind": "source",
+      "case": "bind_double",
+      "find": "{pair_size(x, y8)}",
+      "replace": "{pair_size(y8, x)}",
+      "why": "型引数が、最初の型の決まった実引数でなく、後ろの実引数の型で決まる"
+    },
+    {
+      "name": "swap-loses-value",
+      "kind": "source",
+      "case": "pointer_string",
+      "find": "*b = tmp;",
+      "replace": "*b = *a;",
+      "why": "`T*` を通した入れ替えで、退避した値が使われない"
+    },
+    {
+      "name": "size-of-int",
+      "kind": "source",
+      "case": "size_l3",
+      "find": "<T> ulong size_by(T a) { return __sizeof__(T); }",
+      "replace": "<T> ulong size_by(T a) { return __sizeof__(int); }",
+      "why": "`__sizeof__(T)` が、特殊化した型の大きさにならない"
+    },
+    {
+      "name": "large-arguments-exchanged",
+      "kind": "source",
+      "case": "held_l8",
+      "find": "return b;",
+      "replace": "return a;",
+      "why": "16バイトより大きい構造体の引数の位置がずれる"
+    },
+    {
+      "name": "local-not-zeroed",
+      "kind": "source",
+      "case": "local_l3",
+      "find": "T z;",
+      "replace": "T z = a;",
+      "why": "型パラメータの型のローカル変数が、ゼロで初期化されない"
+    },
+    {
+      "name": "element-write-dropped",
+      "kind": "source",
+      "case": "slice_l3",
+      "find": "xs[0] = b;",
+      "replace": "xs[0] = xs[0];",
+      "why": "`T[]` の要素への代入が失われる"
+    },
+    {
+      "name": "recursion-arguments-kept",
+      "kind": "source",
+      "case": "relay_string",
+      "find": "return turn(b, a, n - 1);",
+      "replace": "return turn(a, b, n - 1);",
+      "why": "再帰する特殊化の呼び出しで、実引数の順が変わらない"
+    },
+    {
+      "name": "two-parameters-exchanged",
+      "kind": "source",
+      "case": "duo_long",
+      "find": "long r = cross(wide, a);",
+      "replace": "long r = cross(a, wide);",
+      "why": "2つの型パラメータの対応が入れ替わる"
+    },
+    {
+      "name": "similar-types-share",
+      "kind": "source",
+      "case": "special_similar_types",
+      "find": "{size_by(p)}",
+      "replace": "{size_by(i)}",
+      "why": "名前の似た型（`int` と `Int`）が、同じ特殊化になる"
+    },
+    {
+      "name": "namespaces-share",
+      "kind": "source",
+      "case": "special_namespaces",
+      "find": "{size_by(q)}",
+      "replace": "{size_by(p)}",
+      "why": "名前空間だけが違う型が、同じ特殊化になる"
+    },
+    {
+      "name": "argument-evaluated-twice",
+      "kind": "source",
+      "case": "order_once",
+      "find": "long r = second(1, next_long());",
+      "replace": "next_long(); long r = second(1, next_long());",
+      "why": "実引数の式が、推論と呼び出しで2回評価される"
+    },
+    {
+      "name": "conflict-accepted",
+      "kind": "source",
+      "case": "reject_int_string",
+      "find": "second(i, s);",
+      "replace": "second(i, i);",
+      "why": "食い違う束縛が、エラーにならない"
+    },
+    {
+      "name": "pointer-conflict-accepted",
+      "kind": "source",
+      "case": "reject_pointers",
+      "find": "copy_to(&i, &l);",
+      "replace": "copy_to(&i, &i);",
+      "why": "型の内側の食い違いが、エラーにならない"
+    }
+  ]
+}

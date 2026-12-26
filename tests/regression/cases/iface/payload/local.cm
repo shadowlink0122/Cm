@@ -1,0 +1,22 @@
+// 関数の中の値からインターフェースへの変換: 変換箇所ごとに関数の入口のスタック領域へペイロードを複製する（元の値の変更は変換した値から見えない）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+long twice(long n) {
+    Sq q = Sq{s: n};
+    Shape a = q;
+    q.s = n + 1;
+    Shape b = q;
+    return a.area() + b.area();
+}
+
+int main() {
+    return twice(2) as int;
+}

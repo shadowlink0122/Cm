@@ -9,6 +9,7 @@
 #include "internal/mir/lowering/context.hpp"
 #include "internal/mir/lowering/expr.hpp"
 #include "internal/mir/lowering/mono/monomorphization.hpp"
+#include "internal/mir/lowering/zero.hpp"
 
 #include <memory>
 #include <optional>
@@ -122,6 +123,120 @@ void emit_equality(const MirStatement& stmt, LoweringContext& ctx) {
                                             MirRvalue::use(MirOperand::copy(MirPlace{result}))));
 }
 
+// 判定: 初期化子なしで宣言した総称型パラメータのローカルへのゼロ値マーカー代入（let loweringが型未確定のTへ発行したもの）
+bool match_type_param_zero(const MirStatement& stmt, const MirFunction& func) {
+    if (stmt.kind != MirStatement::Assign) {
+        return false;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    if (!ad.rvalue || ad.rvalue->kind != MirRvalue::Use || !ad.place.projections.empty() ||
+        ad.place.local >= func.locals.size()) {
+        return false;
+    }
+    const auto& op = std::get<MirRvalue::UseData>(ad.rvalue->data).operand;
+    if (!op || op->kind != MirOperand::Constant) {
+        return false;
+    }
+    // 特殊化のクローンはオペランド側の型を引き継がないため、定数自身が持つ型でマーカーを判定する
+    const auto* constant = std::get_if<MirConstant>(&op->data);
+    return constant && is_type_param_zero_marker(constant->type);
+}
+
+// 発行: 置換後の型がスカラなら型別ゼロ値を代入する（型の解決とゼロ値の選択は暗黙returnのT戻りの補完と同じ規則を使う）。
+// 構造体・ユニオン・固定長配列はallocaのゼロ初期化とjsの既定値が担うため何も発行しない（元のマーカー代入は分割で切り落とされる）
+void emit_type_param_zero(const MirStatement& stmt, LoweringContext& ctx) {
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    const LocalId dst = ad.place.local;
+    if (auto zero = ctx.zero_constant_for_specialized(ctx.func->locals[dst].type)) {
+        ctx.push_statement(MirStatement::assign(
+            MirPlace{dst}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+    }
+}
+
+// 混合数値比較の昇格対象（matchesとemitが共有する抽出結果）
+struct PromotionTarget {
+    bool promote_lhs;  // trueなら左オペランド、falseなら右オペランドが整数側
+    LocalId int_side;
+    hir::TypePtr float_type;
+};
+
+// 判定: 特殊化で浮動小数と整数の混在が確定した比較の二項演算（仕様10.2の昇格対象）。
+// 非ジェネリックの式は型検査が昇格Castを挿入済みのため、ジェネリック関数の本体のT op リテラル（x < 0等。Tが未確定でCastを挿入できない）が該当する。
+// 比較は結果がboolで後続の文へ浮動小数の値が流れないため、オペランドの昇格だけで意味論が閉じる。
+// 算術（+ - * / %）は結果の値の型が後続の代入先（Tの型）と食い違いうるため対象外とする
+std::optional<PromotionTarget> extract_promotion(const MirStatement& stmt,
+                                                 const MirFunction& func) {
+    if (stmt.kind != MirStatement::Assign) {
+        return std::nullopt;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    if (!ad.rvalue || ad.rvalue->kind != MirRvalue::BinaryOp) {
+        return std::nullopt;
+    }
+    const auto& bd = std::get<MirRvalue::BinaryOpData>(ad.rvalue->data);
+    switch (bd.op) {
+        case MirBinaryOp::Eq:
+        case MirBinaryOp::Ne:
+        case MirBinaryOp::Lt:
+        case MirBinaryOp::Le:
+        case MirBinaryOp::Gt:
+        case MirBinaryOp::Ge:
+            break;
+        default:
+            return std::nullopt;
+    }
+    auto ll = plain_local_of(bd.lhs, func);
+    auto rl = plain_local_of(bd.rhs, func);
+    if (!ll || !rl) {
+        return std::nullopt;
+    }
+    const hir::TypePtr& lt = func.locals[*ll].type;
+    const hir::TypePtr& rt = func.locals[*rl].type;
+    if (!lt || !rt) {
+        return std::nullopt;
+    }
+    if (lt->is_floating() && rt->is_integer()) {
+        return PromotionTarget{false, *rl, lt};
+    }
+    if (lt->is_integer() && rt->is_floating()) {
+        return PromotionTarget{true, *ll, rt};
+    }
+    return std::nullopt;
+}
+
+bool match_promotion(const MirStatement& stmt, const MirFunction& func) {
+    return extract_promotion(stmt, func).has_value();
+}
+
+// 発行: 整数側を浮動小数側の型へ変換してから元の比較を行う（非ジェネリック式で型検査が挿入する昇格Castと同じMIR形）
+void emit_promotion(const MirStatement& stmt, LoweringContext& ctx) {
+    auto t = extract_promotion(stmt, *ctx.func);
+    if (!t) {
+        return;
+    }
+    const auto& ad = std::get<MirStatement::AssignData>(stmt.data);
+    const auto& bd = std::get<MirRvalue::BinaryOpData>(ad.rvalue->data);
+    LocalId promoted = ctx.new_temp(t->float_type);
+    auto cast_stmt = MirStatement::assign(
+        MirPlace{promoted}, MirRvalue::cast(MirOperand::copy(MirPlace{t->int_side}), t->float_type),
+        stmt.span);
+    cast_stmt->no_opt = stmt.no_opt;
+    ctx.push_statement(std::move(cast_stmt));
+    // 浮動小数側のオペランドは元の受け渡し（copy/move）をそのまま保つ
+    auto keep = [&](const MirOperandPtr& op) {
+        const auto& pl = std::get<MirPlace>(op->data);
+        return op->kind == MirOperand::Move ? MirOperand::move(MirPlace{pl.local}, op->type)
+                                            : MirOperand::copy(MirPlace{pl.local}, op->type);
+    };
+    MirOperandPtr lhs = t->promote_lhs ? MirOperand::copy(MirPlace{promoted}) : keep(bd.lhs);
+    MirOperandPtr rhs = t->promote_lhs ? keep(bd.rhs) : MirOperand::copy(MirPlace{promoted});
+    auto op_stmt = MirStatement::assign(
+        ad.place, MirRvalue::binary(bd.op, std::move(lhs), std::move(rhs), bd.result_type),
+        stmt.span);
+    op_stmt->no_opt = stmt.no_opt;
+    ctx.push_statement(std::move(op_stmt));
+}
+
 // 書き換え規則（判定と発行の組）。特殊化後に正準化が必要な生命令の族はここへ追加する
 struct CanonicalizeRule {
     const char* name;
@@ -131,6 +246,8 @@ struct CanonicalizeRule {
 
 constexpr CanonicalizeRule kRules[] = {
     {"equality", match_equality, emit_equality},
+    {"type_param_zero", match_type_param_zero, emit_type_param_zero},
+    {"numeric-compare-promotion", match_promotion, emit_promotion},
 };
 
 }  // namespace
@@ -163,6 +280,9 @@ void Monomorphization::canonicalize_specialized_function(MirFunction& func) {
             // 対象文を退避してからブロックを分割する（分割で文の所有権が動くため）
             MirStatementPtr target_stmt = std::move(block->statements[si]);
             LoweringContext ctx(&func);
+            // 規則の発行がlet loweringと同じ型解決（typedef・値enum）を使えるよう、単相化が持つ定義表を渡す
+            ctx.typedef_defs = typedef_defs_;
+            ctx.mir_enums = mir_enums_;
             BlockId cont = ctx.new_block();
             auto* cont_block = func.get_block(cont);
             auto* cur = func.basic_blocks[bi].get();  // new_blockで再取得（vector再確保対策）

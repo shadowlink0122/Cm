@@ -1,0 +1,5 @@
+long[2]=30 utiny[2]=3 short[2]=3
+double[2]=3.5 int[2]=300 bool[2]=true
+long sum=100
+via local=30 via deref=30
+count=3

@@ -16,9 +16,9 @@ Cmのラムダは「独立関数への切り出し + キャプチャ変数の先
 ### AST・型検査: キャプチャの解析
 
 ラムダは `struct LambdaExpr`（`src/internal/syntax/ast/expr.hpp:379-393`）で、パラメータ・本体に加えて入れ子構造体 `struct Capture { std::string name; TypePtr type; bool by_ref; }` のリスト `captures` を持つ（`expr.hpp:385-390`）。
-キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:20`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:159-181`）。
-キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:174`）。
-ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:184-188`）。
+キャプチャリストは構文ではなく型検査が埋める: `TypeChecker::infer_lambda`（`src/internal/types/checking/expr/lambda.cpp:21`）が本体中の識別子を収集し、パラメータとラムダ内ローカルを除いた外部変数をキャプチャとして特定する（`lambda.cpp:202-225`）。
+キャプチャは常に値キャプチャであり、`cap.by_ref = false` が固定で設定される（`lambda.cpp:218`）。
+ラムダの型は `TypeKind::Function`（戻り値型 + パラメータ型列）で、キャプチャは型に含まれない（`lambda.cpp:228-232`）。
 
 ### HIR lowering: 独立関数への切り出しと __lambda_ 命名
 
@@ -33,25 +33,16 @@ std::string lambda_name = "__lambda_" + std::to_string(lambda_counter++);
 キャプチャ変数は生成関数の先頭パラメータとして前置され（`expr.cpp:1316-1325`）、生成関数は `lambda_functions_` に蓄積される（`expr.cpp:1371`）。
 ラムダ式自体の値は、キャプチャを除いたパラメータ列で作った関数ポインタ型（`hir::make_function_ptr`、`expr.cpp:1373-1379`）を持つ `HirVarRef` であり、キャプチャがある場合は `is_closure = true` と `captured_vars`（変数名と型の列）が設定される（`expr.cpp:1384-1400`、構造体定義は `src/internal/hir/nodes.hpp:37-52`）。
 
-`__lambda_` プレフィックスは下流の複数箇所で特別扱いの判定キーになる。
-
-```cpp
-// src/internal/codegen/llvm/core/translate/signature.cpp:31-34 — ラムダはオーバーロード用マングリングをスキップ
-// ラムダ関数はそのまま
-if (func.name.find("__lambda_") == 0) {
-    return func.name;
-}
-```
-
-呼び出し側の関数ID解決 `generateCallFunctionId` にも同じ判定があり（`signature.cpp:129-132`）、ラムダには引数型サフィックス（`_i`/`_i64`/`_Sxxx` 等、`signature.cpp:52-118`）が付かない。
-さらに、到達可能関数の起点集合に `__lambda_` を常に含めてDCEで消されないようにし（`src/internal/codegen/llvm/core/translate/program.cpp:396`）、MIRインライナはラムダ・クロージャをインライン化対象から除外する（`src/internal/mir/passes/interprocedural/inlining.cpp:118-121`）。
+ラムダの関数も他の関数と同じく、名前（`__lambda_N`）がそのままLLVMのシンボル名と関数表のキーになる。
+`__lambda_` プレフィックスは下流の2箇所で特別扱いの判定キーになる。
+到達可能関数の起点集合に `__lambda_` を常に含めてDCEで消されないようにし（`src/internal/codegen/llvm/core/translate/program.cpp:396`）、MIRインライナはラムダ・クロージャをインライン化対象から除外する（`src/internal/mir/passes/interprocedural/inlining.cpp:118-121`）。
 
 ### MIR: LocalDeclのサイド情報としてのクロージャ
 
-MIRにクロージャ専用の値表現はなく、関数参照を保持するローカル変数のサイド情報として表現される（`src/internal/mir/nodes.hpp:417-419`）。
+MIRにクロージャ専用の値表現はなく、関数参照を保持するローカル変数のサイド情報として表現される（`src/internal/mir/nodes.hpp:421-423`）。
 
 ```cpp
-// src/internal/mir/nodes.hpp:417-419
+// src/internal/mir/nodes.hpp:421-423
 bool is_closure = false;
 std::string closure_func_name;         // 実際のクロージャ関数名
 std::vector<LocalId> captured_locals;  // キャプチャされた変数のローカルID
@@ -97,13 +88,13 @@ LLVMコア側のビルトイン宣言も第4引数が `ptr`（env）で固定さ
 | ラムダAST・キャプチャ表現 | `src/internal/syntax/ast/expr.hpp:379-393` |
 | キャプチャ解析（型検査） | `src/internal/types/checking/expr/lambda.cpp` |
 | ラムダ切り出し・__lambda_命名 | `src/internal/hir/lowering/expr.cpp:1292-1408` |
-| MIRのクロージャサイド情報 | `src/internal/mir/nodes.hpp:407-430` |
+| MIRのクロージャサイド情報 | `src/internal/mir/nodes.hpp:411-434` |
 | クロージャ情報の転記・伝播 | `src/internal/mir/lowering/expr/basic.cpp:328-354`, `src/internal/mir/lowering/lowering.cpp:217`, `src/internal/mir/lowering/stmt/let.cpp:638-647` |
 | 直接呼び出しのキャプチャ前置（MIR） | `src/internal/mir/lowering/expr_call.cpp:264-311` |
 | HOF呼び出しのクロージャ変種書き換え | `src/internal/mir/lowering/lowering.cpp:143-214` |
 | 間接呼び出し→直接化・env正規化（LLVM） | `src/internal/codegen/llvm/core/terminator/invoke.cpp:18-188`, `invoke.cpp:618-702` |
 | _closure 変種の検出 | `src/internal/codegen/llvm/core/terminator/call.cpp:306-311` |
-| マングリング除外・到達可能起点・インライン禁止 | `src/internal/codegen/llvm/core/translate/signature.cpp:31-34,129-132`, `core/translate/program.cpp:396`, `src/internal/mir/passes/interprocedural/inlining.cpp:118-121` |
+| 到達可能起点・インライン禁止 | `core/translate/program.cpp:396`, `src/internal/mir/passes/interprocedural/inlining.cpp:118-121` |
 | nativeランタイム（env版HOF） | `src/internal/codegen/llvm/native/runtime/slice.c:494-548` |
 
 ## 落とし穴とケア
@@ -112,7 +103,7 @@ LLVMコア側のビルトイン宣言も第4引数が `ptr`（env）で固定さ
 - クロージャ性は型ではなく `LocalDecl` のサイド情報である。クロージャ値の新しい代入経路（新しい文種や式種）を追加した場合、`propagate_closure_info`（`lowering.cpp:217`）が追跡できないとキャプチャが黙って失われ通常の関数ポインタ呼び出しになるため、伝播対象に追加すること。
 - envスロットはi64固定であり、集約型（構造体等）のキャプチャは意図的に変換せずLLVM検証エラーとして顕在化させる（`invoke.cpp:69` のコメント）。この「黙って落とさない」振る舞いを、フォールバックの追加などで静かな誤答へ退化させないこと。
 - 環境配列のallocaは必ず関数エントリブロックに置く（`invoke.cpp:89-93`）。呼び出し点のブロックにallocaするとループ内HOF呼び出しでスタックが単調に伸びる。
-- `__lambda_` プレフィックスは命名規約であると同時に「マングリング除外」「DCE到達可能起点」「MIRインライン禁止」の判定キーである。命名を変更する場合は `signature.cpp`・`program.cpp`・`inlining.cpp` の判定をすべて同期させる必要がある（生成箇所は `hir/lowering/expr.cpp:1310` の一箇所のみ）。
+- `__lambda_` プレフィックスは命名規約であると同時に「DCE到達可能起点」「MIRインライン禁止」の判定キーである。命名を変更する場合は `program.cpp`・`inlining.cpp` の判定をすべて同期させる必要がある（生成箇所は `hir/lowering/expr.cpp:1310` の一箇所のみ）。
 - キャプチャは常に値キャプチャ（`by_ref = false` 固定）であり、キャプチャ後の元変数の変更はクロージャへ反映されない。参照キャプチャを導入する場合は環境スロットの表現（現状i64値のコピー）から見直しが必要になる。
 - 回帰テスト: `tests/common/lambda/`（`closure_basic.cm`・`closure_multi_capture.cm` 等）と `tests/common/array_higher_order/`（`closure_multi_capture_hof.cm`・`lambda_combined.cm` 等）をバックエンドスイートで実行し、jit/native間の出力一致を確認する。
 

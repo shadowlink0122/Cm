@@ -1,0 +1,19 @@
+// ループ外で宣言した変数をループ本体内でmoveすると、次の反復でmove済み変数の使用になるため拒否される。
+// 従来は診断ゼロで素通りし、2周目のmoveが未定義動作（実装任せの値）になっていた
+import std::io::println;
+
+string take(string s) {
+    return s;
+}
+
+int main() {
+    string msg = "hello-world-string";
+    int i = 0;
+    while (i < 2) {
+        i = i + 1;
+        const string got = take(move msg);
+        println("iter {i}: {got}");
+    }
+    println("end");
+    return 0;
+}

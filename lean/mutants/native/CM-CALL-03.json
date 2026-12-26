@@ -1,0 +1,109 @@
+{
+  "item": "CM-CALL-03",
+  "mutants": [
+    {
+      "name": "receiver-field-neighbour",
+      "kind": "source",
+      "case": "arg_long",
+      "find": "{self.a} {before} {after} {self.z}",
+      "replace": "{self.a} {before} {after} {self.a}",
+      "why": "メソッドの中で読んだ self のフィールドが、別のフィールドの値になる"
+    },
+    {
+      "name": "args-swapped",
+      "kind": "source",
+      "case": "arity_method_2",
+      "find": "int a0, long a1",
+      "replace": "long a1, int a0",
+      "why": "インスタンスメソッドの2つの実引数が、入れ替わって届く"
+    },
+    {
+      "name": "static-first-as-self",
+      "kind": "source",
+      "case": "arity_static_mixed8",
+      "find": "a2={a2}",
+      "replace": "a2={a3}",
+      "why": "静的メソッドの引数が、1つずれた位置から読まれる"
+    },
+    {
+      "name": "narrow-result",
+      "kind": "source",
+      "case": "make_long",
+      "find": "return Host_long{a: before, v: x, z: after};",
+      "replace": "return Host_long{a: before, v: (x as int) as long, z: after};",
+      "why": "静的メソッドへ渡した幅の広い引数の、上位の32ビットが落ちる"
+    },
+    {
+      "name": "receiver-tail-lost",
+      "kind": "source",
+      "case": "shape_b40",
+      "find": "return self;",
+      "replace": "self.f4 = \"\"; return self;",
+      "why": "大きいレシーバを返すときに、最後のフィールドが複製されない"
+    },
+    {
+      "name": "wrong-impl",
+      "kind": "source",
+      "case": "call_same_name",
+      "find": "return \"cat {self.n * 2}\";",
+      "replace": "return \"dog {self.n}\";",
+      "why": "同じ名前のメソッドで、別の型の実装が呼ばれる"
+    },
+    {
+      "name": "chain-restarts",
+      "kind": "source",
+      "case": "example_chain",
+      "find": "p.moved(5, 5).moved(10, 10).x",
+      "replace": "p.moved(10, 10).x",
+      "why": "メソッドの連鎖で、前の段の戻り値でなく、最初の変数がレシーバになる"
+    },
+    {
+      "name": "primitive-self-address",
+      "kind": "source",
+      "case": "prim_same_tiny",
+      "find": "return self;",
+      "replace": "tiny v = self; long* p = (&v) as long*; return ((p as long) % 100) as tiny;",
+      "why": "プリミティブ型の self が、値でなくアドレスになる"
+    },
+    {
+      "name": "primitive-signedness",
+      "kind": "source",
+      "case": "prim_direct_uint",
+      "find": "return self < o;",
+      "replace": "return (self as int) < (o as int);",
+      "why": "符号なしの型の self が、符号付きとして比べられる"
+    },
+    {
+      "name": "default-ignored",
+      "kind": "source",
+      "case": "default_method",
+      "find": "int c = 3",
+      "replace": "int c = 0",
+      "why": "省いた実引数に、書いた既定の値と違う値が入る"
+    },
+    {
+      "name": "private-accepted",
+      "kind": "source",
+      "case": "reject_private_main",
+      "find": "private int helper",
+      "replace": "int helper",
+      "why": "private のメソッドを、impl の外から呼べる"
+    },
+    {
+      "name": "duplicate-renamed",
+      "kind": "source",
+      "case": "reject_duplicate_method",
+      "find": "int twin(int a) { return a + 1; }",
+      "replace": "int other(int a) { return a + 1; }",
+      "why": "同じ名前のメソッドの重複が、拒否されない"
+    },
+    {
+      "name": "primitive-field-neighbour",
+      "kind": "source",
+      "case": "prim_place_short",
+      "find": "s.b.me_short()",
+      "replace": "s.a.me_short()",
+      "why": "プリミティブ型のフィールドのレシーバが、隣のフィールドの値になる"
+    }
+  ]
+}

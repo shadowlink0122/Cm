@@ -1,0 +1,105 @@
+// 値渡しの仮引数のアドレス（&x）が、その仮引数の在りかを指す有効なポインタになることを検証する
+// 従来は関数内で代入されない仮引数がレジスタの値のまま扱われ、&xが何も代入しないか、ポインタの仮引数ではスロットではなく値そのものになっていた
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+int read_int(int* p) {
+    return *p;
+}
+
+long read_long(long* p) {
+    return *p;
+}
+
+double read_double(double* p) {
+    return *p;
+}
+
+void bump(int* p) {
+    *p = *p + 1;
+}
+
+int int_param(int x) {
+    return read_int(&x);
+}
+
+long long_param(long x) {
+    return read_long(&x);
+}
+
+double double_param(double x) {
+    return read_double(&x);
+}
+
+bool bool_param(bool b) {
+    bool* p = &b;
+    return *p;
+}
+
+char char_param(char c) {
+    char* p = &c;
+    return *p;
+}
+
+utiny utiny_param(utiny u) {
+    utiny* p = &u;
+    return *p;
+}
+
+short short_param(short s) {
+    short* p = &s;
+    return *p;
+}
+
+string string_param(string s) {
+    string* p = &s;
+    return *p;
+}
+
+// ポインタの仮引数のアドレスはポインタへのポインタになる
+int pointer_param(int* p) {
+    int** pp = &p;
+    int* q = *pp;
+    return *q;
+}
+
+// アドレスを通した書き込みは仮引数自身に反映される
+int write_through(int x) {
+    bump(&x);
+    return x;
+}
+
+// ポインタの仮引数をアドレス経由で付け替える
+int retarget(int* p, int* other) {
+    int** pp = &p;
+    *pp = other;
+    return *p;
+}
+
+// 構造体メソッドのselfのアドレスは従来どおり自身を指す
+impl Point {
+    int sum_via_self() {
+        Point* me = &self;
+        return me->x + me->y;
+    }
+}
+
+int main() {
+    println("int={int_param(7)} long={long_param(1234567890123)} double={double_param(2.5)}");
+    println("bool={bool_param(true)} char={char_param('z')} utiny={utiny_param(200)} short={short_param(-300)}");
+    string text = string_param("abc");
+    println("string={text}");
+    int target = 42;
+    println("pointer={pointer_param(&target)}");
+    println("write_through={write_through(5)}");
+    int first = 1;
+    int second = 2;
+    println("retarget={retarget(&first, &second)}");
+    Point pt = Point{x: 3, y: 4};
+    println("self={pt.sum_via_self()}");
+    return 0;
+}

@@ -1,0 +1,17 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "const_sin", "opt": [3], "issue": 408 },
+    { "case": "const_cos", "opt": [3], "issue": 408 },
+    { "case": "const_tan", "opt": [3], "issue": 408 },
+    { "case": "const_floor", "opt": [3], "issue": 408 },
+    { "case": "const_ceil", "opt": [3], "issue": 408 },
+    { "case": "const_sqrt", "opt": [3], "issue": 408 },
+    { "case": "const_fabs", "opt": [3], "issue": 408 },
+    { "case": "const_exp", "opt": [3], "issue": 408 },
+    { "case": "const_log", "opt": [3], "issue": 408 },
+    { "case": "const_round", "opt": [3], "issue": 408 },
+    { "case": "const_pow", "opt": [3], "issue": 408 },
+    { "case": "const_fmod", "opt": [3], "issue": 408 }
+  ]
+}

@@ -1,0 +1,13 @@
+// 式形式のmatchでも、全ての値を覆うアームがガード付きの _ だけなら網羅的でない
+// 従来は網羅的と判定され、ガードが偽の値では型の既定値（0）になっていた
+import std::io::println;
+
+int main() {
+    int v = 3;
+    int r = match (v) {
+        1 => 10,
+        _ if v > 100 => 20,
+    };
+    println(r);
+    return 0;
+}

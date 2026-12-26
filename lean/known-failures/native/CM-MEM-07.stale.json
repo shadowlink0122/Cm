@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    {"case": "stale_assign", "opt": [3], "issue": 624},
+    {"case": "stale_step", "opt": [3], "issue": 624}
+  ]
+}

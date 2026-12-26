@@ -1,0 +1,32 @@
+// ジェネリック構造体の型引数がポインタ・スライス・固定長配列のとき、特殊化した構造体のフィールドとメソッドの戻り値が構造化した型になることの検証用
+struct MBox<T> {
+    T v;
+}
+
+impl<T> MBox<T> {
+    T get() {
+        return self.v;
+    }
+}
+
+// ジェネリック関数の本体で型パラメータのポインタを型引数にする（構造体の特殊化は$エンコード名MBox$1$7$ptr_intからの復号を経由する）
+<T> T via_ptr(T x) {
+    T y = x;
+    MBox<T*> b;
+    b.v = &y;
+    T* q = b.get();
+    return *q;
+}
+
+int main() {
+    int r = via_ptr(7);
+    int[] arr = [1, 2, 3];
+    MBox<int[]> s;
+    s.v = arr;
+    int[] got = s.get();
+    string[2] sa = ["a", "b"];
+    MBox<string[2]> f;
+    f.v = sa;
+    string[2] fg = f.get();
+    return 0;
+}

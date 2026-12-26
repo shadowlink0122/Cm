@@ -1,0 +1,16 @@
+// 分岐内breakで、分岐スコープとループ本体スコープのdeferが内側から順に発火してから脱出することを検証
+import std::io::println;
+
+int main() {
+    int i = 0;
+    while (i < 5) {
+        defer println("loop-defer {i}");
+        if (i == 2) {
+            defer println("if-defer");
+            break;
+        }
+        i = i + 1;
+    }
+    println("end");
+    return 0;
+}

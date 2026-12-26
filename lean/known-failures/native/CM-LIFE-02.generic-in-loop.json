@@ -1,0 +1,12 @@
+{
+  "item": "CM-LIFE-02",
+  "entries": [
+    { "case": "generic_point", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_deep", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_num", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_shape", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_crate", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_ints", "opt": [0, 3], "issue": 1193 },
+    { "case": "generic_strings", "opt": [0, 3], "issue": 1193 }
+  ]
+}

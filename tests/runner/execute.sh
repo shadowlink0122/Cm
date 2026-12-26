@@ -12,8 +12,8 @@ run_single_test() {
     local backend_expect_file="${test_file%.cm}.expect.${BACKEND}"
     local error_expect_file="${test_file%.cm}.error"
     local backend_error_file="${test_file%.cm}.error.${BACKEND}"
-    local output_file="$TEMP_DIR/${category//\//_}_${test_name}.out"
-    local error_file="$TEMP_DIR/${category//\//_}_${test_name}.err"
+    local output_file="$TEMP_DIR/${category//\//+}+${test_name}.out"
+    local error_file="$TEMP_DIR/${category//\//+}+${test_name}.err"
     local is_error_test=false
 
     # テスト別タイムアウト: .timeoutファイルがあれば値を上書き
@@ -35,13 +35,8 @@ run_single_test() {
     # .skipファイルのチェック
     local skip_file="${test_file%.cm}.skip"
     # カテゴリ.skipはテストファイルのディレクトリから祖先方向へ最初に見つかったものを採用（サブフォルダの階層は問わない）
-    local category_skip_file=""
-    local _skip_dir="$(dirname "$test_file")"
-    while [ -n "$_skip_dir" ] && [ "$_skip_dir" != "/" ] && [ "$_skip_dir" != "." ]; do
-        if [ -f "$_skip_dir/.skip" ]; then category_skip_file="$_skip_dir/.skip"; break; fi
-        case "$_skip_dir" in */tests) break;; esac
-        _skip_dir="$(dirname "$_skip_dir")"
-    done
+    local category_skip_file
+    category_skip_file="$(find_category_skip_file "$test_file")"
     local current_os=$(uname -s | tr '[:upper:]' '[:lower:]')
     local current_arch=$(uname -m)
     local current_opt="o${OPT_LEVEL:-3}"
@@ -361,7 +356,7 @@ PY
         js)
             # JavaScriptバックエンドでコンパイルして実行
             # （カテゴリ・PID修飾: 同名テストや同時に走る別のrunner実行との衝突を防ぐ）
-            local js_file="$TEMP_DIR/js_${category//\//_}_${test_name}_$$.js"
+            local js_file="$TEMP_DIR/js_${category//\//+}+${test_name}_$$.js"
             rm -f "$js_file"
 
             # テストファイルのディレクトリに移動してコンパイル
@@ -415,12 +410,15 @@ PY
             local test_basename="$(basename "$test_file")"
 
             # ベアメタルターゲットでコンパイル（オブジェクト出力のみ）
-            (cd "$test_dir" && run_with_timeout "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-x86 -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-
-            # x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため。エラーテストはx86失敗時点で判定される）
-            if [ $exit_code -eq 0 ]; then
-                (cd "$test_dir" && run_with_timeout "$CM_EXECUTABLE" compile --emit-llvm --target=baremetal-arm -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
-            fi
+            # x86、armの順にコンパイルし、x86成功時はarmでもコンパイル検証する（armのみの起動コード生成経路がx86ゲートでは露見しないため）
+            # //! platform: が片方のアーキテクチャだけを許すファイル（baremetal-x86 等）は、そのアーキテクチャだけでコンパイルする
+            # エラーテストは最初のアーキテクチャの結果だけで判定する（x86で受理されたコードがarmのアセンブルで失敗しても、x86での誤った受理を合格扱いにしない）
+            local bm_target
+            for bm_target in $(allowed_platform_targets "$test_file" "$BACKEND"); do
+                (cd "$test_dir" && run_with_timeout "$CM_EXECUTABLE" compile --emit-llvm --target="$bm_target" -O$OPT_LEVEL $CACHE_OPTS "$test_basename" -o "$baremetal_obj" > "$output_file" 2>&1) || exit_code=$?
+                [ $exit_code -ne 0 ] && break
+                [ "$is_error_test" = true ] && break
+            done
 
             # コンパイル成功 = PASS（実行はしない）
             if [ $exit_code -eq 0 ]; then

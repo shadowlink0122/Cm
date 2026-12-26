@@ -1,0 +1,133 @@
+{
+  "item": "CM-FLOW-03",
+  "mutants": [
+    {
+      "name": "case-value-off-by-one",
+      "kind": "ir",
+      "case": "pass_int_apart",
+      "find": "i32 90, label",
+      "replace": "i32 91, label",
+      "why": "`case` の値を、1つ隣の値に取り違える"
+    },
+    {
+      "name": "wrong-arm",
+      "kind": "ir",
+      "case": "pass_int_apart",
+      "find": "i32 20, label %bb2",
+      "replace": "i32 20, label %bb3",
+      "why": "`case` に当たった値が、次の `case` の枝へ進む"
+    },
+    {
+      "name": "range-end-dropped",
+      "kind": "ir",
+      "case": "pass_utiny_top",
+      "find": "    i8 -5, label %bb2\n",
+      "replace": "",
+      "why": "範囲の上端の値が、分岐の表から抜ける"
+    },
+    {
+      "name": "else-to-last-case",
+      "kind": "ir",
+      "case": "pass_int_apart",
+      "find": ", label %bb5 [",
+      "replace": ", label %bb4 [",
+      "why": "どの `case` にも当たらない値が、`else` でなく最後の `case` の枝へ進む"
+    },
+    {
+      "name": "range-end-excluded",
+      "kind": "source",
+      "case": "give_int_range",
+      "find": "case(10...20)",
+      "replace": "case(10...19)",
+      "why": "範囲の上端の値を含めない"
+    },
+    {
+      "name": "range-start-excluded",
+      "kind": "source",
+      "case": "give_char_range",
+      "find": "case('0'...'9')",
+      "replace": "case('1'...'9')",
+      "why": "範囲の下端の値を含めない"
+    },
+    {
+      "name": "or-last-dropped",
+      "kind": "source",
+      "case": "give_uint_or",
+      "find": "case(1 | 3 | 5)",
+      "replace": "case(1 | 3)",
+      "why": "`|` で並べた最後の値を見落とす"
+    },
+    {
+      "name": "scrutinee-truncated",
+      "kind": "source",
+      "case": "give_long_or",
+      "find": "switch (v)",
+      "replace": "switch (v as int)",
+      "why": "64ビットの判別する値を、32ビットに切り詰めて比べる"
+    },
+    {
+      "name": "falls-through",
+      "kind": "source",
+      "case": "tally_int_apart",
+      "find": "r = r * 10 + 1;",
+      "replace": "r = r * 10 + 1;\n            r = r * 10 + 2;",
+      "why": "当たった `case` の後に、次の `case` も実行する"
+    },
+    {
+      "name": "else-skipped",
+      "kind": "source",
+      "case": "keep_utiny_apart",
+      "find": "r = 20000;",
+      "replace": "r = r;",
+      "why": "どの `case` にも当たらない値で、`else` の枝を実行しない"
+    },
+    {
+      "name": "after-skipped",
+      "kind": "source",
+      "case": "tell_ulong_mixed",
+      "find": "println(\"arm 0\");",
+      "replace": "println(\"arm 0\");\n            return;",
+      "why": "`case` の枝の後で、`switch` の後の文を実行しない"
+    },
+    {
+      "name": "string-prefix",
+      "kind": "source",
+      "case": "text_prefix",
+      "find": "case(\"alpha\")",
+      "replace": "case(\"alp\")",
+      "why": "前の部分だけが同じ文字列に当たる"
+    },
+    {
+      "name": "enum-shifted",
+      "kind": "source",
+      "case": "enum_else",
+      "find": "case(Side::South)",
+      "replace": "case(Side::West)",
+      "why": "enumのバリアントを、隣のバリアントに取り違える"
+    },
+    {
+      "name": "break-leaves-switch",
+      "kind": "source",
+      "case": "in_for",
+      "find": "case(5) { break; }",
+      "replace": "case(5) { }",
+      "why": "枝の中の `break` が、ループでなく `switch` を抜ける"
+    },
+    {
+      "name": "changed-value-rechecked",
+      "kind": "source",
+      "case": "changed_value",
+      "find": "case(1) { v = 2; r = r + 1; }",
+      "replace": "case(1) { v = 2; r = r + 11; }",
+      "why": "枝の中で変えた値で、後の `case` をもう一度調べる"
+    },
+    {
+      "name": "last-of-many-lost",
+      "kind": "source",
+      "case": "many_600",
+      "find": "case(599)",
+      "replace": "case(1599)",
+      "why": "`case` が多いときに、最後の `case` が表から抜ける"
+    }
+  ]
+}

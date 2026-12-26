@@ -13,8 +13,6 @@ parent: Tutorials
 ## 関数ポインタの宣言
 
 ```cm
-int*(int, int) op;
-
 int add(int a, int b) {
     return a + b;
 }
@@ -24,6 +22,8 @@ int multiply(int a, int b) {
 }
 
 int main() {
+    int*(int, int) op;
+
     op = add;
     int result1 = op(10, 20);
     
@@ -71,12 +71,12 @@ int r = f(10, 5);
 ```
 
 `getop()(10, 5)` や `fs[0](10, 5)`（関数ポインタ配列の要素）のように束ねずに直接呼ぶ形は js/ts ターゲットで動作します（native/jit/wasm では未対応で、変数へ束ねるよう診断されます）。
+メソッド呼び出しの結果として得た関数ポインタをその場で呼ぶ `ops.pick()(10, 5)` の形も同じ扱いです（v0.18.0）。
+ラムダ式の即時呼び出し（`((int x) => x * 2)(21)`）と、括弧で囲んだ関数ポインタ型フィールドの呼び出し（`(h.f)(10, 5)`）は、全ターゲットで直接呼び出せます。
 
 ## void戻り値の関数ポインタ
 
 ```cm
-void*(string) printer;
-
 void print_upper(string s) {
     println(s.toUpperCase());
 }
@@ -86,6 +86,8 @@ void print_lower(string s) {
 }
 
 int main() {
+    void*(string) printer;
+
     printer = print_upper;
     printer("Hello");
     

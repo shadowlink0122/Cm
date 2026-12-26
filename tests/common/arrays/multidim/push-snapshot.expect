@@ -1,0 +1,4 @@
+rows00=1 rows01=2 r0len=1002
+rows00=99 rows02=7 rows0len=3 r00=42 r0len=1002
+rows10=5 rows1len=1 emptylen=0
+rows20=3 rows21=4 rowslen=3

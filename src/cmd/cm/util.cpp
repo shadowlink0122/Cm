@@ -64,39 +64,68 @@ std::string parse_platform_directive(const std::string& code_content) {
     return "";
 }
 
-// platformディレクティブと現在のターゲットを比較
-// or形式: "js|web" → jsまたはwebならtrue not形式: "!native" → native以外ならtrue
-bool match_platform_directive(const std::string& directive, const std::string& current_target) {
-    if (directive.empty()) {
-        return true;
+// //! platform: の判定に使う現在のターゲット（利用者が指定した出力先。コマンドによらない）。
+// --target は名前の表（base/target/name.hpp）で正規化し、表に無い名前は空を返す。
+// --target が無ければ、--emit-js は --target=js と同じ出力なので js、それ以外は native とする
+std::optional<Target> resolve_platform_target(const cli::Options& opts) {
+    if (!opts.target.empty()) {
+        return parse_target_name(opts.target);
     }
+    return opts.emit_js ? Target::JS : Target::Native;
+}
 
-    if (directive[0] == '!') {
-        // NOT形式: !native|jit
-        std::string negated = directive.substr(1);
-        std::istringstream ss(negated);
-        std::string token;
-        while (std::getline(ss, token, '|')) {
-            if (token == current_target) {
-                return false;
-            }
-        }
-        return true;
+// cm run（cm test のJIT実行を含む）が実際に実行するコードのターゲット。
+// 実行方法の振り分け（backend/run.cpp）と #[target(...)] の絞り込み（build.cpp）が共有し、選ぶ宣言と実行先を食い違わせない。
+// cm run は --emit-js を見ずに --target だけで実行方法を決める
+Target run_execution_target(std::optional<Target> requested) {
+    if (!requested) {
+        // --target が無いか表に無い名前のときは、ホストのJITで実行する
+        return Target::Native;
     }
+    switch (*requested) {
+        case Target::JS:
+        case Target::TS:
+        case Target::Web:
+            // JavaScript（型注釈もHTMLも無い）へ変換してNode.jsで実行するので、cm compile --target=js と同じ js とする
+            return Target::JS;
+        case Target::Wasm:
+        case Target::SV:
+            // 実行できないので、ソースを処理する前に reject_unrunnable_target が拒否する
+            return *requested;
+        case Target::Native:
+        case Target::UEFI:
+        case Target::BaremetalArm:
+        case Target::BaremetalX86:
+            // ホストのJITで実行するので native とする（uefi とベアメタルの名前もJITで実行している。#809）
+            return Target::Native;
+    }
+    return Target::Native;
+}
 
-    // OR形式: js|web
-    // ts と js は同一のNode実行系・同一のコード生成経路のため相互に等価なプラットフォームとして扱う
-    // （//! platform: ts のファイルは --target=js でも、//! platform: js のファイルは --target=ts でも通す）
-    auto normalize = [](const std::string& t) -> std::string { return (t == "ts") ? "js" : t; };
-    std::string normalized_target = normalize(current_target);
-    std::istringstream ss(directive);
-    std::string token;
-    while (std::getline(ss, token, '|')) {
-        if (normalize(token) == normalized_target) {
-            return true;
-        }
+// cm run（cm test のJITフローを含む）が実行できない --target（wasm と sv）なら、拒否の案内を出して kExitFailure を返す。
+// build.cpp がソースを処理する前に呼ぶので、宣言の絞り込みや型検査の結果によらず同じ案内になる
+int reject_unrunnable_target(const cli::Options& opts) {
+    const Target target = run_execution_target(parse_target_name(opts.target));
+    if (target == Target::Wasm) {
+        std::cerr << i18n::msg(i18n::MsgId::CliCmRunDoesNotSupport);
+        std::cerr << i18n::msg(i18n::MsgId::CliRunCmCompileEmitLlvm);
+        return kExitFailure;
     }
-    return false;
+    if (target == Target::SV) {
+        std::cerr << i18n::msg(i18n::MsgId::CliCmRunDoesNotSupport2);
+        std::cerr << i18n::msg(i18n::MsgId::CliUseCmTestPlatformSv);
+        return kExitFailure;
+    }
+    return kExitSuccess;
+}
+
+// #[target(...)] の絞り込みに使う現在のターゲット（実際に生成して実行するコードの出力先）。
+// cm compile は //! platform: と同じターゲットを使い、表に無い --target は従来どおり native とする（コード生成の段で未知のターゲットとして診断する）
+Target resolve_filter_target(const cli::Options& opts) {
+    if (opts.command == cli::Command::Run) {
+        return run_execution_target(parse_target_name(opts.target));
+    }
+    return resolve_platform_target(opts).value_or(Target::Native);
 }
 
 // プラットフォームディレクティブからターゲット種別を判定

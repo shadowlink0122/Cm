@@ -42,11 +42,13 @@ class Monomorphization : public MirLoweringBase {
         return specialized_operators_;
     }
 
-    // プログラム全体のモノモーフィゼーション
+    // プログラム全体のモノモーフィゼーション。
+    // iface_namesはインターフェイス名の集合（特殊化型サイズ計算のfat pointer判定用。MirLoweringの収集結果を受け取る）
     void monomorphize(
         MirProgram& program,
         const std::unordered_map<std::string, const hir::HirFunction*>& hir_functions,
-        const std::unordered_map<std::string, const hir::HirStruct*>& hir_structs = {});
+        const std::unordered_map<std::string, const hir::HirStruct*>& hir_structs = {},
+        const std::unordered_set<std::string>& iface_names = {});
 
     // 型引数1個分のシンボルキーを生成する（正準キーAPI）
     std::string arg_symbol_key(const hir::TypePtr& arg) const;
@@ -61,6 +63,8 @@ class Monomorphization : public MirLoweringBase {
     const std::unordered_map<std::string, const hir::HirStruct*>* hir_struct_defs = nullptr;
     // ユニオンtypedefの実体解決用（MirProgram::typedef_defsへの参照。特殊化キーのtypedef同一視）
     const std::unordered_map<std::string, hir::TypePtr>* typedef_defs_ = nullptr;
+    // ペイロード付きenum（タグ付きユニオン）のMIR定義一覧（calculate_specialized_type_size/alignのペイロードサイズ計算用）
+    const std::vector<MirEnumPtr>* mir_enums_ = nullptr;
 
     // 生成済みの特殊化構造体名を追跡
     std::unordered_set<std::string> generated_struct_specializations;
@@ -123,7 +127,7 @@ class Monomorphization : public MirLoweringBase {
 
     // 特殊化後正準化パス（実装はmono/canonicalize.cpp）。
     // 総称本体でTが未確定のためHIR脱糖できなかった生命令を、特殊化で型が確定した後に正準形へ書き換える。
-    // 書き換え規則は登録制（現在はユニオン/動的スライスの生Eq/Neの等値規則）で、新しい正準化は規則表へ追加する
+    // 書き換え規則は登録制（現在はユニオン/動的スライスの生Eq/Neの等値規則と、浮動小数×整数の混在比較の昇格規則）で、新しい正準化は規則表へ追加する
     void canonicalize_specialized_function(MirFunction& func);
 
     void generate_generic_specializations(
@@ -134,6 +138,12 @@ class Monomorphization : public MirLoweringBase {
     // ジェネリック関数を削除
     void cleanup_generic_functions(MirProgram& program,
                                    const std::unordered_set<std::string>& generic_funcs);
+
+    // 総称パラメータ（T）の値渡し引数のうち、全呼び出しサイトが所有権を移して渡し本体が値を使わないものへ、特殊化の各returnの直前で破棄呼び出しを挿入する（実装はmono/ownership.cpp）
+    // specializationsは生成した特殊化名から総称シンボル名への対応
+    void insert_owned_param_drops(MirProgram& program,
+                                  const std::unordered_set<std::string>& generic_funcs,
+                                  const std::map<std::string, std::string>& specializations);
 
     // 生成済み構造体特殊化を起点に総称演算子implの特殊化要求を種蒔きする。
     // 演算子の呼び出しサイトは生のBinaryOpでスキャンに現れないため、構造体特殊化集合から要求を作る
@@ -158,8 +168,24 @@ class Monomorphization : public MirLoweringBase {
     std::string make_specialized_name(const std::string& base_name,
                                       const std::vector<hir::TypePtr>& type_args) const;
 
+    // 特殊化クローン内の呼び出し名に埋め込まれた型パラメータを型ツリーとして置換し、特殊化シンボル名へ書き換える
+    // 対象は表示形Box<Box<T>>__makeやフラット形Box__Box$1$1$T__get等で、置換対象を含まない名前はそのまま返す
+    std::string substitute_callee_type_params(
+        const std::string& callee,
+        const std::unordered_map<std::string, hir::TypePtr>& type_subst) const;
+
     // インターフェース型かチェック
     bool is_interface_type(const std::string& type_name) const;
+
+    // ユーザーが宣言した型名か（構造体・enum・typedef・インターフェース）
+    // ptr_xxxのように特殊化キーの規約と重なる名前を、型引数の正準化でポインタへ読み替えないための判定に使う
+    bool is_declared_type_name(const std::string& name) const;
+
+    // ジェネリック関数の本体の明示upcast（t as I・p as *I）は初期loweringで値型が型パラメータのため、具象型名の欠けた生Castか、型パラメータ名を具象型名としたiface_upcastになる。
+    // 特殊化で値型が具象構造体（またはそのポインタ）に確定したCastを、coerce_to_expectedと同一規約のfat pointer構築（iface_upcast）へ置き換える
+    void promote_iface_upcast_cast(
+        MirRvalue::CastData& cast_data, const MirFunction& func,
+        const std::unordered_map<std::string, hir::TypePtr>& type_subst) const;
 
     // 旧実装の互換性のため
     void scan_function_calls(
@@ -181,6 +207,12 @@ class Monomorphization : public MirLoweringBase {
         MirProgram& program,
         const std::unordered_map<
             std::string, std::vector<std::tuple<std::string, size_t, std::string>>>& needed);
+
+    // タグ付きユニオンのペイロード実需要を集計する（モノモーフ化後の実型ベース）。
+    // 総称enum（Option<T>等）の共有コード生成型はペイロードを定義から計算するが、定義は未置換のTのままで
+    // fat pointer・大型構造体の実体化を下回る。ペイロードフィールド（.1）への格納・取り出しの実型から
+    // 下限を集計しMirEnum::payload_demandへ記録する
+    void record_payload_demands(MirProgram& program);
 
     // 特殊化された型のサイズを計算（自然アライメントのCレイアウト）
     int64_t calculate_specialized_type_size(const hir::TypePtr& type) const;

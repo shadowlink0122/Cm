@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "only_size_of", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_double", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_l3", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_long", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_short", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_string", "opt": [0, 3], "issue": 488 },
+    { "case": "only_width_tiny", "opt": [0, 3], "issue": 488 }
+  ]
+}

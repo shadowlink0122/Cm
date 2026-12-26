@@ -22,6 +22,73 @@ std::string MirPrinter::to_string(const MirFunction& func) {
     return ss.str();
 }
 
+namespace {
+
+// 定数の値を種類付きで正確に書き出す（浮動小数は16進表記で丸めず、文字列は長さを前置して区切りと混同しない）
+void write_exact_constant(const MirConstant& c, std::ostream& out) {
+    std::visit(
+        [&out](auto&& arg) {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (std::is_same_v<T, std::monostate>) {
+                out << "n";
+            } else if constexpr (std::is_same_v<T, bool>) {
+                out << (arg ? "b1" : "b0");
+            } else if constexpr (std::is_same_v<T, int64_t>) {
+                out << "i" << arg;
+            } else if constexpr (std::is_same_v<T, double>) {
+                out << "d" << std::hexfloat << arg << std::defaultfloat;
+            } else if constexpr (std::is_same_v<T, char>) {
+                out << "c" << static_cast<int>(static_cast<unsigned char>(arg));
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                out << "s" << arg.size() << ":" << arg;
+            }
+        },
+        c.value);
+}
+
+// 静的な初期値を入れ子のまま書き出す
+void write_static_init(const MirStaticInit& init, std::ostream& out) {
+    switch (init.kind) {
+        case MirStaticInit::Kind::Zero:
+            out << "z";
+            break;
+        case MirStaticInit::Kind::Scalar:
+            write_exact_constant(init.constant, out);
+            break;
+        case MirStaticInit::Kind::Address:
+            out << "&" << init.global_name.size() << ":" << init.global_name;
+            break;
+        case MirStaticInit::Kind::Aggregate:
+            out << "[";
+            for (const auto& element : init.elements) {
+                write_static_init(element, out);
+                out << ",";
+            }
+            out << "]";
+            break;
+    }
+}
+
+}  // namespace
+
+// グローバル変数の初期値のシリアライズ（モジュールキャッシュキーの内容ハッシュ用）。
+// 初期値はデータ領域へ出力されて関数の本文に現れないため、関数の本文とは別にキーへ含める
+std::string MirPrinter::global_init_to_string(const MirGlobalVar& gv) {
+    std::stringstream ss;
+    if (gv.init_value) {
+        ss << "v=";
+        write_exact_constant(*gv.init_value, ss);
+    }
+    if (gv.static_init) {
+        ss << "s=";
+        write_static_init(*gv.static_init, ss);
+    }
+    if (gv.needs_runtime_init()) {
+        ss << "r";
+    }
+    return ss.str();
+}
+
 // MIRプログラムを出力
 void MirPrinter::print(const MirProgram& program, std::ostream& out) {
     std::stringstream ss;

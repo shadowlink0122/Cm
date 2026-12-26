@@ -1,0 +1,5 @@
+warning: Variable 'total' has the same name as a global variable and hides it in this scope
+module-shadow/counter.cm:7:5
+note: Global variable 'total' is declared here
+module-shadow/counter.cm:4:8
+errors: 0, warnings: 1

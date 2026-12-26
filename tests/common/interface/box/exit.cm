@@ -1,0 +1,66 @@
+import std::io::println;
+
+// continueやbreakや早期returnでスコープを抜けるときも、インターフェース値が所有するboxを1回だけ破棄する（deferの実行後に破棄する）
+
+interface Noisy {
+    int id();
+}
+
+struct Res {
+    int n;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.n}");
+    }
+}
+
+impl Res for Noisy {
+    int id() {
+        return self.n;
+    }
+}
+
+int sum_until(int limit) {
+    int total = 0;
+    for (int i = 0; i < 10; i++) {
+        Noisy x = Res{n: i};
+        if (i == 1) {
+            continue;
+        }
+        if (i == limit) {
+            return total;
+        }
+        total = total + x.id();
+    }
+    return total;
+}
+
+int count_until_break() {
+    int count = 0;
+    while (true) {
+        Noisy y = Res{n: 100 + count};
+        if (count == 2) {
+            break;
+        }
+        count = count + 1;
+    }
+    return count;
+}
+
+void with_defer() {
+    Noisy z = Res{n: 200};
+    defer println("defer z={z.id()}");
+    z = Res{n: 201};
+}
+
+int main() {
+    int sum = sum_until(3);
+    println("sum={sum}");
+    int count = count_until_break();
+    println("count={count}");
+    with_defer();
+    println("end");
+    return 0;
+}

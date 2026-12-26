@@ -1,0 +1,25 @@
+// インターフェース値から具象構造体へのasダウンキャストは型検査で拒否する
+// 従来は無診断で通り、fat pointerを具象構造体として再解釈したゴミ値が全バックエンドで出力されていた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    const A a = A{x: 5};
+    const I i = a;
+    const A back = i as A;
+    println(back.x);
+    return 0;
+}

@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#11回帰テスト: UEFIターゲットでSystem V → Win64ccレジスタ自動リマップ
+// 回帰テスト: UEFIターゲットでSystem V → Win64ccレジスタ自動リマップ
 // %rdi → %rcx, %rsi → %rdx の自動変換を検証
 
 // テスト1: operand付き + ret（module-level asm方式）

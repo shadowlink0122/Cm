@@ -1,0 +1,1 @@
+Inline asm operand '${r:r.a}' must name a variable: fields, elements and expressions cannot be written in an operand (assign the value to a local variable first)

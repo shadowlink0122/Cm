@@ -16,6 +16,20 @@ namespace cm::mir {
 
 // 文のlowering（variant dispatch）
 void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ctx) {
+    // 文の位置をlowering中の位置にし、文の終わりで外側の文の位置へ戻す（MIRの文・終端命令の位置になる）
+    struct SpanScope {
+        LoweringContext& ctx;
+        Span saved;
+        SpanScope(LoweringContext& c, Span s) : ctx(c), saved(c.current_span) {
+            if (!s.is_empty()) {
+                ctx.current_span = s;
+            }
+        }
+        ~SpanScope() { ctx.current_span = saved; }
+        SpanScope(const SpanScope&) = delete;
+        SpanScope& operator=(const SpanScope&) = delete;
+    } span_scope(ctx, stmt.span);
+
     // variant訪問用のvisitor
     std::visit(
         [&](const auto& stmt_ptr) {
@@ -50,29 +64,33 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirBreak>>) {
                 // break文の処理
                 if (auto* loop = ctx.current_loop()) {
-                    // defer文を実行してからbreak
-                    auto defers = ctx.get_defer_stmts();
+                    const BlockId exit_block = loop->exit;
+                    const size_t depth = loop->scope_depth;
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからbreak
+                    auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);
                     }
-                    // ループボディスコープのデストラクタを実行してから脱出する（C13）
-                    emit_scope_destructors(ctx);
-                    auto term = MirTerminator::goto_block(loop->exit);
+                    // 同範囲のスコープのデストラクタを実行してから脱出する（C13）
+                    emit_destructor_calls(ctx.get_destructor_vars_from(depth), ctx);
+                    auto term = MirTerminator::goto_block(exit_block);
                     ctx.set_terminator(std::move(term));
                     ctx.switch_to_block(ctx.new_block());
                 }
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirContinue>>) {
                 // continue文の処理
                 if (auto* loop = ctx.current_loop()) {
-                    // defer文を実行してからcontinue
-                    auto defers = ctx.get_defer_stmts();
+                    const BlockId update_block = loop->update;
+                    const size_t depth = loop->scope_depth;
+                    // ループ本体内で有効な全スコープ（分岐・ブロック含む）のdefer文を内側から実行してからcontinue
+                    auto defers = ctx.get_defer_stmts_from(depth);
                     for (const auto* defer_stmt : defers) {
                         lower_statement(*defer_stmt, ctx);
                     }
-                    // ループボディスコープのデストラクタを実行してから次の周期へ進む（C13）
-                    emit_scope_destructors(ctx);
+                    // 同範囲のスコープのデストラクタを実行してから次の周期へ進む（C13）
+                    emit_destructor_calls(ctx.get_destructor_vars_from(depth), ctx);
                     // forループの場合は更新ブロックへ、whileループの場合はヘッダーへ
-                    auto term = MirTerminator::goto_block(loop->update);
+                    auto term = MirTerminator::goto_block(update_block);
                     ctx.set_terminator(std::move(term));
                     ctx.switch_to_block(ctx.new_block());
                 }
@@ -83,12 +101,16 @@ void StmtLowering::lower_statement(const hir::HirStmt& stmt, LoweringContext& ct
                 if (stmt_ptr->expr) {
                     bool was_active = ctx.stmt_temp_scope.active;
                     begin_stmt_temp_scope(ctx);
-                    expr_lowering->lower_expression(*stmt_ptr->expr, ctx);
+                    LocalId value = expr_lowering->lower_expression(*stmt_ptr->expr, ctx);
+                    // 捨てられる関数戻り値（dtor持ち構造体）は誰にも所有されないため文末で破棄する
+                    if (auto dtor_name = owned_call_temp_dtor_name(ctx, *stmt_ptr->expr)) {
+                        ctx.note_dtor_temp(value, *dtor_name);
+                    }
                     end_stmt_temp_scope(ctx, was_active);
                 }
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirAsm>>) {
                 // インラインアセンブリ
-                lower_asm(*stmt_ptr, ctx);
+                lower_asm(*stmt_ptr, stmt.span, ctx);
             } else if constexpr (std::is_same_v<T, std::unique_ptr<hir::HirMustBlock>>) {
                 // must {} ブロック（最適化禁止）
                 lower_must_block(*stmt_ptr, ctx);

@@ -1,0 +1,10 @@
+{
+  "item": "CM-CALL-02",
+  "entries": [
+    { "case": "omit_last", "opt": [0, 3], "issue": 1225 },
+    { "case": "omit_init", "opt": [0, 3], "issue": 1225 },
+    { "case": "omit_overload_one", "opt": [0, 3], "issue": 1225 },
+    { "case": "omit_overload_two", "opt": [0, 3], "issue": 1225 },
+    { "case": "omit_generic", "opt": [0, 3], "issue": 1225 }
+  ]
+}

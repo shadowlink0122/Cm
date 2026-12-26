@@ -41,8 +41,31 @@ int r = s >> 2;   // -2 (arithmetic shift)
 ```
 
 ```systemverilog
-shifted <= s >>> 32'sd2;  // arithmetic shift
+shifted <= 32'(s >>> 32'sd2);  // arithmetic shift
 ```
+
+### Shift Amount Masking and Logical Right Shift
+
+As in the execution backends, the shift amount is taken modulo the operation width (the wider of the two operands) (v0.18.0). SV's `<<` / `>>` shift out every bit when the amount is at least the width, so a variable shift amount is emitted with a mask that matches the operation width.
+
+```cm
+left = s << n;       // int and int: when n is 32, same as s << 0
+right = s >> n;      // both signed: arithmetic shift
+logical = s >> u;    // uint u: right shift with an unsigned shift amount
+ur = uv >> n;        // uint uv: right shift of an unsigned value
+```
+
+```systemverilog
+left <= 32'(s << (n & 32'd31));
+right <= 32'(s >>> (n & 32'd31));
+logical <= 32'(s >> (u & 32'd31));  // logical shift
+ur <= 32'(uv >> (n & 32'd31));      // logical shift
+```
+
+- A right shift is a logical shift (`>>`) when either operand is an unsigned integer type, and an arithmetic shift (`>>>`) when both are signed
+- The mask width follows the wider operand (`& 8'd7` for two `utiny` operands, `& 32'd31` when `utiny` is mixed with `int`)
+- A constant shift amount that is at least `0` and less than the operation width (such as `s >> 2` above) is emitted as-is, without a mask
+- A shift that involves `bit[N]` is not masked and keeps SV's native semantics (an amount of at least the width shifts out every bit)
 
 ### Signed Constants
 
@@ -100,6 +123,34 @@ typedef enum logic [6:0] {  // 7 bits, wide enough to represent 100
 } Status;
 ```
 
+Assignments to, and initial values of, variables declared with an enum type are emitted as member names or type-name casts, to match SV's strong typing of enums (v0.18.0).
+
+```cm
+Status st = Status::IDLE;   // lit, copy, sel have the same Status type
+
+void update(posedge clk) {
+    lit = Status::ERROR;                       // member constant
+    copy = st;                                 // signal of the same enum type
+    st = raw as Status;                        // integer value (uint raw)
+    sel = err ? Status::ERROR : Status::IDLE;  // conditional operator
+}
+```
+
+```systemverilog
+Status st = IDLE;
+
+lit <= ERROR;
+copy <= st;
+st <= Status'($signed(raw));
+_t1005 = (err) ? 32'sd100 : 32'sd0;
+sel <= Status'(_t1005);
+```
+
+- A constant that matches a member is emitted as the member name, and a read of a signal of the same enum type is emitted as-is
+- Any other integer value (an `as` cast, a function return value, a function-local variable, the result of a conditional operator) is wrapped in the type-name cast `Status'(...)`
+- A constant that matches no member (`5 as Status`) also becomes the type-name cast `Status'(5)`
+- SV that assigns the integer literal directly is rejected by iverilog and Verilator as an implicit conversion to an enum
+
 ## 6. Array-Typed Ports Preserve Unpacked Dimensions
 
 ```cm
@@ -118,8 +169,10 @@ output logic [31:0] data [0:3]  // dimensions are preserved
 |----|--------------|-------|
 | `bool` | `logic` | |
 | `int` / `uint` | `logic signed [31:0]` / `logic [31:0]` | tiny/short/long map to the corresponding widths |
-| `s >> n` (signed) | `s >>> n` | Arithmetic shift |
+| `s >> n` (both signed) | `s >>> (n & 32'd31)` | Arithmetic shift. The amount is masked to the operation width (in-range constants are emitted as-is) |
+| `s >> u` (an unsigned operand) | `s >> (u & 32'd31)` | Logical shift |
 | `x as utiny` (in expression) | `8'(x)` | Size cast |
+| Integer assigned to an enum-typed variable | `Status'(x)` | Type-name cast. Member constants become member names |
 | Sign changes like `int as uint` | `$unsigned(...)` / `$signed(...)` | |
 | Signed constants | `32'sd5` etc. | Prevents unsigned comparison |
 | `uint x = 42;` | `logic [31:0] x = 32'd42;` | Power-on initial value |
@@ -134,8 +187,10 @@ These semantics are continuously verified by simulation-backed regression tests 
 - `basic/precedence_mask` — precedence parentheses preservation
 - `basic/cast_truncate` — narrowing casts in expressions
 - `control/signed_shift` / `control/signed_const_cmp` — signed shift and comparison
+- `basic/operators/shift_amount_mod` — shift amount masking and right shifts with an unsigned operand
 - `control/for_loop` / `control/loop_break` / `control/nested_loop` — while-loop reconstruction, break, nesting
 - `advanced/enum_explicit` / `advanced/reg_init` — explicit enum values and initial values
+- `advanced/types/enum_fsm_switch` / `advanced/types/enum_assign_value` — assignments to enum-typed variables
 - `memory/array_port` — array ports
 
 ## Unsupported features (explicit errors / no syntax)

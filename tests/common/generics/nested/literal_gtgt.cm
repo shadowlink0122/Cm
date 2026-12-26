@@ -1,0 +1,16 @@
+// ネストジェネリクスの構造体リテラルで>>が終端として認識される回帰。
+// 従来は式位置の型引数ループが生の'>'のみ期待し、parse_typeがGtGtを分割して積んだ仮想'>'を認識できず「Expected type」で構文エラーになっていた
+import std::io::println;
+
+struct Box<T> {
+    T v;
+}
+
+int main() {
+    Box<int> inner = Box<int>{v: 1};
+    Box<Box<int>> outer = Box<Box<int>>{v: inner};
+    println("outer={outer.v.v}");
+    Box<Box<Box<int>>> deep = Box<Box<Box<int>>>{v: outer};
+    println("deep={deep.v.v.v}");
+    return 0;
+}

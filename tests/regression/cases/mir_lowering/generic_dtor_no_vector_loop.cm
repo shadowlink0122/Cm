@@ -1,0 +1,37 @@
+// dtor持ちTで実体化した非Vectorレイアウト総称構造体のdtor特殊化（ループ非挿入の検証用）
+struct Tracer {
+    int id;
+}
+
+impl Tracer {
+    ~self() {
+        self.id = 0;
+    }
+}
+
+struct GBox<T> {
+    T v;
+}
+
+impl<T> GBox<T> {
+    ~self() {
+        int mark = 1;
+    }
+}
+
+struct GPair<T> {
+    T a;
+    T b;
+}
+
+impl<T> GPair<T> {
+    ~self() {
+        int mark = 2;
+    }
+}
+
+int main() {
+    GBox<Tracer> b = GBox{v: Tracer{id: 1}};
+    GPair<Tracer> p = GPair{a: Tracer{id: 2}, b: Tracer{id: 3}};
+    return 0;
+}

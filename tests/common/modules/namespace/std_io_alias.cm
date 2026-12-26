@@ -1,0 +1,15 @@
+// 標準ライブラリのエイリアスimport（チュートリアル記載形式）で、再export専用パッケージstd::ioの出力関数が名前空間経由で解決されることを検証する
+// 同一モジュールへの別名2つ・標準エラー出力・補間引数・平坦printlnとの共存を確認する
+import std::io as io;
+import std::io as stdio;
+
+int main() {
+    const int n = 42;
+    io::print("n=");
+    io::println("{n}");
+    stdio::println("renamed ok");
+    io::eprint("err ");
+    io::eprintln("ok");
+    println("flat ok");
+    return 0;
+}

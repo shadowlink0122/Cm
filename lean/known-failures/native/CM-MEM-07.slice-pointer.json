@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    { "case": "slice_value", "opt": [0, 3], "issue": 1183 },
+    { "case": "slice_index", "opt": [0, 3], "issue": 1183 }
+  ]
+}

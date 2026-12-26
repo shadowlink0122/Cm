@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "entry_key_double_two", "opt": [0, 3], "issue": 1275 },
+    { "case": "entry_key_int_int", "opt": [0, 3], "issue": 1275 },
+    { "case": "entry_out_int_int", "opt": [0, 3], "issue": 1275 },
+    { "case": "slot_id_int_int", "opt": [0, 3], "issue": 1275 },
+    { "case": "slot_id_string_string", "opt": [0, 3], "issue": 1275 }
+  ]
+}

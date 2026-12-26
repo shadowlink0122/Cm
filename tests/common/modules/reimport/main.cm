@@ -1,0 +1,11 @@
+// 同じモジュールをルートと依存先の両方からmodule形importすると、展開後のソースに同じ定義が複数回現れる。
+// 元ソース上の位置が同じ定義の再出現は重複定義として扱わず、正常にコンパイル・実行できる
+import std::io::println;
+import ./counter;
+import ./report;
+
+int main() {
+    println("base={counter::base()}");
+    println("total={report::total()}");
+    return 0;
+}

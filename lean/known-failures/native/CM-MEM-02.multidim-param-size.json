@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "sized_param_int_named_4x3", "opt": [0, 3], "issue": 1094 },
+    { "case": "sized_param_int_inner_named_4x3", "opt": [0, 3], "issue": 1094 },
+    { "case": "sized_param_int_named_2x3x5", "opt": [0, 3], "issue": 1094 },
+    { "case": "sized_param_int_sum_4x3", "opt": [0, 3], "issue": 1094 },
+    { "case": "sized_param_int_sizeof_4x3", "opt": [0, 3], "issue": 1094 }
+  ]
+}

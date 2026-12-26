@@ -13,6 +13,8 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | verify_build.sh [--strict] | 成果物検証（--strictは欠落を即エラー） | ci / release |
 | install_wasmtime.sh | wasmtimeインストール+検証（macOS=brew。失敗時はnodeフォールバックを警告付きで許可） | ci (wasm) |
 | install_sv_tools.sh | iverilogインストール | ci (sv) |
+| install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | ci (lean-verify) |
+| run_gtests.sh [dir] | ビルド済みの全てのgtest（`*_test`、既定は `build/bin`）を実行し、失敗したテストをAnnotationに出す（1件も無ければ失敗） | ci (cpp-test) |
 | run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行のAnnotation出力 | ci (integration) |
 | run_benchmarks.sh | JITベンチマーク実行 | ci (benchmark) |
 | check_version_branch.sh | VERSIONとブランチ名の整合 | version-check |
@@ -20,5 +22,7 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | check_tutorial_version.sh | チュートリアルのバージョン表記確認 | version-check |
 | check_vscode_version.sh | VSCode拡張package.jsonのバージョン整合 | version-check |
 | check_release_version.sh <ver> | リリース入力とVERSION/拡張の整合 | release |
+| release-gate.sh | リリースPRの関連issueの解決チェック（PR本文「## 関連Issue」節に記載したissueが全てクローズ済みか。優先度ラベルは使わず、合格と判定したissueも一覧に出す。ローカルは `PR_NUMBER=<番号>` を指定して実行） | release-gate |
+| release-gate-refresh.sh | issue変更時とissue自動クローズの完了時に、オープン中のリリースPRの解決チェックを再実行 | release-gate-refresh |
 | package_vscode_extension.sh | VSCode拡張の.vsixパッケージング | release |
 | build_dist.sh <ver> <arch> | 配布物tar.gz構築 | release |

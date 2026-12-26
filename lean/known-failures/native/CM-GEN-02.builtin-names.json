@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "listed_ufloat", "opt": [0, 3], "issue": 1130 },
+    { "case": "refer_isize", "opt": [0, 3], "issue": 1130 },
+    { "case": "refer_udouble", "opt": [0, 3], "issue": 1130 },
+    { "case": "refer_ufloat", "opt": [0, 3], "issue": 1130 },
+    { "case": "refer_usize", "opt": [0, 3], "issue": 1130 }
+  ]
+}

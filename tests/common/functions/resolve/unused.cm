@@ -1,0 +1,11 @@
+// 名前が「関数名_」で始まる関数を一度も呼ばないプログラムで、実引数の型が仮引数の型と違う呼び出しが名前の一致する関数を呼ぶこと
+// 従来は呼ばれない関数（本体を生成しない）を呼び出し先に選び、jitは「Symbols not found」、nativeはリンクエラーで失敗していた
+import std::io::println;
+
+void item(ulong a) { println("item({a})"); }
+void item_array(ulong n) { println("item_array({n})"); }
+
+int main() {
+    item(5);
+    return 0;
+}

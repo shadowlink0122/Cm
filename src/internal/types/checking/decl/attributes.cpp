@@ -3,6 +3,7 @@
 // ============================================================
 
 #include "internal/base/i18n.hpp"
+#include "internal/base/target/name.hpp"
 #include "internal/types/type_checker.hpp"
 
 #include <functional>
@@ -112,12 +113,6 @@ void TypeChecker::check_attribute_list(const std::vector<ast::AttributeNode>& at
     // 既知だが未実装（付けても効果がない）属性
     static const std::unordered_set<std::string> kUnimplemented = {"bench", "optimize", "inline",
                                                                    "cfg"};
-    // #[target(...)]の条件に書ける名前（string_to_targetが認識する名前+native+active。tsはjs出力の別名だがtarget条件では未認識のため案内する）
-    static const std::unordered_set<std::string> kTargetNames = {
-        "native", "js", "web",           "wasm",          "sv",     "verilog", "systemverilog",
-        "uefi",   "bm", "baremetal-arm", "baremetal-x86", "active",
-    };
-
     for (const auto& attr : attrs) {
         // 内部マーカー（prelude注入等）は診断対象外
         if (attr.name.rfind("__", 0) == 0) {
@@ -152,15 +147,17 @@ void TypeChecker::check_attribute_list(const std::vector<ast::AttributeNode>& at
                 warning(span, msg);
             }
         }
-        // #[target(...)]の未知ターゲット名はNative縮退で意味が反転するため検証する
+        // #[target(...)]の未知ターゲット名はNative縮退で意味が反転するため検証する。
+        // 書ける名前は //! platform: と同じ名前の表（base/target/name.hpp）の全ての名前と、常に真の active
         if (attr.name == "target") {
             for (const auto& raw : attr.args) {
                 std::string name = raw;
                 if (!name.empty() && name[0] == '!') {
                     name = name.substr(1);
                 }
-                if (kTargetNames.count(name) == 0) {
-                    const std::string msg = i18n::msgf(i18n::MsgId::TcUnknownTargetName, name);
+                if (name != "active" && !parse_target_condition(name)) {
+                    const std::string msg = i18n::msgf(i18n::MsgId::TcUnknownTargetName, name,
+                                                       target_condition_name_list() + ", active");
                     if (enable_naming_check_) {
                         error(span, msg);
                     } else {

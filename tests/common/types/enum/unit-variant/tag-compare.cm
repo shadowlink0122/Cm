@@ -1,0 +1,28 @@
+// ペイロード付きバリアントの裸名は、同じenumの値との==と!=に限り、ペイロードを見ずにタグだけを比べる比較として書ける
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int)
+}
+
+int main() {
+    Opt s = Opt::Some(42);
+    Opt n = Opt::None;
+    if (s == Opt::Some) {
+        println("s is some");
+    }
+    if (n == Opt::Some) {
+        println("n is some");
+    }
+    if (n != Opt::Some) {
+        println("n is not some");
+    }
+    if (Opt::Some == s) {
+        println("reversed");
+    }
+    if (n == Opt::None) {
+        println("n is none");
+    }
+    return 0;
+}

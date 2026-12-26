@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "default_generic_method", "opt": [0, 3], "issue": 1226 }
+  ]
+}

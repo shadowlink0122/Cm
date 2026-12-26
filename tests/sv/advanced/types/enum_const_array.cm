@@ -1,0 +1,55 @@
+//! platform: sv
+import std::debug::assert;
+
+// enum型のlocalparam・配列・initialブロックの回帰テスト:
+// enum型のconstはtypedefより後のlocalparamとして、enum配列の初期値とinitialブロックの代入はメンバ名で出力されなければiverilog/Verilatorに拒否される。
+// #[test] からのenum比較は、タグ参照 cur.__tag ではなくenum値そのものとの比較として出力される
+
+enum Mode {
+    OFF,
+    SLOW,
+    FAST,
+}
+
+#[input] posedge clk;
+#[output] uint mode_out = 0;
+#[output] bool at_start = false;
+
+const Mode START = Mode::SLOW;
+Mode[3] seq = [Mode::FAST, Mode::OFF, Mode::SLOW];
+Mode cur = START;
+Mode boot;
+uint idx = 0;
+
+initial {
+    boot = Mode::FAST;
+}
+
+async void tick(posedge clk) {
+    cur = seq[idx];
+    seq[idx] = Mode::OFF;
+    if (idx == 2) {
+        idx = 0;
+    } else {
+        idx = idx + 1;
+    }
+    mode_out = cur as uint;
+    at_start = cur == START;
+}
+
+#[test]
+void tb() {
+    step(1);
+    assert(boot == Mode::FAST, "initial block sets boot");
+    assert(cur == Mode::FAST, "seq[0] is FAST");
+    assert(mode_out == 1, "cur starts at START (SLOW)");
+    assert(at_start, "cur was START");
+    step(1);
+    assert(cur == Mode::OFF, "seq[1] is OFF");
+    assert(!at_start, "FAST is not START");
+    step(1);
+    assert(cur == Mode::SLOW, "seq[2] is SLOW");
+    step(1);
+    assert(cur == Mode::OFF, "seq[0] was overwritten with OFF");
+    assert(at_start, "SLOW is START");
+}

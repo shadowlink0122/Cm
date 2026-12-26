@@ -1,0 +1,26 @@
+// 登録済みのdeferが参照する外側の変数をクロージャ本体でmoveする（キャプチャのmove禁止だけを報告し、defer参照のmove診断を重ねない）
+struct R {
+    int id;
+}
+
+void sink(R r) {}
+
+int peek(R r) {
+    return r.id;
+}
+
+int main() {
+    R a = R{id: 1};
+    defer peek(a);
+    int*() f = () => {
+        sink(move a);
+        return 7;
+    };
+    R c = R{id: 3};
+    int*() g = () => {
+        defer peek(c);
+        sink(move c);
+        return 8;
+    };
+    return 0;
+}

@@ -1,0 +1,37 @@
+{
+  "item": "CM-OP-05",
+  "mutants": [
+    {
+      "name": "char-literal-fn-lt-to-le",
+      "kind": "source",
+      "case": "lt_lit80",
+      "find": "a < '\\x80'",
+      "replace": "a <= '\\x80'",
+      "why": "リテラルと仮引数の比較で、等しい値（`0x80`）の結果が変わる"
+    },
+    {
+      "name": "char-literal-fn-signed",
+      "kind": "source",
+      "case": "gt_litff_left",
+      "find": "'\\xff' > a",
+      "replace": "(('\\xff' as int) as tiny) > (a as tiny)",
+      "why": "符号付きの比較にすると、`0x80` 以上の値の大小が逆になる"
+    },
+    {
+      "name": "char-literal-var-eq-to-ne",
+      "kind": "source",
+      "case": "var_eq",
+      "find": "v80 == v80",
+      "replace": "v80 != v80",
+      "why": "変数に入れたリテラルどうしの `==` を `!=` に取り違える"
+    },
+    {
+      "name": "char-literal-same-ne",
+      "kind": "source",
+      "case": "same_c8",
+      "find": "char conv = 200 as char;",
+      "replace": "char conv = 72 as char;",
+      "why": "リテラルと比べる値の最上位のビットを落とす"
+    }
+  ]
+}

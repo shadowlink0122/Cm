@@ -1,0 +1,52 @@
+// HashMapのentries確保量がEntry実サイズ（__sizeof__）に基づくことの回帰テスト
+// Entry<int, Big>は64バイト超（約136B）になるため、固定値64での確保ではコンストラクタ初期化とinsertがヒープ外へ書き込んでいた
+import std::io::println;
+import std::collections::hashmap::*;
+
+struct Big {
+    long a;
+    long b;
+    long c;
+    long d;
+    long e;
+    long f;
+    long g;
+    long h;
+    long i2;
+    long j;
+    long k;
+    long l;
+    long m2;
+    long n;
+    long o;
+    long p;
+}
+
+int main() {
+    // 構築時の初期化ループ（entries[0..15].occupied=false）が確保域内に収まること
+    HashMap<int, Big> m();
+    println("constructed len={m.len()}");
+
+    // grow()を複数回通す件数をinsertし、全値が無破損で読み戻せること
+    for (int i = 0; i < 40; i++) {
+        Big b;
+        b.a = (i * 10) as long;
+        b.h = (i * 7) as long;
+        b.p = (i * 100) as long;
+        m.insert(i, b);
+    }
+    println("after inserts len={m.len()}");
+
+    bool ok = true;
+    for (int i = 0; i < 40; i++) {
+        Big got = m.get_or(i, Big{});
+        if (got.a != (i * 10) as long || got.h != (i * 7) as long || got.p != (i * 100) as long) {
+            ok = false;
+            println("mismatch at {i}");
+        }
+    }
+    if (ok) {
+        println("all values ok");
+    }
+    return 0;
+}

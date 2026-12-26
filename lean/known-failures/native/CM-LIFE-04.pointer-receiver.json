@@ -1,0 +1,14 @@
+{
+  "item": "CM-LIFE-04",
+  "entries": [
+    { "case": "arrow_kept_pointer_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_returned_pointer_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_field_address_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_global_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_alias_write_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_alias_take_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_own_argument_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "deref_own_argument_dot", "opt": [0, 3], "issue": 592 },
+    { "case": "arrow_advance", "opt": [0, 3], "issue": 592 }
+  ]
+}

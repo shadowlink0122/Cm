@@ -1,0 +1,30 @@
+// インターフェース型を変種に持つユニオン同士の==は型検査エラー（アクティブな変種の比較がインターフェース値の比較になるため）。
+// 従来は同値ペイロードの別インスタンスを入れたユニオンの比較がjsでtrue・jit/native/wasmでfalseに分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+typedef U = I | int;
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    U u1 = a;
+    U u2 = b;
+    println("{u1 == u2}");
+    return 0;
+}

@@ -1,0 +1,14 @@
+// 配列リテラルの要素としてのキャプチャ付きクロージャ格納も、要素代入と同じく環境を失うため診断付きで拒否する
+import std::io::println;
+
+int id(int x) {
+    return x;
+}
+
+int main() {
+    int k = 10;
+    int*(int)[2] fs = [(int x) => { return x + k; }, id];
+    int*(int) g = fs[0];
+    println("{g(1)}");
+    return 0;
+}

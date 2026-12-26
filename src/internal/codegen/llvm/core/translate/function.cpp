@@ -2,6 +2,7 @@
 /// @brief 関数本体と基本ブロックの変換
 
 #include "internal/base/debug/codegen.hpp"
+#include "internal/base/inlineasm/operand.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 #include "internal/codegen/llvm/monitoring/compilation_guard.hpp"
 #include "internal/mir/lowering/layout.hpp"
@@ -63,144 +64,26 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
         cm::debug::codegen::log(cm::debug::codegen::Id::LLVMFunction, func.name,
                                 cm::debug::Level::Debug);
 
-        auto funcId = generateFunctionId(func);
-        currentFunction = functions[funcId];
+        // 宣言ループで登録した関数（キーはMIRの関数名）へ本体を生成する
+        // 内部の不整合はlogic_errorで報告する（runtime_errorは下のcatchが無限ループ検出として扱うため）
+        auto declared = functions.find(func.name);
+        if (declared == functions.end() || !declared->second) {
+            throw std::logic_error("function '" + func.name +
+                                   "' was not declared before generating its body");
+        }
+        currentFunction = declared->second;
         currentMIRFunction = &func;
         locals.clear();
         blocks.clear();
         allocatedLocals.clear();
         asmReferencedLocals.clear();
+        ifaceElemPtrLocals.clear();
         // NOTE: heapAllocatedLocalsはベアメタル対応のため削除（malloc不使用）
 
-        // Bug#12修正: naked関数（ret/iret含むASM）の専用コード生成パス
-        // naked関数ではalloca/load/storeを生成せず、関数引数をASMオペランドに直接マッピングする
+        // naked関数（本体が__asm__だけで戻り命令を含む関数）の専用コード生成パス
+        // naked関数ではalloca/load/storeを生成せず、オペランドを仮引数の引数レジスタの名前へ直接置き換える（translate/naked.cpp）
         if (currentFunction->hasFnAttribute(llvm::Attribute::Naked)) {
-            // エントリーブロック作成（ASM呼び出しのみ）
-            auto entryBB = llvm::BasicBlock::Create(ctx.getContext(), "entry", currentFunction);
-            builder->SetInsertPoint(entryBB);
-
-            // ASMステートメントを探す
-            for (const auto& bb : func.basic_blocks) {
-                if (!bb)
-                    continue;
-                for (const auto& stmt : bb->statements) {
-                    if (!stmt || stmt->kind != mir::MirStatement::Asm)
-                        continue;
-                    auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
-
-                    // Bug#11修正: UEFIターゲットのレジスタリマップ
-                    std::string nakedAsmCode = asmData.code;
-                    if (isUefiTarget) {
-                        struct RegMapping {
-                            std::string sysV;
-                            std::string placeholder;
-                            std::string win64;
-                        };
-                        static const std::vector<RegMapping> regMappings = {
-                            {"%rdi", "@@SYSV_ARG1_64@@", "%rcx"},
-                            {"%rsi", "@@SYSV_ARG2_64@@", "%rdx"},
-                            {"%edi", "@@SYSV_ARG1_32@@", "%ecx"},
-                            {"%esi", "@@SYSV_ARG2_32@@", "%edx"},
-                            {"%di", "@@SYSV_ARG1_16@@", "%cx"},
-                            {"%si", "@@SYSV_ARG2_16@@", "%dx"},
-                        };
-                        for (const auto& m : regMappings) {
-                            size_t pos = 0;
-                            while ((pos = nakedAsmCode.find(m.sysV, pos)) != std::string::npos) {
-                                nakedAsmCode.replace(pos, m.sysV.size(), m.placeholder);
-                                pos += m.placeholder.size();
-                            }
-                        }
-                        for (const auto& m : regMappings) {
-                            size_t pos = 0;
-                            while ((pos = nakedAsmCode.find(m.placeholder, pos)) !=
-                                   std::string::npos) {
-                                nakedAsmCode.replace(pos, m.placeholder.size(), m.win64);
-                                pos += m.win64.size();
-                            }
-                        }
-                    }
-
-                    // operandの有無に関わらず、$N→レジスタ名に事前置換して
-                    // operandなしASMとして生成（LLVM17 naked+operand crash回避）
-                    std::string finalAsmCode = nakedAsmCode;
-                    if (!asmData.operands.empty()) {
-                        // 呼び出し規約に基づくレジスタ名
-                        std::vector<std::string> argRegs;
-                        if (isUefiTarget) {
-                            // Win64cc: RCX, RDX, R8, R9
-                            argRegs = {"%rcx", "%rdx", "%r8", "%r9"};
-                        } else {
-                            // System V: RDI, RSI, RDX, RCX, R8, R9
-                            argRegs = {"%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"};
-                        }
-
-                        // $N → レジスタ名に置換（2段階で交差防止）
-                        struct OpMapping {
-                            std::string src;
-                            std::string placeholder;
-                            std::string reg;
-                        };
-                        std::vector<OpMapping> opMappings;
-                        for (size_t i = 0; i < asmData.operands.size(); ++i) {
-                            std::string src = "$" + std::to_string(i);
-                            std::string ph = "@@NAKED_OP" + std::to_string(i) + "@@";
-                            std::string reg =
-                                (i < argRegs.size()) ? argRegs[i] : ("%r" + std::to_string(10 + i));
-                            opMappings.push_back({src, ph, reg});
-                        }
-                        // Phase 1: $N → placeholder
-                        for (const auto& m : opMappings) {
-                            size_t pos = 0;
-                            while ((pos = finalAsmCode.find(m.src, pos)) != std::string::npos) {
-                                // $$N（エスケープ）はスキップ
-                                if (pos > 0 && finalAsmCode[pos - 1] == '$') {
-                                    pos += m.src.size();
-                                    continue;
-                                }
-                                finalAsmCode.replace(pos, m.src.size(), m.placeholder);
-                                pos += m.placeholder.size();
-                            }
-                        }
-                        // Phase 2: placeholder → レジスタ名
-                        for (const auto& m : opMappings) {
-                            size_t pos = 0;
-                            while ((pos = finalAsmCode.find(m.placeholder, pos)) !=
-                                   std::string::npos) {
-                                finalAsmCode.replace(pos, m.placeholder.size(), m.reg);
-                                pos += m.reg.size();
-                            }
-                        }
-                    }
-
-                    // クロバー制約を生成（ASMコード内で使用されているレジスタを検出）
-                    std::string constraints = "~{memory},~{dirflag},~{fpsr},~{flags}";
-                    static const std::vector<std::pair<std::string, std::string>> nakedRegPatterns =
-                        {
-                            {"%r10", "r10"}, {"%r11", "r11"}, {"%r12", "r12"}, {"%r13", "r13"},
-                            {"%r14", "r14"}, {"%r15", "r15"}, {"%rax", "rax"}, {"%rbx", "rbx"},
-                            {"%rcx", "rcx"}, {"%rdx", "rdx"}, {"%rdi", "rdi"}, {"%rsi", "rsi"},
-                            {"%r8", "r8"},   {"%r9", "r9"},
-                        };
-                    for (const auto& [pattern, clobberName] : nakedRegPatterns) {
-                        if (finalAsmCode.find(pattern) != std::string::npos) {
-                            constraints += ",~{" + clobberName + "}";
-                        }
-                    }
-                    // rspが使われている場合もクロバーに追加
-                    if (finalAsmCode.find("%rsp") != std::string::npos) {
-                        constraints += ",~{rsp}";
-                    }
-
-                    auto* asmFuncTy = llvm::FunctionType::get(ctx.getVoidType(), false);
-                    auto* inlineAsm =
-                        llvm::InlineAsm::get(asmFuncTy, finalAsmCode, constraints, true);
-                    builder->CreateCall(asmFuncTy, inlineAsm);
-                }
-            }
-
-            // naked関数はASM内のretで戻るため、unreachableで終了
-            builder->CreateUnreachable();
+            convertNakedFunction(func);
             return;  // 通常のコード生成をスキップ
         }
 
@@ -231,9 +114,27 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
             }
         }
 
-        // Hazard #45修正: パラメータlocalsの再代入を事前スキャン
+        // allocaへ退避するパラメータlocalsを事前スキャン
         // MIRで再代入されるパラメータはallocaが必要（cross-block domination回避）
-        std::unordered_set<unsigned int> reassignedArgLocals;
+        std::unordered_set<unsigned int> spilledArgLocals;
+        // アドレスを取られる（&x）パラメータ。引数が値そのもの（LLVMの引数の型がMIRの型と一致する）場合に限り、下の束縛でallocaへ退避する。
+        // 退避しないとRefの変換がアドレスを得られず、整数・浮動小数点・boolの&xは何も代入されないまま、ポインタの&pはスロットのアドレスではなくポインタの値そのものになっていた
+        std::unordered_set<unsigned int> addressTakenArgLocals;
+        auto isArgLocal = [&](mir::LocalId local) {
+            return std::find(func.arg_locals.begin(), func.arg_locals.end(), local) !=
+                   func.arg_locals.end();
+        };
+        // ポインタの段数（typedefは実体へ解決して数える）
+        auto pointerDepth = [&](hir::TypePtr type) {
+            int depth = 0;
+            type = resolveTypeAlias(type);
+            while (type && (type->kind == hir::TypeKind::Pointer ||
+                            type->kind == hir::TypeKind::Reference)) {
+                ++depth;
+                type = resolveTypeAlias(type->element_type);
+            }
+            return depth;
+        };
         for (size_t bbIdx = 0; bbIdx < func.basic_blocks.size(); ++bbIdx) {
             const auto& bb = func.basic_blocks[bbIdx];
             if (!bb)
@@ -244,10 +145,57 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     auto targetLocal = assignData.place.local;
                     // プロジェクションなし（直接代入）の場合のみ再代入と判定
                     // _1.*.0 = ... はフィールド書込みであり、_1自体の再代入ではない
-                    if (assignData.place.projections.empty() &&
-                        std::find(func.arg_locals.begin(), func.arg_locals.end(), targetLocal) !=
-                            func.arg_locals.end()) {
-                        reassignedArgLocals.insert(static_cast<unsigned int>(targetLocal));
+                    if (assignData.place.projections.empty() && isArgLocal(targetLocal)) {
+                        spilledArgLocals.insert(static_cast<unsigned int>(targetLocal));
+                    }
+                    // スライス引数そのもののアドレス（&a）は、ローカルのスライス変数と同じく「CmSlice*を格納するスロットのアドレス」でなければならない。
+                    // SSA値のまま束縛するとRefがヘッダポインタ値そのものを返し、ポインタ経由の(*p)[i]や(*p).len()がヘッダをスロットとして読み誤る
+                    if (assignData.rvalue && assignData.rvalue->kind == mir::MirRvalue::Ref) {
+                        const auto& refPlace =
+                            std::get<mir::MirRvalue::RefData>(assignData.rvalue->data).place;
+                        if (refPlace.projections.empty() && isArgLocal(refPlace.local) &&
+                            refPlace.local < func.locals.size()) {
+                            const auto& refType = func.locals[refPlace.local].type;
+                            if (refType && refType->kind == hir::TypeKind::Array &&
+                                !refType->array_size.has_value()) {
+                                spilledArgLocals.insert(static_cast<unsigned int>(refPlace.local));
+                            }
+                            // &x の結果がパラメータの型より1段深いポインタなら、パラメータ自身のアドレスを取る式である。
+                            // 段数が同じ場合（構造体メソッドのselfは型が*Structで、&selfもその値をそのまま使う）は退避しない
+                            hir::TypePtr destType = nullptr;
+                            if (assignData.place.projections.empty() &&
+                                targetLocal < func.locals.size()) {
+                                destType = func.locals[targetLocal].type;
+                            }
+                            const int argDepth = pointerDepth(refType);
+                            const bool takesOwnAddress =
+                                destType ? pointerDepth(destType) == argDepth + 1 : argDepth == 0;
+                            if (refType && takesOwnAddress) {
+                                addressTakenArgLocals.insert(
+                                    static_cast<unsigned int>(refPlace.local));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // __asm__ が書き込む引数（=・+ の制約）と、メモリのオペランド（m の制約）の引数もallocaへ退避する（書き戻し先とメモリのアドレスに置き場所が要る）。
+        // 入力だけのオペランド（r・g など）の引数は退避せず、LLVMの引数の値をそのまま渡す（asmの変換は置き場所を持たない値を読み込まないので、ポインタ型ならアドレスが渡る）。
+        // 入力だけの引数まで退避すると、入出力用の小さな関数（outb 等）がスタックを使い、ベアメタルではレッドゾーンへ書いてから読み直していた
+        for (const auto& bb : func.basic_blocks) {
+            if (!bb) {
+                continue;
+            }
+            for (const auto& stmt : bb->statements) {
+                if (!stmt || stmt->kind != mir::MirStatement::Asm) {
+                    continue;
+                }
+                const auto& asmData = std::get<mir::MirStatement::AsmData>(stmt->data);
+                for (const auto& operand : asmData.operands) {
+                    if (!operand.is_constant && isArgLocal(operand.local_id) &&
+                        inlineasm::constraint_needs_storage(operand.constraint)) {
+                        spilledArgLocals.insert(static_cast<unsigned int>(operand.local_id));
                     }
                 }
             }
@@ -310,6 +258,20 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
             builder->CreateCall(argsInitFunc,
                                 {currentFunction->getArg(0), currentFunction->getArg(1)});
         }
+
+        // パラメータをallocaへ退避するかどうか（再代入される・スライス自体のアドレスを取られる、または値渡しのパラメータのアドレスを取られる）。
+        // LLVMの引数の型がMIRの型と異なる場合（プリミティブimplメソッドのselfは値の型でもポインタで渡される）は、引数がすでに値の在りかを指しているため&xのための退避はしない
+        auto needsArgSpill = [&](mir::LocalId localIdx, const llvm::Argument& arg) {
+            const auto key = static_cast<unsigned int>(localIdx);
+            if (spilledArgLocals.count(key) > 0) {
+                return true;
+            }
+            if (addressTakenArgLocals.count(key) == 0 || localIdx >= func.locals.size()) {
+                return false;
+            }
+            llvm::Type* valueType = convertType(func.locals[localIdx].type);
+            return valueType && valueType == arg.getType();
+        };
 
         // パラメータをローカル変数にマップ
         // sret関数は先頭のLLVM引数が隠し出力ポインタのため、MIR引数の対応をずらす（C14 Phase 4）
@@ -375,8 +337,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         builder->CreateStore(loadedVal, alloca);
                         locals[localIdx] = alloca;
                         allocatedLocals.insert(localIdx);
-                    } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                        // Hazard #45修正: 再代入されるポインタ引数のみallocaに格納
+                    } else if (needsArgSpill(localIdx, arg)) {
+                        // 再代入される（または自身のアドレスを取られる）ポインタ引数のみallocaに格納
                         auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                             "arg_" + std::to_string(argIdx));
                         builder->CreateStore(&arg, alloca);
@@ -385,8 +347,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     } else {
                         locals[localIdx] = &arg;
                     }
-                } else if (reassignedArgLocals.count(static_cast<unsigned int>(localIdx)) > 0) {
-                    // Hazard #45修正: 再代入される引数のみallocaに格納
+                } else if (needsArgSpill(localIdx, arg)) {
+                    // 再代入される（または自身のアドレスを取られる）引数のみallocaに格納
                     // cross-block参照時のdomination error回避
                     auto alloca = builder->CreateAlloca(arg.getType(), nullptr,
                                                         "arg_" + std::to_string(argIdx));
@@ -417,15 +379,15 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                     [[maybe_unused]] bool isAsmReferenced =
                         asmReferencedLocals.count(static_cast<unsigned int>(i)) > 0;
 
-                    // Hazard #45修正: 関数ポインタ型のallocaスキップを削除
+                    // 関数ポインタ型のallocaスキップを削除
                     // 以前はSSA形式で扱っていたが、cross-block参照でdomination errorが発生
                     // LLVM mem2regパスが自動的にSSA形式に最適化してくれる
-                    // 配列へのポインタ型の一時変数もallocaを生成する（Bug#9修正）
+                    // 配列へのポインタ型の一時変数もallocaを生成する（修正）
                     // 以前はSSA形式で扱っていたが、Ref(array)の結果がSSA代入されると
                     // locals[ref_result] = locals[array] (配列alloca) となり、Copy時にCreateLoad(allocatedType=[N x T])が配列全体をloadしてしまう。
                     // これにより後続のstore先(ptr alloca=8B)にバッファオーバーフローが発生。
                     // allocaを生成してstore ptr → load ptrの正しいパスを通すことで修正。
-                    // Hazard #45修正: 文字列一時変数のallocaスキップを削除
+                    // 文字列一時変数のallocaスキップを削除
                     // cross-block参照時のdomination error回避のため常にallocaを生成
 
                     // 動的配列（スライス）の場合
@@ -433,7 +395,7 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                         !local.type->array_size.has_value()) {
                         // グローバルスライス変数は関数ごとに作り直さずLLVMグローバルへ写像する
                         // （従来は毎関数cm_slice_newで別実体になり、関数間の変異が失われていた。
-                        // 実体の初期化はmainエントリのMIRで一度だけ行う）
+                        // 実体の初期化は入口の関数から呼ばれる初期化関数（mir::kGlobalInitFunction）で一度だけ行う）
                         if (local.is_global) {
                             auto git = globalVariables.find(local.name);
                             if (git != globalVariables.end()) {
@@ -607,7 +569,8 @@ void MIRToLLVM::convertFunction(const mir::MirFunction& func) {
                 // struct型の戻り値をゼロ初期化（Tagged Union対応）
                 // Result<ulong, long>等のペイロードi8[N]で部分書き込みによる
                 // ゴミデータを防止。LLVM struct型全般に適用（安全で汎用的）
-                if (llvmType->isStructTy()) {
+                // 固定長配列の戻り値も同様にゼロ初期化する（return漏れ経路がスタックゴミを返し、ゼロ値を返すjsと分裂するのを防ぐ）
+                if (llvmType->isStructTy() || llvmType->isArrayTy()) {
                     auto dataLayout = module->getDataLayout();
                     auto allocSize = dataLayout.getTypeAllocSize(llvmType);
                     builder->CreateMemSet(alloca, llvm::ConstantInt::get(ctx.getI8Type(), 0),

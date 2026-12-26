@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "member_clone_space", "opt": [0, 3], "issue": 815 },
+    { "case": "member_clone_space_in", "opt": [0, 3], "issue": 815 },
+    { "case": "member_equal_space", "opt": [0, 3], "issue": 815 },
+    { "case": "member_equal_space_in", "opt": [0, 3], "issue": 815 }
+  ]
+}

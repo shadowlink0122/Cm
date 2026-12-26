@@ -1,0 +1,19 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "arg_badge", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_badge_ref", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_byte", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_single", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_pair", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_floats", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_holder", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_three_ints", "opt": [0, 3], "issue": 743 },
+    { "case": "arg_either", "opt": [0, 3], "issue": 743 },
+    { "case": "ret_triple", "opt": [0, 3], "issue": 743 },
+    { "case": "ret_mix", "opt": [0, 3], "issue": 743 },
+    { "case": "field_triple", "opt": [0, 3], "issue": 743 },
+    { "case": "field_mix", "opt": [0, 3], "issue": 743 },
+    { "case": "field_large", "opt": [3], "issue": 743 }
+  ]
+}

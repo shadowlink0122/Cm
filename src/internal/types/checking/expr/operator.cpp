@@ -6,11 +6,13 @@
 #include "internal/base/i18n.hpp"
 #include "internal/types/type_checker.hpp"
 
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -57,7 +59,246 @@ void wrap_operand_cast(ast::ExprPtr& operand, const ast::TypePtr& target) {
     operand->type = target;
 }
 
+// derive合成本体の比較式（self.<field> == other.<field>、配列フィールドは self.<field>[i]）から比較対象のフィールド名を取り出す（取り出せなければ空文字列）
+std::string derived_compare_field_name(const ast::Expr* e) {
+    while (e) {
+        if (const auto* idx = e->as<ast::IndexExpr>()) {
+            e = idx->object.get();
+            continue;
+        }
+        if (const auto* mem = e->as<ast::MemberExpr>()) {
+            const auto* obj = mem->object ? mem->object->as<ast::IdentExpr>() : nullptr;
+            if (obj && obj->name == "self") {
+                return mem->member;
+            }
+            e = mem->object.get();
+            continue;
+        }
+        break;
+    }
+    return "";
+}
+
+// 比較の診断に出す型の表記。typedefで定義したユニオンはtype_to_stringでは "<union>" になるため、変種を " | " で連ねて表す
+std::string comparison_type_text(const ast::TypePtr& t) {
+    if (t && t->kind == ast::TypeKind::Union && t->name.empty() && t->type_args.empty()) {
+        std::string text;
+        for (const auto& variant : ast::union_variant_types(t)) {
+            if (!text.empty()) {
+                text += " | ";
+            }
+            text += variant ? ast::type_to_string(*variant) : "?";
+        }
+        if (!text.empty()) {
+            return text;
+        }
+    }
+    return t ? ast::type_to_string(*t) : "";
+}
+
+// typedef名を実体の型へ解く（resolve_typedefは名前空間修飾の書き換えを伴うため、ここでは表を直接引く）
+ast::TypePtr unalias_typedef(const std::unordered_map<std::string, ast::TypePtr>& typedefs,
+                             const ast::TypePtr& type) {
+    ast::TypePtr t = type;
+    for (int hop = 0; hop < 8 && t && t->kind == ast::TypeKind::Struct; ++hop) {
+        auto td = typedefs.find(t->name);
+        if (td == typedefs.end() || !td->second || td->second == t) {
+            break;
+        }
+        t = td->second;
+    }
+    return t;
+}
+
 }  // namespace
+
+bool TypeChecker::is_interface_value_type(const ast::TypePtr& type) const {
+    const ast::TypePtr t = unalias_typedef(typedef_defs_, type);
+    if (!t) {
+        return false;
+    }
+    if (t->kind == ast::TypeKind::Interface) {
+        return true;
+    }
+    if (t->kind != ast::TypeKind::Struct || t->name.empty()) {
+        return false;
+    }
+    // 組み込みインターフェース名と同名のユーザー構造体・enum・型パラメータを取り違えないよう、それらとして登録済みの名前は除く
+    const std::string base = strip_spec_suffix(t->name);
+    if (struct_defs_.count(t->name) > 0 || struct_defs_.count(base) > 0 ||
+        enum_names_.count(base) > 0 || generic_context_.has_type_param(t->name)) {
+        return false;
+    }
+    return interface_names_.count(t->name) > 0 || interface_names_.count(base) > 0;
+}
+
+std::string TypeChecker::interface_reached_by_builtin_eq(const ast::TypePtr& type,
+                                                         bool eq_impl_applies) {
+    // 浅い順（幅優先）に辿るため、構造体・enumは最初に現れた最も浅い位置で一度だけ展開すれば足り、自身のスライスを多数持つ再帰型でも探索が膨らまない
+    struct Pending {
+        ast::TypePtr type;
+        // 型がEq実装を持つ構造体ならそのoperator==が比較を担う位置か
+        bool eq_applies;
+        int depth;
+    };
+    // 深さの上限は自身の配列へ解決されるtypedefのような構造体を経由しない循環を止めるための安全弁
+    constexpr int kMaxDepth = 32;
+    // 多相再帰（P<T>がP<P<T>>のスライスを持つ等）は展開のたびに別の型が現れ一度きりの展開では止まらないため、展開する型の数にも上限を設ける（超えたら到達しないものとして扱う）
+    constexpr int kMaxExpandedTypes = 512;
+    std::deque<Pending> queue;
+    std::unordered_set<std::string> expanded;
+    queue.push_back({type, eq_impl_applies, 0});
+    while (!queue.empty()) {
+        Pending cur = std::move(queue.front());
+        queue.pop_front();
+        if (!cur.type || cur.depth > kMaxDepth) {
+            continue;
+        }
+        const ast::TypePtr t = unalias_typedef(typedef_defs_, cur.type);
+        if (!t) {
+            continue;
+        }
+        if (is_interface_value_type(t)) {
+            return ast::type_to_string(*t);
+        }
+        const int next = cur.depth + 1;
+        if (t->kind == ast::TypeKind::Array) {
+            // 固定長配列・スライスの==は要素ごとの構造比較になり、要素の構造体のoperator==は呼ばれない
+            queue.push_back({t->element_type, false, next});
+            continue;
+        }
+        if (t->kind == ast::TypeKind::Union) {
+            // ユニオン同士の==はタグ一致時にアクティブな変種どうしをその変種の型の==で比較する（変種の構造体がEqを実装していればそのoperator==が使われる）
+            for (const auto& variant : ast::union_variant_types(t)) {
+                queue.push_back({variant, cur.eq_applies, next});
+            }
+            continue;
+        }
+        if (t->kind != ast::TypeKind::Struct) {
+            // ポインタはアドレス比較、プリミティブは値比較でありインターフェース値へ到達しない
+            continue;
+        }
+        if (!expanded.insert(ast::type_to_string(*t) + (cur.eq_applies ? "/eq" : "/raw")).second) {
+            continue;
+        }
+        if (expanded.size() > static_cast<size_t>(kMaxExpandedTypes)) {
+            return "";
+        }
+        const std::string base = strip_spec_suffix(t->name);
+        // ペイロード付きenumの==はタグ一致時にペイロードを比較する（値enumはペイロードを持たない）
+        auto en_it = enum_defs_.find(base);
+        if (en_it != enum_defs_.end()) {
+            if (!en_it->second) {
+                continue;
+            }
+            const auto& en = *en_it->second;
+            const bool substitute =
+                !en.generic_params.empty() && t->type_args.size() == en.generic_params.size();
+            for (const auto& member : en.members) {
+                for (const auto& field : member.fields) {
+                    queue.push_back({substitute ? substitute_generic_type(
+                                                      field.second, en.generic_params, t->type_args)
+                                                : field.second,
+                                     false, next});
+                }
+            }
+            continue;
+        }
+        // 比較の起点（オペランドそのもの・derive合成本体のフィールド・ユニオンの変種）がEq実装（with Eq・impl ... for Eq）を持つ構造体なら、そのoperator==が比較を担い組み込みの構造比較は行われない。
+        // 配列要素・enumペイロード・構造体フィールドとして入れ子になった構造体は、組み込みの構造比較がoperator==を呼ばずにフィールドまで辿るため、Eq実装の有無に関わらず辿る
+        if (cur.eq_applies) {
+            if (type_implements_operator(t, "==", "Eq")) {
+                continue;
+            }
+            auto base_it = impl_interfaces_.find(base);
+            if (base_it != impl_interfaces_.end() && base_it->second.count("Eq") > 0) {
+                continue;
+            }
+        }
+        auto st_it = struct_defs_.find(t->name);
+        if (st_it == struct_defs_.end()) {
+            st_it = struct_defs_.find(base);
+        }
+        if (st_it == struct_defs_.end() || !st_it->second) {
+            continue;
+        }
+        // 組み込みの構造比較はフィールドごとの比較になる（derive合成本体のEq未実装ネスト構造体フィールド等）
+        const auto& st = *st_it->second;
+        const bool substitute =
+            !st.generic_params.empty() && t->type_args.size() == st.generic_params.size();
+        for (const auto& field : st.fields) {
+            queue.push_back(
+                {substitute ? substitute_generic_type(field.type, st.generic_params, t->type_args)
+                            : field.type,
+                 false, next});
+        }
+    }
+    return "";
+}
+
+bool TypeChecker::reject_interface_comparison(const ast::BinaryExpr& binary,
+                                              const ast::TypePtr& ltype,
+                                              const ast::TypePtr& rtype) {
+    const std::string op = ast::binary_op_str(binary.op);
+    const bool is_eq_ne = binary.op == ast::BinaryOp::Eq || binary.op == ast::BinaryOp::Ne;
+    std::string type_text;
+    std::string iface;
+    bool direct = false;
+    for (const auto& t : {ltype, rtype}) {
+        if (is_interface_value_type(t)) {
+            type_text = ast::type_to_string(*t);
+            iface = type_text;
+            direct = true;
+            break;
+        }
+    }
+    // 順序比較に組み込みの構造比較は無いため、ネストした到達の検査は等値比較だけに行う。
+    // バリアント名との比較（opt == Opt::None 等）はタグのみの比較でペイロードへ到達しないため対象外とする
+    auto is_variant_name = [this](const ast::ExprPtr& e) {
+        const auto* id = e ? e->as<ast::IdentExpr>() : nullptr;
+        return id && enum_values_.count(id->name) > 0;
+    };
+    if (!direct && is_eq_ne && !is_variant_name(binary.left) && !is_variant_name(binary.right)) {
+        // 片側だけがユニオンの比較（u == 5 等）は相手の型に一致する変種だけを相手と比較するため、ユニオン側の変種は辿らず相手側の検査に任せる
+        const bool l_union = ltype->kind == ast::TypeKind::Union;
+        const bool r_union = rtype->kind == ast::TypeKind::Union;
+        for (const auto& t : {ltype, rtype}) {
+            if (l_union != r_union && t->kind == ast::TypeKind::Union) {
+                continue;
+            }
+            iface = interface_reached_by_builtin_eq(t);
+            if (!iface.empty()) {
+                type_text = comparison_type_text(t);
+                break;
+            }
+        }
+    }
+    if (iface.empty()) {
+        return false;
+    }
+    // derive合成本体（with Eq等の合成implはユーザーのソース位置を持たない）では、構造体名の位置へderiveの診断として報告する
+    if (in_derived_impl_body_) {
+        auto st_it = struct_defs_.find(current_impl_target_type_);
+        if (st_it == struct_defs_.end()) {
+            st_it = struct_defs_.find(strip_spec_suffix(current_impl_target_type_));
+        }
+        if (st_it != struct_defs_.end() && st_it->second) {
+            std::string field = derived_compare_field_name(binary.left.get());
+            if (field.empty()) {
+                field = derived_compare_field_name(binary.right.get());
+            }
+            report_derive_interface_field(*st_it->second, is_eq_ne ? "Eq" : "Ord", field);
+            return true;
+        }
+    }
+    if (direct) {
+        error(current_span_, i18n::msgf(i18n::MsgId::TcInterfaceValueComparison, type_text, op));
+    } else {
+        error(current_span_,
+              i18n::msgf(i18n::MsgId::TcComparisonReachesInterfaceValue, type_text, op, iface));
+    }
+    return true;
+}
 
 ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
     // 代入演算子の場合、左辺がmove済み変数ならエラー
@@ -112,10 +353,80 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
         }
     }
 
-    auto ltype = infer_type(*binary.left);
+    // ==/!=の直接のオペランドに書いたペイロード付きバリアントの裸名は、enum値とのタグ比較として受理する（s == Opt::Some）
+    // 推論中のオペランドが識別子そのものである間だけ裸名の診断を外し、相手側が同じenumの値でなければ下で拒否する
+    const bool is_equality = binary.op == ast::BinaryOp::Eq || binary.op == ast::BinaryOp::Ne;
+    auto infer_operand = [&](ast::Expr& operand) {
+        const ast::IdentExpr* saved = tag_comparison_operand_;
+        tag_comparison_operand_ = is_equality ? operand.as<ast::IdentExpr>() : nullptr;
+        auto type = infer_type(operand);
+        tag_comparison_operand_ = saved;
+        return type;
+    };
+    auto ltype = infer_operand(*binary.left);
     // 単純代入は左辺型を期待型として右辺へ渡す（無名リテラル代入の型決定を一元化）
     auto rtype = (binary.op == ast::BinaryOp::Assign) ? infer_type_expecting(*binary.right, ltype)
-                                                      : infer_type(*binary.right);
+                                                      : infer_operand(*binary.right);
+    if (is_equality) {
+        // 裸名のバリアントと比べる相手が、そのバリアントのenum（ジェネリックenumの特殊化を含む）の値かどうか
+        auto compares_own_enum = [&](const ast::Expr& variant, const ast::TypePtr& other) {
+            const auto* ident = variant.as<ast::IdentExpr>();
+            if (!ident || enum_values_.count(ident->name) == 0) {
+                return true;
+            }
+            const auto sym = scopes_.current().lookup(ident->name);
+            if (!sym || !sym->is_function) {
+                return true;
+            }
+            const auto sep = ident->name.rfind("::");
+            const std::string enum_name =
+                sep == std::string::npos ? ident->name : ident->name.substr(0, sep);
+            const auto resolved = other ? resolve_typedef(other) : nullptr;
+            if (resolved &&
+                (resolved->name == enum_name || get_enum_base_name(resolved->name) == enum_name)) {
+                return true;
+            }
+            error(variant.span.start != 0 ? variant.span : current_span_,
+                  i18n::msgf(i18n::MsgId::TcEnumVariantRequiresPayload, ident->name));
+            return false;
+        };
+        if (!compares_own_enum(*binary.left, rtype) || !compares_own_enum(*binary.right, ltype)) {
+            // 比較の結果型はboolに決まっているため、ifの条件などへ診断を連鎖させない
+            return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+        }
+    }
+
+    // キャプチャ付きクロージャは宣言時のLocalDeclメタデータで静的束縛されるため、再代入してもMIRが最初のクロージャを呼び続けるサイレント誤動作になる。
+    // クロージャを保持する変数への再代入と、宣言後の変数へのキャプチャ付きクロージャ代入をどちらも型検査段で拒否し、束縛は宣言初期化のみ許可する
+    if (binary.op == ast::BinaryOp::Assign) {
+        if (const auto* lhs_ident = binary.left->as<ast::IdentExpr>()) {
+            if (closure_vars_.count(lhs_ident->name) > 0) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcCannotReassignClosureVar, lhs_ident->name));
+            } else if (is_capturing_closure_expr(*binary.right)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcCannotAssignCapturingClosure, lhs_ident->name));
+            }
+        } else if (is_capturing_closure_expr(*binary.right)) {
+            // 構造体フィールド・配列要素・ポインタの指す先への代入も、構造体リテラルへの格納やpushと同じく値として格納されキャプチャ環境を失うため拒否する
+            const Span rhs_span =
+                binary.right->span.is_empty() ? current_span_ : binary.right->span;
+            if (const auto* lhs_member = binary.left->as<ast::MemberExpr>()) {
+                // implメソッド内の self.f のようにフィールドの持ち主が構造体へのポインタの場合は、指す先の構造体型名で報告する
+                auto owner =
+                    lhs_member->object ? resolve_typedef(lhs_member->object->type) : nullptr;
+                if (owner && owner->kind == ast::TypeKind::Pointer && owner->element_type) {
+                    owner = resolve_typedef(owner->element_type);
+                }
+                error(rhs_span, i18n::msgf(i18n::MsgId::TcCannotStoreCapturingClosureStruct,
+                                           lhs_member->member,
+                                           owner ? ast::type_to_string(*owner)
+                                                 : i18n::msg(i18n::MsgId::TypeLabelUnknown)));
+            } else {
+                error(rhs_span, i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            }
+        }
+    }
 
     if (!ltype || !rtype)
         return ast::make_error();
@@ -205,13 +516,80 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                                binary.right->span.start != 0 ? binary.right->span : current_span_);
     }
 
+    // bool×数値の混在比較を拒否する共通判定（仕様10.3でint↔boolはas必須）。
+    // LLVM系はboolをi1→ゼロ拡張して数値比較する一方、jsは素の===でtrue==1がfalseになり、バックエンド間で結果が分裂していた。
+    // a<b<cのような連鎖比較も(a<b)のbool×数値としてここで拒否される
+    auto is_bool_numeric_mix = [](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return a && b &&
+               ((a->kind == ast::TypeKind::Bool && b->is_numeric()) ||
+                (b->kind == ast::TypeKind::Bool && a->is_numeric()));
+    };
+    // SVのbitベクタ型（bit[N] = Bit要素の配列）か。
+    // bit[N]は非SVターゲットでは未定義型として拒否されるため、この受理はSVプラットフォーム専用に閉じる
+    auto is_bit_vector = [](const ast::TypePtr& t) {
+        return t && t->kind == ast::TypeKind::Array && t->element_type &&
+               t->element_type->kind == ast::TypeKind::Bit;
+    };
+    // bitベクタ演算の受理判定: bit[N]同士またはbit[N]と整数の混在
+    auto is_bit_vector_op = [&](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return (is_bit_vector(a) && (is_bit_vector(b) || b->is_integer())) ||
+               (a->is_integer() && is_bit_vector(b));
+    };
+    // bitベクタ演算の結果型: bit[N] op bit[M]は広い側、bit[N] op 整数はbit[N]。
+    // MIR loweringが一時変数の型（SVの評価幅）を同じ規則で決めるため、定義はast::bit_vector_binary_resultに一元化している
+    auto bit_vector_result = [](const ast::TypePtr& a, const ast::TypePtr& b) {
+        return ast::bit_vector_binary_result(a, b);
+    };
+
     switch (binary.op) {
         case ast::BinaryOp::Eq:
         case ast::BinaryOp::Ne:
+            if (is_bool_numeric_mix(ltype, rtype)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcComparisonBoolNumericRequiresCast,
+                                 ast::type_to_string(*ltype), ast::type_to_string(*rtype)));
+                return ast::make_error();
+            }
+            // インターフェース値の==/!=は意味論が未定義のため拒否する。
+            // 受理するとLLVM系はfat pointerの生バイトをcm_strcmpでC文字列比較し、jsは{data, vtable}をペイロードの構造比較にして、同値ペイロードの別インスタンス比較の結果がバックエンド間で逆転していた。
+            // 配列・スライスの要素、ペイロード付きenumのペイロード、ユニオンの変種、Eq未実装構造体のフィールドとして含まれる場合も、組み込みの構造比較がインターフェース値へ到達するため同様に拒否する。
+            // 結果型はboolのまま返し、derive合成本体の&&連鎖などで二次的な型エラーを連鎖させない（診断は報告済み）
+            if (reject_interface_comparison(binary, ltype, rtype)) {
+                return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+            }
+            // struct同士の==/!=はEq実装（with Eq等）が必須。未実装のまま受理するとコード生成が構造体の生バイトをcm_strcmp（NUL終端のC文字列比較）へ落とし、P{256,1}==P{512,2}がtrueのような無意味な結果を黙って返していた。
+            // enum（タグ付きユニオン）はタグ+ペイロードの等値比較が言語組込みのため対象外。インターフェース値は直前の検査で拒否済み。
+            // 型パラメータ（総称derive合成のフィールド比較本体でStruct kindのまま届く）は境界未解決のため対象外とし、従来挙動を維持する。
+            // derive合成impl本体（#[__derived]）のネスト構造体フィールド==も対象外（コード生成が全バイト内容比較で処理する）
+            if (ltype->kind == ast::TypeKind::Struct && rtype->kind == ast::TypeKind::Struct &&
+                !in_derived_impl_body_ && enum_names_.count(strip_spec_suffix(ltype->name)) == 0 &&
+                interface_names_.count(ltype->name) == 0 &&
+                !generic_context_.has_type_param(ltype->name) &&
+                !type_implements_operator(ltype, "==", "Eq")) {
+                // with Eq付きジェネリック構造体の実体化名（Pair<int>等）は基底名でのimpl登録も受理する
+                auto base_it = impl_interfaces_.find(strip_spec_suffix(ltype->name));
+                if (base_it == impl_interfaces_.end() || base_it->second.count("Eq") == 0) {
+                    error(current_span_,
+                          i18n::msgf(i18n::MsgId::TcStructComparisonRequiresEq, ltype->name));
+                    return ast::make_error();
+                }
+            }
+            return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+
         case ast::BinaryOp::Lt:
         case ast::BinaryOp::Gt:
         case ast::BinaryOp::Le:
         case ast::BinaryOp::Ge:
+            if (is_bool_numeric_mix(ltype, rtype)) {
+                error(current_span_,
+                      i18n::msgf(i18n::MsgId::TcComparisonBoolNumericRequiresCast,
+                                 ast::type_to_string(*ltype), ast::type_to_string(*rtype)));
+                return ast::make_error();
+            }
+            // インターフェース値の順序比較も意味論が無く、LLVM系はfat pointerの生バイト順、jsはオブジェクトの素の比較になって結果が分裂するため拒否する（結果型はboolのまま返す）
+            if (reject_interface_comparison(binary, ltype, rtype)) {
+                return std::make_shared<ast::Type>(ast::TypeKind::Bool);
+            }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
 
         case ast::BinaryOp::And:
@@ -264,11 +642,12 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
 
                 // ライフタイムチェック: ポインタ代入時のスコープ比較
                 // p = &x の場合、pのスコープレベル < xのスコープレベルなら危険
+                // &x.f・&arr[i] も値型フィールド・固定長配列要素の根の変数xで判定する（ポインタ経由・スライス要素は対象外）
                 if (binary.op == ast::BinaryOp::Assign && ltype &&
                     ltype->kind == ast::TypeKind::Pointer) {
                     if (auto* unary = binary.right->as<ast::UnaryExpr>()) {
-                        if (unary->op == ast::UnaryOp::AddrOf) {
-                            if (auto* rhs_ident = unary->operand->as<ast::IdentExpr>()) {
+                        if (unary->op == ast::UnaryOp::AddrOf && unary->operand) {
+                            if (const auto* rhs_ident = storage_root_variable(*unary->operand)) {
                                 int lhs_level = scopes_.current().get_scope_level(ident->name);
                                 int rhs_level = scopes_.current().get_scope_level(rhs_ident->name);
                                 // 左辺が外側スコープ（寿命長い）で右辺が内側スコープ（寿命短い）→危険
@@ -398,6 +777,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                 type_implements_operator(ltype, "+", "Add")) {
                 return ltype;
             }
+            // SVのbitベクタ算術（counter + 1等）を受理する
+            if (is_bit_vector_op(ltype, rtype)) {
+                return bit_vector_result(ltype, rtype);
+            }
             error(current_span_, i18n::msg(i18n::MsgId::TcAddOperatorRequiresNumericOperands));
             return ast::make_error();
 
@@ -417,6 +800,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
             if (ltype->kind == ast::TypeKind::Struct &&
                 type_implements_operator(ltype, "-", "Sub")) {
                 return ltype;
+            }
+            // SVのbitベクタ算術（counter - 1等）を受理する
+            if (is_bit_vector_op(ltype, rtype)) {
+                return bit_vector_result(ltype, rtype);
             }
             error(current_span_, i18n::msg(i18n::MsgId::TcSubOperatorRequiresNumericOperands));
             return ast::make_error();
@@ -448,6 +835,10 @@ ast::TypePtr TypeChecker::infer_binary(ast::BinaryExpr& binary) {
                         return ltype;
                     }
                 }
+                // SVのbitベクタのビット演算・シフト・乗除剰余を受理する
+                if (is_bit_vector_op(ltype, rtype)) {
+                    return bit_vector_result(ltype, rtype);
+                }
                 error(current_span_,
                       i18n::msg(i18n::MsgId::TcArithmeticOperatorsRequireNumericOperands));
                 return ast::make_error();
@@ -463,6 +854,28 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
 
     // typedef型を基底型に解決（単項演算のis_numeric()チェック用）
     otype = resolve_typedef(otype);
+
+    // 型パラメータは二項演算（<T: Add>等）と同じく、演算子を提供する組み込み境界（<T: Neg>・<T: BitNot>）の宣言で受理する。
+    // 実引数の型が境界を満たすかは呼び出し側の境界充足検査が担い、単相化後の本体は具体型の単項演算になる
+    auto bound_provides = [&](const char* bound) {
+        return is_builtin_unary_bound(bound) && type_param_has_bound(otype, bound);
+    };
+    // 被演算子の型エラー診断。型パラメータには演算子を提供する境界の宣言を促し（宣言済みの境界があれば、それに足した形を示す）、それ以外の型には演算子固有の診断を出す
+    auto report_operand_error = [&](const char* op, const char* bound, i18n::MsgId fallback) {
+        const std::string tname = ast::type_to_string(*otype);
+        const auto* tp = generic_context_.get_type_param(tname);
+        if (!tp || !is_builtin_unary_bound(bound)) {
+            error(current_span_, i18n::msg(fallback));
+            return;
+        }
+        std::string suggested;
+        for (const auto& b : tp->bounds) {
+            suggested += b + " + ";
+        }
+        suggested += bound;
+        error(current_span_,
+              i18n::msgf(i18n::MsgId::TcTypeParamOperatorRequiresBound, tname, op, suggested));
+    };
 
     switch (unary.op) {
         case ast::UnaryOp::Try: {
@@ -502,8 +915,8 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             return ast::make_int();
         }
         case ast::UnaryOp::Neg:
-            if (!otype->is_numeric()) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcNegationRequiresNumericOperand));
+            if (!otype->is_numeric() && !bound_provides("Neg")) {
+                report_operand_error("-", "Neg", i18n::MsgId::TcNegationRequiresNumericOperand);
             }
             return otype;
         case ast::UnaryOp::Not:
@@ -512,8 +925,13 @@ ast::TypePtr TypeChecker::infer_unary(ast::UnaryExpr& unary) {
             }
             return std::make_shared<ast::Type>(ast::TypeKind::Bool);
         case ast::UnaryOp::BitNot:
-            if (!otype->is_integer()) {
-                error(current_span_, i18n::msg(i18n::MsgId::TcBitwiseNotRequiresIntegerOperand));
+            // SVのbitベクタ（bit[N]）のビット反転も受理する。型パラメータは境界（<T: BitNot>）の宣言で受理する
+            if (!otype->is_integer() &&
+                !(otype->kind == ast::TypeKind::Array && otype->element_type &&
+                  otype->element_type->kind == ast::TypeKind::Bit) &&
+                !bound_provides("BitNot")) {
+                report_operand_error("~", "BitNot",
+                                     i18n::MsgId::TcBitwiseNotRequiresIntegerOperand);
             }
             return otype;
         case ast::UnaryOp::Deref:
@@ -597,6 +1015,15 @@ ast::TypePtr TypeChecker::infer_ternary(ast::TernaryExpr& ternary) {
         error(current_span_, i18n::msg(i18n::MsgId::TcTernaryBranchesHaveIncompatibleTypes));
     }
 
+    // キャプチャ付きクロージャの束縛は宣言時に静的に固定されるため、条件で選ぶ値にはできない（選んだ結果は環境を持たない関数ポインタ値になり、キャプチャ引数が供給されない）
+    for (const auto* arm : {ternary.then_expr.get(), ternary.else_expr.get()}) {
+        if (arm && is_capturing_closure_expr(*arm)) {
+            error(arm->span.is_empty() ? current_span_ : arm->span,
+                  i18n::msg(i18n::MsgId::TcCannotUseCapturingClosureInExpr));
+            break;
+        }
+    }
+
     // 数値同士の腕は昇格型（幅の広い方、同幅は符号なし優先）を返す。
     // then側固定だと `false ? 0 : uint値` がint扱いになり、4000000000が-294967296と表示される
     if (then_type && else_type && then_type->is_integer() && else_type->is_integer() &&
@@ -654,6 +1081,39 @@ ast::TypePtr TypeChecker::infer_index(ast::IndexExpr& idx) {
     obj_type = resolve_typedef(obj_type);
 
     if (obj_type->kind == ast::TypeKind::Array) {
+        // 固定長配列への定数添字は範囲をコンパイル時に検査する（従来は--strictでも素通りし実行時にゴミ読み・スタック破壊になっていた）。
+        // bit[N]はSVのビット選択で別の幅規則を持つため対象外、サイズ未確定（スライス）は実行時の領分なので対象外。
+        // 多次元配列（int[2][3]等）は型の入れ子順とアクセスの添字順が逆のため、1次元配列かつ添字チェーンの先頭のみを対象にする（多次元の検査は--sanitize=boundsの領分）
+        if (obj_type->array_size.has_value() && obj_type->element_type &&
+            obj_type->element_type->kind != ast::TypeKind::Bit &&
+            obj_type->element_type->kind != ast::TypeKind::Array && idx.object &&
+            !idx.object->as<ast::IndexExpr>()) {
+            auto const_index = [](const ast::Expr& e) -> std::optional<int64_t> {
+                if (const auto* lit = e.as<ast::LiteralExpr>()) {
+                    if (const auto* iv = std::get_if<int64_t>(&lit->value)) {
+                        return *iv;
+                    }
+                }
+                if (const auto* un = e.as<ast::UnaryExpr>()) {
+                    if (un->op == ast::UnaryOp::Neg && un->operand) {
+                        if (const auto* lit = un->operand->as<ast::LiteralExpr>()) {
+                            if (const auto* iv = std::get_if<int64_t>(&lit->value)) {
+                                return -*iv;
+                            }
+                        }
+                    }
+                }
+                return std::nullopt;
+            };
+            if (auto v = const_index(*idx.index)) {
+                const auto size = static_cast<int64_t>(*obj_type->array_size);
+                if (*v < 0 || *v >= size) {
+                    error(current_span_, i18n::msgf(i18n::MsgId::TcArrayIndexOutOfBounds,
+                                                    std::to_string(*v), std::to_string(size)));
+                    return ast::make_error();
+                }
+            }
+        }
         // 要素型もtypedefを解決
         return resolve_typedef(obj_type->element_type);
     }

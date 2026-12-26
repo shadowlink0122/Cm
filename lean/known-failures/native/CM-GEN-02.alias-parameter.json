@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "inside_back_argument", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_field", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_scalar", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_slice", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_spot_field", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_static", "opt": [0, 3], "issue": 812 },
+    { "case": "inside_text", "opt": [0, 3], "issue": 812 }
+  ]
+}

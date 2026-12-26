@@ -7,10 +7,10 @@ has_children: true
 
 [日本語](../ja/)
 
-# Cm Language Tutorials v0.17.2
+# Cm Language Tutorials v0.18.0
 
-**Target Version:** v0.17.2  
-**Last Updated:** v0.17.2 (2026-08-15)
+**Target Version:** v0.18.0  
+**Last Updated:** v0.18.0 (2026-12-11)
 
 A comprehensive collection of tutorials to learn all features of the Cm language step-by-step.
 
@@ -77,6 +77,7 @@ Estimated Time: 3 hours
    - [JS Backend](compiler/js/index.html) - JavaScript output
    - [SV Backend](compiler/sv/index.html) - SystemVerilog / FPGA output 🆕
    - [UEFI Baremetal](compiler/native/uefi.html) - UEFI application development (no_std)
+   - [Baremetal](compiler/native/baremetal.html) - Output for ARM Cortex-M and x86_64 kernels
    - [Preprocessor](compiler/common/preprocessor.html) - Conditional compilation
    - [Linter](compiler/common/linter.html) - Static analysis (cm lint)
    - [Formatter](compiler/common/formatter.html) - Code formatting (cm fmt)
@@ -128,11 +129,11 @@ Estimated Time: 3 hours
 
 **Total Tutorials:** 43 files  
 **Estimated Time:** 18-22 hours  
-**Target Version:** v0.17.2
+**Target Version:** v0.18.0
 
 ---
 
-**Last Updated:** v0.17.2 (2026-08-15)  
+**Last Updated:** v0.18.0 (2026-12-11)  
 **Author:** Cm Language Development Team
 
 

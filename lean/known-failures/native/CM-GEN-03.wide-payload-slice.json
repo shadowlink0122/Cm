@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "at_slice_o_l3", "opt": [0, 3], "issue": 783 },
+    { "case": "at_slice_o_o_string", "opt": [0, 3], "issue": 783 },
+    { "case": "at_slice_r_li_short", "opt": [0, 3], "issue": 783 }
+  ]
+}

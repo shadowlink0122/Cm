@@ -1,0 +1,11 @@
+// 型の異なる変数でも、外側のスコープの変数と同名の宣言は再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int n = 42;
+    {
+        string n = "text";
+        println(n);
+    }
+    return 0;
+}

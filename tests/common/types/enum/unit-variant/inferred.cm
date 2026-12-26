@@ -1,0 +1,39 @@
+// ペイロード付きenum（非ジェネリック）のユニットバリアントは、期待型の無い位置でもそのenumの値として型付けされる
+// 従来はintとして型付けされ、autoで受けた変数やジェネリック関数の型パラメータがintになって値が壊れていた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+<T> T same(T value) {
+    return value;
+}
+
+int main() {
+    // autoで受けたユニットバリアントはenum型になる
+    auto a = Opt::None;
+    println("{value_or(a, 7)}");
+
+    // ジェネリック関数の型パラメータはenum型に推論される
+    Opt b = same(Opt::None);
+    println("{value_or(b, 8)}");
+
+    // 比較の両辺に書ける
+    Opt c = Opt::Some(3);
+    if (c != Opt::None) {
+        println("some");
+    }
+    if (a == Opt::None) {
+        println("none");
+    }
+    return 0;
+}

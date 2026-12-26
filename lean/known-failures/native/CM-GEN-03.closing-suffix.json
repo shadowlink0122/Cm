@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "suffix_array", "opt": [0, 3], "issue": 1111 },
+    { "case": "suffix_comma", "opt": [0, 3], "issue": 1111 },
+    { "case": "suffix_pointer", "opt": [0, 3], "issue": 1111 },
+    { "case": "suffix_slice", "opt": [0, 3], "issue": 1111 }
+  ]
+}

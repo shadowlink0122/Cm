@@ -1,0 +1,11 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "convert_push_double", "opt": [0, 3], "issue": 1105 },
+    { "case": "convert_row_double", "opt": [0, 3], "issue": 1105 },
+    { "case": "element_field", "opt": [0, 3], "issue": 1105 },
+    { "case": "element_row", "opt": [0, 3], "issue": 1105 },
+    { "case": "element_whole", "opt": [0, 3], "issue": 1105 },
+    { "case": "list_ints", "opt": [0, 3], "issue": 1105 }
+  ]
+}

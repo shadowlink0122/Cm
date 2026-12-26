@@ -125,6 +125,30 @@ void fsm(posedge clk) {
 }
 ```
 
+The initial value of the state variable and the assignment in each `case` are emitted as typedef enum member names (v0.18.0).
+
+```systemverilog
+State current = IDLE;
+
+always @(posedge clk) begin : fsm_blk
+    unique case (current)
+        0: begin
+            current <= RUN;
+        end
+        1: begin
+            current <= DONE;
+        end
+        default: begin
+            current <= IDLE;
+        end
+    endcase
+end
+```
+
+- When an integer value is assigned to an enum-typed variable, it is emitted with the type-name cast `State'(...)` (see section 5 of [Semantic Guarantees](semantics.html))
+- Enum-typed input/output ports (such as `#[output] State s`) cannot be used, because the typedef is emitted inside the module body and the port declaration cannot refer to it
+- To expose the state, assign the internal state variable to an integer port, as in `state_out = current as uint;`
+
 ---
 
 ## Arrays and Memory

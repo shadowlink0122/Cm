@@ -1,4 +1,4 @@
-// Bug#10修正テスト: implメソッドのネスト呼出しでselfフィールド変更が反映されることを確認
+// 修正テスト: implメソッドのネスト呼出しでselfフィールド変更が反映されることを確認
 // fix_struct_method_self_argsのネスト呼出し対応の回帰テスト
 import std::io::println;
 

@@ -1,0 +1,13 @@
+// 後方宣言のペイロード付きenumフィールドのDebug導出は型検査・展開とも拒否する
+struct Item with Debug {
+    Shape shape;
+}
+
+enum Shape {
+    Circle(int),
+    Dot,
+}
+
+int main() {
+    return 0;
+}

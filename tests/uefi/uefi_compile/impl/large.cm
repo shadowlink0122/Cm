@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#10リグレッションテスト: ポインタ経由impl + 大構造体GEP
+// リグレッションテスト: ポインタ経由impl + 大構造体GEP
 
 struct Counter {
     ulong value;

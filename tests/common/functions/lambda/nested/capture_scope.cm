@@ -1,0 +1,82 @@
+// ネストしたラムダの推移的キャプチャが、外側のラムダの引数とローカル・ループ・関数引数・HOFと組み合わさっても正しい値になる回帰
+// 外側のスコープの変数と同名の宣言はコンパイルエラーになるため、ラムダの引数とローカルには外側と別の名前を使う（tests/common/errors/redeclare/nested 配下で検証する）
+import std::io::println;
+
+int square_via_nested(int n) {
+    // 通常関数の引数を内側ラムダだけが使う
+    int*() outer = () => {
+        int*() inner = () => { return n * n; };
+        return inner();
+    };
+    return outer();
+}
+
+int main() {
+    int a = 5;
+    // 外側ラムダの引数を内側ラムダだけが使う
+    int*(int) by_param = (int p) => {
+        int*() inner = () => { return p + 1; };
+        return inner();
+    };
+    println("by_param={by_param(100)} a={a}");
+
+    // 外側ラムダのローカルを内側ラムダだけが使う
+    int*() by_local = () => {
+        int local = 40;
+        int*() inner = () => { return local + 2; };
+        return inner();
+    };
+    println("by_local={by_local()}");
+
+    // 内側ラムダのローカルと外側関数の変数を内側ラムダが使う
+    int*() inner_local = () => {
+        int*() inner = () => {
+            int before = a;
+            int more = 100;
+            return before + more;
+        };
+        return inner();
+    };
+    println("inner_local={inner_local()}");
+
+    // 内側ラムダの生成より後で外側ラムダが宣言したローカルは、内側ラムダの値に影響しない
+    int*() local_after = () => {
+        int*() inner = () => { return a + 1; };
+        int later = 100;
+        return inner() + later;
+    };
+    println("local_after={local_after()}");
+
+    // 外側ラムダのループ変数と外側関数の変数を内側ラムダが使う
+    int*() in_loop = () => {
+        int sum = 0;
+        for (int i = 0; i < 4; i++) {
+            int*() inner = () => { return a + i; };
+            sum += inner();
+        }
+        return sum;
+    };
+    println("in_loop={in_loop()}");
+
+    println("fn={square_via_nested(9)}");
+
+    // HOFのコールバック内のネストと、外側ラムダ内のHOF
+    int base = 100;
+    int[] xs = [];
+    xs.push(1);
+    xs.push(2);
+    int[] ys = xs.map((int x) => {
+            int*() inner = () => { return x + base; };
+            return inner();
+    });
+    println("map={ys[0]} {ys[1]}");
+    int*() hof_inside = () => {
+        int[] zs = [];
+        zs.push(1);
+        zs.push(2);
+        int[] ws = zs.map((int x) => { return x * base; });
+        return ws[0] + ws[1];
+    };
+    println("hof_inside={hof_inside()}");
+    return 0;
+}

@@ -1,0 +1,9 @@
+{
+  "item": "CM-LIFE-05",
+  "entries": [
+    { "case": "reject_reassign_call", "opt": [0, 3], "issue": 1217 },
+    { "case": "reject_reassign_itself", "opt": [0, 3], "issue": 1217 },
+    { "case": "reject_reassign_number", "opt": [0, 3], "issue": 1217 },
+    { "case": "reject_reassign_parameter", "opt": [0, 3], "issue": 1217 }
+  ]
+}

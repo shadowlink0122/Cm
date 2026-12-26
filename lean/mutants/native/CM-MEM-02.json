@@ -1,0 +1,61 @@
+{
+  "item": "CM-MEM-02",
+  "mutants": [
+    {
+      "name": "inner-index-dropped",
+      "kind": "source",
+      "case": "fill_loop_local_int_4x3",
+      "find": "a[w0][w1] = gen_int(",
+      "replace": "a[w0][0] = gen_int(",
+      "why": "内側の添字が使われず、行の先頭の要素にだけ書き込まれる"
+    },
+    {
+      "name": "dimensions-swapped",
+      "kind": "source",
+      "case": "len_local_int_4x3",
+      "find": "int[4][3] a;",
+      "replace": "int[3][4] a;",
+      "why": "型に書いた大きさの並びが逆に読まれ、外側の要素の数と内側の要素の数が入れ替わる"
+    },
+    {
+      "name": "write-spills-to-next-element",
+      "kind": "source",
+      "case": "poke_var_local_int_4x3_at_1_2",
+      "find": "a[p0][p1] = gen_int(19);",
+      "replace": "a[p0][p1] = gen_int(19); a[p0][p1 + 1] = gen_int(19);",
+      "why": "1つの要素への書き込みが、隣の要素も書き換える"
+    },
+    {
+      "name": "sub-array-shares-storage",
+      "kind": "source",
+      "case": "sub_typed_local_int_4x3_at_1",
+      "find": "s[3] = gen_int(19);",
+      "replace": "s[3] = gen_int(19); a[1][3] = gen_int(19);",
+      "why": "取り出した部分配列が複製でなく、部分配列への書き込みが元の配列へ届く"
+    },
+    {
+      "name": "parameter-by-reference",
+      "kind": "source",
+      "case": "param_int_4x3",
+      "find": "take_param_int_4x3(a);",
+      "replace": "take_param_int_4x3(a); a[1][2] = gen_int(19);",
+      "why": "仮引数の配列が複製でなく、関数の中の書き込みが呼び出した側の配列へ届く"
+    },
+    {
+      "name": "partial-initializer-rest-not-zero",
+      "kind": "source",
+      "case": "partial_outer2_local_int_5",
+      "find": "int[5] a = [-1743000760, -1736000757];",
+      "replace": "int[5] a = [-1743000760, -1736000757, 7];",
+      "why": "要素の数の少ないリテラルで初期化した配列の、残りの要素が0にならない"
+    },
+    {
+      "name": "out-of-range-index-accepted",
+      "kind": "source",
+      "case": "reject_index_write_local",
+      "find": "a[5] = 7;",
+      "replace": "a[4] = 7;",
+      "why": "範囲の外の定数の添字が、コンパイルエラーにならずに受理される"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "exact_cm_strcmp", "opt": [0, 3], "issue": 1257 },
+    { "case": "exact_cm_slice_len", "opt": [0, 3], "issue": 1257 },
+    { "case": "exact_cm_slice_get_i32", "opt": [0, 3], "issue": 1257 },
+    { "case": "exact_cm_format_replace_int", "opt": [0, 3], "issue": 1257 },
+    { "case": "fn_cm_strcmp", "opt": [0, 3], "issue": 1257 },
+    { "case": "global_cm_strcmp", "opt": [0, 3], "issue": 1257 }
+  ]
+}

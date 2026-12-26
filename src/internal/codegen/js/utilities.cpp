@@ -175,6 +175,158 @@ bool JSCodeGen::structIsForeignObject(const std::string& struct_name) const {
     return false;
 }
 
+std::string JSCodeGen::structCopyHelperName(const mir::MirStruct& st) const {
+    return "__cm_copy_" + sanitizeIdentifier(st.name);
+}
+
+bool JSCodeGen::isInterfaceValueType(const hir::TypePtr& type) const {
+    if (!type) {
+        return false;
+    }
+    return type->kind == ast::TypeKind::Interface ||
+           (type->kind == ast::TypeKind::Struct && interface_names_.count(type->name) > 0);
+}
+
+bool JSCodeGen::typeHoldsInterfaceValue(const hir::TypePtr& type,
+                                        std::unordered_set<std::string>& visiting) const {
+    if (!type) {
+        return false;
+    }
+    if (isInterfaceValueType(type)) {
+        return true;
+    }
+    if (type->kind == ast::TypeKind::Array) {
+        // スライスはヘッダ共有で要素を複製しないため、固定長配列の要素だけを辿る
+        return type->array_size.has_value() &&
+               typeHoldsInterfaceValue(type->element_type, visiting);
+    }
+    if (type->kind == ast::TypeKind::Struct && !structIsForeignObject(type->name)) {
+        const auto* sd = findStructDef(*type);
+        // 訪問済みの構造体は既に判定中か判定済み（偽）なので再帰しない
+        if (!sd || !visiting.insert(sd->name).second) {
+            return false;
+        }
+        for (const auto& field : sd->fields) {
+            if (typeHoldsInterfaceValue(field.type, visiting)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// 型に応じた値コピー式を生成する。
+// スライス（サイズ未確定Array）はヘッダ共有（裸スライス代入のエイリアス仕様に一致）、固定長配列は要素ごとの深複製、
+// ネスト構造体は専用ヘルパーへ再帰、インターフェース値はdataを共有する浅いコピー、定義を引けない型（union等）は従来の__cm_clone深複製へフォールバックする。
+// discover/seenを渡すとヘルパー生成時のネスト構造体発見に使う（呼び出し式生成だけなら不要）
+std::string JSCodeGen::structCopyExprFor(const hir::TypePtr& type, const std::string& expr,
+                                         std::vector<const mir::MirStruct*>* discover,
+                                         std::unordered_set<std::string>* seen) const {
+    if (!type) {
+        return "__cm_clone(" + expr + ")";
+    }
+    // インターフェース値はLLVM系のfat pointerコピーと同じくdataを共有し、{data, vtable}の外側だけを別実体にする。
+    // 深複製するとメソッド呼び出しや変数コピーのたびにペイロードが複製され、selfへの変異が複製側に落ちて失われる。
+    // 値upcastのペイロード複製（box化）はupcast前のMIRの一時コピーが担うため、元の具象値とは共有しない
+    if (isInterfaceValueType(type)) {
+        return "__cm_iface_copy(" + expr + ")";
+    }
+    if (type->kind == ast::TypeKind::Array) {
+        if (!type->array_size.has_value()) {
+            return expr;
+        }
+        return expr + ".map((e_) => " +
+               structCopyExprFor(type->element_type, "e_", discover, seen) + ")";
+    }
+    if (type->kind == ast::TypeKind::Struct && !structIsForeignObject(type->name)) {
+        if (const auto* sd = findStructDef(*type)) {
+            if (discover && seen && seen->insert(sd->name).second) {
+                discover->push_back(sd);
+            }
+            return structCopyHelperName(*sd) + "(" + expr + ")";
+        }
+    }
+    if (type->kind == ast::TypeKind::Struct || type->kind == ast::TypeKind::Union) {
+        return "__cm_clone(" + expr + ")";
+    }
+    return expr;
+}
+
+// 生成コード本文が参照する__cm_copy_*ヘルパーを、ネスト構造体の分も含む閉包で関数定義として生成する。
+// ヘルパー名はsanitizeIdentifierの$を含みused_runtime_helpers_の識別子スキャンでは途中で切れるため、本文の直接検索で判定する
+std::string JSCodeGen::buildStructCopyHelpers() const {
+    const std::string code = emitter_.getCode();
+    std::vector<const mir::MirStruct*> queue;
+    std::unordered_set<std::string> seen;
+    for (const auto& [name, st] : struct_map_) {
+        if (st && code.find(structCopyHelperName(*st) + "(") != std::string::npos &&
+            seen.insert(st->name).second) {
+            queue.push_back(st);
+        }
+    }
+    std::string out;
+    for (size_t qi = 0; qi < queue.size(); ++qi) {
+        const auto* st = queue[qi];
+        std::string body = "{ ";
+        for (size_t i = 0; i < st->fields.size(); ++i) {
+            const auto& f = st->fields[i];
+            if (i > 0) {
+                body += ", ";
+            }
+            const std::string key = formatStructFieldKey(*st, f.name);
+            const std::string access =
+                (!key.empty() && key[0] == '"') ? "v[" + key + "]" : "v." + key;
+            body += key + ": " + structCopyExprFor(f.type, access, &queue, &seen);
+        }
+        body += " }";
+        out += "function " + structCopyHelperName(*st) + "(v) {\n";
+        out += "  if (v === null || typeof v !== \"object\") return v;\n";
+        out += "  return " + body + ";\n";
+        out += "}\n";
+    }
+    return out;
+}
+
+// 集約値の格納コピー式。
+// interface値は{data, vtable}のfat pointerで、ネイティブの格納もdataポインタを写すだけなので共有のまま格納する。
+// 外部JSオブジェクト（関数型フィールドを持つ構造体）はクローンするとプロトタイプ上のメソッドが失われるため参照のまま格納する
+std::string JSCodeGen::storedValueCopyExpr(const hir::TypePtr& type,
+                                           const std::string& expr) const {
+    if (type && type->kind == TypeKind::Struct &&
+        (interface_names_.count(type->name) > 0 || structIsForeignObject(type->name))) {
+        return expr;
+    }
+    return structCopyExprFor(type, expr);
+}
+
+// ネイティブランタイムは集約要素をmemcpyで複製して格納するため、JSも格納時に値コピーする。
+// 参照のままpushすると、MIRがループ内で使い回すリテラル用一時を全要素が共有し、全要素が最終イテレーションの値になる
+std::string JSCodeGen::sliceStoreValueExpr(const std::string& funcName, const mir::MirOperand& arg,
+                                           const std::string& argStr,
+                                           const mir::MirFunction& func) {
+    if (funcName == "cm_slice_push_blob") {
+        // blob規約の値引数は要素へのポインタ（fat pointer {__arr, __idx} か構造体の直接参照）なので、指し先の値を複製する
+        hir::TypePtr ptr_type = getOperandType(arg, func);
+        hir::TypePtr elem_type =
+            (ptr_type && ptr_type->kind == TypeKind::Pointer) ? ptr_type->element_type : nullptr;
+        return storedValueCopyExpr(elem_type, "__cm_deref(" + argStr + ")");
+    }
+    if (funcName == "cm_slice_push_slice") {
+        // 内側スライスの格納時スナップショット（ネイティブはdataバッファを複製する）。
+        // バッファ複製で集約要素も値として複製されるため、JSも要素ごとに値コピーする
+        const std::string inner = "__cm_unwrap(" + argStr + ")";
+        hir::TypePtr slice_type = getOperandType(arg, func);
+        if (slice_type && slice_type->kind == TypeKind::Array && slice_type->element_type) {
+            const std::string elem_copy = storedValueCopyExpr(slice_type->element_type, "e_");
+            if (elem_copy != "e_") {
+                return inner + ".map((e_) => " + elem_copy + ")";
+            }
+        }
+        return "[..." + inner + "]";
+    }
+    return argStr;
+}
+
 std::unordered_set<std::string> JSCodeGen::collectUsedRuntimeHelpers(
     const std::string& code) const {
     std::unordered_set<std::string> used;
@@ -214,7 +366,12 @@ void JSCodeGen::expandRuntimeHelperDependencies(std::unordered_set<std::string>&
         used.insert("__cm_output_element");
     }
     if (used.count("__cm_format") || used.count("__cm_format_string")) {
-        // __cm_formatのspec無し経路が数値整形に__cm_fmt_doubleを使う
+        // __cm_formatのspec無し経路が数値整形に__cm_fmt_double/__cm_fmt_floatを使う
+        used.insert("__cm_fmt_double");
+        used.insert("__cm_fmt_float");
+    }
+    if (used.count("__cm_fmt_float")) {
+        // f32最短表現の検証にfroundを使うのみで追加依存は無いが、doubleフォールバックを共有する
         used.insert("__cm_fmt_double");
     }
 }
@@ -271,6 +428,84 @@ std::string JSCodeGen::getStructDefaultValue(const hir::Type& type) const {
     }
     result += " }";
     return result;
+}
+
+std::string JSCodeGen::sliceElemZeroValue(const hir::TypePtr& raw_type) const {
+    if (!raw_type) {
+        return "null";
+    }
+    const hir::TypePtr type = resolveUnionAlias(raw_type);
+    if (type->kind == ast::TypeKind::Union) {
+        const auto variants = ast::union_variant_types(type);
+        if (!variants.empty() && variants[0]) {
+            return "{ field0: 0, field1: " + sliceElemZeroValue(variants[0]) + " }";
+        }
+        return "null";
+    }
+    if (type->kind == ast::TypeKind::Interface ||
+        (type->kind == ast::TypeKind::Struct && interface_names_.count(type->name) > 0)) {
+        return "{data: null, vtable: null}";
+    }
+    if (type->kind == ast::TypeKind::Struct && type->name.rfind("__TaggedUnion_", 0) == 0) {
+        // ペイロード付きenumもLLVM系のゼロ埋めメモリと同じく、タグ0の変種とそのペイロードのゼロ値を{field0: タグ, field1: ペイロード}で表す
+        std::string enum_name = type->name.substr(14);
+        const auto lt = enum_name.find('<');
+        if (lt != std::string::npos) {
+            enum_name = enum_name.substr(0, lt);
+        }
+        const mir::MirEnum* enum_def = nullptr;
+        if (enum_defs_) {
+            for (const auto& e : *enum_defs_) {
+                if (e && e->name == enum_name) {
+                    enum_def = e.get();
+                    break;
+                }
+            }
+        }
+        if (enum_def) {
+            for (const auto& member : enum_def->members) {
+                if (member.tag_value == 0 && member.fields.size() == 1) {
+                    return "{ field0: 0, field1: " + sliceElemZeroValue(member.fields[0].second) +
+                           " }";
+                }
+            }
+        }
+        return "{ field0: 0 }";
+    }
+    if (type->kind == ast::TypeKind::Struct) {
+        return getStructDefaultValue(*type);
+    }
+    if (type->kind == ast::TypeKind::Array && type->array_size && *type->array_size > 0 &&
+        type->element_type) {
+        // 固定長配列は要素ごとに新しいゼロ値を作る（fillは構造体要素を同一参照で共有するため）
+        return "Array.from({length: " + std::to_string(*type->array_size) + "}, () => (" +
+               sliceElemZeroValue(type->element_type) + "))";
+    }
+    return jsDefaultValue(*type);
+}
+
+void JSCodeGen::attachSliceElemZeroThunk(const std::string& funcName,
+                                         const mir::MirTerminator::CallData& data,
+                                         const mir::MirFunction& func,
+                                         std::vector<std::string>& args) const {
+    if (funcName != "cm_slice_elem_ptr_for_load" && funcName != "cm_slice_elem_ptr_for_store") {
+        return;
+    }
+    hir::TypePtr elem_type = nullptr;
+    if (data.destination && data.destination->projections.empty() &&
+        data.destination->local < func.locals.size()) {
+        const auto& dest_type = func.locals[data.destination->local].type;
+        if (dest_type && dest_type->kind == ast::TypeKind::Pointer) {
+            elem_type = dest_type->element_type;
+        }
+    }
+    // 呼び出しごとに新しいゼロ値を作るサンクにし、範囲外要素への書き込みを後続の読みへ漏らさない
+    const std::string thunk = "() => (" + sliceElemZeroValue(elem_type) + ")";
+    if (args.size() >= 3) {
+        args[2] = thunk;
+    } else {
+        args.push_back(thunk);
+    }
 }
 
 }  // namespace cm::codegen::js

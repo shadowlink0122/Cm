@@ -1,0 +1,7 @@
+{
+  "item": "CM-FLOW-01",
+  "entries": [
+    { "case": "same_150", "opt": [3], "issue": 669 },
+    { "case": "ternary_same_150", "opt": [3], "issue": 669 }
+  ]
+}

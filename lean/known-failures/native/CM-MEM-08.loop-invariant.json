@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "loop_condition_call", "opt": [3], "issue": 1190 },
+    { "case": "loop_condition_deref", "opt": [3], "issue": 1190 },
+    { "case": "loop_condition_only", "opt": [3], "issue": 1190 },
+    { "case": "loop_forever_head", "opt": [3], "issue": 1190 }
+  ]
+}

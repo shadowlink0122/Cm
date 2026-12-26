@@ -1,0 +1,11 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "literal_enum", "opt": [0, 3], "issue": 1211 },
+    { "case": "literal_generic", "opt": [0, 3], "issue": 1211 },
+    { "case": "literal_record", "opt": [0, 3], "issue": 1211 },
+    { "case": "literal_shared", "opt": [0, 3], "issue": 1211 },
+    { "case": "literal_static", "opt": [0, 3], "issue": 1211 },
+    { "case": "literal_ternary", "opt": [0, 3], "issue": 1211 }
+  ]
+}

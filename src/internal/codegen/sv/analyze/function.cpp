@@ -16,6 +16,9 @@
 namespace cm::codegen::sv {
 
 void SVCodeGen::analyzeFunction(const mir::MirFunction& func, SVModule& mod) {
+    // enum型の代入先テキストは関数ごとに解釈する（function automatic内のローカルがモジュール信号名を隠す場合があるため）
+    enum_assign_targets_.clear();
+
     // main関数はスキップ（ハードウェアにmainはない）
     if (func.name == "main")
         return;
@@ -300,7 +303,11 @@ void SVCodeGen::analyzeFunction(const mir::MirFunction& func, SVModule& mod) {
     // 複数エッジ: 非同期リセット用 (always void f(posedge clk, negedge rst_n))
     std::vector<std::pair<std::string, std::string>> all_edges;  // {edge_type, signal_name}
 
-    for (const auto& local : func.locals) {
+    // 感度リストに入れてよいのはソース宣言のエッジ型パラメータ（arg_locals由来）のみ。本体でエッジ型パラメータを読むとMIRが同型の一時（_tNNNN）をcopy先として生成するため、func.locals全体を走査すると一時が幻のトリガ・入力ポートになる
+    for (auto arg_id : func.arg_locals) {
+        if (arg_id >= func.locals.size())
+            continue;
+        const auto& local = func.locals[arg_id];
         if (local.is_global)
             continue;
         if (local.type && local.type->kind == hir::TypeKind::Posedge) {

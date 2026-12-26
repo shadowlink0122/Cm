@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "beside_in_o_int", "opt": [0, 3], "issue": 1274 },
+    { "case": "beside_in_shape", "opt": [0, 3], "issue": 1274 }
+  ]
+}

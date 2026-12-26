@@ -1,0 +1,15 @@
+// for文の本体でのループ外変数moveも同様に拒否される
+import std::io::println;
+
+string take(string s) {
+    return s;
+}
+
+int main() {
+    string msg = "data";
+    for (int i = 0; i < 2; i++) {
+        const string got = take(move msg);
+        println("{got}");
+    }
+    return 0;
+}

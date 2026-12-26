@@ -1,0 +1,10 @@
+// ラムダの引数が、ラムダを囲む関数の変数と同名だと、外側のスコープの変数の再宣言としてコンパイルエラーになる
+// 従来は外側の変数を隠す別の変数として受理されていた
+import std::io::println;
+
+int main() {
+    int v = 1;
+    int*(int) scale = (int v) => v * 10;
+    println(scale(6));
+    return 0;
+}

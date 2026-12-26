@@ -1,0 +1,9 @@
+// const宣言の再宣言も、同じスコープでの同名の変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    const int limit = 10;
+    const int limit = 20;
+    println("limit={limit}");
+    return 0;
+}

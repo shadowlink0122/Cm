@@ -1,5 +1,5 @@
 // 文字列に対する for-in（局所処理調査「その他」の for-in string 非対応の解消）:
-// for (char ch in s) が s[i] と同じバイト単位で char を反復する。空文字列・break・ネストも動作する。
+// for (char ch in s) が byte_len()/byte_at() と同じバイト単位で char を反復する（非ASCIIは forin/utf8.cm で検証）。空文字列・break・ネストも動作する。
 // 旧: For-in requires an iterable type (array) で拒否されていた
 import std::io::println;
 

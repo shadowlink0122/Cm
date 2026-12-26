@@ -133,8 +133,10 @@ Known limitation: the Cm runtime (implemented in C) is not instrumented, so `mem
 
 ## Interaction with optimization levels
 
-Sanitizer instrumentation runs **after** optimization, so at higher optimization levels an out-of-bounds access may be optimized away (as undefined behavior) before it can be detected.
-For bug hunting, combine sanitizers with `-O0` or `-O1` (the same guidance as for clang's sanitizers).
+Since v0.18.0, `bounds` is instrumented **before** optimization, so it detects violations at every optimization level including `-O3` (previously, `-O1` and above could optimize the out-of-bounds access away and let it slip through).
+Also note that an out-of-range constant index into a fixed-size array is a compile error since v0.18.0, so the main target of `bounds` is runtime-valued indices.
+Runtime instrumentation such as `address`/`thread`/`memory` still runs **after** optimization, so at higher optimization levels the violating access may be optimized away (as undefined behavior) before it can be detected.
+For bug hunting with those, combine them with `-O0` or `-O1` (the same guidance as for clang's sanitizers).
 
 ---
 

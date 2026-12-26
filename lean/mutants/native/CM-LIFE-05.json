@@ -1,0 +1,149 @@
+{
+  "item": "CM-LIFE-05",
+  "mutants": [
+    {
+      "name": "branch-argument-kept",
+      "kind": "source",
+      "case": "hit_if_arg",
+      "find": "sink_Res(move a);",
+      "replace": "println(\"sink\");",
+      "why": "分岐の中で値を渡さないので、破棄が、呼び出し先を抜けるときでなく、変数のスコープの終わりになる"
+    },
+    {
+      "name": "branch-assign-copied",
+      "kind": "source",
+      "case": "hit_switch_assign",
+      "find": "b = move a;",
+      "replace": "b = make_Res(1);",
+      "why": "元の変数が値を持ったままになり、同じ番号の値が2回破棄される"
+    },
+    {
+      "name": "branch-aggregate-copied",
+      "kind": "source",
+      "case": "hit_type_cabin",
+      "find": "b = move a;",
+      "replace": "b = make_Cabin_1(1);",
+      "why": "enumを含む構造体の、内包する値が全て2回ずつ破棄される"
+    },
+    {
+      "name": "short-circuit-moved",
+      "kind": "source",
+      "case": "hit_or",
+      "find": "n != 1 || keep(move a)",
+      "replace": "n == 1 || keep(move a)",
+      "why": "右側を評価しないので、呼び出し先での破棄が無くなる"
+    },
+    {
+      "name": "loop-continue-missing",
+      "kind": "source",
+      "case": "loop_for_continue",
+      "find": "continue;",
+      "replace": "println(\"skip\");",
+      "why": "反復を抜けずに `move` まで進むので、破棄の前に呼び出し先の行が出る"
+    },
+    {
+      "name": "recursive-copied",
+      "kind": "source",
+      "case": "callee_recursive",
+      "find": "descend(move v, n - 1);",
+      "replace": "descend(Res{id: v.id}, n - 1);",
+      "why": "再帰の段ごとに、別の値が破棄される"
+    },
+    {
+      "name": "part-not-zeroed",
+      "kind": "source",
+      "case": "part_pair_0",
+      "find": "sink_Res(move v.x);",
+      "replace": "sink_Res(Res{id: v.x.id});",
+      "why": "取り出した場所に、ゼロ値でなく元の値が残り、同じ番号の値が2回破棄される"
+    },
+    {
+      "name": "pointer-part-not-zeroed",
+      "kind": "source",
+      "case": "pointer_nest_1_0",
+      "find": "sink_Res(move (*p).p.x);",
+      "replace": "sink_Res(Res{id: v.p.x.id});",
+      "why": "取り出した後に読むと、`0` でなく元の番号になる"
+    },
+    {
+      "name": "swap-not-emptied",
+      "kind": "source",
+      "case": "refill_swap",
+      "find": "xs[0] = move xs[2];",
+      "replace": "xs[0] = Res{id: xs[2].id};",
+      "why": "空にならなかった要素へ代入するときに、ゼロ値でなく元の値が破棄される"
+    },
+    {
+      "name": "self-branch-reversed",
+      "kind": "source",
+      "case": "self_field_if",
+      "find": "if (n == 1)",
+      "replace": "if (n == 0)",
+      "why": "`self` のフィールドを取り出す呼び出しが入れ替わる"
+    },
+    {
+      "name": "binding-not-zeroed",
+      "kind": "source",
+      "case": "binding_if",
+      "find": "sink_Res(move q);",
+      "replace": "sink_Res(Res{id: q.id});",
+      "why": "照合したペイロードに元の値が残り、同じ番号の値が2回破棄される"
+    },
+    {
+      "name": "plain-value-changed",
+      "kind": "source",
+      "case": "value_point",
+      "find": "c = move b;",
+      "replace": "c = Point { x: -11, y: 13 };",
+      "why": "代入で移した後の値が、元の値と違う"
+    },
+    {
+      "name": "conversion-changed",
+      "kind": "source",
+      "case": "convert_init_int_double",
+      "find": "double v = move a;",
+      "replace": "double v = (a / 2) * 2.0;",
+      "why": "変換の前に整数の除算をするので、小数の部分が失われる"
+    },
+    {
+      "name": "rule-value-changed",
+      "kind": "source",
+      "case": "rule_use_assign_move",
+      "find": "x = 11;",
+      "replace": "x = 12;",
+      "why": "`move` した値が、代入した値と違う"
+    },
+    {
+      "name": "rule-move-removed",
+      "kind": "source",
+      "case": "rule_loop_move_end",
+      "find": "= move x;",
+      "replace": "= x;",
+      "why": "違反が無くなり、コンパイルできてしまう"
+    },
+    {
+      "name": "defer-removed",
+      "kind": "source",
+      "case": "reject_defer_argument",
+      "find": "defer println",
+      "replace": "println",
+      "why": "`defer` の参照が無くなり、コンパイルできてしまう"
+    },
+    {
+      "name": "capture-move-removed",
+      "kind": "source",
+      "case": "reject_closure_capture",
+      "find": "move n",
+      "replace": "n",
+      "why": "捕まえた変数の複製になり、コンパイルできてしまう"
+    },
+    {
+      "name": "example-interface-changed",
+      "kind": "source",
+      "case": "example_convert",
+      "find": "self.n += 100;",
+      "replace": "self.n += 10;",
+      "why": "インターフェース型へ変換した値の、メソッドの結果が変わる"
+    }
+  ]
+}

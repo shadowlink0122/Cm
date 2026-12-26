@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "alias_in_space_outside", "opt": [0, 3], "issue": 1244 },
+    { "case": "alias_same_name", "opt": [0, 3], "issue": 1244 }
+  ]
+}

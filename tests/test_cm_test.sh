@@ -42,6 +42,9 @@ check "native fail" nonzero "assertion failed" "$CM" test "$DIR/native_fail.cm"
 # JITフロー: step() はSVプラットフォーム専用エラー
 check "native step guard" nonzero "platform: sv" "$CM" test "$DIR/native_step_error.cm"
 
+# JITフロー: 否定形のディレクティブ（!js|sv）は、SVの名前を含んでもSVフローに振り分けない
+check "negated sv directive" 0 "\[PASS\] adds" "$CM" test "$DIR/negated-sv.cm"
+
 # 通常ビルドでは #[test] が除去される（テスト関数だけのファイルはmain無しエラーになる
 # ため、#[test]除去の検証は tests/common/preprocessor/test_attr_excluded.cm が担う）
 

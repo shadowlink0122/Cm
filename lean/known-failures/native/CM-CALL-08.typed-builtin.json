@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "fn_exit", "opt": [0, 3], "issue": 428 },
+    { "case": "fn_after", "opt": [0, 3], "issue": 428 },
+    { "case": "fn_reduce_or", "opt": [0, 3], "issue": 428 }
+  ]
+}

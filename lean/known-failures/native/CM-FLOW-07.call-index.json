@@ -1,0 +1,12 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "write_call_index_call", "opt": [0, 3], "issue": 1143 },
+    { "case": "compound_call_index_call", "opt": [0, 3], "issue": 1143 },
+    { "case": "write_call_index_post", "opt": [0, 3], "issue": 1143 },
+    { "case": "write_call_index_pre", "opt": [0, 3], "issue": 1143 },
+    { "case": "write_call_index_pop", "opt": [0, 3], "issue": 1143 },
+    { "case": "write_call_index_method", "opt": [0, 3], "issue": 1143 },
+    { "case": "write_call_index_cond", "opt": [0, 3], "issue": 1143 }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "union_assign_lit_int", "opt": [0, 3], "issue": 1051 }
+  ]
+}

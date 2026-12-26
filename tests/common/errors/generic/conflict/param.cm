@@ -1,0 +1,12 @@
+// 回帰: ジェネリック関数の型パラメータを含まない仮引数も実引数の型を検査する（旧: intの仮引数へ文字列が無診断で渡っていた）
+import std::io::println;
+
+<T> T pick(T a, int n) {
+    return a;
+}
+
+int main() {
+    int x = pick(5, "oops");
+    println("x={x}");
+    return 0;
+}

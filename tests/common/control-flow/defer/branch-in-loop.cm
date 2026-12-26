@@ -1,0 +1,13 @@
+// ループ内のifガード付きdeferはガード成立周回のみ分岐ブロック退出時に発火することを検証
+import std::io::println;
+
+int main() {
+    for (int i = 0; i < 3; i = i + 1) {
+        if (i == 1) {
+            defer println("guard-defer {i}");
+        }
+        println("iter {i}");
+    }
+    println("end");
+    return 0;
+}

@@ -1,0 +1,69 @@
+{
+  "item": "CM-CALL-01",
+  "mutants": [
+    {
+      "name": "args-swapped",
+      "kind": "source",
+      "case": "args_n2_lit",
+      "find": "int a0, int a1",
+      "replace": "int a1, int a0",
+      "why": "2つの実引数が、入れ替わって仮引数に届く"
+    },
+    {
+      "name": "stack-arg-neighbour",
+      "kind": "source",
+      "case": "args_tiny12_run",
+      "find": "a11={a11}",
+      "replace": "a11={a10}",
+      "why": "スタックに並ぶ幅の狭い引数を、1つ手前の位置から読む"
+    },
+    {
+      "name": "value-passed-by-reference",
+      "kind": "source",
+      "case": "example_value_pointer",
+      "find": "ex_inc(x);",
+      "replace": "ex_inc_ptr(&x);",
+      "why": "値渡しの引数の書き換えが、呼び出し元の変数へ届く"
+    },
+    {
+      "name": "struct-tail-lost",
+      "kind": "source",
+      "case": "struct_l8_echo",
+      "find": "return echo_l8(-1, v, 1);",
+      "replace": "v.m7 = 0; return echo_l8(-1, v, 1);",
+      "why": "大きい構造体を渡し直すときに、最後のフィールドが複製されない"
+    },
+    {
+      "name": "caller-frame-clobbered",
+      "kind": "source",
+      "case": "rec_local_array",
+      "find": "int below = n == 0 ? 0 : frames(n - 1);",
+      "replace": "int below = n == 0 ? 0 : frames(n - 1); own[n % 8] = 0;",
+      "why": "再帰の呼び出しが、呼び出し元のローカルの配列を壊す"
+    },
+    {
+      "name": "wrong-callee",
+      "kind": "source",
+      "case": "mutual_even_odd",
+      "find": "return is_odd(n - 1);",
+      "replace": "return is_even(n - 1);",
+      "why": "相互再帰で、相手の関数でなく自分が呼ばれる"
+    },
+    {
+      "name": "default-evaluated-once",
+      "kind": "source",
+      "case": "default_function_call",
+      "find": "int b = next_no()",
+      "replace": "int b = 100",
+      "why": "デフォルト引数の関数呼び出しが、省略した呼び出しごとに評価されない"
+    },
+    {
+      "name": "duplicate-accepted",
+      "kind": "source",
+      "case": "reject_twin_duplicate",
+      "find": "import std::io::println;\nint twin()",
+      "replace": "import std::io::println;\nint twin_other()",
+      "why": "コンパイルエラーになるはずの、同じ名前の関数の定義が受理される"
+    }
+  ]
+}

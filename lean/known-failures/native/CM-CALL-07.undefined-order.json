@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "reject_undefined_less", "opt": [0, 3], "issue": 560 },
+    { "case": "reject_undefined_greater_equal", "opt": [0, 3], "issue": 560 }
+  ]
+}

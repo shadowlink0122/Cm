@@ -1,0 +1,74 @@
+// __asm__ が x86 の条件フラグを書き換えても、ループの終了判定と比較の分岐が正しく動くことを確かめる回帰テスト
+// オペランド付きの __asm__ にフラグのクロバーが無く、AMDのZen系やIntelのAtom系などのCPUの jit -O3 では、ループの数え下げの dec が __asm__ の前へ移ってループが終わらなかった
+// 回数や比較の値は呼び出しごとに変え、最適化で定数に畳まれてループや分岐が消えないようにする
+
+import std::io::println;
+
+// 読み書きのオペランド（+r）: n 回 total に 2 を足す
+ulong count_up(int n) {
+    ulong total = 0;
+    int i = 0;
+    while (i < n) {
+        #ifdef __x86_64__
+            __asm__("addq $$2, ${+r:total}");
+        #else
+            __asm__("add ${+r:total}, ${+r:total}, #2");
+        #end
+        i = i + 1;
+    }
+    return total;
+}
+
+// 読み込みだけのオペランド（r）: x86_64 ではフラグだけを書き換える testq をループの中で実行し、回数を数える
+int count_probe(int n) {
+    int i = 0;
+    int seen = 0;
+    while (i < n) {
+        const long v = i as long;
+        #ifdef __x86_64__
+            __asm__("testq ${r:v}, ${r:v}");
+        #else
+            long copy = 0;
+            __asm__("mov ${=r:copy}, ${r:v}");
+        #end
+        seen = seen + 1;
+        i = i + 1;
+    }
+    return seen;
+}
+
+// __asm__ より前に計算した比較の結果で、__asm__ の後に分岐する
+int pick(long a, long b, ulong t) {
+    ulong total = t;
+    const bool lt = a < b;
+    #ifdef __x86_64__
+        __asm__("addq $$1, ${+r:total}");
+    #else
+        __asm__("add ${+r:total}, ${+r:total}, #1");
+    #end
+    if (lt) {
+        return total as int;
+    }
+    return 0 - (total as int);
+}
+
+int main() {
+    ulong sum = 0;
+    int k = 0;
+    while (k < 6) {
+        sum = sum + count_up(k);
+        k = k + 1;
+    }
+    println("count_up: {sum}");
+
+    const ulong seven = count_up(7);
+    println("count_up(7): {seven}");
+
+    const int probed = count_probe(9);
+    println("count_probe: {probed}");
+
+    const int a = pick(1, 2, 10 as ulong);
+    const int b = pick(3, 2, 10 as ulong);
+    println("pick: {a} {b}");
+    return 0;
+}

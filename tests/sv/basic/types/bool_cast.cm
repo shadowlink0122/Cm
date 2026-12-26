@@ -1,0 +1,19 @@
+//! platform: sv
+//! test: a=256, b=2 -> nz=1, nb=1, bi=1
+//! test: a=0, b=0 -> nz=0, nb=0, bi=0
+//! test: a=1, b=1 -> nz=1, nb=1, bi=1
+
+// as boolが真偽への正規化（x != 0）として出力される回帰。
+// 1bitのboolへそのまま代入すると最下位bitだけが残り、256 as bool・2 as boolがfalseに、(b as bool) as uintがbの生値になっていた
+
+#[input]  uint a = 0;
+#[input]  utiny b = 0;
+#[output] bool nz = false;
+#[output] bool nb = false;
+#[output] uint bi = 0;
+
+void calc() {
+    nz = a as bool;
+    nb = b as bool;
+    bi = (b as bool) as uint;
+}

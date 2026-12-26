@@ -1,0 +1,157 @@
+{
+  "item": "CM-OP-14",
+  "mutants": [
+    {
+      "name": "derived-eq-as-ne",
+      "kind": "source",
+      "case": "derived_eq_with_int",
+      "find": "return x == y;",
+      "replace": "return x != y;",
+      "why": "仮引数で受け取った構造体の == を != に取り違える"
+    },
+    {
+      "name": "derived-last-field-ignored",
+      "kind": "source",
+      "case": "derived_eq_with_long",
+      "find": "int[21] cells = [0, 1, 2, 3, 1, 2, 0, 4, 2, 0, 1, 3, 1, 2, 0, 4, 5, 4, 5, 4, 5];",
+      "replace": "int[21] cells = [0, 1, 2, 3, 1, 2, 0, 4, 2, 0, 1, 2, 1, 2, 0, 4, 5, 4, 5, 4, 5];",
+      "why": "末尾のフィールドだけが違う構造体を基準と同じ内容にすり替える（末尾のフィールドを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "derived-high-bytes-ignored",
+      "kind": "source",
+      "case": "derived_ne_derive_long",
+      "find": "long[6] atoms = [0, 1, 9223372036854775807, -9223372036854775808, 72057594037927937, -1];",
+      "replace": "long[6] atoms = [0, 1, 9223372036854775807, -9223372036854775808, 1, -1];",
+      "why": "最上位のバイトだけが違うフィールドの値を同じ値にすり替える（フィールドの下位のバイトだけを比べる誤りと同じ出力にする）"
+    },
+    {
+      "name": "derived-text-content-differs",
+      "kind": "source",
+      "case": "derived_eq_with_string_mixed",
+      "find": "string[6] tails = [\"b\", \"d\", \"\", \"c\", \"い\", \"B\"];",
+      "replace": "string[6] tails = [\"B\", \"d\", \"\", \"c\", \"い\", \"B\"];",
+      "why": "連結で作る文字列の内容を変える（作り方の違う同じ内容の文字列を等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "derived-nan-equal",
+      "kind": "source",
+      "case": "derived_eq_with_double_special",
+      "find": "ulong[6] atoms = [4609434218613702656, 0, 9223372036854775808, 9221120237041090560, 9221120237041090561, 9218868437227405312];",
+      "replace": "ulong[6] atoms = [4609434218613702656, 0, 9223372036854775808, 4609434218613702656, 9221120237041090561, 9218868437227405312];",
+      "why": "NaN のフィールドを 1.5 にすり替える（同じビット列の NaN どうしを等しいとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "derived-zero-sign-differs",
+      "kind": "source",
+      "case": "derived_ne_derive_float_special",
+      "find": "uint[6] atoms = [1069547520, 0, 2147483648, 2143289344, 2143289345, 2139095040];",
+      "replace": "uint[6] atoms = [1069547520, 0, 1, 2143289344, 2143289345, 2139095040];",
+      "why": "-0.0 のフィールドを最小の正の値にすり替える（0.0 と -0.0 を等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "custom-other-field-compared",
+      "kind": "source",
+      "case": "custom_eq_Keyed",
+      "find": "return self.key == other.key;",
+      "replace": "return self.note == other.note;",
+      "why": "利用者が書いた operator == が、鍵でないフィールドを比べる"
+    },
+    {
+      "name": "custom-all-fields-compared",
+      "kind": "source",
+      "case": "custom_ne_Wide",
+      "find": "return self.id == other.id;",
+      "replace": "return self.flag == other.flag && self.id == other.id && self.extra == other.extra;",
+      "why": "利用者が書いた operator == の代わりに、全てのフィールドを比べる（派生した実装やバイトの並びの比較と同じ出力にする）"
+    },
+    {
+      "name": "enum-tag-ignored",
+      "kind": "source",
+      "case": "enum_eq_int",
+      "find": "int[8] tags = [1, 1, 3, 3, 0, 2, 1, 3];",
+      "replace": "int[8] tags = [1, 1, 1, 1, 0, 2, 1, 1];",
+      "why": "ペイロードが同じでタグの違う値を、同じタグにすり替える（タグを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "enum-payload-ignored",
+      "kind": "source",
+      "case": "enum_ne_string",
+      "find": "int[8] picks = [0, 1, 0, 1, 0, 0, 3, 5];",
+      "replace": "int[8] picks = [0, 0, 0, 0, 0, 0, 0, 0];",
+      "why": "タグが同じでペイロードの違う値を、同じペイロードにすり替える（ペイロードを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "enum-name-compares-payload",
+      "kind": "source",
+      "case": "enum_tag_eq_int",
+      "find": "{x == E_int::A}",
+      "replace": "{x == make_E_int(0)}",
+      "why": "バリアントの名前との比較を、ペイロードまで比べる値どうしの比較に取り違える"
+    },
+    {
+      "name": "generic-option-tag-ignored",
+      "kind": "source",
+      "case": "generic_enum_eq_OptionInt",
+      "find": "int[6] tags = [1, 1, 0, 1, 1, 0];",
+      "replace": "int[6] tags = [1, 1, 1, 1, 1, 1];",
+      "why": "Option::None を Option::Some にすり替える（ジェネリックenumのタグを比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "value-enum-other-variant",
+      "kind": "source",
+      "case": "value_enum_name_eq_Direction",
+      "find": "{x == Direction::South}",
+      "replace": "{x == Direction::West}",
+      "why": "値だけのenumの値を、別のバリアントの名前と比べる"
+    },
+    {
+      "name": "unused-big-variant-left",
+      "kind": "source",
+      "case": "unused_assign_MixSmall",
+      "find": "x = fresh_MixSmall(h, b, t);",
+      "replace": "",
+      "why": "大きいバリアントを入れた変数へ、小さいバリアントを代入し直さない（先に置いた値が残る誤りと同じ出力にする）"
+    },
+    {
+      "name": "zero-other-as-zero",
+      "kind": "source",
+      "case": "zero_other_eq_ZNum",
+      "find": "ZNum{a: 0, b: 1, c: false, d: 0.0}",
+      "replace": "ZNum{a: 0, b: 0, c: false, d: 0.0}",
+      "why": "ゼロ値と1つのフィールドだけが違う値を、ゼロ値と同じ内容にすり替える"
+    },
+    {
+      "name": "constant-global-text-differs",
+      "kind": "source",
+      "case": "constant_global_const_CRec",
+      "find": "const CRec KC1_CRec = CRec{x: 1, y: 5000000000, s: \"ab\"};",
+      "replace": "const CRec KC1_CRec = CRec{x: 1, y: 5000000000, s: \"aB\"};",
+      "why": "グローバルの const の構造体の、文字列のフィールドの内容を変える（定数の経路で、同じ内容の文字列のフィールドを等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "reject-accepted",
+      "kind": "source",
+      "case": "reject_plain_eq_bool",
+      "find": "struct Bare { int key; int note; }",
+      "replace": "struct Bare with Eq { int key; int note; }",
+      "why": "Eq を実装していない構造体へ Eq を導出する（拒否されるはずの比較が受理される誤りと同じ結果にする）"
+    },
+    {
+      "name": "plain-seq-last-element-ignored",
+      "kind": "source",
+      "case": "plain_seq_ne_int_slice",
+      "find": "int[15] items = [0, 1, 2, 0, 1, 0, 1, 3, 0, 1, 2, 0, 3, 1, 2];",
+      "replace": "int[15] items = [0, 1, 2, 0, 1, 0, 1, 2, 0, 1, 2, 0, 3, 1, 2];",
+      "why": "Eq を実装していない入れ子の構造体の中の、末尾の要素だけが違うスライスを、基準と同じ内容にすり替える（末尾の要素を比べない誤りと同じ出力にする）"
+    },
+    {
+      "name": "plain-seq-text-content-differs",
+      "kind": "source",
+      "case": "plain_seq_eq_string_x2_mixed",
+      "find": "string[6] tails = [\"b\", \"d\", \"\", \"c\", \"い\", \"B\"];",
+      "replace": "string[6] tails = [\"B\", \"d\", \"\", \"c\", \"い\", \"B\"];",
+      "why": "Eq を実装していない入れ子の構造体の中の配列で、連結で作る文字列の内容を変える（作り方の違う同じ内容の文字列を等しくないとする誤りと同じ出力にする）"
+    }
+  ]
+}

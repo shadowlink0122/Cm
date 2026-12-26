@@ -1,0 +1,8 @@
+by_param=101 a=5
+by_local=42
+inner_local=105
+local_after=106
+in_loop=26
+fn=81
+map=101 102
+hof_inside=300

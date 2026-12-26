@@ -1,0 +1,31 @@
+// ジェネリック構造体のメソッドとジェネリック関数の呼び出しで実引数の型が仮引数の型と違っても、名前が「関数名_」で始まる別の関数を呼ばないこと
+import std::io::println;
+
+struct Cell<T> {
+    T v;
+}
+
+impl<T> Cell<T> {
+    long put(long n) { return 1; }
+    long put_hex(long n) { return 2; }
+    long put_all(long n) { return 3; }
+}
+
+<T> long pick(T v, long n) { return 1; }
+<T> long pick_hex(T v, long n) { return 2; }
+<T> long pick_all(T v, long n) { return 3; }
+
+int main() {
+    Cell<int> c = Cell<int>{v: 1};
+    long l = 7;
+    // 「関数名_」で始まる関数もそれぞれ1回呼んでおく
+    long keep = c.put_hex(l) + c.put_all(l) + pick_hex(1, l) + pick_all(1, l);
+
+    println("c.put(l) = {c.put(l)}");
+    println("c.put(7) = {c.put(7)}");
+    println("pick(1, l) = {pick(1, l)}");
+    println("pick(1, 7) = {pick(1, 7)}");
+    println("pick(l, 7) = {pick(l, 7)}");
+    println("keep = {keep}");
+    return 0;
+}

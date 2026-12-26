@@ -1,0 +1,45 @@
+//! platform: !sv
+// ペイロード付きenumのスライスをジェネリックヘルパー内で構築する回帰。
+// 従来はモノモーフ化のcm_slice_newストライド再計算（calculate_specialized_type_size）が__TaggedUnion_名を解決できず、
+// 初期loweringの正しい要素サイズをフォールバックの8で上書きし、タグ混入・後半フィールド消失が起きていた
+import std::io::println;
+
+struct NumLit {
+    long value;
+}
+
+struct BinaryOp {
+    int lhs;
+    int rhs;
+    int op;
+}
+
+enum Expr {
+    Num(NumLit),
+    Binary(BinaryOp)
+}
+
+<T> T[] make_arena(T first, T second) {
+    T[] xs = [];
+    xs.push(first);
+    xs.push(second);
+    return xs;
+}
+
+int main() {
+    Expr[] arena = make_arena(
+        Expr::Num(NumLit{value: 42}),
+        Expr::Binary(BinaryOp{lhs: 7, rhs: 8, op: 3})
+    );
+    for (int i = 0; i < arena.len(); i++) {
+        match (arena[i]) {
+            Expr::Num(n) => {
+                println("num {n.value}");
+            }
+            Expr::Binary(b) => {
+                println("bin {b.lhs} {b.rhs} {b.op}");
+            }
+        }
+    }
+    return 0;
+}

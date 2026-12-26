@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "init_val_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "init_as_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "arg_val_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "arg_as_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "ret_val_ec_color_green", "opt": [0, 3], "issue": 1069},
+    {"case": "ret_as_ec_color_green", "opt": [0, 3], "issue": 1069}
+  ]
+}

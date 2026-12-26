@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "explicit_arr_int3", "opt": [0, 3], "issue": 773 },
+    { "case": "explicit_ints", "opt": [0, 3], "issue": 773 },
+    { "case": "static_arr_int3", "opt": [0, 3], "issue": 773 },
+    { "case": "static_ints", "opt": [0, 3], "issue": 773 },
+    { "case": "static_ref", "opt": [0, 3], "issue": 773 }
+  ]
+}

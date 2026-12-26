@@ -1,0 +1,12 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "same_name_param", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_local", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_lambda", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_each", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_match", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_method", "opt": [0, 3], "issue": 1233},
+    {"case": "same_name_sort_by", "opt": [0, 3], "issue": 1233}
+  ]
+}

@@ -1,0 +1,26 @@
+// 単相化で must{} の中の文の最適化禁止フラグが特殊化した関数へ引き継がれることの検証用
+// 同じ本体のジェネリックでない関数と、最適化禁止の文の数を比べる
+
+int keep_plain(int unused) {
+    int x = 0;
+    must {
+        x = 10;
+        x = 20;
+    }
+    return x;
+}
+
+<T> int keep_generic(T unused) {
+    int x = 0;
+    must {
+        x = 10;
+        x = 20;
+    }
+    return x;
+}
+
+int main() {
+    int a = keep_plain(1);
+    int b = keep_generic(1);
+    return 0;
+}

@@ -1,0 +1,77 @@
+{
+  "item": "CM-MEM-07",
+  "mutants": [
+    {
+      "name": "param-stride-halved",
+      "kind": "source",
+      "case": "param_long",
+      "find": "long v = p[n];",
+      "replace": "long v = *((p as int*) + n) as long;",
+      "why": "仮引数の `long*` の添字を、4バイトの刻みで読む（要素の大きさを取り違える誤りと同じ出力にする）"
+    },
+    {
+      "name": "write-hits-neighbor",
+      "kind": "source",
+      "case": "store_vast",
+      "find": "*(p + n) = v;",
+      "replace": "*(p + n + 1) = v;",
+      "why": "ポインタを通した書き込みを、隣の要素への書き込みにすり替える（書き込みの刻みを誤るのと同じ出力にする）"
+    },
+    {
+      "name": "difference-in-bytes",
+      "kind": "source",
+      "case": "gap_tri",
+      "find": "long d = q - p;",
+      "replace": "long d = (q as long) - (p as long);",
+      "why": "ポインタの差を、バイトの数で返す（要素の大きさで割らない誤りと同じ出力にする）"
+    },
+    {
+      "name": "second-index-applied-first",
+      "kind": "source",
+      "case": "refread_double",
+      "find": "double v = pp[i][j];",
+      "replace": "double v = (*pp)[i + j];",
+      "why": "`pp[i][j]` を、先頭のポインタが指す並びの `i + j` 番目として読む（1つ目の添字を、ポインタの表に使わない誤りと同じ出力にする）"
+    },
+    {
+      "name": "subtraction-goes-forward",
+      "kind": "source",
+      "case": "read_string",
+      "find": "q = q - 4;",
+      "replace": "q = q - 3;",
+      "why": "ポインタの減算が動かす数を1つ減らす（減算の向きや刻みを誤るのと同じく、別の要素を指す出力にする）"
+    },
+    {
+      "name": "offset-sign-extended",
+      "kind": "source",
+      "case": "offset_utiny",
+      "find": "utiny x = *(p + n);",
+      "replace": "utiny x = *(p + (n as tiny));",
+      "why": "符号なしの位置を、符号付きとして広げる（`200` を `-56` として使う誤りと同じ出力にする）"
+    },
+    {
+      "name": "array-pointer-four-byte-stride",
+      "kind": "source",
+      "case": "past_param",
+      "find": "void set_long(long[4]* out, long v) { (*out)[1] = v; }",
+      "replace": "void set_long(long[4]* out, long v) { long* first = &(*out)[0]; *(((first as int*) + 1) as long*) = v; }",
+      "why": "配列全体を指す仮引数を経由した書き込みを、4バイトの刻みにする（`long` の2番目の要素ではなく、先頭の要素の上位の4バイトへ書く誤りと同じ出力にする）"
+    },
+    {
+      "name": "lost-bool-write",
+      "kind": "source",
+      "case": "store_bool",
+      "find": "*(p - n) = v;",
+      "replace": "*(p - n) = *(p - n);",
+      "why": "`bool` の書き込みが消える（書く前と同じ値を書いていると見逃す誤りと同じ出力にする）"
+    },
+    {
+      "name": "prefix-value-before-step",
+      "kind": "source",
+      "case": "refupdate_long",
+      "find": "++pp[0][2]",
+      "replace": "pp[0][2]++",
+      "why": "ポインタへのポインタを通した前置の `++` の値を、足す前の値にする（前置と後置を取り違える誤りと同じ出力にする）"
+    }
+  ]
+}

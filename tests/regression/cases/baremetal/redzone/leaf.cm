@@ -1,0 +1,22 @@
+// 他の関数を呼ばない関数（葉関数）の局所変数
+// baremetal-x86では、局所変数をスタックポインタより下の領域（レッドゾーン）に置かず、スタックフレームを確保してその中に置く
+
+// アドレスを取った局所変数（最適化しない場合はメモリ上に置かれる）
+export ulong add_through_pointers(ulong a, ulong b) {
+    ulong x = a;
+    ulong y = b;
+    ulong* px = &x;
+    ulong* py = &y;
+    return *px + *py;
+}
+
+// 実行時の添字で読む局所変数の配列（最適化してもメモリ上に置かれる）
+export ulong pick(ulong seed, int index) {
+    ulong[8] t = [seed, seed + 1, seed + 2, seed + 3, seed + 4, seed + 5, seed + 6, seed + 7];
+    return t[index & 7];
+}
+
+int main() {
+    ulong r = add_through_pointers(1, 2) + pick(3, 5);
+    return r as int;
+}

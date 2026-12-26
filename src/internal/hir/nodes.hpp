@@ -123,12 +123,16 @@ struct HirIndex {
     HirExprPtr index;                 // 単一インデックス（後方互換性）
     std::vector<HirExprPtr> indices;  // 多次元配列用の複数インデックス
     // indices が空でない場合、index は無視される
+    // move式のオペランドとして要素の値を取り出したか（MIR loweringが取り出し元の要素をゼロ値へ戻し二重破棄を防ぐ）
+    bool is_moved_from = false;
 };
 
 // メンバアクセス
 struct HirMember {
     HirExprPtr object;
     std::string member;
+    // move式のオペランドとしてフィールドの値を取り出したか（MIR loweringが取り出し元のフィールドをゼロ値へ戻し二重破棄を防ぐ）
+    bool is_moved_from = false;
 };
 
 // 三項演算子
@@ -192,6 +196,8 @@ struct HirEnumPayload {
     HirExprPtr scrutinee;      // Tagged Union式
     std::string variant_name;  // 期待するバリアント名
     TypePtr payload_type;      // ペイロードの型
+    // ペイロードの所有を式の結果へ移すか（match式の腕が束縛をそのまま返す・束縛をmoveする）
+    bool is_moved_from = false;
 };
 
 // 式の種類
@@ -226,6 +232,9 @@ struct HirLet {
     bool is_static = false;  // static変数フラグ
     bool is_move = false;    // move初期化フラグ（真のゼロコストmove用）
     HirExprPtr ctor_call;    // コンストラクタ呼び出し（オプション）
+    // 他の所有者が持つ値を複製して参照するだけの束縛か（matchの変数パターン・固定長配列のfor-in変数等）。
+    // MIR loweringは初期化式が場所式なら破棄登録せず、moveで取り出したときは所有者側をゼロ値へ戻す
+    bool is_view = false;
 };
 
 // 代入
@@ -379,6 +388,9 @@ struct HirParam {
     // デフォルト引数の式（nullなら必須引数）。
     // 呼び出し側で引数が省略された場合にMIR loweringが補完に使用する
     std::shared_ptr<HirExpr> default_value;
+    // ラムダのキャプチャ変数から生成したパラメータか。
+    // キャプチャは外側の変数の読み取り専用の借用で所有者は外側のスコープのため、MIR loweringはcallee所有のdtor登録から外す
+    bool is_capture = false;
 };
 
 // ジェネリック型パラメータ
@@ -538,6 +550,8 @@ struct HirEnum {
     std::string name;
     std::vector<HirEnumMember> members;
     bool is_export = false;
+    // 総称enumの型パラメータ名（宣言順。MIRまで伝搬し、==の深い比較でペイロード型を型引数へ置換するために保持）
+    std::vector<std::string> generic_params;
 };
 
 // Typedef定義

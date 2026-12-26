@@ -1,0 +1,21 @@
+{
+  "item": "CM-CONV-04",
+  "mutants": [
+    {
+      "name": "char-literal-arg-sign-extended",
+      "kind": "source",
+      "case": "arg80_ulong",
+      "find": "return c as ulong;",
+      "replace": "return ((c as tiny) as long) as ulong;",
+      "why": "ゼロ拡張を符号拡張に取り違える"
+    },
+    {
+      "name": "char-literal-arg-truncated",
+      "kind": "source",
+      "case": "argc8_ushort",
+      "find": "return c as ushort;",
+      "replace": "return (c as ushort) & (127 as ushort);",
+      "why": "最上位のビットを落とす"
+    }
+  ]
+}

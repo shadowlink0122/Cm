@@ -1,0 +1,26 @@
+// void*からインターフェースへのポインタへの暗黙変換は型検査で拒否する
+// 生ポインタからはvtableを復元できないため、従来は無診断で通りvtableを持たないfat pointerが作られていた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    A a = A{x: 7};
+    *A pa = &a;
+    void* vp = pa;
+    *I pi = vp;
+    println("unreachable");
+    return 0;
+}

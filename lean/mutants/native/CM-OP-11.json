@@ -1,0 +1,69 @@
+{
+  "item": "CM-OP-11",
+  "mutants": [
+    {
+      "name": "and-true-when-left-false",
+      "kind": "ir",
+      "case": "and_bool",
+      "find": "i8 0",
+      "replace": "i8 1",
+      "why": "左の被演算子が偽のときに、`&&` が真になる"
+    },
+    {
+      "name": "unsigned-range-compared-as-signed",
+      "kind": "ir",
+      "case": "and_range_uint",
+      "find": "icmp ugt i32",
+      "replace": "icmp sgt i32",
+      "why": "`&&` の被演算子の符号なしの比較が、符号付きの比較になる"
+    },
+    {
+      "name": "ternary-condition-inverted",
+      "kind": "ir",
+      "case": "pick_gt_long",
+      "find": "icmp sgt i64",
+      "replace": "icmp sle i64",
+      "why": "三項演算子の条件の真偽が逆になり、選ぶ枝が入れ替わる"
+    },
+    {
+      "name": "or-binds-before-and",
+      "kind": "source",
+      "case": "or_and_bool",
+      "find": "return a || b && c;",
+      "replace": "return (a || b) && c;",
+      "why": "`a || b && c` で、`||` が `&&` より先に結び付く"
+    },
+    {
+      "name": "nested-ternary-binds-left",
+      "kind": "source",
+      "case": "nest_else_bool",
+      "find": "return c ? x : d ? y : z;",
+      "replace": "return (c ? x : d) ? y : z;",
+      "why": "入れ子の三項演算子が、右でなく左へ結び付く"
+    },
+    {
+      "name": "float-branches-swapped",
+      "kind": "source",
+      "case": "select_double",
+      "find": "return c ? a : b;",
+      "replace": "return c ? b : a;",
+      "why": "浮動小数を選ぶ三項演算子が、真の枝と偽の枝を取り違える（証明の対象でない型）"
+    },
+    {
+      "name": "const-and-folded-as-or",
+      "kind": "source",
+      "case": "named_and_bool",
+      "find": "const bool named_and_bool_1 = K_T && K_F;",
+      "replace": "const bool named_and_bool_1 = K_T || K_F;",
+      "why": "グローバルの `const` の初期化子の `&&` が、`||` として計算される"
+    },
+    {
+      "name": "string-inner-branches-swapped",
+      "kind": "source",
+      "case": "nest_else_string",
+      "find": "return c ? x : d ? y : z;",
+      "replace": "return c ? x : d ? z : y;",
+      "why": "文字列を選ぶ入れ子の三項演算子が、内側の枝を取り違える"
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "item": "CM-MEM-11",
+  "mutants": [
+    {
+      "name": "neighbor-element",
+      "kind": "source",
+      "case": "root_top_local",
+      "find": "a.v.mids[1].leaves[i1].s = ",
+      "replace": "a.v.mids[1].leaves[0].s = ",
+      "why": "最後の添字がずれ、隣の要素のフィールドへ書く"
+    },
+    {
+      "name": "swapped-indices",
+      "kind": "source",
+      "case": "item_utiny_local",
+      "find": "a.v.racks[i1].xs[w0] = x1;",
+      "replace": "a.v.racks[w0].xs[i1] = x1;",
+      "why": "外側の添字と内側の添字を入れ替えて、場所を求める"
+    },
+    {
+      "name": "wide-store",
+      "kind": "source",
+      "case": "item_utiny_local",
+      "find": "a.v.racks[i1].xs[w0] = x1;",
+      "replace": "int* wide = (&a.v.racks[i1].xs[0]) as int*; *wide = x1 as int;",
+      "why": "`utiny` の要素へ、4バイトの値を書く（書いた要素は正しく、後ろの隣の要素が変わる）"
+    },
+    {
+      "name": "low-half-only",
+      "kind": "source",
+      "case": "leaf_long_local",
+      "find": "a.v.nests[i0].cells[w1].f_long = x1;",
+      "replace": "a.v.nests[i0].cells[w1].f_long = (x1 as int) as long;",
+      "why": "`long` のフィールドへ、下位の32ビットだけから作った値を書く"
+    },
+    {
+      "name": "dropped-store",
+      "kind": "source",
+      "case": "item_utiny_local",
+      "find": "a.v.racks[i1].xs[w0] = x1;",
+      "replace": "utiny lost = x1;",
+      "why": "代入の文を、右辺の計算だけにして、書き込みを捨てる"
+    },
+    {
+      "name": "partial-struct",
+      "kind": "source",
+      "case": "whole_top_local",
+      "find": "a.v.mids[1] = make_Mid(46);",
+      "replace": "Mid part = make_Mid(46); a.v.mids[1].tag = part.tag;",
+      "why": "構造体の全体の代入で、1つのフィールドだけを書く"
+    },
+    {
+      "name": "index-low-bits",
+      "kind": "source",
+      "case": "big_local",
+      "find": "a.low[k] = -5 as tiny;",
+      "replace": "a.low[k & 65535] = -5 as tiny;",
+      "why": "添字の下位の16ビットだけを使って、場所を求める"
+    },
+    {
+      "name": "index-sign-extended",
+      "kind": "source",
+      "case": "big_local",
+      "find": "a.many[q].i = -8;",
+      "replace": "a.many[(q as int) - 256].i = -8;",
+      "why": "最上位のビットが立つ `utiny` の添字を、負の数として広げて、場所を求める"
+    },
+    {
+      "name": "past-end-local",
+      "kind": "source",
+      "case": "root_board_local",
+      "find": "a.v.mark = ",
+      "replace": "int* past = (&a.v.mark) as int*; *past = 0; a.v.mark = ",
+      "why": "末尾の `char` のフィールドへの代入で、4バイトを書き、値の外へ2バイトはみ出す（ローカル変数）"
+    },
+    {
+      "name": "past-end-global",
+      "kind": "source",
+      "case": "root_board_global",
+      "find": "g_root_board_global.v.mark = ",
+      "replace": "int* past = (&g_root_board_global.v.mark) as int*; *past = 0; g_root_board_global.v.mark = ",
+      "why": "末尾の `char` のフィールドへの代入で、4バイトを書き、値の外へ2バイトはみ出す（グローバル変数）"
+    },
+    {
+      "name": "callee-changes-caller",
+      "kind": "source",
+      "case": "misc_value_param",
+      "find": "take_top(a, 2);",
+      "replace": "take_top(a, 2); a.mid.tag = gen_int(94);",
+      "why": "値で受け取った構造体への代入が、呼び出した側の変数を変える"
+    }
+  ]
+}

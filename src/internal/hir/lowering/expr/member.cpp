@@ -736,14 +736,15 @@ HirExprPtr HirLowering::lower_member_slice_builtin(ast::MemberExpr& mem, const T
             }
 
             auto hir = std::make_unique<HirCall>();
-            // スライスの場合はcm_slice_first_*を使用。要素幅サフィックスは正準ヘルパで全幅選択し、ポインタ・文字列要素は_ptr変種を使う（従来はi32/i64二択でdouble/stringが壊れていた）
+            // スライスの場合はcm_slice_first_*を使用。要素幅サフィックスは正準ヘルパで全幅選択し、ポインタ・文字列要素は値返却の_ptrval変種を使う
+            // （_ptrは要素スロットのアドレスを返す汎用関数で、戻り値を文字列ハンドルとして使うと任意メモリ読みになる。popのcm_slice_pop_ptrと同じ値返却規約に揃える）
             std::string suffix = "_i32";
             if (auto w = array_hof_suffix(obj_type->element_type)) {
                 suffix = "_" + *w;
             } else if (obj_type->element_type &&
                        (obj_type->element_type->kind == ast::TypeKind::String ||
                         obj_type->element_type->kind == ast::TypeKind::Pointer)) {
-                suffix = "_ptr";
+                suffix = "_ptrval";
             }
             hir->func_name = "cm_slice_first" + suffix;
             hir->args.push_back(std::move(obj_hir));
@@ -764,14 +765,14 @@ HirExprPtr HirLowering::lower_member_slice_builtin(ast::MemberExpr& mem, const T
             }
 
             auto hir = std::make_unique<HirCall>();
-            // スライスの場合はcm_slice_last_*を使用。要素幅サフィックスは正準ヘルパで全幅選択し、ポインタ・文字列要素は_ptr変種を使う（firstと同様）
+            // スライスの場合はcm_slice_last_*を使用。要素幅サフィックスは正準ヘルパで全幅選択し、ポインタ・文字列要素は値返却の_ptrval変種を使う（firstと同様）
             std::string suffix = "_i32";
             if (auto w = array_hof_suffix(obj_type->element_type)) {
                 suffix = "_" + *w;
             } else if (obj_type->element_type &&
                        (obj_type->element_type->kind == ast::TypeKind::String ||
                         obj_type->element_type->kind == ast::TypeKind::Pointer)) {
-                suffix = "_ptr";
+                suffix = "_ptrval";
             }
             hir->func_name = "cm_slice_last" + suffix;
             hir->args.push_back(std::move(obj_hir));

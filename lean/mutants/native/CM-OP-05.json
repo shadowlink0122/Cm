@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-05",
+  "mutants": [
+    {
+      "name": "slt-to-ult",
+      "kind": "ir",
+      "case": "lt_int",
+      "find": "icmp slt i32",
+      "replace": "icmp ult i32",
+      "why": "符号付きの比較を符号なしの比較に取り違える"
+    },
+    {
+      "name": "char-signed-compare",
+      "kind": "ir",
+      "case": "lt_char",
+      "find": "icmp ult i8",
+      "replace": "icmp slt i8",
+      "why": "char を符号付きとして比べる"
+    }
+  ]
+}

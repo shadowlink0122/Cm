@@ -1,0 +1,77 @@
+{
+  "item": "CM-CONV-11",
+  "mutants": [
+    {
+      "name": "is-true-for-neighbor-variant",
+      "kind": "source",
+      "case": "is_local_tri_int_42",
+      "find": "{u is string} {u is int}",
+      "replace": "{u is int} {u is string}",
+      "why": "string と int の判別の結果を入れ替える（is が、有効な変種の隣の変種で真になる誤りと同じ出力にする）"
+    },
+    {
+      "name": "extract-upper-bits-lost",
+      "kind": "source",
+      "case": "as_local_num_ulong_18446744073709551615",
+      "find": "ulong x = u as ulong;",
+      "replace": "ulong x = 4294967295 as ulong;",
+      "why": "取り出した値を、下位の32ビットだけが立った値にすり替える（取り出しがペイロードの上位の32ビットを落とす誤りと同じ出力にする）"
+    },
+    {
+      "name": "no-panic-on-inactive-variant",
+      "kind": "source",
+      "case": "panic_local_tri_int_42_as_string",
+      "find": "string x = u as string;",
+      "replace": "string x = \"\";",
+      "why": "有効でない変種の取り出しを、定数の代入にすり替える（タグの検査が無く、実行時パニックにならずに先へ進む誤りと同じ動作にする）"
+    },
+    {
+      "name": "abort-without-union-panic",
+      "kind": "source",
+      "case": "panic_local_nu_null_as_int",
+      "find": "int x = u as int;",
+      "replace": "int z = 0;\n    int x = 7 / z;",
+      "why": "有効でない変種の取り出しを、ゼロ除算にすり替える（0でない終了コードで止まるが、ユニオンの取り出しの実行時パニックではない止まり方を、見分けられることを確かめる）"
+    },
+    {
+      "name": "type-pattern-arm-skipped",
+      "kind": "source",
+      "case": "match_reststmt_nu_int_31337",
+      "find": "int b0 =>",
+      "replace": "int b0 if b0 > 99999 =>",
+      "why": "有効な変種のアームに、偽になるガードを足す（型パターンが、有効な変種のアームを選ばずに、_ のアームへ進む誤りと同じ出力にする）"
+    },
+    {
+      "name": "wildcard-taken-for-listed-variant",
+      "kind": "source",
+      "case": "match_one_tri_text_hello",
+      "find": "string b0 =>",
+      "replace": "bool b0 =>",
+      "why": "有効な変種のアームの型を、別の変種の型にすり替える（アームに書いた変種の値が、_ のアームへ進む誤りと同じ出力にする）"
+    },
+    {
+      "name": "non-variant-is-accepted",
+      "kind": "source",
+      "case": "reject_is_tri_long",
+      "find": "u is long",
+      "replace": "u is int",
+      "why": "変種に無い型への is を、変種の型への is にすり替える（変種に無い型への is を、コンパイラが受理する誤りと同じ結果にする）"
+    },
+    {
+      "name": "stale-variant-after-assignment",
+      "kind": "source",
+      "case": "indep_after_tri_int_42_text_hello",
+      "find": "u = t as Tri;",
+      "replace": "u = s as Tri;",
+      "why": "ユニオンの変数へ入れ直す値を、先に入れた int の値にすり替える（代入の後の is が、前の変種のままになる誤りと同じ出力にする）"
+    },
+    {
+      "name": "neighbor-field-overwritten",
+      "kind": "source",
+      "case": "place_around_tri_int_42",
+      "find": "after: 22",
+      "replace": "after: 23",
+      "why": "ユニオンのフィールドの後ろのフィールドの値を変える（フィールドのユニオンを調べるときに、隣のフィールドを壊す誤りと同じ出力にする）"
+    }
+  ]
+}
