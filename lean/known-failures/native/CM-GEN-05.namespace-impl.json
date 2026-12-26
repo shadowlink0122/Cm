@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "named_space_inside", "opt": [0, 3], "issue": 1101 }
+  ]
+}
