@@ -1,0 +1,6 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "push_field_bare", "opt": [0, 3], "issue": 1185 }
+  ]
+}

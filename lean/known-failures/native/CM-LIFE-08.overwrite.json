@@ -1,0 +1,8 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "drop_whole", "opt": [0, 3], "issue": 1215 },
+    { "case": "drop_field", "opt": [0, 3], "issue": 1215 },
+    { "case": "drop_element", "opt": [0, 3], "issue": 1215 }
+  ]
+}
