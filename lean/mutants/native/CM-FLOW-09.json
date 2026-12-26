@@ -1,0 +1,117 @@
+{
+  "item": "CM-FLOW-09",
+  "mutants": [
+    {
+      "name": "failure-ignored",
+      "kind": "source",
+      "case": "at_decl_result",
+      "find": "int a = check(1, x)?;",
+      "replace": "int a = check(1, x).unwrap_or(0);",
+      "why": "失敗しても復帰せず、後の文を実行する"
+    },
+    {
+      "name": "failure-value-lost",
+      "kind": "source",
+      "case": "fail_string",
+      "find": "int n = fail_string_inner(k)?;",
+      "replace": "Result<int, string> r = fail_string_inner(k); if (r.is_err()) { return Result::Err(\"\"); } int n = r.unwrap_or(0);",
+      "why": "失敗の値が、呼び出し元へ届かない"
+    },
+    {
+      "name": "failure-value-truncated",
+      "kind": "source",
+      "case": "fail_ulong",
+      "find": "return Result::Err(v2);",
+      "replace": "return Result::Err((v2 as uint) as ulong);",
+      "why": "失敗の値の、上位の32ビットが落ちる"
+    },
+    {
+      "name": "payload-field-shifted",
+      "kind": "source",
+      "case": "carry_wide_wide_wide",
+      "find": "Wide { a: 7, b: 8, c: 9 }",
+      "replace": "Wide { a: 7, b: 8, c: 8 }",
+      "why": "取り出した構造体の、最後のフィールドの値が違う"
+    },
+    {
+      "name": "evaluated-twice",
+      "kind": "source",
+      "case": "use_index",
+      "find": "xs[find(x)?]",
+      "replace": "xs[find(find(x)?)?]",
+      "why": "`?` を付けた式が2回評価される"
+    },
+    {
+      "name": "loop-continues",
+      "kind": "source",
+      "case": "stop_while_option",
+      "find": "r += find(1, (x - i))?;",
+      "replace": "r += find(1, (x - i)).unwrap_or(0);",
+      "why": "失敗した反復の後も、ループが続く"
+    },
+    {
+      "name": "only-block-left",
+      "kind": "source",
+      "case": "stop_block_result",
+      "find": "        r = check(1, x)?;\n        println(\"rest\");",
+      "replace": "        Result<int, int> o = check(1, x);\n        if (o.is_ok()) { r = o.unwrap_or(0); println(\"rest\"); }",
+      "why": "内側のブロックだけを抜けて、関数の残りを実行する"
+    },
+    {
+      "name": "unselected-branch-evaluated",
+      "kind": "source",
+      "case": "at_ternary_option",
+      "find": "return Option::Some((x > 0) ?",
+      "replace": "int other = find(2, (x + 2))?; return Option::Some((x > 0) ?",
+      "why": "三項演算子の、選ばれない側の `?` も評価される"
+    },
+    {
+      "name": "short-circuit-lost",
+      "kind": "source",
+      "case": "at_and_option",
+      "find": "(x > 0) && ((find(1, (x - 5))?) < 2)",
+      "replace": "((find(1, (x - 5))?) < 2) && (x > 0)",
+      "why": "`&&` の左が偽でも、右の `?` が評価される"
+    },
+    {
+      "name": "level-skipped",
+      "kind": "source",
+      "case": "chain_levels_10_result",
+      "find": "int a = level_10_result_3(x)?;",
+      "replace": "int a = level_10_result_2(x)?;",
+      "why": "途中の関数が1つ飛ばされて、値の足し算が1回少ない"
+    },
+    {
+      "name": "not-option-accepted",
+      "kind": "source",
+      "case": "refused_on_int",
+      "find": "int a = v?;",
+      "replace": "int a = v;",
+      "why": "`Option` でも `Result` でもない値への `?` が、受け付けられる"
+    },
+    {
+      "name": "outside-accepted",
+      "kind": "source",
+      "case": "refused_in_int",
+      "find": "int a = find(v)?;",
+      "replace": "int a = find(v).unwrap_or(0);",
+      "why": "`Option` を返さない関数の中の `?` が、受け付けられる"
+    },
+    {
+      "name": "mixed-accepted",
+      "kind": "source",
+      "case": "refused_option_in_result",
+      "find": "int a = find(v)?;",
+      "replace": "int a = parse(v)?;",
+      "why": "`Result` を返す関数の中の、`Option` への `?` が、受け付けられる"
+    },
+    {
+      "name": "other-error-accepted",
+      "kind": "source",
+      "case": "refused_in_void",
+      "find": "f(1);",
+      "replace": "f(1)",
+      "why": "別の理由（文の終わりの `;` が無い）で、コンパイルエラーになる"
+    }
+  ]
+}
