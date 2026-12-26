@@ -27,7 +27,7 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 | [move値渡し引数のcallee所有モデル](v0.18.0/move-arg-callee-ownership.html) | `move` で値渡しした引数のdtorをcalleeが1回だけ実行する所有モデル（実装完了） |
 | [Leanによるバックエンドの検証](v0.18.0/lean-backend-verification.html) | バックエンドごとのBNF、テストの生成、Leanの意味論と証明、`make` とCI、AIが書く証明の規則の設計（nativeの検証はv0.18.0、他のバックエンドの検証はv0.18.1で実装する） |
 | [Leanによる検証の項目の一覧](v0.18.0/lean-verification-items.html) | 検証の仕組み、共通、バックエンドごとの検証項目と今の状態 |
-| [nativeバックエンドの検証の実装](v0.18.0/lean-native.html) | v0.18.0に入れたnativeの検証（検証項目の枠組み、PRの分け方、証明と実行の照合、変異、既知の失敗、`make verify-native`。項目ごとの内容と結果は `v0.18.0/lean-items/` に置く） |
+| [nativeバックエンドの検証の実装](v0.18.0/lean-native.html) | v0.18.0に入れたnativeの検証（検証項目の枠組み、PRの分け方、既知の失敗、`make verify-native`。項目ごとの内容は `v0.18.0/lean-items/` にある） |
 | [PRのCIで変更に関係するテストだけを実行する構成](v0.18.0/ci-selective-tests.html) | 変更したパスと生成物の差分から実行するテストを選ぶ方式、CIとビルドの定義とフォルダ構成の変更案、その影響範囲（検討中） |
 
 ## v0.17.2 設計（実装済み・アーカイブ済み）

@@ -1,0 +1,141 @@
+{
+  "item": "CM-GEN-03",
+  "mutants": [
+    {
+      "name": "copy-overwrites-original",
+      "kind": "source",
+      "case": "write_cb_tiny_long",
+      "find": "    Cell<Both<tiny, long>> y = x;\n",
+      "replace": "    Cell<Both<tiny, long>> y = x;\n    x.z = 0;\n",
+      "why": "入れ子の値を変数へ写すと、元の値の後ろのフィールドが壊れる"
+    },
+    {
+      "name": "inner-store-lost",
+      "kind": "source",
+      "case": "inner_cc_int_string",
+      "find": "    x.v = i0;\n",
+      "replace": "    i0.n = i0.n;\n",
+      "why": "内側の値を丸ごと書き戻す代入が、失われる"
+    },
+    {
+      "name": "indirect-copy-partial",
+      "kind": "source",
+      "case": "pass_bcc_int_string",
+      "find": "    *to = from_value;\n",
+      "replace": "    to->a = from_value.a;\n",
+      "why": "ポインタの先への入れ子の値の代入が、先頭の値だけになる"
+    },
+    {
+      "name": "method-on-copy",
+      "kind": "source",
+      "case": "method_ccc_int_string",
+      "find": "    x.v.v.set(keep_int(-1203000730, 2));\n",
+      "replace": "    Cell<Cell<int>> t = x.v;\n    t.v.set(keep_int(-1203000730, 2));\n",
+      "why": "内側の値のメソッドが、写しに働き、元の値を変えない"
+    },
+    {
+      "name": "literal-field-lost",
+      "kind": "source",
+      "case": "literal_mix_double_bool",
+      "find": "v: Both{a: 61572651155457.625, b: false}",
+      "replace": "v: Both{a: 0.0, b: false}",
+      "why": "入れ子のリテラルの、最も内側のフィールドが初期化されない"
+    },
+    {
+      "name": "next-element-overwritten",
+      "kind": "source",
+      "case": "place_slice_cc_int_string",
+      "find": "    h[1] = y;\n",
+      "replace": "    h[1] = y;\n    h[2] = y;\n",
+      "why": "スライスの要素への入れ子の値の代入が、隣の要素まで届く"
+    },
+    {
+      "name": "enum-copy-shared",
+      "kind": "source",
+      "case": "enum_o_o_int",
+      "find": "    b = c;\n",
+      "replace": "    b = a;\n",
+      "why": "入れ子のenumの写しが、元の変数の後の代入で変わる"
+    },
+    {
+      "name": "fallback-always-used",
+      "kind": "source",
+      "case": "open_o_cell_int",
+      "find": "    Cell<int> q = a.unwrap_or(other);\n",
+      "replace": "    Cell<int> q = other;\n",
+      "why": "`unwrap_or` が、値があるときも代わりの値を返す"
+    },
+    {
+      "name": "propagated-value-fixed",
+      "kind": "source",
+      "case": "try_r_o_int_string",
+      "find": "    if (swap) { p = other; }\n",
+      "replace": "    if (swap) { other = p; }\n",
+      "why": "`?` で取り出した内側のenumへの代入が、失われる"
+    },
+    {
+      "name": "inner-binding-wrong",
+      "kind": "source",
+      "case": "wrap_string",
+      "find": "                Option::Some(v) => { return v; }\n",
+      "replace": "                Option::Some(v) => { return other; }\n",
+      "why": "入れ子の `match` の内側の束縛が、別の値になる"
+    },
+    {
+      "name": "holder-field-overwritten",
+      "kind": "source",
+      "case": "holder_cb_long_short",
+      "find": "    h.s.z = keep_int(-1819000754, 2);\n",
+      "replace": "    h.s.z = keep_int(-1819000754, 2);\n    h.z = 0;\n",
+      "why": "構造体のフィールドに置いた入れ子の値への書き込みが、次のフィールドを壊す"
+    },
+    {
+      "name": "row-tail-lost",
+      "kind": "source",
+      "case": "inside_rows_l3",
+      "find": "self.n = a0; self.row = a1; self.z = a2;",
+      "replace": "self.n = a0; self.row[0] = a1[0]; self.z = a2;",
+      "why": "型パラメータの固定長配列のフィールドへの代入が、先頭の要素だけになる"
+    },
+    {
+      "name": "inner-argument-ignored",
+      "kind": "source",
+      "case": "reject_init_inner",
+      "find": "    Cell<Cell<int>> r = c2s;\n",
+      "replace": "    Cell<Cell<int>> r = c2;\n",
+      "why": "内側の型引数だけが違う値での初期化が、受理される"
+    },
+    {
+      "name": "second-argument-lost",
+      "kind": "source",
+      "case": "static_bcc_int_string",
+      "find": "p.a = a; p.b = b; return p;",
+      "replace": "p.a = a; return p;",
+      "why": "静的メソッドへ渡した2つ目の内側の値が、失われる"
+    },
+    {
+      "name": "payload-tail-lost",
+      "kind": "source",
+      "case": "at_array_o_l3",
+      "find": "m2: ((-3650000000000002762) as long)",
+      "replace": "m2: ((0) as long)",
+      "why": "配列の要素へ代入したenumの、ペイロードの後ろのフィールドが失われる"
+    },
+    {
+      "name": "generic-body-store-lost",
+      "kind": "source",
+      "case": "cells_in_long",
+      "find": "    inner.z = 12;\n",
+      "replace": "    inner.z = 0;\n",
+      "why": "ジェネリック関数の本体での、内側の値の後ろのフィールドへの代入が、失われる"
+    },
+    {
+      "name": "nesting-confused",
+      "kind": "source",
+      "case": "distinct_nesting",
+      "find": "    b_cb.b.a = 7000000001;\n",
+      "replace": "    b_cb.b.a = 7000000001;\n    b_cb.a = 1;\n",
+      "why": "入れ子の形が違う特殊化を同じ型として扱い、フィールドの位置を取り違える"
+    }
+  ]
+}

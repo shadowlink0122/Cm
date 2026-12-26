@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "only_cb_tiny_long", "opt": [0, 3], "issue": 722 },
+    { "case": "only_cc_int_string", "opt": [0, 3], "issue": 722 },
+    { "case": "only_mix_double_bool", "opt": [0, 3], "issue": 722 }
+  ]
+}

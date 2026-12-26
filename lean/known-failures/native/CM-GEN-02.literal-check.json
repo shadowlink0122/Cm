@@ -1,0 +1,11 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "reject_literal_bare", "opt": [0, 3], "issue": 465 },
+    { "case": "reject_literal_given", "opt": [0, 3], "issue": 465 },
+    { "case": "reject_literal_int_for_string", "opt": [0, 3], "issue": 465 },
+    { "case": "reject_literal_other", "opt": [0, 3], "issue": 465 },
+    { "case": "reject_literal_second", "opt": [0, 3], "issue": 465 },
+    { "case": "reject_literal_string", "opt": [0, 3], "issue": 465 }
+  ]
+}
