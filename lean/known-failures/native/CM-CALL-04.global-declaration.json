@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "declare_global_direct", "opt": [0, 3], "issue": 154},
+    {"case": "example_global", "opt": [0, 3], "issue": 154}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "after_name_local_param", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_element", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_field", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_global", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_result", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_passed", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_local_cast", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_param_element", "opt": [0, 3], "issue": 1229},
+    {"case": "after_name_param_result", "opt": [0, 3], "issue": 1229}
+  ]
+}

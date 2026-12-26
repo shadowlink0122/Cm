@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "declare_slice_direct", "opt": [0, 3], "issue": 778}
+  ]
+}

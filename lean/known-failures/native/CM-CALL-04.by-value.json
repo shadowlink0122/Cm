@@ -1,0 +1,19 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    {"case": "arg_byte_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_single_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_pair_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_floats_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_triple_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_mix_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_large_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_three_ints_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_shape_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_either_param", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_pair_global", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_pair_static", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_pair_element", "opt": [0, 3], "issue": 1063},
+    {"case": "arg_pair_returned", "opt": [0, 3], "issue": 1063}
+  ]
+}
