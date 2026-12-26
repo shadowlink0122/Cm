@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "call_named_li", "opt": [0, 3], "issue": 1063 },
+    { "case": "compose_li", "opt": [0, 3], "issue": 1063 },
+    { "case": "fold_shape", "opt": [0, 3], "issue": 1063 },
+    { "case": "map_l3", "opt": [0, 3], "issue": 1063 },
+    { "case": "one_of_box_long", "opt": [0, 3], "issue": 1063 },
+    { "case": "relay_either", "opt": [0, 3], "issue": 1063 },
+    { "case": "repeat_l3", "opt": [0, 3], "issue": 1063 },
+    { "case": "step_li", "opt": [0, 3], "issue": 1063 }
+  ]
+}

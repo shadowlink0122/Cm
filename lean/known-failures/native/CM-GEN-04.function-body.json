@@ -1,0 +1,33 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "chain_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "chain_string", "opt": [0, 3], "issue": 714 },
+    { "case": "choose_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "choose_string", "opt": [0, 3], "issue": 714 },
+    { "case": "depth_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "depth_string", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_arr_int3", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_boxed", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_char", "opt": [3], "issue": 714 },
+    { "case": "echo_func", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_ints", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_mix", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_nest", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_pair_it", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_ref", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_string", "opt": [0, 3], "issue": 714 },
+    { "case": "echo_t1", "opt": [3], "issue": 714 },
+    { "case": "echo_tiny", "opt": [3], "issue": 714 },
+    { "case": "echo_ushort", "opt": [3], "issue": 714 },
+    { "case": "inner_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "inner_string", "opt": [0, 3], "issue": 714 },
+    { "case": "later_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "later_string", "opt": [0, 3], "issue": 714 },
+    { "case": "order_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "order_string", "opt": [0, 3], "issue": 714 },
+    { "case": "outer_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "outer_string", "opt": [0, 3], "issue": 714 }
+  ]
+}
