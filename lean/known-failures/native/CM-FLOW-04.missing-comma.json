@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "refused_comma", "opt": [0, 3], "issue": 621 }
+  ]
+}

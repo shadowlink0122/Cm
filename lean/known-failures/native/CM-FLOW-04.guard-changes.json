@@ -1,0 +1,14 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "change_global_arm", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_global_binding", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_global_guard", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_step", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_assign", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_address", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_param", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_payload", "opt": [0, 3], "issue": 1159 },
+    { "case": "change_payload_guard", "opt": [0, 3], "issue": 1159 }
+  ]
+}
