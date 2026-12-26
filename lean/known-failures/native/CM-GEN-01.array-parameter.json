@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "place_fixed_l3", "opt": [0, 3], "issue": 1023 },
+    { "case": "place_fixed_shape", "opt": [0, 3], "issue": 1023 },
+    { "case": "place_fixed_string", "opt": [0, 3], "issue": 1023 },
+    { "case": "place_fixed_tiny", "opt": [0, 3], "issue": 1023 },
+    { "case": "place_fixed_ulong", "opt": [0, 3], "issue": 1023 }
+  ]
+}
