@@ -1,0 +1,11 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "generic_println_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "generic_println_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "generic_println_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "generic_println_string", "opt": [0, 3], "issue": 1131 },
+    { "case": "generic_field_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "generic_field_string", "opt": [0, 3], "issue": 1131 }
+  ]
+}

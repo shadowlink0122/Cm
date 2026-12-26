@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "form_global_literal_text", "opt": [0, 3], "issue": 1298 },
+    { "case": "bytes_nul_global", "opt": [0, 3], "issue": 1128 }
+  ]
+}

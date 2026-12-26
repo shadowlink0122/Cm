@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "println_udouble", "opt": [0, 3], "issue": 1129 },
+    { "case": "println_ufloat", "opt": [0, 3], "issue": 1129 }
+  ]
+}
