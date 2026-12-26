@@ -1,0 +1,19 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "print_concat_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_char", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_float", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_string", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_concat_ulong", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_char", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_float", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_string", "opt": [0, 3], "issue": 1131 },
+    { "case": "print_println_ulong", "opt": [0, 3], "issue": 1131 }
+  ]
+}
