@@ -1,0 +1,101 @@
+{
+  "item": "CM-CALL-02",
+  "mutants": [
+    {
+      "name": "wrong-number",
+      "kind": "source",
+      "case": "order_0_1_2_3",
+      "find": "self.tag = 3;",
+      "replace": "self.tag = 4;",
+      "why": "仮引数が2つの定義の代わりに、別の定義の番号が書かれる"
+    },
+    {
+      "name": "swapped-arguments",
+      "kind": "source",
+      "case": "type_int",
+      "find": "(v0_0, v0_1, v0_2)",
+      "replace": "(v0_2, v0_1, v0_0)",
+      "why": "3つの実引数の順序が入れ替わって届く"
+    },
+    {
+      "name": "default-instead",
+      "kind": "source",
+      "case": "block_each",
+      "find": "R_block_each v0(v0_0, v0_1);",
+      "replace": "R_block_each v0;",
+      "why": "実引数が2つの呼び出しで、引数なしの定義が選ばれる"
+    },
+    {
+      "name": "lost-argument",
+      "kind": "source",
+      "case": "wide_up",
+      "find": "self.text = self.text + \":\" + t7;",
+      "replace": "self.text = self.text + \":\";",
+      "why": "8番目の実引数の値が届かない"
+    },
+    {
+      "name": "body-twice",
+      "kind": "source",
+      "case": "body_once",
+      "find": "println(\"in3\");",
+      "replace": "println(\"in3\"); println(\"in3\");",
+      "why": "選ばれた定義の本体が2回動く"
+    },
+    {
+      "name": "other-record",
+      "kind": "source",
+      "case": "many_prefix",
+      "find": "Rd1 c(1);",
+      "replace": "Rd12 c(1);",
+      "why": "名前の前の部分が同じ、別の構造体のコンストラクタが呼ばれる"
+    },
+    {
+      "name": "generic-argument",
+      "kind": "source",
+      "case": "generic_record",
+      "find": "self.v = w;",
+      "replace": "self.v = v;",
+      "why": "ジェネリック構造体のコンストラクタへ、別の位置の実引数が届く"
+    },
+    {
+      "name": "factory-default",
+      "kind": "source",
+      "case": "static_factories",
+      "find": "Vs v(n);",
+      "replace": "Vs v;",
+      "why": "静的メソッドの中で、引数なしの定義が選ばれる"
+    },
+    {
+      "name": "pair-accepted",
+      "kind": "source",
+      "case": "pair_int_uint",
+      "find": "overload self(uint a0) {",
+      "replace": "overload self(uint a0, int extra) {",
+      "why": "型だけが違う2つの定義が、診断されずに受理される"
+    },
+    {
+      "name": "mark-accepted",
+      "kind": "source",
+      "case": "mark_second",
+      "find": "    self(int a0) {",
+      "replace": "    overload self(int a0) {",
+      "why": "overload の付け忘れが、診断されずに受理される"
+    },
+    {
+      "name": "method-accepted",
+      "kind": "source",
+      "case": "method_overload_alone",
+      "find": "overload int get(",
+      "replace": "int get(",
+      "why": "overload を付けたメソッドが、診断されずに受理される"
+    },
+    {
+      "name": "same-name-accepted",
+      "kind": "source",
+      "case": "method_same_name",
+      "find": "int get(int a)",
+      "replace": "int get_other(int a)",
+      "why": "同じ名前の2つのメソッドが、診断されずに受理される"
+    }
+  ]
+}
