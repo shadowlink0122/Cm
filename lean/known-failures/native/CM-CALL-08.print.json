@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "print_spec_example", "opt": [0, 3], "issue": 426 },
+    { "case": "println_message", "opt": [0, 3], "issue": 426 },
+    { "case": "fn_print", "opt": [0, 3], "issue": 426 }
+  ]
+}

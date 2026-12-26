@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "compiler_memcpy", "opt": [0], "issue": 1255 },
+    { "case": "compiler_memset", "opt": [0, 3], "issue": 1255 },
+    { "case": "compiler_fmod", "opt": [0, 3], "issue": 1255 }
+  ]
+}
