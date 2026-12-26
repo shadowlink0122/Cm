@@ -1,0 +1,181 @@
+{
+  "item": "CM-LIFE-03",
+  "mutants": [
+    {
+      "name": "init-shares",
+      "kind": "source",
+      "case": "init_point",
+      "find": "    b0.x = 90;",
+      "replace": "    b0.x = 90;\n    a.x = 90;",
+      "why": "初期化した変数が、元の変数と同じ場所を使い、書き込みが元へ届く"
+    },
+    {
+      "name": "assign-shares",
+      "kind": "source",
+      "case": "assign_big",
+      "find": "    a.s = \"other\";",
+      "replace": "    a.s = \"other\";\n    b1.s = \"other\";",
+      "why": "代入した変数が、元の変数と同じ場所を使い、元への書き込みが届く"
+    },
+    {
+      "name": "tail-not-copied",
+      "kind": "source",
+      "case": "init_wide",
+      "find": "    Wide b0 = a;",
+      "replace": "    Wide b0 = a;\n    b0.last = 0;",
+      "why": "128バイトを超える構造体の、最後のフィールドが複製されない"
+    },
+    {
+      "name": "elements-share",
+      "kind": "source",
+      "case": "array_literal_points",
+      "find": "    b0[1][1].y = 90;",
+      "replace": "    b0[1][1].y = 90;\n    b0[0][1].y = 90;",
+      "why": "配列リテラルの2つの要素が、同じ場所を使う"
+    },
+    {
+      "name": "push-shares",
+      "kind": "source",
+      "case": "slice_push_points",
+      "find": "    xs[0][1].y = 90;",
+      "replace": "    xs[0][1].y = 90;\n    a[1].y = 90;",
+      "why": "`push` した要素が、元の変数と同じ場所を使う"
+    },
+    {
+      "name": "pop-slot-reused",
+      "kind": "source",
+      "case": "slice_pop_big",
+      "find": "    xs.push(w);",
+      "replace": "    xs.push(w);\n    b0 = xs[0];",
+      "why": "`pop` で取り出した値が、スライスの領域を指したままで、次の `push` で変わる"
+    },
+    {
+      "name": "return-shares",
+      "kind": "source",
+      "case": "return_field_trio",
+      "find": "    b0[1] = 90;",
+      "replace": "    b0[1] = 90;\n    o.v[1] = 90;",
+      "why": "メソッドが返した配列が、`self` のフィールドそのものになる"
+    },
+    {
+      "name": "self-field-shares",
+      "kind": "source",
+      "case": "method_store_pair",
+      "find": "    b0.v.b = 90 as long;",
+      "replace": "    b0.v.b = 90 as long;\n    a.b = 90 as long;",
+      "why": "フィールドへ代入した仮引数が、呼び出した側の変数を指したままになる"
+    },
+    {
+      "name": "param-by-reference",
+      "kind": "source",
+      "case": "param_table",
+      "find": "    v[39] = 90;",
+      "replace": "    v[39] = 90;\n    (*p)[39] = 90;",
+      "why": "固定長配列が参照で渡り、呼び出した側の配列が変わる"
+    },
+    {
+      "name": "lambda-param-by-reference",
+      "kind": "source",
+      "case": "param_lambda_trio",
+      "find": "=> { v[1] = 90; return v; };",
+      "replace": "=> { v[1] = 90; (*p)[1] = 90; return v; };",
+      "why": "ラムダの仮引数が、呼び出した側の変数を指す"
+    },
+    {
+      "name": "interface-param-by-reference",
+      "kind": "source",
+      "case": "param_interface_string",
+      "find": "    v = \"one\";",
+      "replace": "    v = \"one\";\n    *p = \"one\";",
+      "why": "インターフェース経由の呼び出しで、文字列の仮引数が、呼び出した側の変数を指す"
+    },
+    {
+      "name": "loop-variable-is-element",
+      "kind": "source",
+      "case": "for_in_slice_big",
+      "find": "        v.c = 90 as long;",
+      "replace": "        v.c = 90 as long;\n        (*p).c = 90 as long;",
+      "why": "`for-in` のループ変数が、要素そのものになる"
+    },
+    {
+      "name": "payload-shares",
+      "kind": "source",
+      "case": "payload_big",
+      "find": "    b0.c = 90 as long;",
+      "replace": "    b0.c = 90 as long;\n    e0 = Pack_big::Full(b0);",
+      "why": "取り出した値が、ペイロードの場所を指す"
+    },
+    {
+      "name": "shallow-copy-is-deep",
+      "kind": "source",
+      "case": "init_bag",
+      "find": "    Bag b0 = a;",
+      "replace": "    Bag b0 = Bag { id: a.id, items: [5, 6], tag: a.tag };",
+      "why": "素の複製で、スライスのフィールドのデータまで複製する（文書では共有する）"
+    },
+    {
+      "name": "clone-is-shallow",
+      "kind": "source",
+      "case": "clone_init_shelf",
+      "find": "    Shelf b0 = a.clone();",
+      "replace": "    Shelf b0 = a;",
+      "why": "`clone()` が、スライスのフィールドを共有する"
+    },
+    {
+      "name": "swap-loses-old",
+      "kind": "source",
+      "case": "swap_local_row",
+      "find": "    b = w;",
+      "replace": "    b = a;",
+      "why": "入れ替えで、一時変数に複製した古い値の代わりに、新しい値を読む"
+    },
+    {
+      "name": "old-value-lost",
+      "kind": "source",
+      "case": "generic_replace_big",
+      "find": "    return old;",
+      "replace": "    return *p;",
+      "why": "ジェネリック関数が、書き換える前に複製した値の代わりに、書き換えた後の値を返す"
+    },
+    {
+      "name": "literal-in-place",
+      "kind": "source",
+      "case": "literal_local_point",
+      "find": "    a = Point { x: a.y, y: a.x };",
+      "replace": "    a.x = a.y;\n    a.y = a.x;",
+      "why": "右辺の構造体リテラルを、代入先の場所で直接組み立てる"
+    },
+    {
+      "name": "shift-wrong-order",
+      "kind": "source",
+      "case": "shift_trio",
+      "find": "    for (int i = 2; i > 0; i--) {",
+      "replace": "    for (int i = 1; i < 3; i++) {",
+      "why": "重なる要素の複製で、書き換えた後の要素を読む"
+    },
+    {
+      "name": "append-in-place",
+      "kind": "source",
+      "case": "string_append",
+      "find": "    a += \"cd\";",
+      "replace": "    a += \"cd\";\n    b = a;",
+      "why": "`+=` が、複製した文字列と共有する領域を書き換える"
+    },
+    {
+      "name": "increment-too-early",
+      "kind": "source",
+      "case": "compound_long",
+      "find": "    long d = a++;",
+      "replace": "    long d = ++a;",
+      "why": "`a++` の値が、増やした後の値になる"
+    },
+    {
+      "name": "capture-shares",
+      "kind": "source",
+      "case": "capture_trio",
+      "find": "    b0[1] = 90;",
+      "replace": "    b0[1] = 90;\n    a[1] = 90;",
+      "why": "ラムダが返した、キャプチャした配列への書き込みが、外側の変数へ届く"
+    }
+  ]
+}
