@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "read_a3s_long", "opt": [0, 3], "issue": 741 },
+    { "case": "read_a3s_string", "opt": [0, 3], "issue": 741 },
+    { "case": "read_a3s_field", "opt": [0, 3], "issue": 741 },
+    { "case": "update_a2s_int", "opt": [0, 3], "issue": 741 },
+    { "case": "step_a2s_int", "opt": [0, 3], "issue": 741 },
+    { "case": "address_a3s_long", "opt": [0, 3], "issue": 741 },
+    { "case": "read_a2a2s_int", "opt": [0, 3], "issue": 741 },
+    { "case": "read_a2ss_int", "opt": [0, 3], "issue": 741 }
+  ]
+}

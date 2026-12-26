@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "convert_variable", "opt": [0, 3], "issue": 1124 },
+    { "case": "convert_global", "opt": [0, 3], "issue": 1124 },
+    { "case": "convert_return", "opt": [0, 3], "issue": 1124 },
+    { "case": "convert_argument", "opt": [0, 3], "issue": 1124 },
+    { "case": "convert_deep", "opt": [0, 3], "issue": 1124 }
+  ]
+}
