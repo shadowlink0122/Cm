@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "release_assign", "opt": [0, 3], "issue": 410 },
+    { "case": "release_increment", "opt": [0, 3], "issue": 410 },
+    { "case": "release_move", "opt": [0, 3], "issue": 410 },
+    { "case": "release_if", "opt": [0, 3], "issue": 410 },
+    { "case": "release_function", "opt": [0, 3], "issue": 410 }
+  ]
+}

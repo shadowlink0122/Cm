@@ -1,0 +1,85 @@
+{
+  "item": "CM-MEM-08",
+  "mutants": [
+    {
+      "name": "address-of-copy",
+      "kind": "source",
+      "case": "local_long",
+      "find": "long* p = &x;",
+      "replace": "long copied = x;\n    long* p = &copied;",
+      "why": "`&x` が、変数そのものでなく、変数の複製を指す"
+    },
+    {
+      "name": "address-of-neighbor",
+      "kind": "source",
+      "case": "elem_int",
+      "find": "int* p = &a[m];",
+      "replace": "int* p = &a[2];",
+      "why": "要素のアドレスが、隣の要素を指す"
+    },
+    {
+      "name": "store-truncated",
+      "kind": "source",
+      "case": "param_long",
+      "find": "*p = v;",
+      "replace": "*p = (v as int) as long;",
+      "why": "ポインタ越しの書き込みで、上位の32ビットが落ちる"
+    },
+    {
+      "name": "callee-writes-caller",
+      "kind": "source",
+      "case": "doc_next",
+      "find": "int m = next(n);",
+      "replace": "bump(&n);\n    int m = n;",
+      "why": "仮引数のアドレスを通した書き込みが、呼び出し側の変数を書き換える"
+    },
+    {
+      "name": "stale-direct-read",
+      "kind": "source",
+      "case": "stale_local",
+      "find": "int b = x;",
+      "replace": "int b = a;",
+      "why": "ポインタ越しの書き込みの後の直接の読みが、書き込みの前の値になる"
+    },
+    {
+      "name": "static-address-of-neighbor",
+      "kind": "source",
+      "case": "static_int",
+      "find": "return &x;",
+      "replace": "return &hi;",
+      "why": "`static` 変数のアドレスが、別の `static` 変数を指す"
+    },
+    {
+      "name": "different-places-equal",
+      "kind": "source",
+      "case": "equal_fields",
+      "find": "{&s.x == &s.y}",
+      "replace": "{&s.x == &s.x}",
+      "why": "別の場所のアドレスが等しくなる"
+    },
+    {
+      "name": "pointer-variable-not-aimed",
+      "kind": "source",
+      "case": "pointer_string",
+      "find": "*pp = &lo;",
+      "replace": "**pp = lo;",
+      "why": "ポインタの変数のアドレスを通して指す先を変える代わりに、指す先の値を書き換える"
+    },
+    {
+      "name": "field-offset",
+      "kind": "source",
+      "case": "arrow_big",
+      "find": "&hp->x",
+      "replace": "&hp->hi",
+      "why": "ポインタ越しのフィールドのアドレスが、別のフィールドを指す"
+    },
+    {
+      "name": "borrow-not-checked",
+      "kind": "source",
+      "case": "reject_move_borrowed",
+      "find": "int y = move x;",
+      "replace": "int y = x;",
+      "why": "借用中の変数の移動が、コンパイルエラーにならない"
+    }
+  ]
+}

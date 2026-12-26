@@ -1,0 +1,11 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "reject_write_const_postfix", "opt": [0, 3], "issue": 1191 },
+    { "case": "reject_write_const_prefix", "opt": [0, 3], "issue": 1191 },
+    { "case": "reject_write_const_index", "opt": [0, 3], "issue": 1191 },
+    { "case": "reject_write_const_field", "opt": [0, 3], "issue": 1191 },
+    { "case": "reject_write_const_field_increment", "opt": [0, 3], "issue": 1191 },
+    { "case": "reject_write_const_param", "opt": [0, 3], "issue": 1191 }
+  ]
+}
