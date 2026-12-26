@@ -1,6 +1,7 @@
 import CmVerify.Gen.Drop.Random
 import CmVerify.Items.Cm.Life06.Defects
 import CmVerify.Items.Cm.Life06.Examples
+import CmVerify.Spec.Drop.Test
 
 /-!
 # CM-LIFE-06 デストラクタの回数と順序
