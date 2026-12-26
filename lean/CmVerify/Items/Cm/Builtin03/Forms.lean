@@ -167,7 +167,8 @@ def exampleCases : List ExecCase := [
       "bool contains = str.contains(\"World\");", "string repeated = \"Ha\".repeat(3);", "string replaced = str.replace(\"World\", \"Cm\");", "println(\"{len}|{first}|{sub1}|{pos}|{upper}|{lower}|{trimmed}|{starts}|{ends}|{contains}|{repeated}|{replaced}\");"]
     ["13|H|Hello|7|HELLO, WORLD!|hello, world!|text|true|true|true|HaHaHa|Hello, Cm!"],
   written "example_rules" [] ["string padded = \" \\t\\v\\f hi \\r\\n\";", "println(\"[{padded.trim()}]\");", "string nbsp = \"\\u00a0x\";", "println(nbsp.trim().len());", "string ascii = \"Hello\";", "println(\"{ascii.first()}{ascii.last()}\");", "string mixed = \"abあ\";", "char tail = mixed.last();", "println(tail as int);", "println(mixed.codepoint_at(mixed.len() - 1));",
-      "string nul = \"A\\0B\";", "string lower = nul.toLowerCase();", "string joined = \"<{nul}>\";", "println(\"{lower.byte_len()} {joined.byte_len()}\");"] ["[hi]", "2", "Ho", "0", "12354", "3 5"],
+      -- NULを含むリテラルは、置かれる番地によって途中で切れることがあるので（`CM-OP-12` で確かめる）、同じ値を実行時に作る
+      "utiny[] bytes = [65, 0, 66];", "string nul = from_bytes(bytes);", "string lower = nul.toLowerCase();", "string joined = \"<{nul}>\";", "println(\"{lower.byte_len()} {joined.byte_len()}\");"] ["[hi]", "2", "Ho", "0", "12354", "3 5"] [Op12.fromBytesImport],
   written "example_slices" [] ["string s = \"Hello, World!\";", "string sub1 = s[0:5];", "string sub2 = s[7:12];", "string tail = s[7:];", "string head = s[:5];", "string copy = s[:];", "string last3 = s[-3:];", "println(\"{sub1}|{sub2}|{tail}|{head}|{copy}|{last3}\");"] ["Hello|World|World!|Hello|Hello, World!|ld!"],
   written "example_escapes" [] ["string a = \"\\x41\";", "string e = \"\\u00e9\";", "string g = \"\\U0001F600\";", "string path = `C:\\path\\n`;", "string tick = `a\\`b`;", "println(\"{a} {a.len()} {e.len()} {e.byte_len()} {g.codepoint_at(0)} {path.len()} {path.indexOf(`\\\\n`)} {tick} {tick.len()}\");"] ["A 1 1 2 128512 9 7 a`b 3"] ]
 
