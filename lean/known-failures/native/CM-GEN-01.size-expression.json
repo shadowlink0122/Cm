@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "bytes_compare", "opt": [0], "issue": 1263 },
+    { "case": "bytes_product_more", "opt": [0, 3], "issue": 1263 },
+    { "case": "bytes_sum_more", "opt": [0, 3], "issue": 1263 }
+  ]
+}

@@ -1,0 +1,141 @@
+{
+  "item": "CM-GEN-02",
+  "mutants": [
+    {
+      "name": "neighbour-overwritten",
+      "kind": "source",
+      "case": "field_tiny",
+      "find": "    c = d;\n",
+      "replace": "    c = d;\n    c.after = 0;\n",
+      "why": "型パラメータのフィールドを含む構造体の代入が、後ろのフィールドを壊す"
+    },
+    {
+      "name": "self-write-lost",
+      "kind": "source",
+      "case": "method_int",
+      "find": "void set(A v) { self.v = v; }",
+      "replace": "void set(A v) { A x = v; }",
+      "why": "メソッドの中の `self` への代入が、呼び出し元の値に届かない"
+    },
+    {
+      "name": "saved-value-lost",
+      "kind": "source",
+      "case": "self_string",
+      "find": "A swap(A v) { A old = self.v; self.v = v; return old; }",
+      "replace": "A swap(A v) { self.v = v; A old = self.v; return old; }",
+      "why": "変数へ写したフィールドの値が、後の代入で変わる"
+    },
+    {
+      "name": "next-element-overwritten",
+      "kind": "source",
+      "case": "refer_long",
+      "find": "    long r = c.trade(&xs[1]);\n",
+      "replace": "    long r = c.trade(&xs[1]);\n    xs[2] = 0;\n",
+      "why": "`A*` の先への書き込みが、型引数の大きさを超えて、隣の要素まで届く"
+    },
+    {
+      "name": "argument-shared",
+      "kind": "source",
+      "case": "whole_li",
+      "find": "    c.take(d);\n",
+      "replace": "    c.take(d);\n    d.after = 0;\n",
+      "why": "値で渡した特殊化を、メソッドの中で変えると、呼び出し元の値も変わる"
+    },
+    {
+      "name": "static-lost",
+      "kind": "source",
+      "case": "place_static_short",
+      "find": "    static Cell<short> s;\n",
+      "replace": "    Cell<short> s;\n",
+      "why": "`static` のローカル変数に置いた特殊化が、呼び出しのたびに初期化される"
+    },
+    {
+      "name": "other-method-called",
+      "kind": "source",
+      "case": "twin_members",
+      "find": "int kind() { return 2; }",
+      "replace": "int kind() { return 1; }",
+      "why": "別のジェネリック構造体の、同じ名前のメソッドが呼ばれる"
+    },
+    {
+      "name": "alias-narrowed",
+      "kind": "source",
+      "case": "field_long_alias1",
+      "find": "typedef Al_long = long;",
+      "replace": "typedef Al_long = int;",
+      "why": "型引数に書いた別名が、元の型と違う幅の型になる"
+    },
+    {
+      "name": "destructor-order",
+      "kind": "source",
+      "case": "drop_scope",
+      "find": "        Res<int> a(1, 10);\n        Res<string> b(2, \"b\");\n",
+      "replace": "        Res<string> b(2, \"b\");\n        Res<int> a(1, 10);\n",
+      "why": "特殊化の違う値が、宣言の逆でない順で破棄される"
+    },
+    {
+      "name": "destructor-skipped",
+      "kind": "source",
+      "case": "drop_early",
+      "find": "~self() { println(\"drop {self.id}\"); }",
+      "replace": "~self() { if (self.id != 7) { println(\"drop {self.id}\"); } }",
+      "why": "途中の `return` で、値が破棄されない"
+    },
+    {
+      "name": "size-of-int",
+      "kind": "source",
+      "case": "listed_long",
+      "find": "ulong room() { return __sizeof__(A); }",
+      "replace": "ulong room() { return __sizeof__(int); }",
+      "why": "メソッドの中の `__sizeof__(A)` が、型引数によらない値になる"
+    },
+    {
+      "name": "constructor-skipped",
+      "kind": "source",
+      "case": "made_int",
+      "find": "    Made<int> s;\n",
+      "replace": "    Made<int> s;\n    s.n = 0;\n    s.tail = 0;\n",
+      "why": "初期化子の無い宣言で、引数なしのコンストラクタが呼ばれない"
+    },
+    {
+      "name": "second-field-ignored",
+      "kind": "source",
+      "case": "compare_long",
+      "find": "return self.y < other.y;",
+      "replace": "return false;",
+      "why": "比較演算子の本体で、2つ目のフィールドの比較が使われない"
+    },
+    {
+      "name": "wrong-argument-accepted",
+      "kind": "source",
+      "case": "reject_set_string",
+      "find": "    ci.set(s);\n",
+      "replace": "    ci.set(i);\n",
+      "why": "束縛済みの型引数と合わない実引数が、受理される"
+    },
+    {
+      "name": "row-shared",
+      "kind": "source",
+      "case": "rows_char",
+      "find": "    r.row[0] = y;\n",
+      "replace": "    r.row[0] = y;\n    s.row[0] = y;\n",
+      "why": "複製した特殊化が、固定長配列のフィールドを共有する"
+    },
+    {
+      "name": "push-lost",
+      "kind": "source",
+      "case": "items_loop",
+      "find": "void add(A v) { self.items.push(v); }",
+      "replace": "void add(A v) { if (self.items.len() < 64) { self.items.push(v); } }",
+      "why": "容量を広げた後の `push` が失われる"
+    },
+    {
+      "name": "pointer-write-lost",
+      "kind": "source",
+      "case": "refs_long",
+      "find": "    *(s.at) = old;\n",
+      "replace": "    long t = old;\n",
+      "why": "複製した特殊化のポインタを通した書き込みが、元の変数へ届かない"
+    }
+  ]
+}

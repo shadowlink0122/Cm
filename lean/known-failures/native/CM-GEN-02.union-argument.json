@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "from_either", "opt": [0, 3], "issue": 755 },
+    { "case": "pass_either", "opt": [0, 3], "issue": 755 },
+    { "case": "place_array_either", "opt": [0, 3], "issue": 755 },
+    { "case": "place_field_either", "opt": [0, 3], "issue": 755 },
+    { "case": "place_pointer_either", "opt": [0, 3], "issue": 755 },
+    { "case": "place_slice_either", "opt": [0, 3], "issue": 755 },
+    { "case": "same_either", "opt": [0, 3], "issue": 755 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "context_reals", "opt": [0, 3], "issue": 719 },
+    { "case": "context_wide_ints", "opt": [0, 3], "issue": 719 }
+  ]
+}

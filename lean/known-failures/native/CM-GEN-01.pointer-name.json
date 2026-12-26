@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "special_pointer_box", "opt": [0, 3], "issue": 1261 },
+    { "case": "special_pointer_name", "opt": [0, 3], "issue": 1261 }
+  ]
+}
