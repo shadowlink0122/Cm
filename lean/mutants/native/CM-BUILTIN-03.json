@@ -1,0 +1,221 @@
+{
+  "item": "CM-BUILTIN-03",
+  "mutants": [
+    {
+      "name": "len-in-bytes",
+      "kind": "source",
+      "case": "size_run_mixed",
+      "find": "{s.len()} {s.size()}",
+      "replace": "{s.byte_len()} {s.size()}",
+      "why": "`len()` が、バイト数を返す"
+    },
+    {
+      "name": "byte-len-in-points",
+      "kind": "source",
+      "case": "size_run_edges",
+      "find": "{s.length()} {s.byte_len()}",
+      "replace": "{s.length()} {s.len()}",
+      "why": "`byte_len()` が、コードポイントの数を返す"
+    },
+    {
+      "name": "letter-of-bytes",
+      "kind": "source",
+      "case": "at_run_mixed",
+      "find": "{s.charAt(i) as int}",
+      "replace": "{s.byte_at(i)}",
+      "why": "`charAt(i)` が、非ASCIIの文字で `0` にならず、バイトの値を返す"
+    },
+    {
+      "name": "point-at-byte",
+      "kind": "source",
+      "case": "at_run_head",
+      "find": "{s.codepoint_at(i)}",
+      "replace": "{s.byte_at(i)}",
+      "why": "`codepoint_at(i)` が、バイトの位置で読む"
+    },
+    {
+      "name": "negative-from-end",
+      "kind": "source",
+      "case": "at_run_hello",
+      "find": "{s[i] as int}",
+      "replace": "{s[i < 0 ? i + (s.len() as int) : i] as int}",
+      "why": "`s[i]` の負の位置を、末尾からの位置として読む"
+    },
+    {
+      "name": "byte-at-point",
+      "kind": "source",
+      "case": "byte_run_two",
+      "find": "{i}: {s.byte_at(i)}",
+      "replace": "{i}: {s.charAt(i) as int}",
+      "why": "`byte_at(i)` が、コードポイントの位置で読む"
+    },
+    {
+      "name": "loop-over-points",
+      "kind": "source",
+      "case": "byte_run_mixed",
+      "find": "for (char c in s)",
+      "replace": "for (c in s.chars())",
+      "why": "文字列のfor-inが、バイトごとでなく、コードポイントごとに回る"
+    },
+    {
+      "name": "last-byte",
+      "kind": "source",
+      "case": "ends_run_tail",
+      "find": "{s.last() as int}",
+      "replace": "{s.byte_at((s.byte_len() as int) - 1)}",
+      "why": "`last()` が、非ASCIIの文字で、最後のバイトを返す"
+    },
+    {
+      "name": "points-reversed",
+      "kind": "source",
+      "case": "chars_run_zigzag",
+      "find": "for (c in cs)",
+      "replace": "for (c in cs.reverse())",
+      "why": "`chars()` の並びが、逆になる"
+    },
+    {
+      "name": "part-too-long",
+      "kind": "source",
+      "case": "part_run_japan",
+      "find": "s.substring(a, b)",
+      "replace": "s.substring(a, b + 1)",
+      "why": "部分文字列が、終端の文字を含む"
+    },
+    {
+      "name": "open-end-short",
+      "kind": "source",
+      "case": "part_run_mixed",
+      "find": "s[a:]",
+      "replace": "s[a:s.len() - 1]",
+      "why": "終端を省いた部分文字列が、最後の文字を含まない"
+    },
+    {
+      "name": "upper-as-lower",
+      "kind": "source",
+      "case": "case_run_cased",
+      "find": "show(\"upper\", s.toUpperCase(), plain);",
+      "replace": "show(\"upper\", s.toLowerCase(), plain);",
+      "why": "`toUpperCase()` が、小文字にする"
+    },
+    {
+      "name": "trim-wide-space",
+      "kind": "source",
+      "case": "trim_run_wide",
+      "find": "s.trim()",
+      "replace": "s.substring(1, s.len() - 1)",
+      "why": "`trim()` が、全角の空白を取り除く"
+    },
+    {
+      "name": "trim-keeps-feed",
+      "kind": "source",
+      "case": "trim_run_space",
+      "find": "s.trim()",
+      "replace": "s.trim() + \"\\f\"",
+      "why": "`trim()` が、末尾の改ページを残す"
+    },
+    {
+      "name": "repeat-to-nul",
+      "kind": "source",
+      "case": "repeat_run_nul",
+      "find": "s.repeat(n)",
+      "replace": "s.substring(0, 1).repeat(n)",
+      "why": "`repeat(n)` が、埋め込みのNULで打ち切る"
+    },
+    {
+      "name": "index-in-bytes",
+      "kind": "source",
+      "case": "search_run_japan",
+      "find": "{s.indexOf(t)}",
+      "replace": "{s.indexOf(t) * 3}",
+      "why": "`indexOf(t)` が、バイトの位置を返す"
+    },
+    {
+      "name": "contains-at-start",
+      "kind": "source",
+      "case": "search_run_twice",
+      "find": "{s.contains(t)}",
+      "replace": "{s.startsWith(t)}",
+      "why": "`contains(t)` が、先頭にある場合だけ `true` になる"
+    },
+    {
+      "name": "swap-nothing",
+      "kind": "source",
+      "case": "swap_run_hello",
+      "find": "s.replace(a, b)",
+      "replace": "s.replace(a, a)",
+      "why": "`replace(a, b)` が、置き換えない"
+    },
+    {
+      "name": "position-signed",
+      "kind": "source",
+      "case": "index_utiny",
+      "find": "{s.codepoint_at(i)}",
+      "replace": "{s.codepoint_at(i as tiny)}",
+      "why": "`utiny` の位置を、符号つきの値として読む"
+    },
+    {
+      "name": "position-narrow",
+      "kind": "source",
+      "case": "index_long",
+      "find": "{s.charAt(i) as int}",
+      "replace": "{s.charAt(i as int) as int}",
+      "why": "`long` の位置の、下位の32ビットだけを使う"
+    },
+    {
+      "name": "start-narrow",
+      "kind": "source",
+      "case": "low_long",
+      "find": "s.substring(i, 70000)",
+      "replace": "s.substring(i as int, 70000)",
+      "why": "`long` の開始の、下位の32ビットだけを使う"
+    },
+    {
+      "name": "end-signed",
+      "kind": "source",
+      "case": "high_ushort",
+      "find": "s.substring(2, i)",
+      "replace": "s.substring(2, i as short)",
+      "why": "`ushort` の終端を、符号つきの値として読む"
+    },
+    {
+      "name": "times-signed",
+      "kind": "source",
+      "case": "times_utiny",
+      "find": "s.repeat(n)",
+      "replace": "s.repeat(n as tiny)",
+      "why": "`utiny` の回数を、符号つきの値として読む"
+    },
+    {
+      "name": "other-element",
+      "kind": "source",
+      "case": "receiver_grid",
+      "find": "show(\"trim\", g[1][1].trim(), true);",
+      "replace": "show(\"trim\", g[0][1].trim(), true);",
+      "why": "2次元の配列の、別の要素をレシーバにする"
+    },
+    {
+      "name": "argument-skipped",
+      "kind": "source",
+      "case": "use_once",
+      "find": "made().substring(place(1), place(3))",
+      "replace": "made().substring(place(1), 3)",
+      "why": "実引数の式を、1回評価しない"
+    },
+    {
+      "name": "kept-follows",
+      "kind": "source",
+      "case": "use_kept",
+      "find": "{g}|{s}",
+      "replace": "{s}|{s}",
+      "why": "コピーした文字列が、元の変数への代入で変わる"
+    },
+    {
+      "name": "split-swapped",
+      "kind": "source",
+      "case": "law_zigzag",
+      "find": "s[:k] + s[k:] == s",
+      "replace": "s[k:] + s[:k] == s",
+      "why": "2つに分けた部分文字列の、前と後ろが逆になる"
+    }
+  ]
+}

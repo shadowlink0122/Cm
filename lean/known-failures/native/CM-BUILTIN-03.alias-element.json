@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    { "case": "alias_pop", "opt": [0, 3], "issue": 1293 },
+    { "case": "alias_loop", "opt": [0, 3], "issue": 1293 }
+  ]
+}
