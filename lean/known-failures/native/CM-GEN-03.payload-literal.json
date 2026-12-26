@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "direct_both_given", "opt": [0, 3], "issue": 1112 },
+    { "case": "direct_cell_bare", "opt": [0, 3], "issue": 1112 },
+    { "case": "direct_cell_given", "opt": [0, 3], "issue": 1112 }
+  ]
+}
