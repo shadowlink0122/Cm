@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "self_int", "opt": [0, 3], "issue": 1237 },
+    { "case": "self_long", "opt": [0, 3], "issue": 1237 },
+    { "case": "self_double", "opt": [0, 3], "issue": 1237 }
+  ]
+}

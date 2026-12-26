@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "pointer_index_assign", "opt": [0, 3], "issue": 1241 },
+    { "case": "pointer_index_compound", "opt": [0, 3], "issue": 1241 },
+    { "case": "pointer_index_field", "opt": [0, 3], "issue": 1241 }
+  ]
+}
