@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-10",
+  "entries": [
+    { "case": "order_variant", "opt": [0, 3], "issue": 1134 },
+    { "case": "order_array", "opt": [0, 3], "issue": 1134 }
+  ]
+}
