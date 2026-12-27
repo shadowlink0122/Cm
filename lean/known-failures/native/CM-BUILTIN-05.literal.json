@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "literal_bool", "opt": [0, 3], "issue": 981 },
+    { "case": "literal_char", "opt": [0, 3], "issue": 981 }
+  ]
+}
