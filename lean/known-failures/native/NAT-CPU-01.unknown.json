@@ -1,0 +1,8 @@
+{
+  "item": "NAT-CPU-01",
+  "entries": [
+    { "case": "unknown_apple-m4", "opt": [0, 1, 2, 3], "issue": 1135, "method": "tool", "platform": ["macos-arm64", "linux-arm64"] },
+    { "case": "unknown_cortex-m4", "opt": [0, 1, 2, 3], "issue": 1135, "method": "tool", "platform": ["macos-arm64", "linux-arm64"] },
+    { "case": "unknown_nosuch", "opt": [0, 1, 2, 3], "issue": 1135, "method": "tool", "platform": ["macos-arm64", "linux-arm64"] }
+  ]
+}
