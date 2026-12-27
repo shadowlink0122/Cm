@@ -135,12 +135,12 @@ jobs:
         run: npm test
 
   # ========================================
-  # Build - 全テスト共通（OS別1回のみ）
+  # Build - 全テスト共通（OS別1回のみ。時間が一番かかり、成否はLintと独立なので、Lintを待たずに始める）
   # ========================================
   build:
     name: Build (${{ matrix.os }})
-    needs: [changes, lint]
-    # lintがスキップされた場合（コード変更なし）はビルド以下の全ジョブがneeds連鎖でスキップされる
+    needs: changes
+    # コードの変更が無ければスキップし、ビルドの結果を使う全てのジョブもneeds連鎖でスキップされる
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
@@ -310,11 +310,11 @@ jobs:
           retention-days: 7
 
   # ========================================
-  # Leanによる検証のビルド（OS別1回のみ。cm を使わないので、cm のビルドを待たない）
+  # Leanによる検証のビルド（OS別1回のみ。cm を使わないので cm のビルドを待たず、Lintも待たない）
   # ========================================
   lean-build:
     name: Leanのビルド (${{ matrix.os }})
-    needs: [changes, lint]
+    needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
