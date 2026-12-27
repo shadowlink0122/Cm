@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    { "case": "letter_slice", "opt": [0, 3], "issue": 1184 },
+    { "case": "letter_field", "opt": [0, 3], "issue": 1184 }
+  ]
+}
