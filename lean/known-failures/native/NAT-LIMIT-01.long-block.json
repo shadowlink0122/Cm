@@ -1,0 +1,7 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "count_same", "opt": [1, 2, 3], "issue": 1325, "method": "tool" },
+    { "case": "count_lines", "opt": [0], "issue": 1325, "method": "tool" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "grow_value", "opt": [0, 1, 2, 3], "issue": 254, "method": "tool" },
+    { "case": "grow_values", "opt": [0, 1, 2, 3], "issue": 254, "method": "tool" },
+    { "case": "grow_alias", "opt": [0, 1, 2, 3], "issue": 437, "method": "tool" },
+    { "case": "grow_field", "opt": [0, 1, 2, 3], "issue": 939, "method": "tool" }
+  ]
+}

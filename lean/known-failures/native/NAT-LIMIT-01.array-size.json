@@ -1,0 +1,9 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "size_array", "opt": [0, 1, 2, 3], "issue": 1036, "method": "tool" },
+    { "case": "size_array_wrap", "opt": [0, 1, 2, 3], "issue": 1036, "method": "tool" },
+    { "case": "size_array_sum", "opt": [0, 1, 2, 3], "issue": 1036, "method": "tool" },
+    { "case": "size_array_huge", "opt": [0, 1, 2, 3], "issue": 138, "method": "tool" }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "depth_paren", "opt": [0, 1, 2, 3], "issue": 664, "method": "tool" },
+    { "case": "depth_minus", "opt": [0, 1, 2, 3], "issue": 664, "method": "tool" },
+    { "case": "depth_sum", "opt": [0, 1, 2, 3], "issue": 664, "method": "tool" },
+    { "case": "depth_ternary", "opt": [0, 1, 2, 3], "issue": 664, "method": "tool" },
+    { "case": "depth_call", "opt": [0, 1, 2, 3], "issue": 664, "method": "tool" }
+  ]
+}
