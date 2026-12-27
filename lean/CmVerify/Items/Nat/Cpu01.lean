@@ -89,6 +89,8 @@ structure Setting where
   portable : Bool := false
   /-- 分割したリンクの経路（`CM_MODULE_CODEGEN=1`）で作るか -/
   split : Bool := false
+  /-- ビルドした機械のCPUの名前を、LLVMが知らないか -/
+  unnamed : Bool := false
   deriving Inhabited
 
 /-- 確かめる設定（CPUの名前と機能の名前は、命令セットごとに違う。名前は、その命令セットのどの機械でも動くものだけにする） -/
@@ -124,7 +126,9 @@ def lineFault (arch : String) (s : Setting) (output : String) : Option String :=
       else match s.features with
         | some f => if t.features == (f.splitOn ",").filter (!·.isEmpty) then none else some s!"指定した機能 `{f}` ではなく、`{",".intercalate t.features}` になった"
         -- 使える機能だけを並べると、CPUの名前が含意する機能が、使えない機械でも使われてしまう（arm64では、機能の並びが得られないことがある）
-        | none => if arch != "x86_64" || bothSigns then none else some "使える機能と使えない機能が、`+` と `-` を付けて並んでいない"
+        | none =>
+          -- LLVMが名前を知らないCPUでは、機能の並びが空になり、どの機械でも動く命令だけが使われる
+          if arch != "x86_64" || bothSigns || (s.unnamed && t.features.isEmpty) then none else some "使える機能と使えない機能が、`+` と `-` を付けて並んでいない"
   | true, ls => some s!"対象のCPUを表す行が、1種類ではなく {ls.length} 行ある"
 
 /-! ## x86-64の基本の命令 -/
@@ -243,6 +247,16 @@ def perform (ctx : ToolCtx) (arch : String) (s : Setting) (opt : Nat) : IO Row :
     | .ok proof => { item := itemId, case := s.tag, opt, method := .tool, outcome := .pass, detail := proof }
     | .error why => { item := itemId, case := s.tag, opt, method := .tool, outcome := .fail, detail := why }
 
+/-- ビルドした機械のCPUの名前を、LLVMが知らないか（知らないときは、名前が `generic` になる） -/
+def isUnnamed (ctx : ToolCtx) : IO Bool := do
+  let top := ctx.work / "host"
+  IO.FS.createDirAll top
+  let dir ← IO.FS.realPath top
+  IO.FS.writeFile (dir / "mix.cm") source
+  let env := cleanEnv ++ #[("CM_TARGET_CPU", none), ("CM_TARGET_FEATURES", none), ("CM_DUMP_TARGET", some "1"), ("CM_MODULE_CODEGEN", none)]
+  let c ← run ctx.cm #["compile", "-O0", "-o", (dir / "mix").toString, (dir / "mix.cm").toString] (cwd := some dir) (timeoutMs := 120000) (env := env)
+  return ((targetLines (c.stderr ++ c.stdout)).filterMap targetOf).any (·.cpu == "generic")
+
 /-- 利用者向けの説明（`cm help` の出力と、チュートリアルの全てのページ） -/
 def guides (ctx : ToolCtx) : IO String := do
   let help ← run ctx.cm #["help"] (env := cleanEnv)
@@ -262,7 +276,8 @@ def check (ctx : ToolCtx) : IO (List Row) := do
   let texts := variables.flatMap fun name => ctx.opts.map fun opt =>
     let (outcome, detail) := match explained guide name with | .ok proof => (Outcome.pass, proof) | .error why => (Outcome.fail, why)
     { item := itemId, case := s!"explained_{name}", opt, method := .tool, outcome, detail }
-  let todo := (settingsFor arch).flatMap fun s => ctx.opts.map (s, ·)
+  let unnamed ← isUnnamed ctx
+  let todo := (settingsFor arch).flatMap fun s => ctx.opts.map ({ s with unnamed }, ·)
   return (← parMap ctx.jobs todo fun (s, opt) => perform ctx arch s opt) ++ texts
 
 /-! ## 誤りを検出できることの確認 -/
@@ -289,7 +304,8 @@ def negatives (_ : ToolCtx) : IO (List Negative) := do
     mk "other-machine" "対象の機械が違う" (!ok normal (seen "[CM_TARGET] triple=aarch64-linux-gnu cpu=generic features=\n")),
     mk "other-executable" "実行ファイルが、対象の行と違う機械のものである" (!ok normal { seen (dump "znver4" "+avx2,-avx512f") with made := some "arm64" }),
     mk "other-features" "指定した機能にならない" (!ok bare (seen (dump "x86-64" "+avx2,-avx512f") (code "ret"))),
-    mk "only-enabled" "使える機能だけが並んでいる" (!ok normal (seen (dump "znver4" "+avx2,+sse3"))),
+    mk "only-enabled" "使える機能だけが並んでいる" (!ok normal (seen (dump "znver4" "+avx2,+sse3")) && !ok { normal with unnamed := true } (seen (dump "generic" "+avx2,+sse3"))),
+    mk "no-features" "LLVMが名前を知っているCPUなのに、機能の並びが空である" (!ok normal (seen (dump "znver4" "")) && ok { normal with unnamed := true } (seen (dump "generic" ""))),
     mk "newer-code" "どの機械でも動くはずの実行ファイルに、新しい命令がある" (!ok bare (seen (dump "x86-64" "") (code "vpaddd %ymm0,%ymm1,%ymm1"))),
     mk "wrong-value" "知らない名前のCPUを受け入れて、値が違う" (!ok { chosen with unknown := true } { compile := ended 0 "" "", made := some "x86_64", run := some (ended 0 "0\n" "") }),
     mk "refused" "知らない名前のCPUを、エラーにした" (ok { chosen with unknown := true } { compile := ended 1 "" "unknown CPU" } && !ok chosen { compile := ended 1 "" "unknown CPU" }),
