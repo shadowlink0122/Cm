@@ -1,0 +1,445 @@
+{
+  "item": "NAT-RT-FMT-02",
+  "mutants": [
+    {
+      "name": "carry-lost",
+      "kind": "source",
+      "case": "value_double_carry",
+      "find": "string s1 = \"[{v:.0}]\";",
+      "replace": "string s1 = \"[9]\";",
+      "why": "丸めの繰り上がりで、整数の桁が増えない"
+    },
+    {
+      "name": "nan-sign",
+      "kind": "source",
+      "case": "value_double_nan_minus",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[-{v}]\");",
+      "why": "NaNに符号が付く"
+    },
+    {
+      "name": "infinity-digits",
+      "kind": "source",
+      "case": "value_float_infinity",
+      "find": "println(\"[{v:.1}]\");",
+      "replace": "println(\"[{v}.0]\");",
+      "why": "無限大に、小数点以下の桁が付く"
+    },
+    {
+      "name": "largest-exponent",
+      "kind": "source",
+      "case": "value_double_largest",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[{v / 10.0}]\");",
+      "why": "最大の値の指数が1つ小さい"
+    },
+    {
+      "name": "subnormal-zero",
+      "kind": "source",
+      "case": "value_double_least",
+      "find": "println(\"[{v:e}]\");",
+      "replace": "println(\"[{v / 2.0:e}]\");",
+      "why": "最小の非正規化数が0になる"
+    },
+    {
+      "name": "float-as-double",
+      "kind": "source",
+      "case": "value_float_tenth",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[{v as double}]\");",
+      "why": "`float` の値が、`double` の桁数で表示される"
+    },
+    {
+      "name": "ufloat-as-double",
+      "kind": "source",
+      "case": "value_ufloat_third",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[{v as double}]\");",
+      "why": "`ufloat` の値が、`double` の桁数で表示される"
+    },
+    {
+      "name": "minus-lost",
+      "kind": "source",
+      "case": "value_double_minus_third",
+      "find": "println(\"[{v:<12.3}]\");",
+      "replace": "println(\"[{-v:<12.3}]\");",
+      "why": "負の値の符号が失われる"
+    },
+    {
+      "name": "minus-zero-sign",
+      "kind": "source",
+      "case": "value_double_tiny_minus",
+      "find": "println(\"[{v:.1}]\");",
+      "replace": "println(\"[{-v:.1}]\");",
+      "why": "丸めて0になる負の値の符号が失われる"
+    },
+    {
+      "name": "cent-half-up",
+      "kind": "source",
+      "case": "value_double_cent",
+      "find": "string s3 = \"[{v:.2}]\";",
+      "replace": "string s3 = \"[2.68]\";",
+      "why": "10進の表記のまま四捨五入する（`2.675` が `2.68` になる）"
+    },
+    {
+      "name": "exponent-one-digit",
+      "kind": "source",
+      "case": "value_double_one",
+      "find": "println(\"[{v:e}]\");",
+      "replace": "println(\"[1.000000e+0]\");",
+      "why": "指数が1桁になる"
+    },
+    {
+      "name": "integer-as-exponent",
+      "kind": "source",
+      "case": "value_double_integer",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[{v:e}]\");",
+      "why": "整数の値が、指数の表記になる"
+    },
+    {
+      "name": "next-value",
+      "kind": "source",
+      "case": "value_double_after_one",
+      "find": "println(\"[{v}]\");",
+      "replace": "println(\"[1]\");",
+      "why": "1の次の値が、1と表示される"
+    },
+    {
+      "name": "zero-pad-sign",
+      "kind": "source",
+      "case": "value_double_minus_third",
+      "find": "println(\"[{v:014.2}]\");",
+      "replace": "println(\"[{v:14.2}]\");",
+      "why": "ゼロ埋めが、空白になる"
+    },
+    {
+      "name": "center-side",
+      "kind": "source",
+      "case": "value_float_half",
+      "find": "string s19 = \"[{v:*^13.1}]\";",
+      "replace": "string s19 = \"[{v:*>13.1}]\";",
+      "why": "中央に寄せる指定が、右に寄せる指定になる"
+    },
+    {
+      "name": "any-one-value",
+      "kind": "source",
+      "case": "sweep_any_double_plain",
+      "find": "string s = \"{v}\";",
+      "replace": "string s = i == 77 ? \"{v:.3e}\" : \"{v}\";",
+      "why": "2048個のうちの1つの値だけの表記が違う"
+    },
+    {
+      "name": "any-digits",
+      "kind": "source",
+      "case": "sweep_any_double_sci16",
+      "find": "{v:.16e}",
+      "replace": "{v:.15e}",
+      "why": "科学記法の桁数が1つ足りない"
+    },
+    {
+      "name": "any-float-digits",
+      "kind": "source",
+      "case": "sweep_any_float_plain",
+      "find": "string s = \"{v}\";",
+      "replace": "string s = \"{v as double}\";",
+      "why": "`float` の値が、`double` の桁数で表示される"
+    },
+    {
+      "name": "any-align",
+      "kind": "source",
+      "case": "sweep_any_float_sci_wide",
+      "find": "{v:*^30.5e}",
+      "replace": "{v:*<30.5e}",
+      "why": "中央に寄せる指定が、左に寄せる指定になる"
+    },
+    {
+      "name": "any-default-digits",
+      "kind": "source",
+      "case": "sweep_any_double_sci6",
+      "find": "{v:e}",
+      "replace": "{v:.5e}",
+      "why": "桁数を省いた科学記法が、5桁になる"
+    },
+    {
+      "name": "near-truncate",
+      "kind": "source",
+      "case": "sweep_near_double_fix0",
+      "find": "string s = \"{v:.0}\";",
+      "replace": "string s = \"{v as long}\";",
+      "why": "小数点以下を、丸めずに切り捨てる"
+    },
+    {
+      "name": "near-digits",
+      "kind": "source",
+      "case": "sweep_near_double_fix20",
+      "find": "{v:.20}",
+      "replace": "{v:.17}",
+      "why": "17桁より後ろが出力されない"
+    },
+    {
+      "name": "near-float",
+      "kind": "source",
+      "case": "sweep_near_float_fix6",
+      "find": "{v:.6}",
+      "replace": "{v:.7}",
+      "why": "`float` の桁数の指定が、1つずれる"
+    },
+    {
+      "name": "near-zero-pad",
+      "kind": "source",
+      "case": "sweep_near_float_fix_zero",
+      "find": "{v:024.2}",
+      "replace": "{v:24.2}",
+      "why": "ゼロ埋めが、空白になる"
+    },
+    {
+      "name": "near-width",
+      "kind": "source",
+      "case": "sweep_near_double_fix_wide",
+      "find": "{v:24.3}",
+      "replace": "{v:23.3}",
+      "why": "幅が1つ足りない"
+    },
+    {
+      "name": "near-shortest",
+      "kind": "source",
+      "case": "sweep_near_double_plain",
+      "find": "string s = \"{v}\";",
+      "replace": "string s = \"{v:.17e}\";",
+      "why": "既定の表記が、最も少ない桁数にならない"
+    },
+    {
+      "name": "tie-away",
+      "kind": "source",
+      "case": "tie_double_0",
+      "find": "{v:.0}",
+      "replace": "{v + (v < 0.0 ? -0.0000001 : 0.0000001):.0}",
+      "why": "ちょうど中間の値を、0から遠いほうへ丸める"
+    },
+    {
+      "name": "tie-down",
+      "kind": "source",
+      "case": "tie_float_2",
+      "find": "{v:.2}",
+      "replace": "{v * (0.99999 as float):.2}",
+      "why": "ちょうど中間の値を、0に近いほうへ丸める"
+    },
+    {
+      "name": "tie-sci-away",
+      "kind": "source",
+      "case": "tie_sci_double_1",
+      "find": "{v:.1e}",
+      "replace": "{v + 0.001:.1e}",
+      "why": "科学記法で、ちょうど中間の値を大きいほうへ丸める"
+    },
+    {
+      "name": "switch-late",
+      "kind": "source",
+      "case": "switch_large_double",
+      "find": "{v} {v:.3e}",
+      "replace": "{v < 1000000000000000000000.0 ? v : v / 10.0} {v:.3e}",
+      "why": "表記の切り替わる位置の値が違う"
+    },
+    {
+      "name": "switch-small",
+      "kind": "source",
+      "case": "switch_small_double",
+      "find": "{v} {v:.3e}",
+      "replace": "{v:.20} {v:.3e}",
+      "why": "小さい値が、いつも10進の表記になる"
+    },
+    {
+      "name": "switch-digits",
+      "kind": "source",
+      "case": "switch_digits_float",
+      "find": "{v:.0} {v:.1}",
+      "replace": "{v:.1} {v:.0}",
+      "why": "2つの表記が入れ替わる"
+    },
+    {
+      "name": "mantissa-odd",
+      "kind": "source",
+      "case": "switch_mantissa_double",
+      "find": "{v:.0}",
+      "replace": "{v / 2.0 * 2.0 - 1.0:.0}",
+      "why": "2^53の前後の整数が、1つずれる"
+    },
+    {
+      "name": "power-two-last",
+      "kind": "source",
+      "case": "power_two_double",
+      "find": "{v:.5e}",
+      "replace": "{v:.4e}",
+      "why": "科学記法の桁数が1つ足りない"
+    },
+    {
+      "name": "power-ten-near",
+      "kind": "source",
+      "case": "power_ten_double",
+      "find": "{v} {v:.0e}",
+      "replace": "{v:e} {v:.0e}",
+      "why": "10のべき乗が、最も少ない桁数にならない"
+    },
+    {
+      "name": "digits-limit",
+      "kind": "source",
+      "case": "digits_double_pi",
+      "find": "{v:.40}",
+      "replace": "{v:.39}",
+      "why": "40桁の指定で、最後の桁が出力されない"
+    },
+    {
+      "name": "digits-exact",
+      "kind": "source",
+      "case": "digits_double_large",
+      "find": "{v:.3}",
+      "replace": "{v * 1.0000000000000003:.3}",
+      "why": "大きい値の整数の部分の、下の桁が違う"
+    },
+    {
+      "name": "digits-nines",
+      "kind": "source",
+      "case": "digits_double_nines",
+      "find": "println(\"{v:.8}\");",
+      "replace": "println(\"{v:.9}\");",
+      "why": "9が続く値の丸めの繰り上がりが、起きない"
+    },
+    {
+      "name": "digits-sci",
+      "kind": "source",
+      "case": "digits_float_two_thirds",
+      "find": "{v:.12e}",
+      "replace": "{v as double as float:.11e}",
+      "why": "科学記法の桁数が1つ足りない"
+    },
+    {
+      "name": "long-fixed",
+      "kind": "source",
+      "case": "long_fixed_double",
+      "find": "{v:.330}",
+      "replace": "{v:.329}",
+      "why": "330桁の指定で、最後の桁が出力されない"
+    },
+    {
+      "name": "long-sci",
+      "kind": "source",
+      "case": "long_sci_double",
+      "find": "{v:.60e}",
+      "replace": "{v:.59e}",
+      "why": "60桁の指定の科学記法で、最後の桁が出力されない"
+    },
+    {
+      "name": "width-sign",
+      "kind": "source",
+      "case": "width_double_padded",
+      "find": "{v:020.2}",
+      "replace": "{v:20.2}",
+      "why": "負の値のゼロ埋めが、空白になる"
+    },
+    {
+      "name": "width-fill",
+      "kind": "source",
+      "case": "width_float_right",
+      "find": "{v:.>25.1e}",
+      "replace": "{v:>25.1e}",
+      "why": "埋める文字が、空白になる"
+    },
+    {
+      "name": "path-println",
+      "kind": "source",
+      "case": "path_float_println",
+      "find": "println(v);",
+      "replace": "println(v as double);",
+      "why": "`println` へ渡した `float` が、`double` の桁数で表示される"
+    },
+    {
+      "name": "path-print",
+      "kind": "source",
+      "case": "path_ufloat_print",
+      "find": "print(v);",
+      "replace": "print(\"{v as double}\");",
+      "why": "`print` へ渡した `ufloat` が、`double` の桁数で表示される"
+    },
+    {
+      "name": "path-concat",
+      "kind": "source",
+      "case": "path_double_concat",
+      "find": "\"<\" + v",
+      "replace": "\"<{v:.6}\"",
+      "why": "連結で、小数点以下が6桁になる"
+    },
+    {
+      "name": "path-field",
+      "kind": "source",
+      "case": "path_udouble_field",
+      "find": "{c.value}",
+      "replace": "{c.pad}",
+      "why": "隣のフィールドの値が表示される"
+    },
+    {
+      "name": "path-element",
+      "kind": "source",
+      "case": "path_float_element",
+      "find": "int k = 1;",
+      "replace": "int k = 2;",
+      "why": "隣の要素の値が表示される"
+    },
+    {
+      "name": "path-display",
+      "kind": "source",
+      "case": "path_float_display",
+      "find": "second: v}",
+      "replace": "second: v + (1.0 as float)}",
+      "why": "`Display` の2つ目のフィールドの値が違う"
+    },
+    {
+      "name": "path-debug",
+      "kind": "source",
+      "case": "path_double_debug",
+      "find": "w.debug()",
+      "replace": "\"Note_double {{ first: {w.first:.3}, second: {w.second} }}\"",
+      "why": "`Debug` の1つ目のフィールドの桁数が違う"
+    },
+    {
+      "name": "path-variant",
+      "kind": "source",
+      "case": "path_float_variant",
+      "find": "println(\"{m}\");",
+      "replace": "println(\"{v as double}\");",
+      "why": "ユニオンの `float` が、`double` の桁数で表示される"
+    },
+    {
+      "name": "const-round",
+      "kind": "source",
+      "case": "const_double",
+      "find": "{c5:.2}",
+      "replace": "{c5 - 0.001:.2}",
+      "why": "定数の丸めが違う（`99.995` が `99.99` になる）"
+    },
+    {
+      "name": "const-direct",
+      "kind": "source",
+      "case": "const_direct_float",
+      "find": "{((0.1) as float)} ",
+      "replace": "{0.1:.17} ",
+      "why": "リテラルの `float` が、`double` の桁数で表示される"
+    },
+    {
+      "name": "many-shift",
+      "kind": "source",
+      "case": "many_println",
+      "find": "{double_v0} {double_v0:.0}",
+      "replace": "{double_v0:.0} {double_v0}",
+      "why": "2つのプレースホルダの値が入れ替わる"
+    },
+    {
+      "name": "many-type",
+      "kind": "source",
+      "case": "many_text",
+      "find": "{float_v0},",
+      "replace": "{float_v0 as double},",
+      "why": "プレースホルダの型が、隣の型と入れ替わる"
+    }
+  ]
+}
