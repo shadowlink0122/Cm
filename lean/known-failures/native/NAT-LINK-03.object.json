@@ -1,0 +1,6 @@
+{
+  "item": "NAT-LINK-03",
+  "entries": [
+    { "case": "keep_object", "opt": [0, 1, 2, 3], "issue": 1331, "method": "tool" }
+  ]
+}
