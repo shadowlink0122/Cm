@@ -45,12 +45,12 @@ def receiverCases : List ExecCase := [
   receiver "part" [] ["int[] a = [1, 9, 4, 7, 2];"] "a[1:4]" [9, 4, 7],
   receiver "array_part" [] ["int[5] a = [1, 9, 4, 7, 2];"] "a[1:4]" [9, 4, 7],
   receiver "global" ["int[] pool = [4, 5, 6];"] [] "pool" [4, 5, 6],
-  receiver "global_array" ["int[3] pool = [6, 4, 5];"] [] "pool" [6, 4, 5],
+  receiver "global_array" ["int[3] fixed_pool = [6, 4, 5];"] [] "fixed_pool" [6, 4, 5],
   receiver "const" ["const int[3] POOL = [6, 4, 5];"] [] "POOL" [6, 4, 5],
   receiver "ternary" [] ["int[] a = [1, 2];", "int[] b = [4, 7];", "bool c = false;"] "(c ? a : b)" [4, 7],
   receiver "deref" [] ["int[] a = [4, 7, 3];", "int[]* p = &a;"] "(*p)" [4, 7, 3],
-  written "receiver_self" (int.decls ++ ["struct Bag { int[] items; long pad; int k; }", "\n".intercalate (["impl Bag {", "    void run(int k) {"] ++ (fiveBody "self.items").map ("        " ++ ·) ++ ["    }", "}"])])
-    ["Bag b = Bag{items: [4, 8, 6], pad: 1, k: 2};", "b.run(4);"] (fiveLines [4, 8, 6] 4) ]
+  written "receiver_self" (int.decls ++ ["struct OwnBag { int[] items; long pad; int k; }", "\n".intercalate (["impl OwnBag {", "    void run(int k) {"] ++ (fiveBody "self.items").map ("        " ++ ·) ++ ["    }", "}"])])
+    ["OwnBag b = OwnBag{items: [4, 8, 6], pad: 1, k: 2};", "b.run(4);"] (fiveLines [4, 8, 6] 4) ]
 
 /-! ## 連鎖と、式の中での使い方 -/
 

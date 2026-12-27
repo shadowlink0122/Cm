@@ -54,7 +54,7 @@ def useCases : List ExecCase := (mainKinds.flatMap fun k =>
   let slice := k.family == .slice
   let setBlank := if slice then [] else [s!"{k.type} blank;"]
   let write := fun (v : String) => if slice then [s!"{v}.push({k.elements.headD ""});"] else [s!"{v} = blank;"]
-  let readAll := ["for (int j = 0; j < keep.len(); j++) {", s!"    {k.type} got = keep[j];", s!"    {note k "got"}", "}"]
+  let readAll := ["for (int j = 0; j < keep.len(); j++) {", s!"    {k.type} got = keep[j];", s!"    {note e "got"}", "}"]
   [ -- 反復ごとの変数を、外側のスライスへ入れる（真ん中の反復でだけ、入れる前に値を変える）
     looped s!"keep_{k.tag}" e.helpers (setBlank ++ [s!"{e.type}[] keep;"] ++ three ([s!"{k.type} v = {k.source};", "if (i == 1) {"] ++ inner (write "v") ++ ["}", "keep.push(v);"]) ++ readAll)
       (let changed := match slice, k.value with
@@ -66,7 +66,7 @@ def useCases : List ExecCase := (mainKinds.flatMap fun k =>
       (spaced [k.given, k.given, k.given]) "外側のスライスの要素",
     -- ポインタ越しに読み書きする
     looped s!"address_{k.tag}" (e.helpers ++ [fn s!"void put_{k.tag}({e.type}* p)" [s!"*p = {k.source};"]])
-      (three [s!"{e.type} v;", s!"{e.type}* p = &v;", note k "*p", s!"put_{k.tag}(p);", note k "*p"])
+      (three [s!"{e.type} v;", s!"{e.type}* p = &v;", note e "*p", s!"put_{k.tag}(p);", note e "*p"])
       (spaced ((List.replicate 3 [k.zero, k.given]).flatten)),
     -- 構造体リテラルで省いたフィールド
     looped s!"omitted_{k.tag}" (k.helpers ++ [holder k]) (three ([s!"In_{k.tag} h = In_{k.tag} \{ front: 1, back: 2 };", note k "h.v"] ++ k.put "h.v" ++ [note k "h.v"]))
@@ -83,7 +83,7 @@ def useCases : List ExecCase := (mainKinds.flatMap fun k =>
         (spaced [k.given, k.given, k.given, k.given]),
       -- `for-in` の変数（反復ごとに要素の値で始まり、書いても元のスライスは変わらない）
       looped s!"loop_variable_{k.tag}" e.helpers ([s!"{k.type} blank;", s!"{k.type} full = {k.source};", s!"{e.type}[] many;", "many.push(full);", "many.push(blank);", "many.push(full);",
-          s!"for ({e.type} v in many) \{", s!"    {note k}", "    v = blank;", s!"    {note k}", "}", s!"for ({e.type} v in many) \{", s!"    {note k}", "}"])
+          s!"for ({e.type} v in many) \{", s!"    {note e}", "    v = blank;", s!"    {note e}", "}", s!"for ({e.type} v in many) \{", s!"    {note e}", "}"])
         (spaced [k.given, k.zero, k.zero, k.zero, k.given, k.zero, k.given, k.zero, k.given]) "1回目のループの変数の値と、元のスライスの要素" ]
 
 end CmVerify.Items.Cm.Life02

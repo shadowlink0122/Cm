@@ -56,7 +56,7 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
   let count := match level with | .quick => 40 | .full => 200
   split "call" 20 (structOwners ++ scalarOwners) callCases ++ [("duo", 16, (neighbours (structOwners ++ scalarOwners)).map fun (a, b) => duoCase a b)] ++
     specializations.zipIdx.map (fun ((tags, a, b), i) => (s!"special-{i + 1}", 40, (ownersOf tags).flatMap callCases ++ duoOf a b)) ++ split "dynamic" 13 structOwners (fun o => [dynamicCase o]) ++ [("self", 5, (ownersOf ["int", "long", "char", "float", "double"]).map selfCase)] ++
-    ordered.map (fun p => (p.replace "_" "-" ++ "group", 6, first [p] operators)) ++ [("operator", 33, operators.filter fun c => !ordered.any (c.name.startsWith ·)), ("prim", 25, primCases), ("extra", 1, extraCases), ("random", 10, Random.cases seed count), ("accept", 3, acceptCases), ("reject", 1, rejectCases)]
+    ordered.map (fun p => (p.replace "_" "-" ++ "group", 6, first [p] operators)) ++ [("operator", 33, operators.filter fun c => !ordered.any (c.name.startsWith ·)), ("prim", 25, primCases), ("clamp", 1, [clampExample]), ("extra", 1, extraCases), ("random", 10, Random.cases seed count), ("accept", 3, acceptCases), ("reject", 1, rejectCases)]
 
 /-- 実行の照合のまとまり -/
 def batches (level : Level) (seed : Nat) : List Batch :=

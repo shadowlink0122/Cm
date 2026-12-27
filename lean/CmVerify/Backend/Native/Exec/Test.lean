@@ -167,4 +167,40 @@ def cut (halt : Halt) : RunOut := { compileError := none, run := { code := none,
 #guard !(judgeMutant stopping (failed (some 1) "error")).1
 #guard !(judgeMutant stopping (ran (some 1) "#1\nbefore\n" "division by zero")).1
 
+/-- 2つの宣言（`clash_left` と `clash_right`）が同じプログラムにあると失敗し、それ以外は、どの検査も `1` を出力する実行ファイルを作る `cm` -/
+def clashing : String :=
+  "#!/bin/sh
+for last; do :; done
+while [ \"$1\" != -o ]; do shift; done
+if grep -q clash_left \"$last\" && grep -q clash_right \"$last\"; then
+  echo 'error: duplicate definition' >&2
+  exit 1
+fi
+{ echo '#!/bin/sh'; sed -n 's/^    println(\"\\(#[0-9]*\\)\");$/echo \"\\1\"; echo 1/p' \"$last\"; echo 'echo \"#end\"'; } > \"$2\"
+chmod +x \"$2\"
+"
+
+/-- 8個の検査を `clashing` で動かして、一致しなかった行を出力する（`c1` と `c2` は、まとめるとコンパイルできない。`c6` は、いつも失敗する） -/
+def runClashing : IO Unit := IO.FS.withTempDir fun dir => do
+  let cm := dir / "cm"
+  IO.FS.writeFile cm clashing
+  IO.setAccessRights cm { user := { read := true, write := true, execution := true } }
+  let cases : List ExecCase := (List.range 8).map fun i =>
+    { name := s!"c{i}", decls := if i == 1 then ["int clash_left = 1;"] else if i == 2 then ["int clash_right = 1;"] else [], expect := [Line.exact (if i == 6 then "2" else "1")] }
+  let rows ← runBatch { cm := cm.toString, dir := dir / "out", opt := 0 } "X" [] { name := "b", cases }
+  IO.println s!"一致 {(rows.filter (·.outcome == .pass)).length} 件"
+  for r in rows do if r.outcome != .pass then IO.println s!"{r.case}: {r.detail}"
+
+-- 分けると一致する組のうち、一番小さい組だけを、プログラムの名前で報告する
+/--
+info: 一致 7 件
+c6: 1 行目が違う（期待 2、実際 1）
+b-a.cm: まとめると最後まで動かないのに、分けると全ての検査が一致する（検査どうしの宣言の名前の重なりを調べる）: コンパイルできない: error: duplicate definition
+-/
+#guard_msgs in #eval runClashing
+
+-- 時間か出力の量の上限に達したときは、まとまりの失敗にしない
+#guard (whyIncomplete (cut .time)).isNone
+#guard whyIncomplete (ran (some 139) "#1\n") == some "最後まで実行されなかった（終了コード 139（128 + シグナル 11））"
+
 end CmVerify.Backend.Native.Exec.Test

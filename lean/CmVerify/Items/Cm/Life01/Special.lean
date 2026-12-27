@@ -223,6 +223,6 @@ def restCases : List ExecCase := [
   written "rest_argument" ["dirty(5);", "println(sum_of({y: 3}));", "println(sum_of(Dot { z: 5000000001 }));", "println(sum_of(made_of(6)));"] ["0 3 0", "0 0 5000000001", "6 0 0"]
     [dirty, "struct Dot { int x; int y; long z; }", fn "string sum_of(Dot d)" ["return \"{d.x} {d.y} {d.z}\";"], fn "Dot made_of(int n)" ["return Dot { x: n };"]],
   written "rest_static" ["println(rest_static());", "println(rest_static());"] ["1 2 0 0 0 3", "2 2 0 0 0 3"]
-    ["struct Dot { int x; int y; }", fn "string rest_static()" ["static int[4] a = [0, 2];", "static Dot d = Dot { y: 3 };", "a[0] = a[0] + 1;", "return \"{a[0]} {a[1]} {a[2]} {a[3]} {d.x} {d.y}\";"]] ]
+    ["struct DotPair { int x; int y; }", fn "string rest_static()" ["static int[4] a = [0, 2];", "static DotPair d = DotPair { y: 3 };", "a[0] = a[0] + 1;", "return \"{a[0]} {a[1]} {a[2]} {a[3]} {d.x} {d.y}\";"]] ]
 
 end CmVerify.Items.Cm.Life01
