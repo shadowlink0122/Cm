@@ -1,0 +1,11 @@
+{
+  "item": "NAT-LINK-02",
+  "entries": [
+    { "case": "link_way_pointer", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" },
+    { "case": "run_way_pointer", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" },
+    { "case": "link_way_argument", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" },
+    { "case": "run_way_argument", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" },
+    { "case": "link_way_field", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" },
+    { "case": "run_way_field", "opt": [0, 1, 2, 3], "issue": 1329, "method": "tool" }
+  ]
+}
