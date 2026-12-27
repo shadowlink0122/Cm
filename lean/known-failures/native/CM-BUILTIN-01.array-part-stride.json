@@ -1,0 +1,9 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "part_array_ufloat", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_wide", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_tone", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_row", "opt": [0, 3], "issue": 1145 }
+  ]
+}

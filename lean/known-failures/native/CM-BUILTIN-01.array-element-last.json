@@ -1,0 +1,6 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "odd_last_slice_row", "opt": [0, 3], "issue": 1122 }
+  ]
+}
