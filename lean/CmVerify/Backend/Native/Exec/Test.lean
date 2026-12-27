@@ -15,6 +15,10 @@ open CmVerify CmVerify.Backend CmVerify.Backend.Native CmVerify.Report
 def ran (code : Option UInt32) (stdout : String) (stderr : String := "") : RunOut :=
   { compileError := none, run := { code, stdout, stderr } }
 
+#guard cpuIn "[CM_TARGET] triple=arm64-apple-darwin25.5.0 cpu=apple-m1 features=\n" == some "apple-m1"
+#guard cpuIn "ld: warning: a\n[CM_TARGET] triple=x86_64-pc-linux-gnu cpu=znver3 features=+avx2,-avx512f\n" == some "znver3"
+#guard cpuIn "error: cpu=znver3\n" == none
+
 /-- 決まった終了コードで止まる検査 -/
 def stopping : ExecCase :=
   { name := "stop", expect := [Line.exact "before"], ending := .stop 1 ["division by zero"] }

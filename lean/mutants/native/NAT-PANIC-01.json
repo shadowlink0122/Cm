@@ -116,7 +116,7 @@
     {
       "name": "argument-ignored",
       "kind": "source",
-      "case": "at_nested_call_core",
+      "case": "at_nested_call_panic",
       "find": "twice(twice(need_it(z)))",
       "replace": "twice(twice(z))",
       "why": "入れ子の引数の中で止まらない"

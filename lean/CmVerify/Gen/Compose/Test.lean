@@ -27,6 +27,10 @@ open CmVerify CmVerify.Gen
 #guard segments ["#1", "a", "#2"] == ([(1, ["a"]), (2, [])], false)
 -- 最初の目印より前の行と、`#end` より後の行は使わない
 #guard segments ["x", "#1", "a", "#end", "y"] == ([(1, ["a"])], true)
+-- 目印や行がとても多くても、行の数に比例する時間で終わる（2乗の時間がかかる形に戻ると、ビルドが終わらない）
+#guard
+  let (segs, ended) := segments (List.replicate 200000 "#1" ++ List.replicate 200000 "a")
+  segs.length == 200000 && (segs.getLast?.map (·.2.length)) == some 200000 && !ended
 
 -- 行の比較（一致すれば `none`）
 #guard (compareLines [Line.exact "1", Line.exact "2"] ["1", "2"]).isNone

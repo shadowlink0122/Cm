@@ -27,10 +27,14 @@ def three : String := "int[] xs = [3, -1, 7];"
 
 /-- `map` が、要素の型と違う型の並びを返す形（読む位置は、4バイトの要素が3つの領域の中に収まるものにする） -/
 def resultCase (tag ty body show' line : String) : ExecCase := written s!"result_{tag}" [] [three, s!"{ty}[] r = xs.map({body});", out "r.len()", show'] ["3", line]
+
+/-- `bool` を返す形（`bool` の戻り値の上位のビットは決まっていないので、4バイトの並びとして書かれた領域のうち、2番目の結果の最下位のバイトを読む） -/
+def resultBool : ExecCase := written "result_bool" [] ["int[] xs = [3, -1, 7, 8, 9];", "bool[] r = xs.map((int x) => x > 2);", out "r.len()", out "r[4]"] ["5", "true"]
+
 def resultCases : List ExecCase := [
   resultCase "long" "long" "(int x) => (x as long) + (5000000000 as long)" (out "r[0]") "5000000003",
   resultCase "double" "double" "(int x) => (x as double) * 0.5" (out "r[0] == 1.5") "true",
-  resultCase "bool" "bool" "(int x) => x > 2" (out "r[2]") "true"]
+  resultBool]
 
 /-- 16バイト以下の値をキャプチャする形 -/
 def smallCase (tag : String) (decls : List String) (pre use : String) : ExecCase :=

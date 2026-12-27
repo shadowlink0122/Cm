@@ -62,6 +62,24 @@ def platform : String :=
   let os := if System.Platform.isOSX then "macos" else if System.Platform.isWindows then "windows" else "linux"
   s!"{os}-{arch}"
 
+/-- `CM_DUMP_TARGET=1` で出る行（`[CM_TARGET] triple=… cpu=… features=…`）の、CPUの名前 -/
+def cpuIn (output : String) : Option String :=
+  ((output.splitOn "\n").find? (·.startsWith "[CM_TARGET] ")).bind fun line =>
+    ((line.splitOn " cpu=")[1]?.map fun rest => (rest.splitOn " ").headD "").filter (!·.isEmpty)
+
+/--
+`cm` が、どのCPUに合わせてコードを作るか（LLVMでのCPUの名前）。
+
+指定が無ければ、`cm` は動かしている機械のCPUに合わせるので、同じOSでも、機械によって検査の結果が変わることがある。
+-/
+def targetCpu (cm : String) (dir : System.FilePath) (env : Array (String × Option String) := #[]) (track : Option Track := none) : IO (Option String) := do
+  IO.FS.createDirAll dir
+  let src := dir / "target.cm"
+  IO.FS.writeFile src "int main() {\n    return 0;\n}\n"
+  let args := #["compile", "-O0", "-o", (dir / "target").toString, src.toString]
+  let r ← runTracked track "対象のCPUの確認" cm args (timeoutMs := 120000) (env := cleanEnv ++ #[("CM_DUMP_TARGET", some "1")] ++ env)
+  return cpuIn (r.stderr ++ r.stdout)
+
 /-- 標準エラー出力の最初の数行（リンカの警告は除く） -/
 def firstLines (s : String) (n : Nat := 3) : String :=
   " / ".intercalate (((s.splitOn "\n").map Str.trim |>.filter fun l => !l.isEmpty && !l.startsWith "ld: warning").take n)
@@ -78,6 +96,8 @@ Cのソースをオブジェクトファイルにする（できなければ理�
 
 最適化を有効にするのは、Cの関数が、呼び出し規約どおりに引数を受け取ることを前提にしたコードになるようにするためである。
 最適化が無いと、受け取った引数を型の幅へ切り詰め直すコードになり、呼び出し側が値を拡張していない誤りが結果に現れないことがある。
+
+`_DEFAULT_SOURCE` は、Linuxのヘッダーで、`fileno` などの、Cの規格に無い関数の宣言を有効にする（macOSのヘッダーでは、指定が無くても有効である）。
 -/
 def compileC (dir : System.FilePath) (sources : List (String × String)) (track : Option Track := none) : IO (Except String (List String)) := do
   if sources.isEmpty then return .ok []
@@ -92,7 +112,7 @@ def compileC (dir : System.FilePath) (sources : List (String × String)) (track 
     IO.FS.writeFile src text
     -- 前のオブジェクトファイルが残っていても、コンパイルできなかったことが分かるようにする
     if ← obj.pathExists then IO.FS.removeFile obj
-    let args := #["-std=c11", "-O2", "-c", src.toString, "-o", obj.toString]
+    let args := #["-std=c11", "-D_DEFAULT_SOURCE", "-O2", "-c", src.toString, "-o", obj.toString]
     let step := s!"{dir.fileName.getD ""}/{name} のコンパイル"
     match ← (runTracked track step cCompiler args (timeoutMs := 120000) (env := cleanEnv)).toBaseIO with
     | .error e => return .error s!"Cのコンパイラ（`{cCompiler}`）を動かせない: {e}"
