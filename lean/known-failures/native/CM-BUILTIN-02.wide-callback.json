@@ -1,0 +1,9 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "some_named_long", "opt": [0, 3], "issue": 551 },
+    { "case": "every_expr_long", "opt": [0, 3], "issue": 551 },
+    { "case": "findIndex_named_ulong", "opt": [0, 3], "issue": 551 },
+    { "case": "forEach_block_long", "opt": [0, 3], "issue": 551 }
+  ]
+}

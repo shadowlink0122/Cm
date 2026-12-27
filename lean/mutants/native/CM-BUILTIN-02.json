@@ -1,0 +1,205 @@
+{
+  "item": "CM-BUILTIN-02",
+  "mutants": [
+    {
+      "name": "map-first-callback",
+      "kind": "source",
+      "case": "map_named_int",
+      "find": "xs.map(upper_int_3)",
+      "replace": "xs.map(upper_int_1)",
+      "why": "`map` が、2回目に渡した関数の代わりに、1回目に渡した関数を呼ぶ"
+    },
+    {
+      "name": "map-narrow",
+      "kind": "source",
+      "case": "map_block_long",
+      "find": "long[] r1xs = xs.map((long x) => { long t = (x > (5 as long) ? x : (5 as long)); return t; });",
+      "replace": "long[] r1xs = xs.map((long x) => { long t = (x > (5 as long) ? x : (5 as long)); return (t as int) as long; });",
+      "why": "`map` の結果が、32ビットに切り詰められる"
+    },
+    {
+      "name": "filter-or-equal",
+      "kind": "source",
+      "case": "filter_capture_double",
+      "find": "r1xs = xs.filter((double x) => x > k1)",
+      "replace": "r1xs = xs.filter((double x) => x >= k1)",
+      "why": "キャプチャする条件の、境の値の扱いが違う"
+    },
+    {
+      "name": "filter-reversed",
+      "kind": "source",
+      "case": "filter_expr_short",
+      "find": "short[] r1xs = xs.filter(",
+      "replace": "short[] r1xs = xs.reverse().filter(",
+      "why": "`filter` が、要素の順序を保たない"
+    },
+    {
+      "name": "reduce-from-end",
+      "kind": "source",
+      "case": "reduce_block_ushort",
+      "find": "int r1xs = xs.reduce(",
+      "replace": "int r1xs = xs.reverse().reduce(",
+      "why": "`reduce` が、末尾の要素から畳み込む"
+    },
+    {
+      "name": "reduce-no-initial",
+      "kind": "source",
+      "case": "order_reduce",
+      "find": "{xs.reduce(join, 7)}",
+      "replace": "{xs.reduce(join, 0)}",
+      "why": "`reduce` が、初期値を使わない"
+    },
+    {
+      "name": "find-last",
+      "kind": "source",
+      "case": "find_expr_uint",
+      "find": "uint r1xs = xs.find(",
+      "replace": "uint r1xs = xs.reverse().find(",
+      "why": "`find` が、条件を満たす最後の要素を返す"
+    },
+    {
+      "name": "find-index-from-one",
+      "kind": "source",
+      "case": "findIndex_capture_long",
+      "find": "int r1xs = xs.findIndex((long x) => x > k1);",
+      "replace": "int r1xs = xs.findIndex((long x) => x > k1) + 1;",
+      "why": "`findIndex` の位置が、1つずれる"
+    },
+    {
+      "name": "find-index-missing",
+      "kind": "source",
+      "case": "findIndex_capture_long",
+      "find": "int r4xs = xs.findIndex((long x) => x > k4);",
+      "replace": "int r4xs = xs.findIndex((long x) => x > k4); if (r4xs < 0) { r4xs = 0; }",
+      "why": "`findIndex` が、見つからないときに `-1` でなく `0` を返す"
+    },
+    {
+      "name": "some-as-every",
+      "kind": "source",
+      "case": "some_named_short",
+      "find": "bool r1xs = xs.some(",
+      "replace": "bool r1xs = xs.every(",
+      "why": "`some` が、全ての要素に条件を求める"
+    },
+    {
+      "name": "every-as-some",
+      "kind": "source",
+      "case": "every_expr_int",
+      "find": "bool r1xs = xs.every(",
+      "replace": "bool r1xs = xs.some(",
+      "why": "`every` が、1つの要素だけで成り立つ"
+    },
+    {
+      "name": "for-each-skips-last",
+      "kind": "source",
+      "case": "forEach_expr_utiny",
+      "find": "xs.forEach(",
+      "replace": "xs[0:6].forEach(",
+      "why": "`forEach` が、最後の要素に関数を適用しない"
+    },
+    {
+      "name": "sort-ignores-comparator",
+      "kind": "source",
+      "case": "sortBy_capture_int",
+      "find": "int[] r1xs = xs.sortBy((int a, int b) => (a < b ? -k1 : (a > b ? k1 : 0)));",
+      "replace": "int[] r1xs = xs.sort();",
+      "why": "`sortBy` が、比べる関数を使わずに、昇順に並べる"
+    },
+    {
+      "name": "sort-in-place",
+      "kind": "source",
+      "case": "sortBy_named_char",
+      "find": "char[] r0xs = xs.sortBy(order_char_up);",
+      "replace": "char[] r0xs = xs.sortBy(order_char_up); xs = r0xs;",
+      "why": "`sortBy` が、元のスライスも並べ替える"
+    },
+    {
+      "name": "capture-narrow",
+      "kind": "source",
+      "case": "capture_long",
+      "find": "long k = -5000000003;",
+      "replace": "long wide = -5000000003; long k = (wide as int) as long;",
+      "why": "キャプチャした `long` の値が、32ビットに切り詰められる"
+    },
+    {
+      "name": "capture-swapped",
+      "kind": "source",
+      "case": "capture_int2",
+      "find": "int[] xs = [3, -1, 7, 12, 0, 5];",
+      "replace": "int swap = k; k = m; m = swap; int[] xs = [3, -1, 7, 12, 0, 5];",
+      "why": "キャプチャした2つの値が入れ替わる"
+    },
+    {
+      "name": "capture-at-definition",
+      "kind": "source",
+      "case": "source_timing",
+      "find": "const int*(int) f = (int x) => x * k;",
+      "replace": "const int fixed = k; const int*(int) f = (int x) => x * fixed;",
+      "why": "クロージャが、呼び出した時点でなく、作った時点の値を使う"
+    },
+    {
+      "name": "result-shares-storage",
+      "kind": "source",
+      "case": "fresh_capture_int",
+      "find": "r2[0] = w;",
+      "replace": "r2[0] = w; xs[0] = w;",
+      "why": "`sortBy` の結果が、元のスライスと領域を共有する"
+    },
+    {
+      "name": "accumulator-narrow",
+      "kind": "source",
+      "case": "acc_int_long_named",
+      "find": "long start = 5000000000;",
+      "replace": "long start = 705032704;",
+      "why": "`reduce` の `long` の初期値が、32ビットに切り詰められる"
+    },
+    {
+      "name": "chain-order",
+      "kind": "source",
+      "case": "chain_lambda",
+      "find": "xs.map((int x) => x + 1).filter((int x) => x % 2 == 0)",
+      "replace": "xs.filter((int x) => x % 2 == 0).map((int x) => x + 1)",
+      "why": "続けて書いた2つのメソッドを、逆の順に適用する"
+    },
+    {
+      "name": "part-from-start",
+      "kind": "source",
+      "case": "receiver_part",
+      "find": "println(line_int(a[1:4].map(",
+      "replace": "println(line_int(a[0:3].map(",
+      "why": "部分スライスのレシーバが、元のスライスの先頭から始まる"
+    },
+    {
+      "name": "called-twice",
+      "kind": "source",
+      "case": "order_map",
+      "find": "seen.push(x); return x; }",
+      "replace": "seen.push(x); seen.push(x); return x; }",
+      "why": "`map` が、1つの要素に2回、関数を呼ぶ"
+    },
+    {
+      "name": "empty-every",
+      "kind": "source",
+      "case": "count_none_tests",
+      "find": "{xs.every((int x) => false)}",
+      "replace": "{xs.len() > 0 && xs.every((int x) => false)}",
+      "why": "空のスライスの `every` が `false` になる"
+    },
+    {
+      "name": "nested-capture",
+      "kind": "source",
+      "case": "nested_capture",
+      "find": "y * by + x)",
+      "replace": "y * by + by)",
+      "why": "内側のラムダが、外側のラムダの仮引数の代わりに、別のキャプチャした値を使う"
+    },
+    {
+      "name": "string-accepted",
+      "kind": "source",
+      "case": "reject_map_string",
+      "find": "vs.map((string v) => v);",
+      "replace": "println(\"{vs.len()}\");",
+      "why": "`string` の要素の `map` が受理される"
+    }
+  ]
+}

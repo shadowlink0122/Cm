@@ -1,0 +1,8 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "find_capture_int", "opt": [0, 3], "issue": 738 },
+    { "case": "find_capture_long", "opt": [0, 3], "issue": 738 },
+    { "case": "find_capture_double", "opt": [0, 3], "issue": 738 }
+  ]
+}

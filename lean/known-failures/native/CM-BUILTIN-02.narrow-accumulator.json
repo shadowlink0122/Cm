@@ -1,0 +1,8 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "acc_same_short", "opt": [3], "issue": 559 },
+    { "case": "acc_same_utiny", "opt": [3], "issue": 559 },
+    { "case": "acc_same_init", "opt": [0, 3], "issue": 559 }
+  ]
+}

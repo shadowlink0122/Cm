@@ -1,0 +1,9 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "result_long", "opt": [0, 3], "issue": 367 },
+    { "case": "result_double", "opt": [0, 3], "issue": 367 },
+    { "case": "result_bool", "opt": [0, 3], "issue": 367 },
+    { "case": "result_string", "opt": [0, 3], "issue": 367 }
+  ]
+}
