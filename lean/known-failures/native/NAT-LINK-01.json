@@ -1,0 +1,11 @@
+{
+  "item": "NAT-LINK-01",
+  "entries": [
+    { "case": "name_cm_buf_create", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" },
+    { "case": "name_cm_buf_set", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" },
+    { "case": "name_cm_buf_get", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" },
+    { "case": "name_cm_buf_destroy", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" },
+    { "case": "use_net_buffer", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" },
+    { "case": "use_net_star", "opt": [0, 1, 2, 3], "issue": 1133, "method": "tool" }
+  ]
+}
