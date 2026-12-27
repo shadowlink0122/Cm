@@ -97,10 +97,10 @@ def receiveCase (k : Kind) : ExecCase :=
       s!"{k.type} v = {f}(1);", s!"v = {f}(-1);", show_ "v",
       s!"Keep_{k.tag} keep = Keep_{k.tag} \{ head: 11, item: {f}(-1), tail: 12 };", show_ "keep.item", s!"keep.item = {f}(1);", show_ "keep.item", s!"keep.item = {f}(-1);", show_ "keep.item",
       "println(\"{keep.head} {keep.tail}\");",
-      s!"g_{k.tag} = {f}(1);", show_ s!"g_{k.tag}", s!"g_{k.tag} = {f}(-1);", show_ s!"g_{k.tag}"]
+      s!"slot_{k.tag} = {f}(1);", show_ s!"slot_{k.tag}", s!"slot_{k.tag} = {f}(-1);", show_ s!"slot_{k.tag}"]
     [k.zero, k.given, k.zero, k.zero, k.given, k.zero, "11 12", k.given, k.zero]
     (dirty :: k.helpers ++ [fn s!"{k.type} {f}(int x)" (leaky k), s!"{k.type} relay_{k.tag}(int x) \{\n    return {f}(x);\n}",
-      s!"struct Keep_{k.tag} \{ tiny head; {k.type} item; tiny tail; }", s!"{k.type} g_{k.tag} = {k.source};"])
+      s!"struct Keep_{k.tag} \{ tiny head; {k.type} item; tiny tail; }", s!"{k.type} slot_{k.tag} = {k.source};"])
 
 /-- 数値、文字列など、文書がジェネリック関数の戻り値を定めている型 -/
 def simple : List Kind := kinds.filter fun k => k.family == .scalar || k.family == .string

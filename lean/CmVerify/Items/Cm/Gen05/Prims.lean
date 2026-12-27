@@ -134,13 +134,16 @@ def coreCases (p : Prim) (is : List Nat) : List ExecCase :=
     { written s!"core_clamp_{p.ty}" p.uses (p.vars ++ triples.flatMap fun (v, lo, hi) => [s!"{p.ty} r{v} = clamp(v{v}, v{lo}, v{hi});", say (p.view s!"r{v}")]) (triples.map fun (v, lo, hi) => p.shown (clampAt v lo hi)) with
       imports := ["std::core::{min, max, clamp, abs}"] }]
 
+/-- チュートリアルの例のうち、`std::core` と同じ名前の関数を宣言するもの（`clamp` を取り込む検査とは、別のプログラムにする） -/
+def clampExample : ExecCase :=
+  written "example_clamp" ["<T: Eq + Ord> T clamp(T value, T min_val, T max_val) {\n    if (value < min_val) { return min_val; }\n    if (value > max_val) { return max_val; }\n    return value;\n}"]
+    ["println(\"{clamp(15, 0, 10)} {clamp(-3, 0, 10)} {clamp(7, 0, 10)}\");"] ["10 0 7"]
+
 /-- チュートリアルの例 -/
 def exampleCases : List ExecCase := [
   written "example_unary" ["<T: Neg> T negate(T x) {\n    return -x;\n}", "<T: BitNot> T invert(T x) {\n    return ~x;\n}"]
     ["println(\"{negate(5)} {negate(2.5)}\");", "println(\"{invert(5)}\");", "int imin = -2147483648;", "uint five = 5;", "println(\"{negate(imin)}\");", "println(\"{negate(five)} {invert(five)}\");"]
     ["-5 -2.5", "-6", "-2147483648", "4294967291 4294967290"],
-  written "example_clamp" ["<T: Eq + Ord> T clamp(T value, T min_val, T max_val) {\n    if (value < min_val) { return min_val; }\n    if (value > max_val) { return max_val; }\n    return value;\n}"]
-    ["println(\"{clamp(15, 0, 10)} {clamp(-3, 0, 10)} {clamp(7, 0, 10)}\");"] ["10 0 7"],
   written "example_max_if_equal" ["<T: Eq + Ord> T max_if_equal(T a, T b) {\n    if (a == b) { return a; }\n    return a > b ? a : b;\n}"] ["println(\"{max_if_equal(3, 9)} {max_if_equal(8, 2)} {max_if_equal(4, 4)}\");"] ["9 8 4"],
   { written "example_core" [] ["int a = min(3, 7);", "int b = max(3, 7);", "int c = clamp(15, 0, 10);", "int d = abs(-42);", "println(\"{a} {b} {c} {d}\");"] ["3 7 10 42"] with imports := ["std::core::{min, max, clamp, abs}"] } ]
 

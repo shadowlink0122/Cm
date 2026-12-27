@@ -200,5 +200,4 @@ def item : Item :=
 ## 未確認の点
 
 - `LEVEL=full` は、CIでは動かしていない
-- 道具を使う検査（`tool` と `negative`）を持つ項目は、まだ無い
 - Linuxのarm64では動かしていない

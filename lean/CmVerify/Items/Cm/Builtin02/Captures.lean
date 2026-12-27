@@ -119,9 +119,9 @@ def selfCases : List ExecCase := [
   written "source_self_copy" (int.decls ++ ["struct Bag { int[] items; int limit; }",
       "impl Bag {\n    int[] over() { int k = self.limit; return self.items.filter((int x) => x > k); }\n    int sum() { int k = self.limit; return self.items.reduce((int acc, int x) => acc + x * k, 0); }\n}"])
     [s!"Bag b = Bag\{items: {few}, limit: 4};", outInts "b.over()", out "b.sum()"] [ints (few.filter (· > 4)), toString (few.foldl (fun a x => a + x * 4) 0)],
-  written "source_self_field" (int.decls ++ ["struct Bag { int[] items; int limit; long id; }",
-      "impl Bag {\n    int[] over() { return self.items.filter((int x) => x > self.limit); }\n    int sum() { return self.items.reduce((int acc, int x) => acc + x * self.limit, 0); }\n}"])
-    [s!"Bag b = Bag\{items: {few}, limit: 4, id: 9};", outInts "b.over()", out "b.sum()"] [ints (few.filter (· > 4)), toString (few.foldl (fun a x => a + x * 4) 0)] ]
+  written "source_self_field" (int.decls ++ ["struct WideBag { int[] items; int limit; long id; }",
+      "impl WideBag {\n    int[] over() { return self.items.filter((int x) => x > self.limit); }\n    int sum() { return self.items.reduce((int acc, int x) => acc + x * self.limit, 0); }\n}"])
+    [s!"WideBag b = WideBag\{items: {few}, limit: 4, id: 9};", outInts "b.over()", out "b.sum()"] [ints (few.filter (· > 4)), toString (few.foldl (fun a x => a + x * 4) 0)] ]
 
 /-! ## コールバックを入れておく場所 -/
 

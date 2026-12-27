@@ -88,10 +88,10 @@ def receiverCases : List ExecCase := [
 
 /-- `e[i]` と `e[a:b]` を、レシーバの式の形ごとに読む検査（`string` の配列とスライスの要素に続けて添字を書く形は、`Odd.lean` にある） -/
 def indexReceivers : ExecCase :=
-  written "receiver_index" ["struct Tag { int id; string name; }", "string label = \"glé\";", "string made(string a) { return a + \"é \"; }"]
+  written "receiver_index" ["struct Tag { int id; string name; }", "string mark = \"glé\";", "string made(string a) { return a + \"é \"; }"]
     ["string s = \"pqr\";", "string* p = &s;", "Tag[2] tags = [{id: 1, name: \"ab\"}, {id: 2, name: \"cdé\"}];", "Tag* q = &tags[1];", "string[] xs = [\"firé\", \"x\"];", "bool no = false;", "int k = 1;",
-      outAll ["s[k] as int", "(*p)[k] as int", "tags[k].name[k] as int", "q->name[k] as int", "label[k] as int", "made(s)[k] as int", "s.toUpperCase()[k] as int", "(s + label)[4] as int", "(no ? s : label)[0] as int", "s[k:][k] as int", "xs.first()[k] as int"],
-      outAll ["s[k:]", "(*p)[k:]", "tags[k].name[k:]", "q->name[k:]", "label[k:]", "made(s)[k:4]", "s.toUpperCase()[k:]", "(s + label)[k:4]", "(no ? s : label)[:k]", "xs[0][k:]", "xs.first()[k:]"],
+      outAll ["s[k] as int", "(*p)[k] as int", "tags[k].name[k] as int", "q->name[k] as int", "mark[k] as int", "made(s)[k] as int", "s.toUpperCase()[k] as int", "(s + mark)[4] as int", "(no ? s : mark)[0] as int", "s[k:][k] as int", "xs.first()[k] as int"],
+      outAll ["s[k:]", "(*p)[k:]", "tags[k].name[k:]", "q->name[k:]", "mark[k:]", "made(s)[k:4]", "s.toUpperCase()[k:]", "(s + mark)[k:4]", "(no ? s : mark)[:k]", "xs[0][k:]", "xs.first()[k:]"],
       "char lone = \"literal\"[2];", "string cut = \"literal\"[1:4];", outAll ["lone", "cut"]]
     ["113 113 100 100 108 113 81 108 103 114 105", "qr qr dé dé lé qré QR qrg g iré iré", "t ite"]
 
@@ -104,7 +104,7 @@ def useCases : List ExecCase := [
     ["string s = \" aé \";", out "glue(s.trim(), s.len() as int, s.toUpperCase(), s.contains(\\\"é\\\"))", "string t = same(same(s.trim() + \"!\").toUpperCase());", out "t"] ["aé|4| Aé |true", "Aé!"],
   written "use_return" ["string tidy(string s) { return s.trim(); }", "uint size_of_word(string s) { return s.trim().len(); }", "bool polite(string s) { return s.endsWith(\"please\"); }", "char initial(string s) { return s.charAt(0); }"]
     ["string a = tidy(\"  go \" + \"é \");", "uint n = size_of_word(\"  goé \");", "bool b = polite(\"now please\");", "char d = initial(\"Zé\");", out "a", outAll ["n", "b", "d"]] ["go é", "3 true Z"],
-  written "use_field" ["struct Tag { int id; string name; uint size; }"] ["string s = \" tag-é \";", "Tag t = {id: 7, name: s.trim(), size: s.len()};", outAll ["t.id", "t.name", "t.size"], "t.name = t.name.toUpperCase();", "t.size = t.name.byte_len();", outAll ["t.id", "t.name", "t.size"], "t.name = t.name.replace(\"TAG\", \"x\") + t.name.substring(0, 1);", outAll ["t.id", "t.name", "s.len()"]]
+  written "use_field" ["struct SizedTag { int id; string name; uint size; }"] ["string s = \" tag-é \";", "SizedTag t = {id: 7, name: s.trim(), size: s.len()};", outAll ["t.id", "t.name", "t.size"], "t.name = t.name.toUpperCase();", "t.size = t.name.byte_len();", outAll ["t.id", "t.name", "t.size"], "t.name = t.name.replace(\"TAG\", \"x\") + t.name.substring(0, 1);", outAll ["t.id", "t.name", "s.len()"]]
     ["7 tag-é 7", "7 TAG-é 6", "7 x-éT 7"],
   written "use_element" [] ["string s = \"abcdé\";", "string[] xs = [s.substring(0, 2), s.toUpperCase()];", "xs.push(s.substring(3, 5));", "string[2] ys = [\"p\".repeat(2), s.slice(1, 2)];", "ys[1] = xs[2].replace(\"d\", \"D\");", "xs[0] = ys[0].repeat(2);", outAll ["xs.len()", "xs[0]", "xs[1]", "xs[2]", "ys[0]", "ys[1]"]]
     ["3 pppp ABCDé dé pp Dé"],
@@ -133,7 +133,7 @@ def useCases : List ExecCase := [
   written "use_many" [] ["string[] xs = [];", "for (int i = 0; i < 300; i++) { xs.push(\"item{i}é\".toUpperCase().substring(2, 9)); }", "int bad = 0;", "for (int i = 0; i < 300; i++) { if (xs[i] != \"EM{i}é\") { bad++; } }", outAll ["xs.len()", "bad", "xs[0]", "xs[299]"]] ["300 0 EM0é EM299é"],
   written "use_places" ["string label = \" Glé \";", "string grow() {\n    static string held = \"a\";\n    held = held.repeat(2).toUpperCase();\n    return held;\n}", "struct Tag { int id; string name; }", "impl Tag {\n    void tidy() { self.name = self.name.trim().toLowerCase(); }\n    uint size() { return self.name.len(); }\n}", "void shout(string* p) { *p = (*p).toUpperCase(); }"]
     ["label = label.trim();", outAll ["label", "label.len()"], "grow();", "grow();", out "grow()", "Tag t = {id: 1, name: \" TÉ É \"};", "t.tidy();", outAll ["t.name", "t.size()"], "string v = \"low é\";", "shout(&v);", out "v"] ["Glé 3", "AAAAAAAA", "tÉ É 4", "LOW é"],
-  written "use_lambda" [] ["int*(string) size = (string q) => q.len() as int;", "string*(string) tidy = (string q) => q.trim().toUpperCase();", "string outer = \"outer é\";", "int*(int) pick = (int k) => outer.codepoint_at(k) as int;", "int n = size(\"abc\" + \"é\");", "string t = tidy(\"  z \");", outAll ["n", "t", "pick(1)", "pick(6)", "pick(7)"]] ["4 Z 117 233 0"],
+  written "use_lambda" [] ["int*(string) size = (string q) => q.len() as int;", "string*(string) polish = (string q) => q.trim().toUpperCase();", "string outer = \"outer é\";", "int*(int) pick = (int k) => outer.codepoint_at(k) as int;", "int n = size(\"abc\" + \"é\");", "string t = polish(\"  z \");", outAll ["n", "t", "pick(1)", "pick(6)", "pick(7)"]] ["4 Z 117 233 0"],
   written "use_generic" ["<T> T keep(T v) { return v; }", "struct Box<T> { int id; T value; }"] ["string s = \"  bóx \";", "Box<string> b = {id: 1, value: s.trim()};", "string k = keep(s.substring(2, 4));", "uint n = keep(s.len());", outAll ["b.value", "k", "n", "keep(b.value.toUpperCase())"]] ["bóx bó 6 BóX"],
   written "use_chars" [] ["string s = \"héé→z\";", outAll ["s.chars().len()", "s.chars()[3]", "s.chars().indexOf(233)", "s.chars().includes(8594)", "s.chars().first()", "s.chars().last()"], "uint sum = s.chars().reduce((uint acc, uint c) => acc + c, 0);", out "sum", "uint[] back = s.chars().reverse();", outAll ["back[0]", "back[4]", "back.len()"], "uint[] none = \"\".chars();", "none.push(7);", outAll ["none.len()", "none[0]"]]
     ["5 8594 1 true 104 122", "9286", "122 104 5", "1 7"],
