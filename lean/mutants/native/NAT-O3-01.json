@@ -1,0 +1,69 @@
+{
+  "item": "NAT-O3-01",
+  "mutants": [
+    {
+      "name": "base-changed",
+      "kind": "source",
+      "case": "form_factorial",
+      "find": "return n * fact(n - 1);",
+      "replace": "return n + fact(n - 1);",
+      "why": "再帰の結果を、掛けずに足す"
+    },
+    {
+      "name": "mutual-negated",
+      "kind": "source",
+      "case": "form_mutual",
+      "find": "return is_even(n - 1);",
+      "replace": "return !is_even(n - 1);",
+      "why": "互いに呼び合う関数の、片方の結果が逆になる"
+    },
+    {
+      "name": "argument-changed",
+      "kind": "source",
+      "case": "form_tail",
+      "find": "total + n",
+      "replace": "total + 1",
+      "why": "末尾で呼ぶときに渡す値が違う"
+    },
+    {
+      "name": "field-changed",
+      "kind": "source",
+      "case": "form_structure",
+      "find": "t.count += 1;",
+      "replace": "t.count += 2;",
+      "why": "再帰で返した構造体の、フィールドの値が違う"
+    },
+    {
+      "name": "branch-changed",
+      "kind": "source",
+      "case": "form_branches",
+      "find": "return -1;",
+      "replace": "return 1;",
+      "why": "分岐の1つが、違う値を返す"
+    },
+    {
+      "name": "case-changed",
+      "kind": "source",
+      "case": "form_switch",
+      "find": "return 25;",
+      "replace": "return 10;",
+      "why": "`switch` の1つの場合が、違う値を返す"
+    },
+    {
+      "name": "loop-changed",
+      "kind": "source",
+      "case": "form_loop",
+      "find": "n = n * 3;",
+      "replace": "n = n * 2;",
+      "why": "抜けないループの中の、値の変え方が違う"
+    },
+    {
+      "name": "operator-changed",
+      "kind": "source",
+      "case": "form_less",
+      "find": "return self.y < other.y;",
+      "replace": "return true;",
+      "why": "明示的に実装した `<` が、等しい値でも真になる"
+    }
+  ]
+}
