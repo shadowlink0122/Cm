@@ -1,0 +1,8 @@
+{
+  "item": "NAT-CPU-01",
+  "entries": [
+    { "case": "explained_CM_TARGET_CPU", "opt": [0, 1, 2, 3], "issue": 1136, "method": "tool" },
+    { "case": "explained_CM_TARGET_FEATURES", "opt": [0, 1, 2, 3], "issue": 1136, "method": "tool" },
+    { "case": "explained_CM_DUMP_TARGET", "opt": [0, 1, 2, 3], "issue": 1136, "method": "tool" }
+  ]
+}
