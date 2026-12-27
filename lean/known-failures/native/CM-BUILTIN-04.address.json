@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "expr_address", "opt": [0, 3], "issue": 1296 },
+    { "case": "expr_init_address", "opt": [0, 3], "issue": 1296 }
+  ]
+}

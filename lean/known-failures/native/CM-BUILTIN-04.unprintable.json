@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "reject_void", "opt": [0, 3], "issue": 1127 },
+    { "case": "reject_function", "opt": [0, 3], "issue": 1127 }
+  ]
+}

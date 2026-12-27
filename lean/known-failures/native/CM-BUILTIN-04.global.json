@@ -1,0 +1,10 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "global_hole", "opt": [0, 3], "issue": 1019 },
+    { "case": "global_hole_change", "opt": [0, 3], "issue": 1019 },
+    { "case": "global_hole_raw", "opt": [0, 3], "issue": 1019 },
+    { "case": "global_double", "opt": [0, 3], "issue": 1019 },
+    { "case": "global_raw", "opt": [0, 3], "issue": 1019 }
+  ]
+}
