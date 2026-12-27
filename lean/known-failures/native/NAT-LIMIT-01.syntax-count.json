@@ -1,0 +1,8 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "count_arms", "opt": [0, 1, 2, 3], "issue": 1324, "method": "tool" },
+    { "case": "count_arm_blocks", "opt": [0, 1, 2, 3], "issue": 1324, "method": "tool" },
+    { "case": "count_namespace", "opt": [0, 1, 2, 3], "issue": 1324, "method": "tool" }
+  ]
+}

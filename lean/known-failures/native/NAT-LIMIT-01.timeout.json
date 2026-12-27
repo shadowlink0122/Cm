@@ -1,0 +1,6 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    { "case": "time_long", "opt": [0, 1, 2, 3], "issue": 1327, "method": "tool" }
+  ]
+}
