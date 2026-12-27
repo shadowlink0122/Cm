@@ -78,6 +78,8 @@ Cのソースをオブジェクトファイルにする（できなければ理�
 
 最適化を有効にするのは、Cの関数が、呼び出し規約どおりに引数を受け取ることを前提にしたコードになるようにするためである。
 最適化が無いと、受け取った引数を型の幅へ切り詰め直すコードになり、呼び出し側が値を拡張していない誤りが結果に現れないことがある。
+
+`_DEFAULT_SOURCE` は、Linuxのヘッダーで、`fileno` などの、Cの規格に無い関数の宣言を有効にする（macOSのヘッダーでは、指定が無くても有効である）。
 -/
 def compileC (dir : System.FilePath) (sources : List (String × String)) (track : Option Track := none) : IO (Except String (List String)) := do
   if sources.isEmpty then return .ok []
@@ -92,7 +94,7 @@ def compileC (dir : System.FilePath) (sources : List (String × String)) (track 
     IO.FS.writeFile src text
     -- 前のオブジェクトファイルが残っていても、コンパイルできなかったことが分かるようにする
     if ← obj.pathExists then IO.FS.removeFile obj
-    let args := #["-std=c11", "-O2", "-c", src.toString, "-o", obj.toString]
+    let args := #["-std=c11", "-D_DEFAULT_SOURCE", "-O2", "-c", src.toString, "-o", obj.toString]
     let step := s!"{dir.fileName.getD ""}/{name} のコンパイル"
     match ← (runTracked track step cCompiler args (timeoutMs := 120000) (env := cleanEnv)).toBaseIO with
     | .error e => return .error s!"Cのコンパイラ（`{cCompiler}`）を動かせない: {e}"

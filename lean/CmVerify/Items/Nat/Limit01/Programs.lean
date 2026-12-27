@@ -52,13 +52,17 @@ def out (e : String) : String := "println(\"{" ++ e ++ "}\");"
 
 /-! ## 時間と、出力の大きさの指定 -/
 
-/-- どの最適化レベルでも、コード生成に1秒より長くかかるプログラム（`-O0` では否定の連鎖、`-O3` では大きい配列の値渡しに時間がかかる） -/
+/--
+どの最適化レベルでも、コード生成に1秒より長くかかるプログラム（`-O0` では長い直線のコード、`-O3` では大きい配列の値渡しに時間がかかる）。
+
+別の上限（深い入れ子）に先に達しないように、入れ子は浅くする。
+-/
 def heavy : Program := {
-  tag := "", lines := ["true", "9"], slow := true
-  source := source "int[64][64] step(int[64][64] g, int k) {\n    for (int i = 0; i < 64; i++) {\n        g[i][i] = g[i][i] + k;\n    }\n    return g;\n}"
-    ["bool a = true;", "bool x = " ++ rep 24000 "!" ++ "a;", out "x", "int[64][64] g;",
-     "for (int i = 0; i < 64; i++) { for (int j = 0; j < 64; j++) { g[i][j] = i + j; } }",
-     "for (int k = 0; k < 3; k++) { g = step(g, k); }", out "g[3][3]"] }
+  tag := "", lines := ["6000", "9"], slow := true
+  source := source "int[32][32] step(int[32][32] g, int k) {\n    for (int i = 0; i < 32; i++) {\n        g[i][i] = g[i][i] + k;\n    }\n    return g;\n}"
+    (["int x = 0;"] ++ List.replicate 6000 "x = x + 1;" ++ [out "x", "int[32][32] g;",
+     "for (int i = 0; i < 32; i++) { for (int j = 0; j < 32; j++) { g[i][j] = i + j; } }",
+     "for (int k = 0; k < 3; k++) { g = step(g, k); }", out "g[3][3]"]) }
 
 def times : List Program :=
   let plain : Program := { tag := "", source := source "" ["println(\"done\");"], lines := ["done"] }

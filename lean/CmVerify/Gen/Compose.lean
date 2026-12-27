@@ -50,28 +50,26 @@ def markerOf (l : String) : Option Nat :=
   | '#' :: rest => (String.ofList rest).toNat?
   | _ => none
 
-/-- 行の並びを、目印の番号ごとに分ける。`#end` まで出ていれば `true` を付けて返す -/
-def segments (lines : List String) : List (Nat × List String) × Bool :=
-  let (segs, cur, ended) := lines.foldl (init := (([] : List (Nat × List String)), (none : Option (Nat × List String)), false))
-    fun (segs, cur, ended) l =>
-      if ended then (segs, cur, ended)
-      else if l == endMarker then
-        (match cur with
-         | some s => segs ++ [s]
-         | none => segs, none, true)
+/--
+行の並びを、目印の番号ごとに分ける。`#end` まで出ていれば `true` を付けて返す。
+
+壊れたプログラムは、目印だけを何十万行も出すことがある。
+並びの末尾へ足すと、行の数の2乗の時間がかかって終わらなくなるので、先頭へ足して、最後に逆順にする。
+-/
+def segments (lines : List String) : List (Nat × List String) × Bool := go lines [] none
+where
+  /-- 途中の区切りを終える（行も区切りも、新しいものが先） -/
+  close (segs : List (Nat × List String)) : Option (Nat × List String) → List (Nat × List String)
+    | some (k, ls) => (k, ls.reverse) :: segs
+    | none => segs
+  go : List String → List (Nat × List String) → Option (Nat × List String) → List (Nat × List String) × Bool
+    | [], segs, cur => ((close segs cur).reverse, false)
+    | l :: rest, segs, cur =>
+      if l == endMarker then ((close segs cur).reverse, true)
       else
         match markerOf l with
-        | some k =>
-          (match cur with
-           | some s => segs ++ [s]
-           | none => segs, some (k, []), false)
-        | none =>
-          match cur with
-          | some (k, ls) => (segs, some (k, ls ++ [l]), false)
-          | none => (segs, none, false)
-  (match cur with
-   | some s => segs ++ [s]
-   | none => segs, ended)
+        | some k => go rest (close segs cur) (some (k, []))
+        | none => go rest segs (cur.map fun (k, ls) => (k, l :: ls))
 
 /-- 実際の行の並びを期待と比べる（一致すれば `none`、違えば理由） -/
 def compareLines (expect : List Line) (actual : List String) : Option String :=
