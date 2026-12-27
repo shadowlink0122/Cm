@@ -1,0 +1,11 @@
+{
+  "item": "NAT-LOOP-02",
+  "entries": [
+    { "case": "level_empty", "opt": [1, 2, 3], "issue": 495, "method": "tool" },
+    { "case": "level_count", "opt": [1, 2, 3], "issue": 495, "method": "tool" },
+    { "case": "level_call", "opt": [1, 2, 3], "issue": 495, "method": "tool" },
+    { "case": "level_text", "opt": [1, 2, 3], "issue": 495, "method": "tool" },
+    { "case": "level_branch", "opt": [1, 2, 3], "issue": 495, "method": "tool" },
+    { "case": "level_skip", "opt": [1, 2, 3], "issue": 495, "method": "tool" }
+  ]
+}
