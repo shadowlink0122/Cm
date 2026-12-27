@@ -1,6 +1,7 @@
 import CmVerify.Items.Cm.Mem07.Refs
 import CmVerify.Items.Cm.Mem07.Places
 import CmVerify.Items.Cm.Mem07.Odd
+import CmVerify.Items.Cm.Mem07.Declarations
 import CmVerify.Str
 
 /-!
@@ -15,6 +16,7 @@ import CmVerify.Str
 - `Places.lean` — ポインタの出どころ
 - `Shapes.lean` — 更新、フィールド、行を指すポインタ、ジェネリクス、位置の型、文書の例
 - `Odd.lean` — 今の `cm` で誤る形
+- `Declarations.lean` — 利用者が定義した型へのポインタの並びと、ポインタへのポインタの宣言
 -/
 
 namespace CmVerify.Items.Cm.Mem07
@@ -31,15 +33,15 @@ def paired (tag : String) (bs : List Batch) : List Batch :=
 def kindBatches : List Batch := paired "kind" (kinds.map fun k => { name := k.tag, cases := kindCases k })
 
 /-- 全てのまとまり -/
-def batches : List Batch := kindBatches ++ paired "ref" refBatches ++ paired "place" placeBatches ++ shapeBatches ++ oddBatches
+def batches : List Batch := kindBatches ++ paired "ref" refBatches ++ paired "place" placeBatches ++ shapeBatches ++ oddBatches ++ declarationBatches
 
 /-- 検査の全て -/
 def cases : List ExecCase := batches.flatMap (·.cases)
 
 /-- 検証項目 -/
-def item : Item := { id := "CM-MEM-07", minCases := 372, exec := fun _ _ => batches }
+def item : Item := { id := "CM-MEM-07", minCases := 386, exec := fun _ _ => batches }
 
-#guard cases.length == 372 && batches.length ≤ 60
+#guard cases.length == item.minCases && batches.length ≤ 75
 -- 検査の名前は重ならない
 #guard (dedup (cases.map (·.name))).length == cases.length
 -- 仕様が値を定めない目印は、期待する行に残らない

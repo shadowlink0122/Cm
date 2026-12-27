@@ -1,0 +1,12 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "reject_size_field_name", "opt": [0, 1, 2, 3], "issue": 1034 },
+    { "case": "reject_size_field_expression", "opt": [0, 1, 2, 3], "issue": 1034 },
+    { "case": "reject_size_param_name", "opt": [0, 1, 2, 3], "issue": 1035 },
+    { "case": "reject_size_param_shorter", "opt": [0, 1, 2, 3], "issue": 1035 },
+    { "case": "reject_size_param_longer", "opt": [0, 1, 2, 3], "issue": 1035 },
+    { "case": "reject_size_param_expression", "opt": [0, 1, 2, 3], "issue": 1035 },
+    { "case": "reject_size_return_name", "opt": [0, 1, 2, 3], "issue": 1095 }
+  ]
+}

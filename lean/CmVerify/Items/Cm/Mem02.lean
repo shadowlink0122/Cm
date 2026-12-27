@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Mem02.Extras
+import CmVerify.Items.Cm.Mem02.Unresolved
 
 /-!
 # CM-MEM-02: 固定長配列の読み書き
@@ -18,6 +19,7 @@ import CmVerify.Items.Cm.Mem02.Extras
 - 大きさの書き方を変えた仮引数、戻り値の型、グローバル変数（`sized_param_`、`sized_return_`、`sized_global_take_`）
 - 続けて宣言した2つの配列（`twin_`）、呼び出しをまたぐ `static` 変数（`keep_static_`）、関数から読み書きするグローバル変数（`via_global_`）、構造体の配列の全ての要素のフィールド（`member_all_`）
 - 範囲の外の定数の添字と、要素の数の合わない取り出しがコンパイルエラーになること（`reject_index_`、`reject_sub_`）と、その対照（`control_index_`、`control_sub_`）
+- 大きさに書いた未定義の名前と、長さの違う配列の引数がコンパイルエラーになること（`reject_size_`）と、その対照（`accept_size_`）、値で受け渡す同じ形の関数の組（`paired_`）（`Mem02/Unresolved.lean`）
 - チュートリアルの例（`example_`）
 
 配列を値で受け渡す関数を持つ検査（`sub_` の一部と、`param_` から `put_`）は、要素の型の組ごとに別のまとまり（別のプログラム）にする。
@@ -341,10 +343,11 @@ def batchSize (b : Batch) : Nat :=
 
 /-- 実行の照合のまとまり（検査は、検査の量と種によらない。同時に動かすまとまりの大きさを揃えるために、大きい順に並べる） -/
 def batches (_ : Level) (_ : Nat) : List Batch :=
-  (sharedBatches.mergeSort fun a b => batchSize a ≥ batchSize b) ++ solo soloCases ++
+  (sharedBatches.mergeSort fun a b => batchSize a ≥ batchSize b) ++ solo (soloCases ++ pairedCases) ++
   [ { name := "reject-line", cases := rejectLineCases },
     { name := "reject-grid", cases := rejectGridCases },
-    { name := "reject-sub", cases := rejectSubCases } ]
+    { name := "reject-sub", cases := rejectSubCases },
+    { name := "reject-size", cases := unresolvedCases ++ resolvedCases } ]
 
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
@@ -353,7 +356,7 @@ def quickCount : Nat := allCases.length
 
 def item : Item :=
   { id := "CM-MEM-02"
-    minCases := 2339
+    minCases := 2353
     proof := []
     exec := batches }
 
@@ -387,7 +390,7 @@ def aloneNames : List String :=
   ["struct ", "enum ", "interface ", "typedef "].all fun kw =>
     !d.startsWith kw || ((d.toList.drop kw.length).head?.map Char.isUpper).getD false
 -- 今の `cm` で失敗する形の検査は、検査ごとに別のまとまりである
-#guard soloCases.all fun c => aloneNames.contains c.name
+#guard (soloCases ++ pairedCases).all fun c => aloneNames.contains c.name
 #guard soloCases.length == 5 + 6 + 7 + 10 + 18 + 6 + 1 + 3
 -- 仮引数、戻り値の型、グローバル変数の大きさの書き方は、全ての書き方を検査している
 #guard spelledShapes.all fun sh =>
@@ -397,7 +400,7 @@ def aloneNames : List String :=
 -- 要素の型は、どれか1つの組に入っている
 #guard Elem.all.all fun e => (elemGroups.filter fun (_, es) => es.contains e).length == 1
 -- コンパイルエラーを確かめる検査は、`error: ` と ` --> ` の両方を照合する
-#guard (rejectLineCases ++ rejectGridCases ++ rejectSubCases).all fun c =>
+#guard (rejectLineCases ++ rejectGridCases ++ rejectSubCases ++ unresolvedCases).all fun c =>
   match c.ending with
   | .reject diags => diags.contains "error: " && diags.contains " --> "
   | _ => false

@@ -1,0 +1,9 @@
+{
+  "item": "CM-OP-15",
+  "entries": [
+    { "case": "iptr_value_same", "opt": [0, 1, 2, 3], "issue": 937 },
+    { "case": "iptr_struct_same", "opt": [0, 1, 2, 3], "issue": 937 },
+    { "case": "iptr_value_itself", "opt": [0], "issue": 937 },
+    { "case": "iptr_struct_itself", "opt": [0], "issue": 937 }
+  ]
+}

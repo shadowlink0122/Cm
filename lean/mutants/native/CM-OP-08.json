@@ -64,6 +64,22 @@
       "find": "(l1 - l2)",
       "replace": "(l1 + l2)",
       "why": "リテラルで初期化した変数どうしの減算を加算に取り違える"
+    },
+    {
+      "name": "bit-form-accepted",
+      "kind": "source",
+      "case": "reject_bit_not_double",
+      "find": "return ~a;",
+      "replace": "return -a;",
+      "why": "型エラーになるはずのプログラムが、受理されて動く"
+    },
+    {
+      "name": "bit-control-value",
+      "kind": "source",
+      "case": "accept_bit_forms",
+      "find": "double plain_left(double a, int b) { return a * b; }",
+      "replace": "double plain_left(double a, int b) { return a + b; }",
+      "why": "対照のプログラムの結果が変わる"
     }
   ]
 }

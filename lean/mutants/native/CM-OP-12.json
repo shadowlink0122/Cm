@@ -88,6 +88,14 @@
       "find": "case(\"beta\")",
       "replace": "case(\"bet\")",
       "why": "文字列の `switch` が、`case` のリテラルと内容の違う値を選ぶ"
+    },
+    {
+      "name": "mixed-control-text",
+      "kind": "source",
+      "case": "accept_mixed_same_type",
+      "find": "s == \"5\"",
+      "replace": "s == \"6\"",
+      "why": "文字列の比較の結果が変わる"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import CmVerify.Gen.Flow.Random
+import CmVerify.Items.Cm.Flow02.Stack
 import CmVerify.Items.Cm.Flow02.Text
 
 /-!
@@ -14,6 +15,7 @@ import CmVerify.Items.Cm.Flow02.Text
 | `<外側>_<内側>_<抜け方>` | 2段のループの、内側か外側で抜ける形 |
 | `count_*` | 条件、更新、反復の対象の式を評価する回数 |
 | `random_*` | 疑似乱数で作った、ループ、`if`、途中の `return` を組み合わせた関数 |
+| `stack_*` | 本体で一時的な値を作る、300万回のループ（`CmVerify/Items/Cm/Flow02/Stack.lean`） |
 | その他 | `CmVerify/Items/Cm/Flow02/Text.lean` の表（要素の型、数える変数の型、回数の多いループなど） |
 -/
 
@@ -267,11 +269,11 @@ def grouped (name : String) (n : Nat) (cs : List ExecCase) : List Batch :=
 def batches (level : Level) (seed : Nat) : List Batch :=
   let of := fun (ps : List Prog) => ps.filterMap (·.toCase)
   [{ name := "examples", cases := of examples }] ++ grouped "matrix" 12 (of matrix) ++ grouped "nested" 18 (of nested) ++
-  [{ name := "counts", cases := of counts }] ++ textBatches ++ grouped "random" 12 (of (randoms level seed))
+  [{ name := "counts", cases := of counts }, { name := "stack", cases := stackCases }] ++ textBatches ++ grouped "random" 12 (of (randoms level seed))
 
 def item : Item :=
   { id := "CM-FLOW-02"
-    minCases := 391
+    minCases := 400
     exec := batches }
 
 -- 手で書いたプログラムは、全て評価できる

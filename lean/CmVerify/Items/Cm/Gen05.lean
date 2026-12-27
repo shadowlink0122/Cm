@@ -4,6 +4,7 @@ import CmVerify.Items.Cm.Gen05.Prims
 import CmVerify.Items.Cm.Gen05.Extras
 import CmVerify.Items.Cm.Gen05.Random
 import CmVerify.Items.Cm.Gen05.Rejects
+import CmVerify.Items.Cm.Gen05.Methods
 import CmVerify.Spec.Bound.Test
 
 /-!
@@ -13,7 +14,7 @@ import CmVerify.Spec.Bound.Test
 意味論の定義は `CmVerify/Spec/Bound.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-gen-05.md` にある。
 
 方法は、実行の照合だけである。
-検査の種類は、`Calls.lean`、`Operators.lean`、`Prims.lean`、`Extras.lean`、`Random.lean`、`Rejects.lean` の先頭に書いてある。
+検査の種類は、`Calls.lean`、`Operators.lean`、`Prims.lean`、`Extras.lean`、`Random.lean`、`Rejects.lean`、`Methods.lean` の先頭に書いてある。
 
 今の `cm` で失敗する検査は、同じ原因のものの代表だけを残し、検査ごとに別のまとまりにする。
 -/
@@ -61,9 +62,10 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
 /-- 実行の照合のまとまり -/
 def batches (level : Level) (seed : Nat) : List Batch :=
   let failing := broken.map (·.name)
-  (groups level seed).flatMap (fun (name, n, cs) => grouped name n (cs.filter fun c => !failing.contains c.name)) ++ broken.map fun (c : ExecCase) => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }
+  (groups level seed).flatMap (fun (name, n, cs) => grouped name n (cs.filter fun c => !failing.contains c.name)) ++ broken.map (fun (c : ExecCase) => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }) ++
+    [{ name := "methods", cases := methodRejects ++ methodAccepts }]
 
-def item : Item := { id := "CM-GEN-05", minCases := 899, exec := batches }
+def item : Item := { id := "CM-GEN-05", minCases := 907, exec := batches }
 
 /-- `quick` の全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

@@ -3,6 +3,7 @@ import CmVerify.Items.Cm.Op16.Floats
 import CmVerify.Items.Cm.Op16.Kinds
 import CmVerify.Items.Cm.Op16.Chars
 import CmVerify.Items.Cm.Op16.Chains
+import CmVerify.Items.Cm.Op16.Hosts
 import CmVerify.Items.Cm.Op16.Sizes
 import CmVerify.Items.Cm.Op16.Proofs
 import CmVerify.Spec.Constant.Test
@@ -22,6 +23,7 @@ import CmVerify.Spec.Constant.Test
   - 文字リテラルを書いた式
   - 整数と浮動小数の間の暗黙の変換
   - 配列の大きさに書いた式（ローカル変数、構造体のフィールド、仮引数、グローバルの宣言、関数の戻り値の型）
+  - コンパイラ自身の割り算で計算すると止まる、最小値を `-1` で割る式（`Op16/Hosts.lean`）
 
 演算そのものの値（整数、浮動小数、比較、論理演算、変換）は、それぞれの検証項目で確かめる（ここでは、同じ定義を使って、書く場所による違いが無いことを確かめる）。
 -/
@@ -84,7 +86,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   routeBatches ++
   [ { name := "chain", cases := chainCases true ++ chainCases false ++ charCases },
     { name := "size", cases := sizeGroupCases ++ sizeTutorialCases ++ sizeGlobalCases } ] ++
-  singleCases.map fun c => { name := s!"single-{c.name}", cases := [c] }
+  (singleCases ++ hostCases).map fun c => { name := s!"single-{c.name}", cases := [c] }
 
 /-- 仮引数で計算する関数の証明にするまとまり -/
 def paramGroups : List Group := nestGroups ++ opGroups ++ convGroups
@@ -101,7 +103,7 @@ def quickCount : Nat := proofs.length + ((batches .quick 1).map (·.cases.length
 
 def item : Item :=
   { id := "CM-OP-16"
-    minCases := 1803
+    minCases := 1808
     proof := proofs
     exec := batches }
 

@@ -72,6 +72,14 @@
       "find": "++pp[0][2]",
       "replace": "pp[0][2]++",
       "why": "ポインタへのポインタを通した前置の `++` の値を、足す前の値にする（前置と後置を取り違える誤りと同じ出力にする）"
+    },
+    {
+      "name": "declare-param-element",
+      "kind": "source",
+      "case": "declare_other_param",
+      "find": "return refs[1]->n;",
+      "replace": "return refs[0]->n;",
+      "why": "ポインタの配列の、違う要素を読む"
     }
   ]
 }

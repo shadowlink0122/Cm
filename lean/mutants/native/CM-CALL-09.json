@@ -120,6 +120,14 @@
       "find": "alpha_k06::L_k06",
       "replace": "alpha_k06::K_k06",
       "why": "名前空間に無い名前を受理する"
+    },
+    {
+      "name": "alias-function",
+      "kind": "source",
+      "case": "module_alias_math",
+      "find": "whole::gcd(6, 4)",
+      "replace": "whole::lcm(6, 4)",
+      "why": "別名を付けたモジュールの、違う関数を呼ぶ"
     }
   ]
 }

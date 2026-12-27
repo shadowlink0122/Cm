@@ -184,6 +184,14 @@
       "find": "typedef SU = Shape | int;",
       "replace": "typedef SU = bool | int;",
       "why": "インターフェースの変種を bool に置き換える（拒否されるはずの比較が受理される誤りと同じ結果にする）"
+    },
+    {
+      "name": "iptr-opposite",
+      "kind": "source",
+      "case": "iptr_struct_different",
+      "find": "bool same = p == q;",
+      "replace": "bool same = p != q;",
+      "why": "インターフェースへのポインタの `==` が、`!=` の結果になる"
     }
   ]
 }

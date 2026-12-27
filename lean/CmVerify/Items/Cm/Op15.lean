@@ -3,6 +3,7 @@ import CmVerify.Items.Cm.Op15.Constants
 import CmVerify.Items.Cm.Op15.Examples
 import CmVerify.Items.Cm.Op15.Fields
 import CmVerify.Items.Cm.Op15.Functions
+import CmVerify.Items.Cm.Op15.Interfaces
 import CmVerify.Items.Cm.Op15.Pointers
 import CmVerify.Items.Cm.Op15.Rejects
 import CmVerify.Items.Cm.Op15.Unions
@@ -28,6 +29,7 @@ import CmVerify.Spec.Variant.Test
 - 定数の経路（リテラル、`const`、グローバル、実引数）を確かめる（`Constants.lean`）
 - 構造体のフィールドに置いたユニオンと、ゼロ値のユニオンを確かめる（`Fields.lean`）
 - ポインタと `null`、ポインタどうしを確かめる（`Pointers.lean`）
+- インターフェースへのポインタどうしを確かめる（`Interfaces.lean`）
 - 関数ポインタどうしと、関数ポインタと `null` を確かめる（`Functions.lean`）
 - チュートリアルの例を確かめる（`Examples.lean`）
 - コンパイルエラーになる比較が拒否されることを確かめる（`Rejects.lean`）
@@ -64,6 +66,7 @@ def batches (_ : Level) (_ : Nat) : List Batch := [
   { name := "pointers", cases := ptrCases },
   { name := "pointer-example", cases := [nullPointerExample] },
   { name := "functions", cases := fnCases },
+  { name := "interface-pointers", cases := interfacePtrCases },
   -- チュートリアルの例
   { name := "examples", cases := exampleCases },
   -- コンパイラが拒否する比較
@@ -74,7 +77,7 @@ def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + �
 
 def item : Item :=
   { id := "CM-OP-15"
-    minCases := 295
+    minCases := 301
     exec := batches }
 
 /--
@@ -128,7 +131,7 @@ def declKey (d : String) : String :=
 #guard
   let names := (batches .quick 1).flatMap (·.cases.map (·.name))
   (allSubjects.flatMap subjectCases ++ literalCases ++ widenCases ++ noneCases ++ holderCases ++ timedCases ++
-    aliasCases ++ unusedCases ++ constCases ++ ptrCases ++ [nullPointerExample] ++ fnCases ++ exampleCases ++
+    aliasCases ++ unusedCases ++ constCases ++ ptrCases ++ [nullPointerExample] ++ fnCases ++ interfacePtrCases ++ exampleCases ++
     rejectCases).all
     fun c => names.contains c.name
 -- 1つのプログラムにまとめる検査は、同じ名前を違う形で宣言していない（単独のプログラムにする検査は除く）

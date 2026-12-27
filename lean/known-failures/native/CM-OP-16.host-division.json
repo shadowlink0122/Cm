@@ -1,0 +1,9 @@
+{
+  "item": "CM-OP-16",
+  "entries": [
+    { "case": "host_quotient_literal", "opt": [0, 1, 2, 3], "issue": 1038, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "host_remainder_literal", "opt": [0, 1, 2, 3], "issue": 1038, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "host_quotient_global", "opt": [0, 1, 2, 3], "issue": 1038, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "host_remainder_local", "opt": [0, 1, 2, 3], "issue": 1038, "platform": ["macos-x86_64", "linux-x86_64"] }
+  ]
+}

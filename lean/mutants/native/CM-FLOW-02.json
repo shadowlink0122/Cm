@@ -88,6 +88,14 @@
       "find": "i < n;",
       "replace": "i < n - 1;",
       "why": "回数の多いループの最後の1回が実行されない"
+    },
+    {
+      "name": "stack-element",
+      "kind": "source",
+      "case": "stack_struct_slice_element",
+      "find": "ps[i % 3] = ",
+      "replace": "ps[i % 2] = ",
+      "why": "長いループの、最後に代入する要素が変わる"
     }
   ]
 }

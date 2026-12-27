@@ -112,6 +112,14 @@
       "find": "char[2] charlit_gelem_direct_0 = ['a', 'a'];",
       "replace": "char[2] charlit_gelem_direct_0 = ['a', 'b'];",
       "why": "グローバル変数の配列の、2番目の要素を初期化する文字リテラルが別の文字になる"
+    },
+    {
+      "name": "host-remainder",
+      "kind": "source",
+      "case": "host_int",
+      "find": "const int r = least % -1;",
+      "replace": "const int r = least % 5;",
+      "why": "最小値の剰余が `0` にならない"
     }
   ]
 }

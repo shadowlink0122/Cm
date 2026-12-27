@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "module_alias_native", "opt": [0, 1, 2, 3], "issue": 954 },
+    { "case": "module_alias_core", "opt": [0, 1, 2, 3], "issue": 960, "platform": ["linux-x86_64", "linux-arm64"] }
+  ]
+}
