@@ -1,0 +1,32 @@
+{
+  "item": "NAT-LINK-03",
+  "entries": [
+    { "case": "name_space", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_spaces", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_lead", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_trail", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_tab", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_newline", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_quote", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_quotes", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_backslash", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_semicolon", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_background", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_pipe", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_substitute", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_backtick", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_dollar", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_paren", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "name_brace", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool", "platform": ["macos-arm64", "macos-x86_64"] },
+    { "case": "name_dash", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "folder_space", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "folder_quote", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "folder_semicolon", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "whole_space", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "whole_quote", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "whole_semicolon", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "split_space", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "split_quote", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" },
+    { "case": "split_semicolon", "opt": [0, 1, 2, 3], "issue": 1132, "method": "tool" }
+  ]
+}
