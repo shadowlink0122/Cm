@@ -1,0 +1,27 @@
+{
+  "item": "NAT-RT-REG-01",
+  "entries": [
+    { "case": "__builtin_array_every", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_filter_i32", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_filter_i32_closure", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_find", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_findIndex", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_first", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_forEach", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_includes", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_indexOf", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_last", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_map_i32", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_map_i32_closure", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_reduce", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_array_some", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_f32", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_f64", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_i16", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_i32", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_i64", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_i8", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "__builtin_slice_get_ptr", "opt": [0, 3], "method": "tool", "issue": 1311 },
+    { "case": "cm_print_format", "opt": [0, 3], "method": "tool", "issue": 1311 }
+  ]
+}
