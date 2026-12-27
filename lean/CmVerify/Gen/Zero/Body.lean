@@ -27,8 +27,8 @@ def spaced (ts : List String) : String := String.join (ts.map (· ++ " "))
 /-- 前後にフィールドのある構造体 -/
 def holder (k : Kind) : String := s!"struct In_{k.tag} \{ tiny front; {k.type} v; tiny back; }"
 
-/-- 要素の型の名前（`Point*[]` や `int[3][]` を、別名で書く） -/
-def named (k : Kind) : Kind := if k.type.all Char.isAlphanum then k else k.byName s!"T_{k.tag}"
+/-- 要素の型の名前（`Point*[]` や `int[3][]` を、別名で書く。値を1行の文字列にする関数は仮引数の型が変わるので、関数の名前も変える） -/
+def named (k : Kind) : Kind := if k.type.all Char.isAlphanum then k else { k.byName s!"T_{k.tag}" with tag := s!"named_{k.tag}" }
 
 /-- 文字列を返す関数を、2回呼び出す検査（`body` は、結果の文字列 `r` へ、読んだ値を足す） -/
 def twice (name : String) (decls body : List String) (expect : String) (what : String) : ExecCase :=

@@ -62,7 +62,7 @@ def rightBodies : List (String × List String × String) := [
   ("inside", ["const T*() h = () => { const T*() g = () => b; return g(); };", "return h();"], "4 40") ]
 
 def acceptCases : List ExecCase :=
-  rightBodies.map (fun (n, body, out) => written s!"accept_body_{n}" (bodyDecls "right" body) (bodyCall "right") [out]) ++
+  rightBodies.map (fun (n, body, out) => written s!"accept_body_{n}" (bodyDecls s!"right_{n}" body) (bodyCall s!"right_{n}") [out]) ++
   [written "accept_pass" callDecls (scope ++ ["int a = call_once(i, (int n) => n + 40);", "int b = call_once(i, twice);", "string c = call_once(s, (string t) => t);", "int d = call_once<int, int>(k, twice);",
     say "{a} {b} {c} {d} {sum(i, k)}"]) ["43 6 six 10 8"]]
 

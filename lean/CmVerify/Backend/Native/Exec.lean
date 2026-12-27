@@ -8,6 +8,7 @@ import CmVerify.Report.Known
 検査をまとめたプログラムを動かし、標準出力と終了コードを期待と比べる。
 
 - まとめたプログラムがコンパイルできないか、最後まで動かなければ、検査を半分に分けて動かし直し、原因の検査だけを失敗にする
+  - 分けると全て一致するときは、まとまりの失敗として報告する（検査どうしで宣言の名前が重なっているか、まとめたときだけ起きる不具合なので、見逃さないため）
 - 途中でプロセスが終わる検査（実行時エラーなど）と、プログラムの全体を指定した検査は、単独で動かす
 - まとまりにCのソースがあれば、先にオブジェクトファイルにして、まとまりの全てのプログラムと一緒にリンクする
 - 既知の失敗に登録した検査は、他の検査と分けて動かす
@@ -88,6 +89,11 @@ def judgeTogether (cases : List ExecCase) (o : RunOut) : Option (List (ExecCase 
     else some (cases.zipIdx.map fun (c, i) =>
       (c, compareLines c.expect (((segs.find? (·.1 == i + 1)).map (·.2)).getD [])))
 
+/-- まとめて動かしたプログラムが、最後まで動かなかった理由（時間か出力の量の上限に達したときは、機械の速さで変わるので `none`） -/
+def whyIncomplete (o : RunOut) : Option String :=
+  if o.halt.isSome then none
+  else o.compileError <|> some s!"最後まで実行されなかった（終了コード {showCode o.run.code}）"
+
 /-- 1つの検査の結果 -/
 inductive CaseResult where
   | pass
@@ -132,8 +138,11 @@ def runAlone (cfg : ExecConfig) (halts : Halts) (name : String) (c : ExecCase) :
   | .error r => pure (c, r)
   | .ok o => pure (c, .ofJudge (judgeAlone c o))
 
+/-- まとめると最後まで動かないのに、分けると全て一致したプログラムの記録（名前と、まとめたときの理由） -/
+abbrev Splits := IO.Ref (List (String × String))
+
 /-- 検査の並びを動かして判定する（`fuel` は分け直す回数の上限） -/
-def runCases (cfg : ExecConfig) (halts : Halts) (name : String) : Nat → List ExecCase → IO (List (ExecCase × CaseResult))
+def runCases (cfg : ExecConfig) (halts : Halts) (splits : Splits) (name : String) : Nat → List ExecCase → IO (List (ExecCase × CaseResult))
   | _, [] => pure []
   | _, [c] => do pure [← runAlone cfg halts name c]
   | 0, cases => pure (cases.map fun c => (c, .fail "まとめて動かすと最後まで動かず、分けても確かめられなかった"))
@@ -145,8 +154,13 @@ def runCases (cfg : ExecConfig) (halts : Halts) (name : String) : Nat → List E
       | some rs => pure (rs.map fun (c, v) => (c, .ofJudge v))
       | none =>
         let half := cases.length / 2
-        let a ← runCases cfg halts s!"{name}-a" fuel (cases.take half)
-        let b ← runCases cfg halts s!"{name}-b" fuel (cases.drop half)
+        let before := (← splits.get).length
+        let a ← runCases cfg halts splits s!"{name}-a" fuel (cases.take half)
+        let b ← runCases cfg halts splits s!"{name}-b" fuel (cases.drop half)
+        let passed := (a ++ b).all fun (_, r) => r matches .pass
+        -- 記録するのは、分けると一致する一番小さい組だけにする
+        if let some why := whyIncomplete o then
+          if passed && (← splits.get).length == before then splits.modify ((name, why) :: ·)
         pure (a ++ b)
 
 /-- 結果を行にする -/
@@ -167,6 +181,11 @@ def execRow (item : String) (opt : Nat) (c : ExecCase) (result : CaseResult) : R
     | .untried _ => true
     | _ => false
   { item, case := c.name, opt, method := .exec, outcome, detail, count := n, untried }
+
+/-- 分けると全て一致したプログラムを、失敗の行にする（組み合わせの名前は、プログラムのファイル名にする） -/
+def splitRow (item : String) (opt : Nat) (name why : String) : Row :=
+  { item, case := s!"{fileName name}.cm", opt, method := .exec, outcome := .fail
+    detail := s!"まとめると最後まで動かないのに、分けると全ての検査が一致する（検査どうしの宣言の名前の重なりを調べる）: {why}" }
 
 /-- まとまりを動かす設定を作る（Cのソースがあれば、フォルダ `cdir` でオブジェクトファイルにする。できなければ理由を返す） -/
 def prepareBatch (cfg0 : ExecConfig) (b : Batch) (cdir : String := s!"{fileName b.name}-c") : IO (Except String ExecConfig) := do
@@ -191,12 +210,14 @@ def runBatch (cfg0 : ExecConfig) (item : String) (known : List String) (b : Batc
   let aloneHalts ← Halts.new (haltLimit (alone.filter (!isKnown ·)).length)
   -- 終わらないことが既知の失敗になっている検査が何個かあっても、最後まで確かめられるように、上限を多くする
   let knownHalts ← Halts.new (3 * haltLimit (b.cases.filter isKnown).length)
+  let splits : Splits ← IO.mkRef []
   let mut out : Array (ExecCase × CaseResult) := #[]
-  out := out ++ (← runCases cfg restHalts b.name rest.length rest).toArray
-  out := out ++ (← runCases cfg knownHalts s!"{b.name}-known" knownCases.length knownCases).toArray
+  out := out ++ (← runCases cfg restHalts splits b.name rest.length rest).toArray
+  out := out ++ (← runCases cfg knownHalts splits s!"{b.name}-known" knownCases.length knownCases).toArray
   for c in alone do
     out := out.push (← runAlone cfg (if isKnown c then knownHalts else aloneHalts) s!"{b.name}-{c.name}" c)
-  pure (out.toList.map fun (c, r) => execRow item cfg.opt c r)
+  let whole := (← splits.get).reverse.map fun (name, why) => splitRow item cfg.opt name why
+  pure ((out.toList.map fun (c, r) => execRow item cfg.opt c r) ++ whole)
 
 /-- わざと壊したソースを動かした結果から、検出したかどうかと、その理由を決める -/
 def judgeMutant (c : ExecCase) (o : RunOut) : Bool × String :=

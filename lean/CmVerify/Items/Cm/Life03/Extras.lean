@@ -136,9 +136,9 @@ def exampleCases : List ExecCase := [
   plainCase "example_clone" "`clone()` で複製した値を書き換えた後の、元の値" ["#[derive(Clone)]\nstruct Shape { int center_x; int center_y; int radius; }"]
     ["Shape s1;", "s1.radius = 10;", "Shape s2 = s1.clone();", "s2.radius = 30;", "r = \"{s1.radius} {s2.radius} {s2.center_x}\";"] "10 30 0",
   -- `slices.md` の「スライス専用メソッド」
-  plainCase "example_push" "ループの中で `push` したリテラルと、後で書き換えた変数の要素" ["struct Point { int x; int y; }", "enum Shape { Circle(int), Dot }"]
-    ["Point[] ps = [];", "Shape[] ss = [];", "int[2][] rows = [];", "Point p = Point { x: 5, y: 6 };", "ps.push(p);", "p.x = 50;", "for (int i = 0; i < 3; i++) {", "    ps.push(Point { x: i, y: i * i });", "    ss.push(Shape::Circle(i + 7));", "    rows.push([i, i + 10]);", "}",
-      "for (int i = 0; i < 3; i++) {", "    int c = match (ss[i]) { Shape::Circle(n) => n, Shape::Dot => -1 };", "    r = r + \"({ps[i].x} {ps[i].y}) {c} {rows[i][0]} {rows[i][1]} | \";", "}", "r = r + \"{ps[3].x} {ps[3].y} {p.x}\";"]
+  plainCase "example_push" "ループの中で `push` したリテラルと、後で書き換えた変数の要素" ["struct Point { int x; int y; }", "enum Figure { Circle(int), Dot }"]
+    ["Point[] ps = [];", "Figure[] ss = [];", "int[2][] rows = [];", "Point p = Point { x: 5, y: 6 };", "ps.push(p);", "p.x = 50;", "for (int i = 0; i < 3; i++) {", "    ps.push(Point { x: i, y: i * i });", "    ss.push(Figure::Circle(i + 7));", "    rows.push([i, i + 10]);", "}",
+      "for (int i = 0; i < 3; i++) {", "    int c = match (ss[i]) { Figure::Circle(n) => n, Figure::Dot => -1 };", "    r = r + \"({ps[i].x} {ps[i].y}) {c} {rows[i][0]} {rows[i][1]} | \";", "}", "r = r + \"{ps[3].x} {ps[3].y} {p.x}\";"]
     "(5 6) 7 0 10 | (0 0) 8 1 11 | (1 1) 9 2 12 | 2 4 50" ]
 
 /-- 場所の一覧に無い複製の検査 -/
