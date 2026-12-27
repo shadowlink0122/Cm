@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "lt_generic_cell_int", "opt": [0, 3], "issue": 1114 },
+    { "case": "le_generic_cell_inner", "opt": [0, 3], "issue": 1114 },
+    { "case": "gt_generic_couple_lt", "opt": [0, 3], "issue": 1114 },
+    { "case": "lt_cell_cell", "opt": [0, 3], "issue": 1114 }
+  ]
+}

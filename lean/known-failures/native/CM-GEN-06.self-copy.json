@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "clone_mixed_before", "opt": [0, 3], "issue": 1118 },
+    { "case": "clone_mixed_after", "opt": [0, 3], "issue": 1118 },
+    { "case": "self_equal", "opt": [0, 3], "issue": 1118 }
+  ]
+}

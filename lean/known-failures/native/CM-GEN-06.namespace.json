@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "space_derive", "opt": [0, 3], "issue": 815 },
+    { "case": "space_with", "opt": [0, 3], "issue": 815 }
+  ]
+}

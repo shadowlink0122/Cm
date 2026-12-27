@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "clone_alias_slice", "opt": [0, 3], "issue": 1120 },
+    { "case": "clone_generic_slice", "opt": [0, 3], "issue": 1120 }
+  ]
+}

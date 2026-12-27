@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "hash_generic_level", "opt": [0, 3], "issue": 602 },
+    { "case": "hash_generic_ints", "opt": [0, 3], "issue": 602 },
+    { "case": "debug_generic_level", "opt": [0, 3], "issue": 602 },
+    { "case": "display_generic_level", "opt": [0, 3], "issue": 602 }
+  ]
+}

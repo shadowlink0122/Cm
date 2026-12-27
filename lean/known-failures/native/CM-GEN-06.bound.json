@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "bound_eq_generic_int", "opt": [0, 3], "issue": 1117 },
+    { "case": "bound_debug_generic_int", "opt": [0, 3], "issue": 1117 }
+  ]
+}
