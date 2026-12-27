@@ -1,0 +1,8 @@
+{
+  "item": "NAT-PANIC-01",
+  "entries": [
+    { "case": "unused_div", "opt": [3], "issue": 1032 },
+    { "case": "unused_mod", "opt": [3], "issue": 1032 },
+    { "case": "unused_union", "opt": [3], "issue": 1032 }
+  ]
+}
