@@ -114,7 +114,7 @@ def exampleCases : List ExecCase := [
 
 /-! ## 取り込んだ関数 -/
 
-/-- 標準ライブラリのジェネリック関数を、型引数を書いて呼ぶ検査（取り込み方によらず、同じ関数を呼ぶ） -/
+/-- 標準ライブラリのジェネリック関数を、型引数を書いて呼ぶ検査（取り込み方によらず、同じ関数を呼べることだけを確かめる。型引数が結果に届くことは、`only_` で確かめる） -/
 def importCases : List ExecCase :=
   let mk (name path : String) : ExecCase := { name := s!"import_{name}_explicit", imports := [path], body := ["uint n = size_of<int>();", say "{n}"], expect := lines ["4"] }
   [mk "named" "std::mem::size_of", mk "wildcard" "std::mem::*"]

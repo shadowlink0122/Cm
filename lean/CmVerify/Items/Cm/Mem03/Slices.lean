@@ -303,11 +303,13 @@ def partUnsignedCases : List ExecCase :=
   let mk (name : String) (setup : List String) (part : String) (len first : Nat) : ExecCase :=
     { name := s!"part_unsigned_{name}", body := setup ++ [s!"long[] p = xs[{part}];", "println(\"{p.len()} {p[0]}\");"], expect := [.exact s!"{len} {first}"] }
   let array (n : Nat) (place : String := "") := [s!"{place}long[{n}] xs;", s!"for (int i = 0; i < {n}; i++) \{ xs[i] = i as long; }"]
+  let slice := ["long[] xs;", "for (int i = 0; i < 300; i++) { xs.push(i as long); }"]
   [ mk "utiny_start" (array 300 ++ ["utiny n = 200;"]) "n:" 100 200,
     mk "utiny_end" (array 300 ++ ["utiny n = 250;"]) ":n" 250 0,
     mk "utiny_both" (array 300 ++ ["utiny n = 200;", "utiny m = 250;"]) "n:m" 50 200,
     mk "ushort_start" (array 70000 "static " ++ ["ushort n = 40000;"]) "n:" 30000 40000,
-    mk "uint_end" (array 300 ++ ["uint n = 3000000000;"]) ":n" 300 0,
-    mk "slice_start" (["long[] xs;", "for (int i = 0; i < 300; i++) { xs.push(i as long); }", "utiny n = 200;"]) "n:" 100 200 ]
+    mk "slice_start" (slice ++ ["utiny n = 200;"]) "n:" 100 200,
+    -- 範囲の外の終端は、スライスの長さに切り詰める
+    mk "slice_end" (slice ++ ["uint n = 3000000000;"]) ":n" 300 0 ]
 
 end CmVerify.Items.Cm.Mem03

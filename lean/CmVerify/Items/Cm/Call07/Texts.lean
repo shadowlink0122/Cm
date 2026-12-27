@@ -23,8 +23,13 @@ def integerRights : List Right :=
   [ mk "uint" "4000000003" "9" 4000000003 9, mk "short" "-30001" "12" (-30001) 12, mk "char" "'A'" "'z'" 65 122, mk "isize" "-7000000001" "3" (-7000000001) 3,
     mk "usize" "7000000002" "6" 7000000002 6, mk "tiny" "-100" "5" (-100) 5, mk "ushort" "65001" "2" 65001 2 ]
 
+/-- 表に無い浮動小数の型を、右の値の型にしたもの（値は `1/4` の倍数だけを使い、4倍した整数で計算する） -/
+def realRights : List Right :=
+  let mk (t : String) (e0 e1 : String) (v0 v1 : Int) : Right := ⟨t, t, [], [e0, e1], fun x => s!"((({x} as double) * 4.0) as long)", [v0, v1]⟩
+  [mk "ufloat" "2.75" "0.5" 11 2, mk "udouble" "1099511627776.25" "6.25" 4398046511105 25]
+
 /-- 組の検査をする右の値の型（結果のフィールドがいつも失われる4つの型は、`right_` の検査だけにする） -/
-def pairRights : List Right := rights.filter (fun r => !lostRights.contains r.name) ++ integerRights
+def pairRights : List Right := rights.filter (fun r => !lostRights.contains r.name) ++ integerRights ++ realRights
 
 /-- `i` 番目の演算子の本体が返す、2つのフィールドの値（番号が結果に残るので、別の演算子の本体が呼ばれると値が変わる） -/
 def pairStep (i : Nat) (v : Int × Int) (k : Int) : Int × Int := (v.1 * 3 - k, v.2 * 10 + i)
@@ -88,8 +93,8 @@ def textCases : List ExecCase :=
 /-- 文字列を右に取る `+` を定義していない構造体に、文字列を足す文は、コンパイルエラーになる -/
 def textRejectCase : ExecCase := reject "undefined_add_text" ["impl Rj { operator Rj +(Rj o) { return Rj{x: self.x + o.x, y: 0}; } }"] ["string s = a + \".txt\";", "println(\"{s.len()}\");"] anyDiag
 
--- 表の型は全て、`right_` で確かめる20種類のうち、結果のフィールドが失われない14種類である
-#guard pairRights.length == 14 && (dedup (pairRights.map (·.name))).length == 14
+-- 表の型は全て、`right_` で確かめる20種類のうち、結果のフィールドが失われない16種類である
+#guard pairRights.length == 16 && (dedup (pairRights.map (·.name))).length == 16
 -- 全ての演算子の番号は、1桁である
 #guard ops.length == 10
 

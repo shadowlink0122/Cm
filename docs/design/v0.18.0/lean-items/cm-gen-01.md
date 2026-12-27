@@ -23,6 +23,7 @@
 | `docs/design/CANONICAL_SPEC.md` の10.9節 | 照合の順、明示した型引数の優先、リテラルの扱い、代入先からの推論、2つの診断の文面 |
 | `docs/design/CANONICAL_SPEC.md` の10.3節 | 型パラメータそのものの位置の実引数の変換 |
 | `docs/design/CANONICAL_SPEC.md` の10.6節 | 本体の中の `T z;` は、決まった型のゼロ値である |
+| `docs/tutorials/ja/basics/modules.md` の「ワイルドカードインポート」と `docs/tutorials/ja/stdlib/mem.md` | 取り込んだ関数の呼び出し |
 | `docs/tutorials/ja/types/generics.md` の「ジェネリック関数」から「型パラメータの束縛と実引数の変換」まで | ポインタ、配列、関数ポインタの引数からの推論と、例の値 |
 
 ### 仕様に明記が無く、定義で決めた点
@@ -47,6 +48,8 @@
 | `print_`、`bytes_`、`order_` | 55 | 本体の中の出力と、`__sizeof__(T)` の計算、実引数の副作用の回数 |
 | `param_`、`rename_`、`special_`、`import_` | 54 | 型パラメータの名前と順序、似た名前の型と関数、取り込んだ関数 |
 | `spec_`、`random_` | 46 | 文書の例と、ジェネリック関数4つの擬似乱数の呼び出しの組 |
+
+`import_` の2件は、取り込んだ関数を呼べることだけを確かめる（期待する `4` は、#488 の誤った値と同じである）。
 
 ## 対象にしないもの
 

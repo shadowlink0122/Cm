@@ -23,6 +23,7 @@
 | `docs/tutorials/ja/advanced/lambda.md` | キャプチャは、呼び出した時点の外側の変数の値の複製であること、エラーになる使い方と診断 |
 | `docs/tutorials/ja/types/generics.md` の「関数ポインタ引数のシグネチャからの型推論」 | `U*(T)` の仮引数からの型引数の決まり方、明示した型引数の優先 |
 | `docs/design/CANONICAL_SPEC.md` の10.9節 | 関数ポインタのシグネチャの照合 |
+| `docs/tutorials/ja/advanced/slices.md` の「高階関数」と、`docs/tutorials/ja/basics/arrays.md` の「メソッド一覧」 | 本体で `T[]` に使う組み込みメソッド |
 
 ### 仕様に明記が無く、定義で決めた点
 

@@ -3,7 +3,7 @@ import CmVerify.Item
 /-!
 # CM-BUILTIN-03 の、コンパイルエラーを期待する検査
 
-文書は、`s[i]` を読み出しの式としてだけ定めていて（`docs/design/CANONICAL_SPEC.md` の10.4節）、文字列の1文字を書き換える方法を書いた文書は無い。
+文書は、`s[i]` を `charAt(i)` と同じ値を読む式としてだけ書いていて（`docs/tutorials/ja/stdlib/strings/length.md`）、文字列の1文字を書き換える方法を書いた文書は無い。
 そこで、1文字への代入は、文字列を置いた場所によらず、コンパイルエラーになるとする。
 -/
 

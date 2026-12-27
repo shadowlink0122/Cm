@@ -4,12 +4,13 @@ import CmVerify.Items.Cm.Conv12.Rejects
 # CM-CONV-12 の、ジェネリック構造体、`static` の変数、グローバル変数、チュートリアルの例の検査
 
 - `generic_`: ジェネリック構造体のコンストラクタ（型引数を書いた宣言の形）
-- `generic_expr_`: ジェネリック構造体のコンストラクタを、初期化子の形と `auto` の形で呼ぶ
   - `docs/tutorials/ja/types/generics.md` の「ジェネリックコレクションのRAII」が、`Vector<int> v;` と `Vector<int> v();` の両方で、引数なしのコンストラクタが呼ばれると定めている
   - `docs/tutorials/ja/stdlib/mem.md` の `UniquePtr<int> u(42);` が、型パラメータの仮引数へ実引数を渡す形である
   - 仮引数の型は、型パラメータへ型引数を当てはめた型として扱う（`Box<long>` の `self(T a0)` の仮引数は `long`）
   - `generic_param_bare` は、ジェネリック関数の中で、型パラメータそのものを型にした、初期化子の無い宣言（`T z;`）である
     - `docs/design/CANONICAL_SPEC.md` の10.6節が、「`T`が引数なしコンストラクタを持つ構造体であってもコンストラクタは呼ばれない」と定めている
+- `generic_expr_`: ジェネリック構造体のコンストラクタを、初期化子の形（`Box<int> b = Box<int>(6);`）と `auto` の形で呼ぶ
+  - `docs/tutorials/ja/basics/pointers.md` の `Point pt = Point(10, 20);` と同じ形を、ジェネリック構造体に使う
 - `reject_generic_`: ジェネリック構造体のコンストラクタの、型の合わない実引数と、個数の合わない実引数
   - `docs/design/CANONICAL_SPEC.md` の10.9節の「ジェネリック構造体のメソッド呼び出しでも、実引数の型を束縛済みの型引数と照合する」と同じ規則が、コンストラクタにも当たるとして確かめる
 - `static_`: `static` を付けた宣言の形と、初期化子の形

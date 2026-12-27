@@ -63,6 +63,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "recursion", cases := recursionCases },
     { name := "mutual", cases := mutualCases ++ forwardCases },
     { name := "forms", cases := formCases },
+    single largeArrayCase,
     { name := "defaults", cases := defaultCases },
     single staticDefaultCase,
     { name := "examples", cases := exampleCases },
@@ -76,7 +77,7 @@ def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
 def item : Item :=
   { id := "CM-CALL-01"
-    minCases := 400
+    minCases := 401
     exec := batches }
 
 /-- 検査のソースの全ての行 -/
