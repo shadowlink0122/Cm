@@ -1,0 +1,20 @@
+{
+  "item": "NAT-ABI-02",
+  "entries": [
+    { "case": "in_f64x3", "opt": [0, 1, 2, 3], "issue": 1137 },
+    { "case": "late5_i64x2", "opt": [0, 1, 2, 3], "issue": 1137 },
+    { "case": "out_i64x3", "opt": [0, 1, 2, 3], "issue": 1137 },
+    { "case": "turn_i64x3", "opt": [0, 1, 2, 3], "issue": 1137 },
+    { "case": "ask_i64x3", "opt": [0, 1, 2, 3], "issue": 1137 },
+    { "case": "mid_f32x4", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-arm64"] },
+    { "case": "late7_i64x2", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-arm64"] },
+    { "case": "late8_i8", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-arm64"] },
+    { "case": "out_i32x5", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-arm64"] },
+    { "case": "in_i64x3", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "mid_i64x3", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "late5_i64x3", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "late8_i64x3", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "call_i64x3", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] },
+    { "case": "out_f64x4", "opt": [0, 1, 2, 3], "issue": 1137, "platform": ["macos-x86_64", "linux-x86_64"] }
+  ]
+}

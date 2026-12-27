@@ -1,0 +1,117 @@
+{
+  "item": "NAT-ABI-02",
+  "mutants": [
+    {
+      "name": "in-fields-swapped",
+      "kind": "source",
+      "case": "in_i64x2",
+      "find": "struct St_i64x2 { long m0; ulong m1; }",
+      "replace": "struct St_i64x2 { ulong m1; long m0; }",
+      "why": "フィールドの順序がCと違う"
+    },
+    {
+      "name": "in-narrow-field",
+      "kind": "source",
+      "case": "in_i8i64",
+      "find": "struct St_i8i64 { tiny m0; long m1; }",
+      "replace": "struct St_i8i64 { long m1; tiny m0; }",
+      "why": "詰め物のある構造体で、フィールドの位置がCと違う"
+    },
+    {
+      "name": "mid-neighbour",
+      "kind": "source",
+      "case": "mid_i32i64",
+      "find": ", v, -7, 1.5 as float, w);",
+      "replace": ", v, -8, 1.5 as float, w);",
+      "why": "構造体の後ろの引数が違う"
+    },
+    {
+      "name": "mid-structs-swapped",
+      "kind": "source",
+      "case": "mid_f64x2",
+      "find": "(5000000000, 2.5, v, -7, 1.5 as float, w)",
+      "replace": "(5000000000, 2.5, w, -7, 1.5 as float, v)",
+      "why": "2つの構造体が入れ替わる"
+    },
+    {
+      "name": "late5-lead",
+      "kind": "source",
+      "case": "late5_f64x2",
+      "find": "(15 as long), v, w);",
+      "replace": "(16 as long), v, w);",
+      "why": "構造体の前の引数が違う"
+    },
+    {
+      "name": "late8-same",
+      "kind": "source",
+      "case": "late8_i64x2",
+      "find": ", v, w);",
+      "replace": ", v, v);",
+      "why": "スタックで渡す2つ目の構造体が、1つ目と同じになる"
+    },
+    {
+      "name": "pointer-fields-swapped",
+      "kind": "source",
+      "case": "pointer_i8x2",
+      "find": "struct St_i8x2 { tiny m0; utiny m1; }",
+      "replace": "struct St_i8x2 { utiny m1; tiny m0; }",
+      "why": "ポインタで渡す構造体の、フィールドの順序がCと違う"
+    },
+    {
+      "name": "pointer-wide-field",
+      "kind": "source",
+      "case": "pointer_i16x4",
+      "find": "struct St_i16x4 { short m0; ushort m1; short m2; ushort m3; }",
+      "replace": "struct St_i16x4 { int m0; ushort m1; short m2; ushort m3; }",
+      "why": "ポインタで渡す構造体の、フィールドの幅がCと違う"
+    },
+    {
+      "name": "out-other",
+      "kind": "source",
+      "case": "out_f64x2",
+      "find": "abi_out_f64x2(3)",
+      "replace": "abi_out_f64x2(2)",
+      "why": "Cの関数が返した2つ目の値が、1つ目と同じになる"
+    },
+    {
+      "name": "turn-argument",
+      "kind": "source",
+      "case": "turn_text_i64",
+      "find": "abi_turn_text_i64(w, 3)",
+      "replace": "abi_turn_text_i64(v, 3)",
+      "why": "渡す構造体が違う"
+    },
+    {
+      "name": "call-argument",
+      "kind": "source",
+      "case": "call_ref_i64",
+      "find": "println(\"{k}\");",
+      "replace": "println(\"{k + 1}\");",
+      "why": "Cから呼ばれた関数の、構造体の後ろの引数が違う"
+    },
+    {
+      "name": "ask-other",
+      "kind": "source",
+      "case": "ask_f64x2",
+      "find": "if (k == 0) {",
+      "replace": "if (k != 0) {",
+      "why": "Cから呼ばれた関数が、別の値を返す"
+    },
+    {
+      "name": "source-element",
+      "kind": "source",
+      "case": "source_i64i32",
+      "find": "abi_in_i64i32(cells[i]);",
+      "replace": "abi_in_i64i32(cells[0]);",
+      "why": "配列の別の要素を渡す"
+    },
+    {
+      "name": "library-remainder",
+      "kind": "source",
+      "case": "library_ldiv",
+      "find": "{d1.quot} {d1.rem}",
+      "replace": "{d1.rem} {d1.quot}",
+      "why": "商と余りが入れ替わる"
+    }
+  ]
+}
