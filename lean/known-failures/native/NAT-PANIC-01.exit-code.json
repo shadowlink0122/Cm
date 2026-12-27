@@ -1,0 +1,15 @@
+{
+  "item": "NAT-PANIC-01",
+  "entries": [
+    { "case": "code_none", "opt": [0, 3], "issue": 372 },
+    { "case": "code_expect_none", "opt": [0, 3], "issue": 372 },
+    { "case": "code_err", "opt": [0, 3], "issue": 372 },
+    { "case": "code_expect_err", "opt": [0, 3], "issue": 372 },
+    { "case": "code_unwrap_err", "opt": [0, 3], "issue": 372 },
+    { "case": "code_panic", "opt": [0, 3], "issue": 372 },
+    { "case": "code_core", "opt": [0, 3], "issue": 372 },
+    { "case": "code_checked_div", "opt": [0, 3], "issue": 372 },
+    { "case": "code_checked_mod", "opt": [0, 3], "issue": 372 },
+    { "case": "code_checked_null", "opt": [0, 3], "issue": 372 }
+  ]
+}
