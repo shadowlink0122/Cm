@@ -1,0 +1,7 @@
+{
+  "item": "CM-FLOW-10",
+  "entries": [
+    { "case": "generic_slice_function", "opt": [0, 1, 2, 3], "issue": 1168 },
+    { "case": "generic_slice_method", "opt": [0, 1, 2, 3], "issue": 1168 }
+  ]
+}

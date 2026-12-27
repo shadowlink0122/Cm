@@ -39,14 +39,14 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   [ { name := "names", cases := sound (nameCases ++ variableCases ++ functionCases) },
     { name := "types", cases := sound (sameCases ++ partialCases ++ singleCases) },
     { name := "generics", cases := sound (genericCases ++ aliasCases ++ exampleCases) } ] ++
-  grouped "random" 12 (randomCases level seed) ++ [{ name := "rejects", cases := rejectCases }] ++
+  grouped "random" 12 (randomCases level seed) ++ [{ name := "rejects", cases := rejectCases }] ++ moduleCases.map (fun c => { name := c.name.replace "_" "-", cases := [c] }) ++
   ((structCases ++ memberCases ++ enumCases ++ slotCases ++ nameCases ++ variableCases ++ functionCases ++ sameCases ++ partialCases ++ singleCases ++ genericCases ++ aliasCases ++ exampleCases).filter broken).map
     fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
-def item : Item := { id := "CM-CALL-09", minCases := 399, exec := batches }
+def item : Item := { id := "CM-CALL-09", minCases := 401, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

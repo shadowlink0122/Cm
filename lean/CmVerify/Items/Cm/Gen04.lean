@@ -88,13 +88,13 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
     ("random", 10, Random.cases fitting seed count),
     ("accept", 5, acceptCases)]
 
-def broken : List ExecCase := brokenBodies ++ brokenMembers ++ brokenPointers ++ brokenSignatures
+def broken : List ExecCase := brokenBodies ++ brokenMembers ++ brokenPointers ++ brokenSignatures ++ sliceMethodCases
 
 /-- 実行の照合のまとまり（失敗する検査は、検査ごとに別のまとまりにする） -/
 def batches (level : Level) (seed : Nat) : List Batch :=
   (groups level seed).flatMap (fun (name, n, cs) => grouped name n cs) ++ broken.map (fun (c : ExecCase) => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }) ++ grouped "reject" 40 rejectCases
 
-def item : Item := { id := "CM-GEN-04", minCases := 840, exec := batches }
+def item : Item := { id := "CM-GEN-04", minCases := 845, exec := batches }
 
 /-- `quick` の全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

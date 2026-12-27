@@ -208,6 +208,14 @@
       "find": "a[-1]",
       "replace": "a[1]",
       "why": "固定長配列の範囲の外の定数の添字が、コンパイルエラーにならずに受理される"
+    },
+    {
+      "name": "part-unsigned-start-negative",
+      "kind": "source",
+      "case": "part_unsigned_slice_start",
+      "find": "xs[n:]",
+      "replace": "xs[-56:]",
+      "why": "部分スライスの開始の `utiny` の `200` が、負の数として扱われる"
     }
   ]
 }

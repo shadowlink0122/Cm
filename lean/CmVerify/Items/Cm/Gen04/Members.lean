@@ -8,6 +8,7 @@ import CmVerify.Items.Cm.Gen04.Bodies
 - `handed_`、`made_`: ジェネリック関数の本体のラムダを、別のジェネリック関数へ渡す形と、戻り値にする形
 - `row_`、`point_`、`wrap_`、`size_`: 型パラメータを使った型（`T*`、`Cell<T>`）を扱うラムダと、`__sizeof__(T)` を使うラムダ
 - `plain_`: 型パラメータを使わないラムダ
+- `slice_`: `T[]` の組み込みメソッド（ラムダと関数ポインタを受け取るものを含む）
 -/
 
 namespace CmVerify.Items.Cm.Gen04
@@ -45,5 +46,14 @@ def bodyCases (k : Kind) : List ExecCase :=
     bodyCase "wrap" ["struct Cell<U> { long n; U v; int z; }", fn "<T> T from_cell(Cell<T> c)" ["const T*(Cell<T>) f = (Cell<T> d) => d.v;", "return f(c);"]] k (["Cell<" ++ k.ty ++ "> c;", "c.v = w;"] ++ r "from_cell(c)") [k.shown 6],
     bodyCase "size" [fn "<T> ulong room(T x)" ["const ulong*() f = () => __sizeof__(T);", "return f();"]] k [say "{room(v)}"] [toString k.size],
     bodyCase "plain" [fn "<T> int count(T x, int n)" ["const int*(int) f = (int i) => i * n;", "return f(3);"]] k [say "{count(v, 1000007)}"] ["3000021"]]
+
+/-- ジェネリック関数の本体で、`T[]` の組み込みメソッドを使う検査（`T` が `int` の特殊化は、`int[]` に使ったときと同じ結果になる） -/
+def sliceMethodCases : List ExecCase :=
+  let mk (name decl : String) (body expect : List String) : ExecCase := written s!"slice_{name}" [decl] (["int[] a = [3, 1, 2];"] ++ body) expect
+  [mk "map" "<T, U> U[] convert(T[] xs, U*(T) f) { return xs.map(f); }" ["int[] b = convert(a, (int x) => x * 10);", say "{b.len()} {b[0]} {b[2]}"] ["3 30 20"],
+    mk "filter" "<T> T[] chosen(T[] xs, bool*(T) p) { return xs.filter(p); }" ["int[] b = chosen(a, (int x) => x > 1);", say "{b.len()} {b[0]} {b[1]}"] ["2 3 2"],
+    mk "includes" "<T: Eq> bool holds(T[] xs, T x) { return xs.includes(x); }" [say "{holds(a, 2)} {holds(a, 5)}"] ["true false"],
+    mk "sort" "<T: Ord> T[] ordered(T[] xs) { return xs.sort(); }" ["int[] b = ordered(a);", say "{b[0]} {b[1]} {b[2]}"] ["1 2 3"],
+    mk "first" "<T> T head(T[] xs) { return xs.first(); }" [say "{head(a)}"] ["3"]]
 
 end CmVerify.Items.Cm.Gen04

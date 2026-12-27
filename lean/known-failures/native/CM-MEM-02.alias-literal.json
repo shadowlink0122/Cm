@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "literal_alias_long", "opt": [0, 1, 2, 3], "issue": 1196 },
+    { "case": "literal_alias_float", "opt": [0, 1, 2, 3], "issue": 1196 },
+    { "case": "literal_alias_struct", "opt": [0, 1, 2, 3], "issue": 1196 }
+  ]
+}

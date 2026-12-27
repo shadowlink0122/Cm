@@ -323,7 +323,7 @@ def sharedBatches : List Batch :=
     { name := "via-global", cases := viaGlobalCases },
     { name := "member-all", cases := memberAllCases },
     { name := "control", cases := controlCases },
-    { name := "example", cases := exampleCases ++ [examplePartialCase] } ] ++
+    { name := "example", cases := exampleCases ++ [examplePartialCase, aliasLiteralSame] } ] ++
   split "fill-global" 2 (fillSpot .global) ++
   split "poke-local" 2 pokeLocal ++
   split "sub-typed-local" 3 subTypedLocal ++
@@ -333,7 +333,7 @@ def sharedBatches : List Batch :=
 /-- 検査ごとに別のまとまりにする検査（今の `cm` で失敗するもの） -/
 def soloCases : List ExecCase :=
   sizedParamBroken ++ sizedReturnNamed ++ sizedReturnExpr ++ sizedGlobalBroken ++ sizedGlobalExpr ++ sizedUserLocal ++
-  [exampleConstGlobalCase]
+  [exampleConstGlobalCase] ++ aliasLiteralBroken
 
 /-- まとまりのソースの量（宣言と本体の文字の数） -/
 def batchSize (b : Batch) : Nat :=
@@ -353,7 +353,7 @@ def quickCount : Nat := allCases.length
 
 def item : Item :=
   { id := "CM-MEM-02"
-    minCases := 2335
+    minCases := 2339
     proof := []
     exec := batches }
 
@@ -388,7 +388,7 @@ def aloneNames : List String :=
     !d.startsWith kw || ((d.toList.drop kw.length).head?.map Char.isUpper).getD false
 -- 今の `cm` で失敗する形の検査は、検査ごとに別のまとまりである
 #guard soloCases.all fun c => aloneNames.contains c.name
-#guard soloCases.length == 5 + 6 + 7 + 10 + 18 + 6 + 1
+#guard soloCases.length == 5 + 6 + 7 + 10 + 18 + 6 + 1 + 3
 -- 仮引数、戻り値の型、グローバル変数の大きさの書き方は、全ての書き方を検査している
 #guard spelledShapes.all fun sh =>
   allCases.any (·.name == s!"sized_param_int_{sh.tag}") && allCases.any (·.name == s!"sized_return_int_{sh.tag}") &&

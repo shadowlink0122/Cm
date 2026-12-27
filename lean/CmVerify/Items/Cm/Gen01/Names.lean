@@ -112,4 +112,11 @@ def exampleCases : List ExecCase := [
     ["Box<Box<int>> bi = wrap_twice(42);", "Box<Box<string>> bs = wrap_twice(\"deep\");", say "{bi.v.v} {bs.v.v}"] ["42 deep"],
   written "spec_max" ["<T: Ord> T bigger(T a, T b) { return a > b ? a : b; }"] ["int a = bigger(3, 9);", say "{a} {bigger(2.5, 1.5)}"] ["9 2.5"] ]
 
+/-! ## 取り込んだ関数 -/
+
+/-- 標準ライブラリのジェネリック関数を、型引数を書いて呼ぶ検査（取り込み方によらず、同じ関数を呼べることだけを確かめる。型引数が結果に届くことは、`only_` で確かめる） -/
+def importCases : List ExecCase :=
+  let mk (name path : String) : ExecCase := { name := s!"import_{name}_explicit", imports := [path], body := ["uint n = size_of<int>();", say "{n}"], expect := lines ["4"] }
+  [mk "named" "std::mem::size_of", mk "wildcard" "std::mem::*"]
+
 end CmVerify.Items.Cm.Gen01

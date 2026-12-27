@@ -7,6 +7,7 @@ import CmVerify.Items.Cm.Mem02.Places
 
 - `literal_`: 全ての要素を書いた（入れ子の）リテラルが、書いた位置に入る
 - `partial_`: 要素の数の少ないリテラルは、書いた要素が先頭から入り、残りの要素がゼロ値になる
+- `literal_alias_`: 固定長配列の型の別名で宣言した変数も、元の型で宣言した変数と同じ値になる
 
 期待値は、リテラルを値の並び（1次元から3次元の入れ子）で表して、`Spec.Grid.literal1`、`literal2`、`literal3` から求める。
 
@@ -157,5 +158,20 @@ def partialCase (spot : Spot) (cut : Cut) (e : Elem) (sh : Shape) : ExecCase :=
   == some [none, none, none, none, none, none]
 #guard (((Cut.outer 2).apply (fullLit .int (Shape.plain [2, 3, 5]))).grid (Shape.plain [2, 3, 5])).map (·.cells)
   == some ((List.range 12).map (fun p => some (p + 1)) ++ List.replicate 18 none)
+
+/-! ## 型の別名 -/
+
+/-- 固定長配列の型の別名で宣言した変数を、配列リテラルで初期化する検査 -/
+def aliasLiteral (name : String) (decls : List String) (ty literal shown expect : String) : ExecCase :=
+  { name := s!"literal_alias_{name}", decls, body := [s!"{ty} a = {literal};", s!"println(\"{shown}\");"], expect := [.exact expect] }
+
+/-- リテラルの要素の型と、別名の要素の型が同じ形 -/
+def aliasLiteralSame : ExecCase := aliasLiteral "int" ["typedef Ints = int[3];"] "Ints" "[1, -2, 3]" "{a[0]} {a[1]} {a[2]}" "1 -2 3"
+
+/-- リテラルの要素を、別名の要素の型へ合わせる形 -/
+def aliasLiteralBroken : List ExecCase := [
+  aliasLiteral "long" ["typedef Longs = long[3];"] "Longs" "[1, -2, 3]" "{a[0]} {a[1]} {a[2]}" "1 -2 3",
+  aliasLiteral "float" ["typedef Floats = float[2];"] "Floats" "[1.5, 2.5]" "{a[0]} {a[1]}" "1.5 2.5",
+  aliasLiteral "struct" ["struct Spot { int x; int y; }", "typedef Spots = Spot[2];"] "Spots" "[{ x: 1, y: 2 }, { x: 3, y: 4 }]" "{a[0].x} {a[1].y}" "1 4" ]
 
 end CmVerify.Items.Cm.Mem02

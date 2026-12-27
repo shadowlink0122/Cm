@@ -1,4 +1,4 @@
-import CmVerify.Items.Cm.Call03.Extras
+import CmVerify.Items.Cm.Call03.Aliases
 
 /-!
 # CM-CALL-03: インスタンスメソッドと静的メソッド（プリミティブ型への実装を含む）
@@ -11,6 +11,7 @@ import CmVerify.Items.Cm.Call03.Extras
 - 型ごと、引数の並びごと、レシーバの大きさごとの検査は、`Call03/Members.lean` にある
 - プリミティブ型への実装の検査は、`Call03/Primitives.lean` と `Call03/Direct.lean` にある
 - レシーバの形、enum、ネストした型、ジェネリック構造体、デフォルト引数、文書の例、コンパイルエラーの検査は、`Call03/Extras.lean` にある
+- `typedef` の別名を通した検査は、`Call03/Aliases.lean` にある
 -/
 
 namespace CmVerify.Items.Cm.Call03
@@ -32,13 +33,13 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   [{ name := "shape", cases := receivers.map receiverCase }] ++ chunk "primitive" 36 primitiveCases ++ [{ name := "primitive-mix", cases := primMixCases ++ placeCases ++ [printInt "int" [-70001, 7], primRow indexOther] },
     { name := "form", cases := formCases }, { name := "call", cases := callRows.map Row.case },
     { name := "type", cases := typeRows.map Row.case ++ boxKinds.map boxCase }, { name := "default", cases := defaultCases ++ staticDefaultCases true },
-    { name := "example", cases := exampleRows.map Row.case }, { name := "reject", cases := rejects.map rejectCase }] ++
-  misreadBatches.map (fun (name, cases) => { name := name, cases := cases }) ++ brokenCases.map fun c => { name := c.name.replace "_" "-", cases := [c] }
+    { name := "example", cases := exampleRows.map Row.case }, { name := "reject", cases := rejects.map rejectCase }, { name := "alias", cases := aliasRows.map Row.case }] ++
+  misreadBatches.map (fun (name, cases) => { name := name, cases := cases }) ++ (brokenCases ++ aliasOddRows.map Row.case).map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-03", minCases := 377, exec := batches }
+def item : Item := { id := "CM-CALL-03", minCases := 392, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")

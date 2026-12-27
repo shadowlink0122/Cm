@@ -22,7 +22,7 @@ import CmVerify.Str
 - 値の取り出し方と、宣言の初期化子の検査は、`Call06/Forms.lean` にある
 - 呼び出しの組み合わせ、インターフェース値の変数を指すポインタ、実引数の変換の検査は、`Call06/Nested.lean` にある
 - 擬似乱数で作る操作の並びは、`Call06/Random.lean` にある
-- コンパイルエラーになる書き方と、文書の例の検査は、`Call06/Rejects.lean` にある
+- コンパイルエラーになる書き方、文書の例、宣言の並びの検査は、`Call06/Rejects.lean` にある
 -/
 
 namespace CmVerify.Items.Cm.Call06
@@ -35,7 +35,7 @@ def alone : List String := [
   "arg_badge", "arg_badge_ref", "arg_byte", "arg_single", "arg_pair", "arg_floats", "arg_holder", "arg_three_ints", "arg_either", "ret_triple", "ret_mix", "field_triple", "field_mix", "field_large",
   "named_generic", "enum_value", "enum_pointer", "enum_param", "payload_option_pointer", "init_global_pointer", "init_static_pointer", "param_array",
   "ref_use_field", "ref_use_element", "ref_use_slice", "ref_follow_field", "ref_follow_element", "ref_follow_slice", "ref_store_local", "ref_store_field", "ref_store_element", "ref_store_slice", "ref_store_global",
-  "ref_param", "ref_swap", "ref_vector", "convert_int_long", "convert_int_double", "convert_float_double", "convert_array_slice", "convert_struct_iface", "generic_iface_int", "generic_iface_long"]
+  "ref_param", "ref_swap", "ref_vector", "order_impl_first", "convert_int_long", "convert_int_double", "convert_float_double", "convert_array_slice", "convert_struct_iface", "generic_iface_int", "generic_iface_long"]
 
 /-- 検査を、まとまりに分ける -/
 def split (name : String) (n : Nat) (cs : List ExecCase) : List Batch :=
@@ -50,14 +50,14 @@ def formCases : List ExecCase := forCases ++ payloadCases ++ [unionCase] ++ choi
 def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) := [
   ("place", 12, valueCases ++ pointerCases), ("slots", 24, slotCases), ("arg", 12, argCases), ("ret", 12, retCases), ("field", 12, fieldCases), ("arity", 10, arityCases),
   ("type", 12, layoutCases ++ namedCases ++ ringCases), ("form", 14, formCases), ("nested", 14, nestedCases ++ chainCases ++ treeCases ++ [mutualCase] ++ nameCases), ("ref", 14, refCases), ("convert", 14, convertCases), ("generic", 14, genericIfaceCases),
-  ("example", 14, exampleCases ++ [callAccept]), ("conform", 1, conformCases), ("reject", 14, callRejects), ("random", 4, randomCases level seed)]
+  ("example", 14, exampleCases ++ [callAccept]), ("order", 1, orderCases), ("conform", 1, conformCases), ("reject", 14, callRejects), ("random", 4, randomCases level seed)]
 
 def batches (level : Level) (seed : Nat) : List Batch := (groups level seed).flatMap fun (name, n, cs) => split name n cs
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-06", minCases := 333, exec := batches }
+def item : Item := { id := "CM-CALL-06", minCases := 335, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")

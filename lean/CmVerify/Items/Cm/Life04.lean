@@ -30,11 +30,11 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   grouped "place" 24 (subjects.flatMap placedCases) ++ grouped "form" 24 (subjects.flatMap formCases) ++ grouped "copy" 24 (subjects.flatMap copyCases)
     ++ grouped "extra" 24 (subjects.flatMap subjectCases) ++ grouped "cells" 24 cellCases ++ grouped "context" 27 (contextCases ++ [genericControl])
     ++ grouped "pointer" 9 arrowCases ++ grouped "generic" 5 genericCases ++ grouped "whole" 3 wholeCases ++ grouped "primitive" 1 [primitiveCase]
-    ++ grouped "random" 3 (randomCases level seed)
+    ++ grouped "const" 3 constCases ++ grouped "random" 3 (randomCases level seed)
 
 def item : Item :=
   { id := "CM-LIFE-04"
-    minCases := 1363
+    minCases := 1366
     exec := batches }
 
 -- 最低の組み合わせの数は、`quick` の検査の数と同じである

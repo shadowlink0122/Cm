@@ -48,7 +48,7 @@ def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
 def item : Item :=
   { id := "CM-LIFE-08"
-    minCases := 229
+    minCases := 231
     exec := batches }
 
 -- 最低の組み合わせの数は、検査の数と同じである

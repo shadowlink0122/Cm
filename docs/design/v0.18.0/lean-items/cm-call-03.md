@@ -25,6 +25,7 @@
 | `docs/design/cm_grammar.md` | `impl` の対象の型、`private` と `static`、仮引数の既定の値 |
 | `docs/tutorials/ja/types/structs.md`、`docs/tutorials/ja/types/interfaces.md`、`docs/tutorials/ja/types/enums.md` | 構造体の `self` への書き込みは届き、値enumの `self` は値渡しである。診断の文面 |
 | `docs/tutorials/ja/types/generics.md` | ジェネリック構造体の静的メソッド |
+| `docs/tutorials/ja/types/typedef.md` | 構造体の別名は、元の構造体と同じように使える |
 | `docs/tutorials/ja/basics/functions.md` と `docs/tutorials/ja/basics/string-interpolation.md` | デフォルト引数と、`println` の実引数に書ける型 |
 | `docs/architecture/modules/visibility-and-dedup.md` と `docs/architecture/codegen/functions/method-calls.md` | メソッドの重複の拒否、`return self` と連鎖 |
 
@@ -39,10 +40,12 @@
   - 認めないと決めると、`prim_static_int` の期待が、コンパイルエラーに変わる（診断なしに `0` にする今の動作は、どちらの読み方にも合わない）
 - `self` を直接書いた実引数、添字、`println` の実引数は、同じ型の変数を書いたときと同じ値になる（10.20節の「値である」から読んだ）
 - ペイロード付きenumの `self` へ書き込んだ値が、レシーバへ届くかどうかは、値を定めない
+- `typedef` の別名に書いた `impl` は、元の型に書いた `impl` と同じ意味になる
+  - 別名への `impl` を認めないと決めると、`alias_impl_` の9件の期待が、コンパイルエラーに変わる
 
 ## 組み合わせ
 
-1つの最適化レベルで377件である。
+1つの最適化レベルで392件である。
 
 | 検査の名前 | 件数 | 変えるもの |
 |---|---|---|
@@ -52,6 +55,7 @@
 | `form_`、`call_` | 31 | 構造体のレシーバの形と、実装の選び方 |
 | `enum_`、`nested_`、`generic_`、`name_` | 27 | enum、ネストした型、ジェネリック構造体、小文字で始まる型の名前 |
 | `default_` | 9 | デフォルト引数 |
+| `alias_` | 15 | 別名で宣言した変数のメソッド、別名の名前で呼ぶ静的メソッド、別名に書いた `impl` |
 | `merged_` | 2 | 同じ形の2つの関数が、どちらも16バイトを超える構造体を返す形 |
 | `example_` | 8 | 文書の例 |
 | `reject_` | 13 | コンパイルエラーになる形 |
@@ -79,6 +83,7 @@
 |---|---|---|
 | #623 | 16 | `tiny` や `usize` などの `self` がアドレスになり、`uint` などの `self` が違う型の値になる |
 | #1237 | 11 | `int` や `long` でも、`self` を `println` の実引数や固定長配列の添字に直接書くと、値として扱われない |
+| #1349 | 10 | 別名に書いた `impl` が元の型の実装にならず、静的メソッドを別名の名前で呼べない |
 | #1235 | 7 | `self` をジェネリック関数へ渡すと、型引数がポインタになる |
 | #1045 | 3 | 名前の先頭が小文字の型とプリミティブ型の静的メソッドが、実行されない |
 | #431 | 2 | 静的メソッドとジェネリック構造体のメソッドで、`private` が効かない |
@@ -86,6 +91,7 @@
 | #1041 | 2 | バリアントの式をレシーバに書くと、リンクエラーになる |
 | #1236 | 2 | 同じ形の2つの関数が1つにまとめられ、大きい構造体の戻り値が壊れる（arm64のmacOSの `-O3` だけで失敗する） |
 | #773 | 1 | `Box<int[]>::new(xs)` が、構文エラーになる |
+| #812 | 1 | 別名を返す関数の結果で、メソッドを呼べない |
 | #1202 | 1 | プリミティブ型の `self` へ代入した後に読むと、異常終了する |
 | #1226 | 1 | ジェネリック構造体のメソッドの呼び出しで、デフォルト引数を省けない |
 

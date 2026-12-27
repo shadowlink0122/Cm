@@ -22,6 +22,7 @@ import CmVerify.Spec.Union.Test
   - ユニオンの値の複製（代入と実引数）が、元の値と独立であること
   - チュートリアルのコードの例
   - `as` を書かない格納が、型エラーになるはずの検査
+  - ユニオンの型を直接書いた変数の宣言
 
 まとまりは、場所の組ごとに分ける。
 今のコンパイラで変換が入らない場所と、コンパイルできない形は、検査ごとに別のまとまりにする（コンパイルの失敗や異常終了に、他の検査を巻き込まない）。
@@ -40,14 +41,15 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
     { name := "switch", cases := switchCases },
     { name := "copy", cases := copyCases },
     { name := "document", cases := documentCases },
-    { name := "reject", cases := rejectCases } ]
+    { name := "reject", cases := rejectCases } ] ++
+  inlineDeclCases.map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-CONV-10"
-    minCases := 1182
+    minCases := 1186
     exec := batches }
 
 /-- 全ての検査 -/

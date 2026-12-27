@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-12",
+  "entries": [
+    { "case": "generic_expr_int_0", "opt": [0, 1, 2, 3], "issue": 1351 },
+    { "case": "generic_expr_int_1", "opt": [0, 1, 2, 3], "issue": 1351 },
+    { "case": "generic_expr_int_2", "opt": [0, 1, 2, 3], "issue": 1351 },
+    { "case": "generic_expr_string_2", "opt": [0, 1, 2, 3], "issue": 1351 },
+    { "case": "generic_expr_int_auto", "opt": [0, 1, 2, 3], "issue": 1351 },
+    { "case": "generic_expr_pair", "opt": [0, 1, 2, 3], "issue": 1351 }
+  ]
+}

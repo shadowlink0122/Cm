@@ -10,6 +10,7 @@ import CmVerify.Items.Cm.Flow10.Owners
 - `string_*`: 空の文字列として使えること
 - `drop_*`: デストラクタと、戻り値のゼロ値
 - `derived_*`: 戻り値の型が、型引数を含む型であるジェネリック関数（`T[]`、`T[2]`、`T*`）
+- `generic_slice_*`: 戻り値の型が `T` の関数とメソッドを、スライスで具体化した形
 - `higher_*`: スライスのメソッドへ渡したラムダ
 - `operator_*`: 演算子の実装
 - `large_*`: 大きい構造体と固定長配列、入れ子のスライス
@@ -77,6 +78,14 @@ def derivedCases : List ExecCase := [
     [dirty, "<T> T[2] twice(int x, T v) {\n    if (x > 0) {\n        return [v, v];\n    }\n}"],
   written "derived_pointer" ["int n = 5;", "dirty(5);", "int* a = same(-1, &n);", "int* b = same(1, &n);", "bool none = a == null;", "println(\"{none} {*b}\");"] ["true 5"]
     [dirty, "<T> T* same(int x, T* v) {\n    if (x > 0) {\n        return v;\n    }\n}"]]
+
+/-- 末尾へ到達した呼び出しの結果が、空の新しいスライスであることを確かめる（渡した値やフィールドのスライスがそのまま返ると、`push` の後の長さが変わる） -/
+def genericSliceCases : List ExecCase := [
+  written "generic_slice_function" ["int[] xs = [1, 2];", "println(\"{pick_any(1, xs).len()}\");", "dirty(5);", "int[] a = pick_any(-1, xs);", "println(\"{a.len()}\");", "a.push(3);", "println(\"{a.len()} {xs.len()}\");"] ["2", "0", "1 2"]
+    [dirty, fn "<T> T pick_any(int x, T v)" ["if (x > 0) {", "    return v;", "}"]],
+  written "generic_slice_method" ["Cell<string[]> c = {base: 0, item: [\"a\", \"b\"]};", "println(\"{c.take(1).len()}\");", "dirty(5);", "string[] a = c.take(-1);", "println(\"{a.len()}\");", "a.push(\"c\");",
+      "println(\"{a.len()} {c.item.len()}\");"] ["2", "0", "1 2"]
+    [dirty, "struct Cell<T> { int base; T item; }", "impl<T> Cell<T> {\n    T take(int x) {\n        if (x > self.base) {\n            return self.item;\n        }\n    }\n}"]]
 
 def higherCases : List ExecCase := [
   written "higher_map" ["int[] xs = [1, 2, 3, 4];", "int[] ys = xs.map((int v) => { if (v > 2) { return v * 10; } });", "println(\"{ys.len()} {ys[0]} {ys[1]} {ys[2]} {ys[3]}\");"] ["4 0 0 30 40"],

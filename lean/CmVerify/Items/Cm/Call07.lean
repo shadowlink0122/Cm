@@ -1,4 +1,4 @@
-import CmVerify.Items.Cm.Call07.Extras
+import CmVerify.Items.Cm.Call07.Texts
 
 /-!
 # CM-CALL-07: 演算子のオーバーロード
@@ -8,7 +8,7 @@ import CmVerify.Items.Cm.Call07.Extras
 意味論の定義は `CmVerify/Spec/Operator.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-call-07.md` にある。
 
 方法は、実行の照合だけである（確かめるのは、呼び出しへの変換と、構造体の受け渡しなので、証明の対象にしない）。
-検査の種類は、`Forms.lean`、`Places.lean`、`Extras.lean` の先頭に書いてある。
+検査の種類は、`Forms.lean`、`Places.lean`、`Extras.lean`、`Texts.lean` の先頭に書いてある。
 
 今の `cm` で誤る形の検査は、正しく動く検査と別のまとまりにする。
 コンパイルできない検査と、変数の領域の外へ書く検査は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
@@ -35,6 +35,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "kinds-reals", cases := kindCases realKinds 9 },
     { name := "kinds-mixed", cases := kindCases mixedKinds 7 },
     { name := "rights", cases := rightCases.filter (!isLostRight ·) ++ [rightIntegerCase, rightRealCase] ++ widenCases },
+    { name := "pairs", cases := pairCases },
     { name := "places-small", cases := placeCases small false 0 },
     { name := "places-large", cases := placeCases large true 5 },
     { name := "uses-small", cases := useCases small true 1 },
@@ -50,12 +51,12 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "random", cases := (randomCases level seed).zipIdx.filterMap fun (c, n) => if n % 4 < 2 then some c else none },
     { name := "random-interface", cases := (randomCases level seed).zipIdx.filterMap fun (c, n) => if n % 4 < 2 then none else some c },
     { name := "rejects", cases := rejectCases } ] ++
-  alone (rightCases.filter isLostRight ++ rightSmallCases ++ [rightArgumentCase] ++ globalBodyCases.filter isGlobalElement ++ selfArithCases ++ selfAssignCases ++ selfValueCases ++ resultCases ++ acceptedCases)
+  alone (rightCases.filter isLostRight ++ rightSmallCases ++ [rightArgumentCase] ++ globalBodyCases.filter isGlobalElement ++ selfArithCases ++ selfAssignCases ++ selfValueCases ++ resultCases ++ acceptedCases ++ genericSpecialCases ++ textCases ++ [textRejectCase])
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
-def item : Item := { id := "CM-CALL-07", minCases := 410, exec := batches }
+def item : Item := { id := "CM-CALL-07", minCases := 438, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

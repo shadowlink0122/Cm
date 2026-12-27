@@ -35,7 +35,7 @@ def breaking : List String :=
     ++ each "field" narrow "_alias1" ++ each "method" (narrow ++ ["string", "tone", "either"]) "_alias1" ++ each "method" ["long", "string"] "_alias2" ++ each "same" (narrow ++ ["either"])
     ++ each "inside" ["scalar", "text", "field", "slice", "back_argument", "spot_field", "static"] ++ each "param_like" ["alias", "enum", "payload", "generic"]
     ++ each "nested" ["long", "string", "l3"] ++ each "own" ["double", "string", "long", "plain"] ++ each "element" ["whole", "field", "row"]
-    ++ ["text_println_double", "text_joined_double", "label_letters", "convert_push_double", "convert_row_double", "convert_pointer_long", "items_pointer_len", "items_pointer_push", "items_rows", "match_field"]
+    ++ ["text_println_double", "text_joined_double", "label_letters", "convert_push_double", "convert_row_double", "convert_pointer_long", "items_pointer_len", "items_pointer_push", "items_rows", "match_field", "special_static"]
 
 def alone (c : ExecCase) : Bool := breaking.contains c.name
 
@@ -56,7 +56,7 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
 def batches (level : Level) (seed : Nat) : List Batch :=
   (groups level seed).flatMap fun (name, n, cs) => grouped name n (cs.filter (!alone ·)) ++ (cs.filter alone).map fun c => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }
 
-def item : Item := { id := "CM-GEN-02", minCases := 1683, exec := batches }
+def item : Item := { id := "CM-GEN-02", minCases := 1685, exec := batches }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0

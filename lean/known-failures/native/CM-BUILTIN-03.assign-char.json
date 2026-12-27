@@ -1,0 +1,12 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    { "case": "reject_assign_variable", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_compound", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_parameter", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_global", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_field", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_array", "opt": [0, 1, 2, 3], "issue": 1126 },
+    { "case": "reject_assign_slice", "opt": [0, 1, 2, 3], "issue": 1126 }
+  ]
+}

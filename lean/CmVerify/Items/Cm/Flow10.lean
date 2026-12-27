@@ -13,7 +13,7 @@ import CmVerify.Items.Cm.Flow10.Special
 | `example_*` | 文書の例 | `Special.lean` |
 | `function_*`、`empty_*`、`loop_*`、`method_*`、`interface_*`、`generic_*`、`lambda_*`、`receive_*` | 戻り値の型と、関数の種類、戻り値の受け取り方の組み合わせ | `Owners.lean` |
 | `path_*`、`after_*`、`use_*` | 末尾へ到達する経路の形と、戻り値を使う場所（`int` だけで書けるもの） | `Paths.lean` |
-| `main_*`、`string_*`、`drop_*`、`derived_*`、`higher_*`、`operator_*`、`large_*`、`other_*`、`function_pointer_*` | 表に入らないもの | `Special.lean` |
+| `main_*`、`string_*`、`drop_*`、`derived_*`、`generic_slice_*`、`higher_*`、`operator_*`、`large_*`、`other_*`、`function_pointer_*` | 表に入らないもの | `Special.lean` |
 | `random_*` | 疑似乱数で作った関数から、最後の `return` を除いたもの | このファイル |
 -/
 
@@ -55,11 +55,11 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   [{ name := "examples", cases := exampleCases }] ++ ownerCases.flatMap (fun (name, cs) => grouped name 17 cs) ++
   scenes.flatMap (fun (name, n, ps) => grouped name n (ps.filterMap (·.toCase))) ++ specials.map (fun (name, cs) => { name, cases := cs }) ++
   -- 今の `cm` では異常終了する検査があるので、1つずつ別のプログラムにする
-  grouped "function-pointer" 1 functionPointerCases ++ grouped "random" 20 ((randoms level seed).filterMap (·.toCase))
+  grouped "function-pointer" 1 functionPointerCases ++ grouped "generic-slice" 1 genericSliceCases ++ grouped "random" 20 ((randoms level seed).filterMap (·.toCase))
 
 def item : Item :=
   { id := "CM-FLOW-10"
-    minCases := 582
+    minCases := 584
     exec := batches }
 
 -- 手で書いたプログラムは、全て評価できる

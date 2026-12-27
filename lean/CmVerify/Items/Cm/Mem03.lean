@@ -62,7 +62,7 @@ def sharedBatches : List Batch :=
     { name := "reach", cases := reachCases },
     { name := "const", cases := constCases },
     { name := "compound", cases := compoundCases ++ loopCases ++ gridLongCases },
-    { name := "part-report", cases := (partCases.filter fun c => !isStructPart c) ++ reportCases } ] ++
+    { name := "part-report", cases := (partCases.filter fun c => !isStructPart c) ++ partUnsignedCases ++ reportCases } ] ++
   split "array-spot" 2 arraySpotCases ++
   split "slice-spot" 3 sliceSpotCases ++
   split "ptr-get" 2 ptrGetCases ++
@@ -102,7 +102,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
 
 def item : Item :=
   { id := "CM-MEM-03"
-    minCases := 3033
+    minCases := 3039
     proof := proofs
     exec := batches }
 

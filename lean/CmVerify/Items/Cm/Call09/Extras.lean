@@ -9,6 +9,7 @@ import CmVerify.Items.Cm.Call09.Base
 - `generic_` — 名前空間の中のジェネリック関数とジェネリック構造体、名前に `::` を含む型の型引数
 - `alias_` — 名前空間とネストした型の、`typedef` の別名
 - `example_` — 仕様書とチュートリアルの例
+- `module_` — 同じ名前の関数を持つ、標準ライブラリの2つのモジュールを取り込んで、修飾した名前で呼ぶ
 - `reject_` — コンパイルエラーになる書き方。`accept_` は、同じ宣言で受理される書き方（対照）
 -/
 
@@ -147,6 +148,13 @@ def exampleCases : List ExecCase := [
     body := ["STR_j04.str.mem = 42;", "println(STR_j04.str.mem);", "g1_j04.v = 1;", "Outer_j04 o;", "o.a.mem = 1;", "o.b.mem = 2;", say "{g1_j04.v} {g2_j04.v} {o.a.mem} {o.b.mem}"], expect := lines ["42", "1 0 1 2"] },
   -- 10.20節の例の、名前空間の定数（`K` は `hw::K` を指す）
   { name := "example_constant", decls := ["const ulong K_j05 = 9;", "namespace hw_j05 {\n    const ulong K_j05 = 5;\n    ulong read_k_j05() { ulong r = K_j05; return r; }\n}"], body := [say "{hw_j05::read_k_j05()} {hw_j05::K_j05} {K_j05}"], expect := lines ["5 5 9"] } ]
+
+/-! ## 標準ライブラリの2つのモジュール -/
+
+/-- 同じ名前の関数（`std::math` とは `abs`、`std::debug` とは `panic`）を持つ `std::core` を一緒に取り込んで、修飾した名前で呼ぶ検査 -/
+def moduleCases : List ExecCase := [
+  { name := "module_core_math", imports := ["std::core", "std::math"], body := [say "{core::clamp(12, 0, 9)} {math::gcd(6, 4)}"], expect := lines ["9 2"] },
+  { name := "module_core_debug", imports := ["std::core", "std::debug"], body := ["debug::assert(core::max(1, 2) == 2, \"max\");", say "{core::max(3, 4)}"], expect := lines ["4"] } ]
 
 /-! ## コンパイルエラー -/
 

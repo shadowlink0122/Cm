@@ -65,6 +65,11 @@ def oddCases : List ExecCase := IntTy.arith.map plainCase ++ [
   dropCase "field" "Crate" "Crate{n: 9, t: Token{id: 500}}" "s.t = Token{id: k};" ["struct Crate { int n; Token t; }"] ["s.n", "s.t.id"] [9, 500] 1,
   dropCase "element" "Token[2]" "[Token{id: 400}, Token{id: 500}]" "s[1] = Token{id: k};" [] ["s[0].id", "s[1].id"] [400, 500] 1,
   dropCase "self_field" "Crate" "Crate{n: 9, t: Token{id: 500}}" "s.put(k);" ["struct Crate { int n; Token t; }", "impl Crate { void put(long k) { self.t = Token{id: k}; } }"] ["s.n", "s.t.id"] [9, 500] 1,
+  -- 初期化子の中の `match` と、`Option` のメソッド（どちらも、初期化子は1回だけ評価される）
+  seqCase "effect_match" ["int g_picked = 0;", "int pick_next() { g_picked = g_picked + 1; return g_picked; }", "string effect_match(int k) { static string s = match (pick_next()) { 1 => \"first\", _ => \"other\" }; return \"{s} {g_picked}\"; }"]
+    (fun (k : Int) => s!"effect_match({k})") (Static.always () fun s _ => (s, "first 1")) [0, 0, 0],
+  seqCase "effect_option" ["int g_found = 0;", "Option<int> find_at(int k) { g_found = g_found + 1; return Option::Some(k + 40); }", "string effect_option(int k) { static int n = find_at(2).unwrap_or(-1); return \"{n} {g_found}\"; }"]
+    (fun (k : Int) => s!"effect_option({k})") (Static.always () fun s _ => (s, "42 1")) [0, 0, 0],
   -- 兄弟のブロックの、同じ名前の変数（別の変数である）
   multiCase "sibling_branches" ["int sibling_branches(int k, int d) { if (k == 0) { static int n = 10; n = n + d; return n; } else { static int n = 200; n = n + d; return n; } }"]
     [(fun d => hole s!"sibling_branches(0, {d})", acc 10), (fun d => hole s!"sibling_branches(1, {d})", acc 200)] [(0, 1), (0, 1), (1, 1), (1, 1), (0, 1)],

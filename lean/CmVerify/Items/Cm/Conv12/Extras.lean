@@ -9,6 +9,8 @@ import CmVerify.Items.Cm.Conv12.Rejects
   - 仮引数の型は、型パラメータへ型引数を当てはめた型として扱う（`Box<long>` の `self(T a0)` の仮引数は `long`）
   - `generic_param_bare` は、ジェネリック関数の中で、型パラメータそのものを型にした、初期化子の無い宣言（`T z;`）である
     - `docs/design/CANONICAL_SPEC.md` の10.6節が、「`T`が引数なしコンストラクタを持つ構造体であってもコンストラクタは呼ばれない」と定めている
+- `generic_expr_`: ジェネリック構造体のコンストラクタを、初期化子の形（`Box<int> b = Box<int>(6);`）と `auto` の形で呼ぶ
+  - `docs/tutorials/ja/basics/pointers.md` の `Point pt = Point(10, 20);` と同じ形を、ジェネリック構造体に使う
 - `reject_generic_`: ジェネリック構造体のコンストラクタの、型の合わない実引数と、個数の合わない実引数
   - `docs/design/CANONICAL_SPEC.md` の10.9節の「ジェネリック構造体のメソッド呼び出しでも、実引数の型を束縛済みの型引数と照合する」と同じ規則が、コンストラクタにも当たるとして確かめる
 - `static_`: `static` を付けた宣言の形と、初期化子の形
@@ -150,6 +152,19 @@ def genericCases : List ExecCase :=
       expect := [
         Line.exact (gzLine (bare gzCtors)) "Gz seed; の mark、v",
         Line.exact (gzLine (some (bareParam gzCtors))) "T が Gz のときの T z; の mark、v" ] } ]
+
+/-- ジェネリック構造体のコンストラクタを、宣言の形のほかで呼ぶ検査（ジェネリックでない構造体と、同じ意味にする） -/
+def genericExprCases : List ExecCase :=
+  let int : Ty := .int .int
+  let box (name : String) (form : Form) (t : Ty) (ty : String) (args : List String) (tys : List Ty) (item : String) (count : Int) : ExecCase :=
+    { name := s!"generic_expr_{name}", decls := genericDecls
+      body := [form.stmt s!"Box<{ty}>" "b" args, if args.isEmpty then "println(\"{b.count}\");" else "println(\"{b.item} {b.count}\");"]
+      expect := [Line.exact (boxLine t tys item count) (form.stmt s!"Box<{ty}>" "b" args)] }
+  [ box "int_0" .init int "int" [] [] "" 0, box "int_1" .init int "int" ["6"] [int] "6" 0, box "int_2" .init int "int" ["6", "7"] [int, int] "6" 7,
+    box "string_2" .init .string "string" ["\"x\"", "3"] [.string, int] "x" 3, box "int_auto" .auto int "int" ["6"] [int] "6" 0,
+    { name := "generic_expr_pair", decls := genericDecls
+      body := ["Pair<int, string> p = Pair<int, string>(3, \"x\");", "println(\"{p.first} [{p.second}]\");"]
+      expect := [Line.exact "3 [x]" "Pair<int, string>(3, \"x\") の first、second"] } ]
 
 /-- ジェネリック構造体のコンストラクタの、合わない実引数が、コンパイルエラーになることの検査 -/
 def genericRejectCases : List ExecCase := [

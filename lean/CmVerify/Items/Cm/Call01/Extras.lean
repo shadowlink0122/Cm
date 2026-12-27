@@ -4,7 +4,7 @@ import CmVerify.Items.Cm.Call01.Recursion
 # CM-CALL-01 の構造体の並び、呼び出しの形、デフォルト引数、文書の例、コンパイルエラー
 
 - 構造体をほかの引数と混ぜた並び（レジスタが足りなくなる前後、大きい構造体を返す関数）
-- 同じ変数を値とポインタの両方で渡す呼び出し、戻り値を使わない呼び出し、`void` の関数の早い `return`
+- 同じ変数を値とポインタの両方で渡す呼び出し、戻り値を使わない呼び出し、`void` の関数の早い `return`、大きい固定長配列の値渡し
 - デフォルト引数の、省略と明示
 - 同じ名前の関数の定義、外部関数と同じ名前の関数の定義、ほかの仮引数を参照するデフォルト引数、型の合わないデフォルト引数の、コンパイルエラー
 - `main` を、プログラムから呼ぶ形
@@ -76,6 +76,12 @@ def formCases : List ExecCase := [
   { name := "form_func_choice"
     decls := func.uses ++ [fn "int*(int) choose(int*(int) f, bool other)" ["if (other) { return plus_1; }", "return f;"]]
     body := ["int*(int) f = choose(plus_0, false);", say "{f(1000)}"], expect := lines ["1007"] } ]
+
+/-- 要素が65536個の固定長配列を、値で渡す検査（仮引数を書き換えても、渡した変数は変わらない） -/
+def largeArrayCase : ExecCase :=
+  { name := "form_large_array"
+    decls := [fn "int bump_last(int[65536] m)" ["m[65535] = m[65535] + 1;", "return m[65535];"]]
+    body := ["static int[65536] big;", "big[65535] = 7;", "int r = bump_last(big);", say "{r} {big[65535]} {big[0]}"], expect := lines ["8 7 0"] }
 
 /-! ## デフォルト引数 -/
 

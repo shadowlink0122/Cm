@@ -236,7 +236,15 @@ def twinCases : List ExecCase := [
   written "twin_order" ["struct Couple<A, B> { A a; B b; }", fn "impl<A, B> Couple<A, B>" ["Couple<B, A> flip() { Couple<B, A> c; c.a = self.b; c.b = self.a; return c; }", "A left() { return self.a; }"]]
     ["Couple<tiny, string> c;", "c.a = -5 as tiny;", "c.b = \"ab\";", "Couple<string, tiny> d = c.flip();", "Couple<tiny, string> e = d.flip();", "string x = d.left();", "tiny y = e.left();", say "{x} {y} {d.a} {d.b} {e.a} {e.b}"] ["ab -5 ab -5 -5 ab"] ]
 
+/-! ## 特殊化への実装 -/
+
+/-- 特殊化（`Goods<int>`）だけに実装したメソッドを呼ぶ検査 -/
+def specialCases : List ExecCase :=
+  let decls := ["struct Goods<T> { T key; int count; }", fn "impl Goods<int>" ["static int base() { return 1000; }", "int price(int unit) { return self.count * unit; }"]]
+  [ written "special_method" decls ["Goods<int> a = Goods<int>{key: 3, count: 10};", "int q = a.price(7);", say "{q}"] ["70"],
+    written "special_static" decls ["int p = Goods<int>::base();", say "{p}"] ["1000"] ]
+
 def extraCases : List ExecCase :=
-  labelCases ++ paramLikeCases ++ convertCases ++ itemsCases ++ elementCases ++ nestedCases ++ matchCases ++ textCases ++ shoutCases ++ sizeCases ++ dropCases ++ compareCases ++ ownCases ++ twinCases
+  labelCases ++ paramLikeCases ++ convertCases ++ itemsCases ++ elementCases ++ nestedCases ++ matchCases ++ textCases ++ shoutCases ++ sizeCases ++ dropCases ++ compareCases ++ ownCases ++ twinCases ++ specialCases
 
 end CmVerify.Items.Cm.Gen02

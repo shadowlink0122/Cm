@@ -103,7 +103,7 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
 def batches (level : Level) (seed : Nat) : List Batch :=
   (groups level seed).flatMap fun (name, n, cs) => grouped name n (cs.filter (!alone ·)) ++ (cs.filter alone).map fun c => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }
 
-def item : Item := { id := "CM-GEN-03", minCases := 1678, exec := batches }
+def item : Item := { id := "CM-GEN-03", minCases := 1695, exec := batches }
 
 /-- `quick` の全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

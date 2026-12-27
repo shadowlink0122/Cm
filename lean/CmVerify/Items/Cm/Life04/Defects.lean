@@ -79,4 +79,14 @@ def primitiveCase : ExecCase :=
   plainCase "assign_primitive" "プリミティブ型の `self` へ代入した後で読んだ `self` と、呼び出しの後の変数の値"
     ["interface Lift { int lift(int d); }", fn "impl int for Lift" ["int lift(int d) { self = self + d; return self; }"]] ["int k = 5;", "r = \"{k.lift(4)} {k}\";"] "9 5"
 
+/-! ## `const` のグローバル変数 -/
+
+/-- `const` のグローバル変数を書き換える文（コンパイルエラーになる） -/
+def constCases : List ExecCase :=
+  let mk (name line : String) : ExecCase :=
+    { name := s!"reject_const_{name}"
+      decls := ["struct Pin { int x; int y; }", fn "impl Pin" ["void move_by(int d) { self.x += d; self.y += d; }"], "const Pin ORIGIN = Pin { x: 1, y: 2 };", "const int[3] STEPS = [1, 2, 3];"]
+      body := [line, "println(\"{ORIGIN.x} {STEPS[1]}\");"], expect := [], ending := .reject ["error: ", " --> "] }
+  [mk "method" "ORIGIN.move_by(9);", mk "field" "ORIGIN.x = 10;", mk "element" "STEPS[1] = 20;"]
+
 end CmVerify.Items.Cm.Life04

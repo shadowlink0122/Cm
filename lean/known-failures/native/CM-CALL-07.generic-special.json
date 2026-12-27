@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "generic_special_add", "opt": [0, 1, 2, 3], "issue": 1115 },
+    { "case": "generic_special_and", "opt": [0, 1, 2, 3], "issue": 1115 }
+  ]
+}
