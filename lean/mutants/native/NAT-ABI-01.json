@@ -1,0 +1,109 @@
+{
+  "item": "NAT-ABI-01",
+  "mutants": [
+    {
+      "name": "field-moved",
+      "kind": "source",
+      "case": "first_i64x3",
+      "find": "{s.m1}",
+      "replace": "{s.m0}",
+      "why": "2つ目のフィールドの場所から、1つ目の値を読む"
+    },
+    {
+      "name": "middle-swapped",
+      "kind": "source",
+      "case": "middle_i64x2",
+      "find": "(5000000000, v, 2.5, w, 7)",
+      "replace": "(5000000000, w, 2.5, v, 7)",
+      "why": "間にほかの引数がある2つの構造体が、入れ替わる"
+    },
+    {
+      "name": "late-swapped",
+      "kind": "source",
+      "case": "late_i32x5",
+      "find": ", v, w, -9 as tiny)",
+      "replace": ", w, v, -9 as tiny)",
+      "why": "レジスタを使い切った後の2つの構造体が、入れ替わる"
+    },
+    {
+      "name": "change-visible",
+      "kind": "source",
+      "case": "change_i64x3",
+      "find": "change_i64x3(v);",
+      "replace": "change_i64x3(v); v.m0 = w.m0;",
+      "why": "受け取った側の書き換えが、渡した側に見える"
+    },
+    {
+      "name": "return-partial",
+      "kind": "source",
+      "case": "give_i64x3",
+      "find": "return r;",
+      "replace": "r.m2 = r.m0; return r;",
+      "why": "返した構造体の、最後のフィールドの値が違う"
+    },
+    {
+      "name": "store-lost",
+      "kind": "source",
+      "case": "store_i64x2",
+      "find": "v = pick_i64x2(v, w, 1);",
+      "replace": "pick_i64x2(v, w, 1);",
+      "why": "返された値が、変数へ書き戻されない"
+    },
+    {
+      "name": "tree-swapped",
+      "kind": "source",
+      "case": "tree_i64x3",
+      "find": "(l, t, n - 2)",
+      "replace": "(t, l, n - 2)",
+      "why": "返された値をそのまま渡すときに、引数の順が入れ替わる"
+    },
+    {
+      "name": "method-lost",
+      "kind": "source",
+      "case": "method_i64x2",
+      "find": "self.kept = s; self.count = n;",
+      "replace": "self.count = n;",
+      "why": "メソッドの引数の構造体が、フィールドへ入らない"
+    },
+    {
+      "name": "pointer-other",
+      "kind": "source",
+      "case": "pointer_give_i64x3",
+      "find": "ask_i64x3(held_i64x3, 1)",
+      "replace": "ask_i64x3(held_i64x3, 0)",
+      "why": "関数ポインタを通した呼び出しが、別の値を返す"
+    },
+    {
+      "name": "element-same",
+      "kind": "source",
+      "case": "element_i64x2",
+      "find": "cells[(i + 1) % 3]",
+      "replace": "cells[i]",
+      "why": "要素を渡すときに、別の要素の値になる"
+    },
+    {
+      "name": "cast-swapped",
+      "kind": "source",
+      "case": "cast_late_i64x2",
+      "find": "7.5, v, w)",
+      "replace": "7.5, w, v)",
+      "why": "浮動小数から整数への変換を含む関数が、2つの構造体を逆の位置から読む"
+    },
+    {
+      "name": "overlap-broken",
+      "kind": "source",
+      "case": "overlap_variable_long3",
+      "find": "return Ring_long3{m0: s.m1, m1: s.m2, m2: s.m0};",
+      "replace": "s.m0 = s.m1; s.m1 = s.m2; s.m2 = s.m0; return s;",
+      "why": "引数と戻り値の場所が重なって、先に書いたフィールドを読む"
+    },
+    {
+      "name": "interface-other",
+      "kind": "source",
+      "case": "interface_take_i64x3",
+      "find": "i.take(w, 4);",
+      "replace": "i.take(v, 4);",
+      "why": "インターフェースの値を通した呼び出しへ、別の構造体が渡る"
+    }
+  ]
+}

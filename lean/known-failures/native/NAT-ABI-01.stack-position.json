@@ -1,0 +1,8 @@
+{
+  "item": "NAT-ABI-01",
+  "entries": [
+    { "case": "cast_first_bytes16", "opt": [0], "issue": 1341, "platform": ["macos-arm64"] },
+    { "case": "cast_late_bytes16", "opt": [0], "issue": 1341, "platform": ["macos-arm64"] },
+    { "case": "cast_caller_bytes16", "opt": [0], "issue": 1341, "platform": ["macos-arm64"] }
+  ]
+}

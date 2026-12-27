@@ -1,0 +1,9 @@
+{
+  "item": "NAT-ABI-01",
+  "entries": [
+    { "case": "interface_take_i32x2", "opt": [0, 1, 2, 3], "issue": 743 },
+    { "case": "interface_take_i64x2", "opt": [0, 1, 2, 3], "issue": 743 },
+    { "case": "interface_give_i64x2i8", "opt": [0, 1, 2, 3], "issue": 743 },
+    { "case": "interface_give_i64x3", "opt": [0, 1, 2, 3], "issue": 743 }
+  ]
+}
