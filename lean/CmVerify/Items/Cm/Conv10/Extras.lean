@@ -481,4 +481,16 @@ def rejectCases : List ExecCase :=
 -- 型エラーを期待する組は、どれも、意味論の定義で型エラーになる組である
 #guard rejectPlaces.all fun (p, _) => p.pairs.all fun (sub, s) => refuses sub.ty s.val.ty
 
+/-! ## 直接書いたユニオンの宣言 -/
+
+/-- ユニオンの型を直接書いた変数の宣言（先頭の変種と、宣言の場所によらない） -/
+def inlineDeclCases : List ExecCase :=
+  let pair := "struct CvPair { long a; long b; }"
+  let mk (name : String) (decls body : List String) (test : String) : ExecCase :=
+    { name := s!"inline_{name}", decls, body := body ++ [s!"int cv_got = {test} ? 1 : 0;", "println(\"{cv_got}\");"], expect := [.exact "1"] }
+  [ mk "text_first" [pair] ["CvPair p = CvPair{a: 1, b: 2};", "string | CvPair | null b = p;"] "b is CvPair",
+    mk "struct_first" [pair] ["CvPair p = CvPair{a: 1, b: 2};", "CvPair | null b = p;"] "b is CvPair",
+    mk "null_first" [] ["int n = 5;", "null | int b = n;"] "b is int",
+    mk "global" ["int | null g_count = 5;"] [] "g_count is int" ]
+
 end CmVerify.Items.Cm.Conv10

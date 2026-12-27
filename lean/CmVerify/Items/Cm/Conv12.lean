@@ -19,7 +19,7 @@ import CmVerify.Items.Cm.Conv12.Shapes
 - 個数の合わない呼び出し（`reject_count_`）と、型の合わない呼び出し（`reject_type_`、`reject_generic_`）が、コンパイルエラーになること
 - コンパイルエラーの検査が照合する文字列が、型検査の診断の出力と一致すること（`reject_control_`。関数の実引数に書いた対照）
 
-今の `cm` でリンクできない検査（`position_` と `global_`）は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
+今の `cm` でコンパイルできない検査（`position_`、`global_`、`generic_expr_`）は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
 -/
 
 namespace CmVerify.Items.Cm.Conv12
@@ -64,15 +64,15 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
     { name := "rejects-type", cases := typeRejectCases ++ genericRejectCases },
     -- 照合する文字列が、型検査の診断の出力と一致することの対照
     { name := "rejects-control", cases := [controlReject] } ] ++
-  -- 宣言の初期化子の外の位置（検査ごとに別のプログラム）
-  positionCases.map fun c => { name := c.name.replace "_" "-", cases := [c] }
+  -- 宣言の初期化子の外の位置と、ジェネリック構造体の式の形（検査ごとに別のプログラム）
+  (positionCases ++ genericExprCases).map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-CONV-12"
-    minCases := 316
+    minCases := 322
     exec := batches }
 
 /-- 全ての検査 -/

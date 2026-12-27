@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "import_wildcard_explicit", "opt": [0, 1, 2, 3], "issue": 1264 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "module_core_math", "opt": [0, 1, 2, 3], "issue": 1315 },
+    { "case": "module_core_debug", "opt": [0, 1, 2, 3], "issue": 1315 }
+  ]
+}

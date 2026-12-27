@@ -25,7 +25,7 @@ def alone (c : ExecCase) : Bool :=
   let starts (ps : List String) := ps.any (c.name.startsWith ·)
   let ends (ss : List String) := ss.any (c.name.endsWith ·)
   starts ["given_"] && ends ["_ref", "_ints", "_longs", "_texts", "_pairs", "_func", "_ufloat", "_udouble"] || starts ["given_arr_", "param_like_", "special_pointer_", "target_"] ||
-    ["given_grid", "duo_box_box", "convert_ufloat", "convert_udouble", "from_generic_literal", "context_wide_ints", "context_reals", "context_ints_for_value", "bytes_compare"].contains c.name
+    ["given_grid", "duo_box_box", "convert_ufloat", "convert_udouble", "from_generic_literal", "context_wide_ints", "context_reals", "context_ints_for_value", "bytes_compare", "import_wildcard_explicit"].contains c.name
 
 /-- 検査の並びを、`n` 件ずつのまとまりにする -/
 def grouped (name : String) (n : Nat) (cs : List ExecCase) : List Batch :=
@@ -36,13 +36,13 @@ def groups (seed : Nat) : List (String × Nat × List ExecCase) := [
   ("scalar", 20, scalars.flatMap shapeCases), ("plain", 16, (plainKinds.drop scalars.length).flatMap shapeCases), ("arrays", 6, arrays.flatMap shapeCases),
   ("place", 21, placeCases), ("bind", 7, bindCases), ("convert", 7, convertCases), ("literal", 25, literalCases), ("context", 9, contextCases), ("target", 9, targetCases), ("only", 13, onlyCases),
   ("reject", 50, rejectCases), ("accept", 24, acceptCases), ("from", 24, fromCases), ("method", 4, methodCases), ("into", 16, intoCases), ("print", 9, printCases), ("bytes", 14, bytesCases), ("order", 5, orderCases),
-  ("name", 30, nameCases), ("rename", 7, renameCases), ("special", 7, specialCases), ("example", 6, exampleCases), ("random", 10, Random.cases seed 40) ]
+  ("name", 30, nameCases), ("rename", 7, renameCases), ("special", 7, specialCases), ("import", 1, importCases), ("example", 6, exampleCases), ("random", 10, Random.cases seed 40) ]
 
 /-- 実行の照合のまとまり -/
 def batches (_ : Level) (seed : Nat) : List Batch :=
   (groups seed).flatMap fun (name, n, cs) => grouped name n (cs.filter (!alone ·)) ++ (cs.filter alone).map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
-def item : Item := { id := "CM-GEN-01", minCases := 980, exec := batches }
+def item : Item := { id := "CM-GEN-01", minCases := 982, exec := batches }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0

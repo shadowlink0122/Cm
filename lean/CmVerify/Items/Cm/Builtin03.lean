@@ -1,6 +1,7 @@
 import CmVerify.Items.Cm.Builtin03.Odd
 import CmVerify.Items.Cm.Builtin03.Positions
 import CmVerify.Items.Cm.Builtin03.Random
+import CmVerify.Items.Cm.Builtin03.Rejects
 import CmVerify.Str
 
 /-!
@@ -14,7 +15,7 @@ import CmVerify.Str
 - 文字列の表とメソッドの組を、関数の仮引数で受け取る経路と、リテラルの経路で確かめる（`Script.lean`）
 - 位置と回数の整数の型（`Positions.lean`）
 - レシーバの式の形、戻り値の使い方、元の文字列に戻す計算、文書の例（`Forms.lean`）
-- 今の `cm` で誤る形（`Odd.lean`）と、疑似乱数の検査（`Random.lean`）
+- 今の `cm` で誤る形（`Odd.lean`）、コンパイルエラーになる形（`Rejects.lean`）、疑似乱数の検査（`Random.lean`）
 -/
 
 namespace CmVerify.Items.Cm.Builtin03
@@ -31,8 +32,8 @@ def randomBatches (level : Level) (seed : Nat) : List Batch :=
 
 /-- 検証項目（`minCases` は、`quick` の全ての検査の数） -/
 def item : Item :=
-  { id := "CM-BUILTIN-03", minCases := 534
-    exec := fun level seed => groupBatches ++ positionBatches ++ formBatches ++ [{ name := "wrong", cases := wrongCases }] ++ alone aliasCases ++ randomBatches level seed }
+  { id := "CM-BUILTIN-03", minCases := 541
+    exec := fun level seed => groupBatches ++ positionBatches ++ formBatches ++ [{ name := "wrong", cases := wrongCases }, { name := "reject", cases := rejectCases }] ++ alone aliasCases ++ randomBatches level seed }
 
 /-- 全ての検査（疑似乱数の検査は、`quick` の、種が `1` のもの） -/
 def allCases : List ExecCase := (item.exec .quick 1).flatMap (·.cases)

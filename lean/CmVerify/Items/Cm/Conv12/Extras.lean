@@ -4,6 +4,7 @@ import CmVerify.Items.Cm.Conv12.Rejects
 # CM-CONV-12 の、ジェネリック構造体、`static` の変数、グローバル変数、チュートリアルの例の検査
 
 - `generic_`: ジェネリック構造体のコンストラクタ（型引数を書いた宣言の形）
+- `generic_expr_`: ジェネリック構造体のコンストラクタを、初期化子の形と `auto` の形で呼ぶ
   - `docs/tutorials/ja/types/generics.md` の「ジェネリックコレクションのRAII」が、`Vector<int> v;` と `Vector<int> v();` の両方で、引数なしのコンストラクタが呼ばれると定めている
   - `docs/tutorials/ja/stdlib/mem.md` の `UniquePtr<int> u(42);` が、型パラメータの仮引数へ実引数を渡す形である
   - 仮引数の型は、型パラメータへ型引数を当てはめた型として扱う（`Box<long>` の `self(T a0)` の仮引数は `long`）
@@ -150,6 +151,19 @@ def genericCases : List ExecCase :=
       expect := [
         Line.exact (gzLine (bare gzCtors)) "Gz seed; の mark、v",
         Line.exact (gzLine (some (bareParam gzCtors))) "T が Gz のときの T z; の mark、v" ] } ]
+
+/-- ジェネリック構造体のコンストラクタを、宣言の形のほかで呼ぶ検査（ジェネリックでない構造体と、同じ意味にする） -/
+def genericExprCases : List ExecCase :=
+  let int : Ty := .int .int
+  let box (name : String) (form : Form) (t : Ty) (ty : String) (args : List String) (tys : List Ty) (item : String) (count : Int) : ExecCase :=
+    { name := s!"generic_expr_{name}", decls := genericDecls
+      body := [form.stmt s!"Box<{ty}>" "b" args, if args.isEmpty then "println(\"{b.count}\");" else "println(\"{b.item} {b.count}\");"]
+      expect := [Line.exact (boxLine t tys item count) (form.stmt s!"Box<{ty}>" "b" args)] }
+  [ box "int_0" .init int "int" [] [] "" 0, box "int_1" .init int "int" ["6"] [int] "6" 0, box "int_2" .init int "int" ["6", "7"] [int, int] "6" 7,
+    box "string_2" .init .string "string" ["\"x\"", "3"] [.string, int] "x" 3, box "int_auto" .auto int "int" ["6"] [int] "6" 0,
+    { name := "generic_expr_pair", decls := genericDecls
+      body := ["Pair<int, string> p = Pair<int, string>(3, \"x\");", "println(\"{p.first} [{p.second}]\");"]
+      expect := [Line.exact "3 [x]" "Pair<int, string>(3, \"x\") の first、second"] } ]
 
 /-- ジェネリック構造体のコンストラクタの、合わない実引数が、コンパイルエラーになることの検査 -/
 def genericRejectCases : List ExecCase := [

@@ -104,6 +104,14 @@
       "find": "s.b.me_short()",
       "replace": "s.a.me_short()",
       "why": "プリミティブ型のフィールドのレシーバが、隣のフィールドの値になる"
+    },
+    {
+      "name": "alias-self-copied",
+      "kind": "source",
+      "case": "alias_use_struct",
+      "find": "p.move_by(2);",
+      "replace": "Point t = p;\n    t.move_by(2);",
+      "why": "別名で宣言した変数のメソッドが、コピーした値の `self` を書き換える"
     }
   ]
 }

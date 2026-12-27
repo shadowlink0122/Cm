@@ -136,6 +136,14 @@
       "find": "bool r = f == g;",
       "replace": "bool r = f.bar(1) == g.bar(1);",
       "why": "インターフェース値の比較が、コンパイルエラーにならない"
+    },
+    {
+      "name": "late-table-empty",
+      "kind": "source",
+      "case": "order_function_first",
+      "find": "return a.years();",
+      "replace": "return 0;",
+      "why": "インターフェースより前に書いた関数の中の呼び出しが、実行されずに `0` になる"
     }
   ]
 }

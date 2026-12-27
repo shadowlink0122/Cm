@@ -7,7 +7,7 @@ import CmVerify.Items.Cm.Call07.Places
 - `derive_` — `<` が全順序でないときと、`==` と矛盾するときの、導かれる比較の値
 - `body_` — 演算子の本体に書ける文（`static` 変数、定数、関数の呼び出し、他の演算子、グローバル変数など）
 - `method_` — メソッドの中で、`self` を演算子の被演算子にする形と、演算の結果をローカル変数や仮引数へ入れ直す形
-- `generic_` — ジェネリック構造体の比較演算子と、境界のあるジェネリック関数
+- `generic_` — ジェネリック構造体の比較演算子と、境界のあるジェネリック関数（`generic_special_` は、特殊化に実装した算術とビットの演算子）
 - `result_` — 戻り値の型が、左の値の型と違う演算子
 - `example_` — チュートリアルの例
 - `reject_` — コンパイルエラーになる形
@@ -293,6 +293,14 @@ def genericStructCases : List ExecCase :=
       body := vs.zipIdx.map (fun (v, n) => s!"Gv<{t}> v{n} = Gv<{t}>\{x: {v.1.lit}, y: {v.2.lit}};") ++
         (List.range 3).flatMap fun a => (List.range 3).map fun b => s!"ranks_{t}(v{a}, v{b});"
       expect := vs.flatMap fun a => vs.map fun b => .exact (bools (cmps.map fun op => (Operator.compare pairDefs op a b).get!)) }
+
+/-- ジェネリック構造体の特殊化（`Gs<int>`）に実装した、算術とビットの演算子の検査 -/
+def genericSpecialCases : List ExecCase :=
+  let mk (name iface op : String) (x y : Int) : ExecCase :=
+    { name := s!"generic_special_{name}"
+      decls := ["struct Gs<T> { T x; T y; }", s!"impl Gs<int> for {iface} \{ operator Gs<int> {op}(Gs<int> o) \{ return Gs<int>\{x: self.x * 10 + o.x, y: self.y - o.y}; } }"]
+      body := ["Gs<int> a = Gs<int>{x: 1, y: 2};", "Gs<int> b = Gs<int>{x: 3, y: 40};", s!"Gs<int> c = a {op} b;", "println(\"{c.x} {c.y}\");"], expect := exacts [s!"{x} {y}"] }
+  [mk "add" "Add" "+" 13 (-38), mk "and" "BitAnd" "&" 13 (-38)]
 
 /-- 境界のあるジェネリック関数へ、演算子を定義した構造体を渡す検査 -/
 def genericFunctionCases : List ExecCase :=

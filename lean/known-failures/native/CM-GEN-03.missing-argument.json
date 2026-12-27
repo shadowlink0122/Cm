@@ -1,0 +1,21 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "reject_bare_enum", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_own_enum", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_field", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_enum_field", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_parameter", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_enum_parameter", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_result", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_enum_result", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_inner", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_enum_inner", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_elements", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_bare_enum_elements", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_many_enum", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_few_enum", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_many_enum_result", "opt": [0, 1, 2, 3], "issue": 1352 },
+    { "case": "reject_few_enum_inner", "opt": [0, 1, 2, 3], "issue": 1352 }
+  ]
+}

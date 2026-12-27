@@ -6,6 +6,7 @@ import CmVerify.Items.Cm.Call06.Base
 - `reject_` — 文書が、コンパイルエラーになると定めている書き方
 - `accept_` — `reject_` と同じ宣言で、受理される書き方（対照）
 - `example_` — 文書の例
+- `order_` — インターフェースの宣言を、使う場所より後に書く
 -/
 
 namespace CmVerify.Items.Cm.Call06
@@ -93,5 +94,15 @@ def exampleCases : List ExecCase := [
     decls := ["interface Counter { void inc(); int get(); }", "struct Tally { int n; }", block "impl Tally for Counter" [block "void inc()" ["self.n = self.n + 1;"], block "int get()" ["return self.n;"]]]
     body := ["Tally t = Tally{n: 3};", "Counter a = t;", "Counter b = t;", "if (a.get() == b.get()) { println(\"same count\"); }", "a.inc();", "if (a.get() != b.get()) { println(\"different count\"); }"]
     expect := lines ["same count", "different count"] } ]
+
+/-! ## 宣言の並び -/
+
+/-- 構造体、インターフェース、実装、インターフェースの仮引数を持つ関数の宣言を、`order` の並びで書く検査 -/
+def orderCase (name : String) (order : List Nat) : ExecCase :=
+  let parts := ["struct Dog { int age; }", "interface Aged { int years(); }", block "impl Dog for Aged" [block "int years()" ["return self.age * 7;"]], "int years_of(Aged a) { return a.years(); }"]
+  { name := "order_" ++ name, decls := order.map fun i => parts.getD i "", body := ["Dog d = Dog{age: 3};", "Aged a = d;", say "{d.years()} {a.years()} {years_of(d)}"], expect := lines ["21 21 21"] }
+
+/-- 文書は、宣言の並びを限っていないので、関数や構造体と同じく、後で宣言してもよい規則にする -/
+def orderCases : List ExecCase := [orderCase "function_first" [3, 1, 2, 0], orderCase "impl_first" [0, 2, 1, 3]]
 
 end CmVerify.Items.Cm.Call06

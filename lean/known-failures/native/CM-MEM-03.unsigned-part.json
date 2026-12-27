@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-03",
+  "entries": [
+    { "case": "part_unsigned_utiny_start", "opt": [0, 1, 2, 3], "issue": 1142 },
+    { "case": "part_unsigned_utiny_end", "opt": [0, 1, 2, 3], "issue": 1142 },
+    { "case": "part_unsigned_utiny_both", "opt": [0, 1, 2, 3], "issue": 1142 },
+    { "case": "part_unsigned_ushort_start", "opt": [0, 1, 2, 3], "issue": 1142 },
+    { "case": "part_unsigned_uint_end", "opt": [0, 1, 2, 3], "issue": 1142 }
+  ]
+}

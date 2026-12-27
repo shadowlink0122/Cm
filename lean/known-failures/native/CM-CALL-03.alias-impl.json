@@ -1,0 +1,15 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "alias_call_static", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_method", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_static", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_static_original", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_interface", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_constructor", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_destructor", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_operator", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_enum", "opt": [0, 1, 2, 3], "issue": 1349 },
+    { "case": "alias_impl_primitive", "opt": [0, 1, 2, 3], "issue": 1349 }
+  ]
+}

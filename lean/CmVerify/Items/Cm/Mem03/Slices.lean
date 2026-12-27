@@ -296,4 +296,18 @@ def sliceKindCases : List ExecCase :=
 def partCases : List ExecCase :=
   (elemIndexPairs Elem.all partTypes).flatMap fun (e, t) => [partSliceCase e t, partArrayCase e t]
 
+/-! ## 符号なしの大きい開始と終端 -/
+
+/-- 部分スライスの開始と終端に、最上位のビットが立つ符号なしの値を書く検査（負の数として扱うと、末尾から数えた別の要素になる。値が位置と同じになる配列を使う） -/
+def partUnsignedCases : List ExecCase :=
+  let mk (name : String) (setup : List String) (part : String) (len first : Nat) : ExecCase :=
+    { name := s!"part_unsigned_{name}", body := setup ++ [s!"long[] p = xs[{part}];", "println(\"{p.len()} {p[0]}\");"], expect := [.exact s!"{len} {first}"] }
+  let array (n : Nat) (place : String := "") := [s!"{place}long[{n}] xs;", s!"for (int i = 0; i < {n}; i++) \{ xs[i] = i as long; }"]
+  [ mk "utiny_start" (array 300 ++ ["utiny n = 200;"]) "n:" 100 200,
+    mk "utiny_end" (array 300 ++ ["utiny n = 250;"]) ":n" 250 0,
+    mk "utiny_both" (array 300 ++ ["utiny n = 200;", "utiny m = 250;"]) "n:m" 50 200,
+    mk "ushort_start" (array 70000 "static " ++ ["ushort n = 40000;"]) "n:" 30000 40000,
+    mk "uint_end" (array 300 ++ ["uint n = 3000000000;"]) ":n" 300 0,
+    mk "slice_start" (["long[] xs;", "for (int i = 0; i < 300; i++) { xs.push(i as long); }", "utiny n = 200;"]) "n:" 100 200 ]
+
 end CmVerify.Items.Cm.Mem03

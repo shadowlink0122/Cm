@@ -96,6 +96,22 @@
       "find": "struct RealOne { double d; }",
       "replace": "struct RealOne { float d; }",
       "why": "構造体の `double` のフィールドが、`float` の精度に落ちる"
+    },
+    {
+      "name": "text-compound-dropped",
+      "kind": "source",
+      "case": "pair_string",
+      "find": "    w3 /= k1;\n",
+      "replace": "",
+      "why": "右の値が文字列の複合代入が、演算子を呼ばない"
+    },
+    {
+      "name": "right-operand-neighbour",
+      "kind": "source",
+      "case": "pair_utiny",
+      "find": "v % k0",
+      "replace": "v % k1",
+      "why": "右の値が、隣の変数の値になる"
     }
   ]
 }

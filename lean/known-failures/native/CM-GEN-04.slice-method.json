@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "slice_map", "opt": [0, 1, 2, 3], "issue": 1113 },
+    { "case": "slice_filter", "opt": [0, 1, 2, 3], "issue": 1113 },
+    { "case": "slice_includes", "opt": [0, 1, 2, 3], "issue": 1113 },
+    { "case": "slice_sort", "opt": [0, 1, 2, 3], "issue": 1113 },
+    { "case": "slice_first", "opt": [0, 1, 2, 3], "issue": 1113 }
+  ]
+}

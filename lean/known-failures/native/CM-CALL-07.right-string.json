@@ -1,0 +1,15 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "text_literal", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_values", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_assign", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_assign_places", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_result_string", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_interface", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_chain", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_method", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "text_small_assign", "opt": [0, 1, 2, 3], "issue": 1348 },
+    { "case": "reject_undefined_add_text", "opt": [0, 1, 2, 3], "issue": 1127 }
+  ]
+}
