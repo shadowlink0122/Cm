@@ -164,7 +164,7 @@ def item : Item :=
 |---|---|
 | 起動 | `main` 向けのPR、`main` と `develop` へのpush、手動実行（`workflow_dispatch`） |
 | 変更の検出 | `changes` の `code` に、`lean/**` と検証項目の一覧の文書を含める |
-| 前のジョブ | `lean-build` は `lint`、`lean-verify` は `build`（他のテストと同じ `cm` を使う）と `lean-build` |
+| 前のジョブ | `lean-build` は `changes` だけ（`lint` と `build` を待たない）、`lean-verify` は `build`（他のテストと同じ `cm` を使う）と `lean-build` |
 | OS | `ubuntu-24.04`（x86_64）と `macos-15`（arm64） |
 | 最適化と量 | `-O0` と `-O3`（統合テストと同じ）、`LEVEL=quick` |
 | 同時に動かす数 | Linuxは4、macOSは3（証明は1件で1GB余りのメモリを使うので、ランナーのCPUの数に合わせた） |
