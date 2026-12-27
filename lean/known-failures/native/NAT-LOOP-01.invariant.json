@@ -1,0 +1,9 @@
+{
+  "item": "NAT-LOOP-01",
+  "entries": [
+    { "case": "ends_digits", "opt": [3], "issue": 1242 },
+    { "case": "ends_digits_long", "opt": [3], "issue": 1242 },
+    { "case": "ends_remainder", "opt": [3], "issue": 1242 },
+    { "case": "ends_skip", "opt": [1, 2, 3], "issue": 1242 }
+  ]
+}
