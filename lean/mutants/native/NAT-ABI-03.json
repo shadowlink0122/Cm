@@ -1,0 +1,125 @@
+{
+  "item": "NAT-ABI-03",
+  "mutants": [
+    {
+      "name": "tiny-zero-extended",
+      "kind": "source",
+      "case": "take_tiny",
+      "find": "extern \"C\" long take_tiny(tiny v);",
+      "replace": "extern \"C\" long take_tiny(utiny v);",
+      "why": "`tiny` をゼロ拡張して渡す"
+    },
+    {
+      "name": "short-zero-extended",
+      "kind": "source",
+      "case": "take_short",
+      "find": "extern \"C\" long take_short(short v);",
+      "replace": "extern \"C\" long take_short(ushort v);",
+      "why": "`short` をゼロ拡張して渡す"
+    },
+    {
+      "name": "utiny-sign-extended",
+      "kind": "source",
+      "case": "take_utiny",
+      "find": "extern \"C\" long take_utiny(utiny v);",
+      "replace": "extern \"C\" long take_utiny(tiny v);",
+      "why": "`utiny` を符号拡張して渡す"
+    },
+    {
+      "name": "ushort-sign-extended",
+      "kind": "source",
+      "case": "take_ushort",
+      "find": "extern \"C\" long take_ushort(ushort v);",
+      "replace": "extern \"C\" long take_ushort(short v);",
+      "why": "`ushort` を符号拡張して渡す"
+    },
+    {
+      "name": "char-sign-extended",
+      "kind": "source",
+      "case": "call_char",
+      "find": "return (v as long);",
+      "replace": "return ((v as tiny) as long);",
+      "why": "Cから受け取った `char` を、符号拡張して読む"
+    },
+    {
+      "name": "bool-other-bit",
+      "kind": "source",
+      "case": "take_bool",
+      "find": "& 1) != 0)",
+      "replace": "& 2) != 0)",
+      "why": "`bool` の値を、別のビットから作る"
+    },
+    {
+      "name": "use-zero-extended",
+      "kind": "source",
+      "case": "used_tiny",
+      "find": "long used_tiny(tiny v);",
+      "replace": "long used_tiny(utiny v);",
+      "why": "`use` のブロックの宣言の `tiny` をゼロ拡張して渡す"
+    },
+    {
+      "name": "result-zero-extended",
+      "kind": "source",
+      "case": "give_tiny",
+      "find": "extern \"C\" tiny give_tiny(long v);",
+      "replace": "extern \"C\" utiny give_tiny(long v);",
+      "why": "Cの関数が返した `tiny` を、ゼロ拡張して読む"
+    },
+    {
+      "name": "result-sign-extended",
+      "kind": "source",
+      "case": "give_ushort",
+      "find": "extern \"C\" ushort give_ushort(long v);",
+      "replace": "extern \"C\" short give_ushort(long v);",
+      "why": "Cの関数が返した `ushort` を、符号拡張して読む"
+    },
+    {
+      "name": "callback-zero-extended",
+      "kind": "source",
+      "case": "call_short",
+      "find": "return (v as long);",
+      "replace": "return ((v as ushort) as long);",
+      "why": "Cから受け取った `short` を、ゼロ拡張して読む"
+    },
+    {
+      "name": "callback-result",
+      "kind": "source",
+      "case": "ask_tiny",
+      "find": "return ((v) as tiny);",
+      "replace": "return ((v + 1) as tiny);",
+      "why": "Cへ返す値が違う"
+    },
+    {
+      "name": "row-last",
+      "kind": "source",
+      "case": "row_short",
+      "find": "base + 445661",
+      "replace": "base + 405158",
+      "why": "スタックで渡る位置の値を取り違える"
+    },
+    {
+      "name": "mixed-neighbour",
+      "kind": "source",
+      "case": "mixed_utiny",
+      "find": ", -7, ",
+      "replace": ", -8, ",
+      "why": "狭い整数の隣の `int` の値が違う"
+    },
+    {
+      "name": "place-order",
+      "kind": "source",
+      "case": "place_char",
+      "find": "cells[i]",
+      "replace": "cells[2 - i]",
+      "why": "配列の別の要素を渡す"
+    },
+    {
+      "name": "tutorial-zero-extended",
+      "kind": "source",
+      "case": "tutorial",
+      "find": "int c_sum(tiny a, short b",
+      "replace": "int c_sum(utiny a, short b",
+      "why": "チュートリアルの例の `tiny` を、ゼロ拡張して渡す"
+    }
+  ]
+}
