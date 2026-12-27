@@ -1,0 +1,7 @@
+{
+  "item": "NAT-RT-FMT-02",
+  "entries": [
+    { "case": "over_fixed", "opt": [0, 3], "issue": 1305 },
+    { "case": "over_sci", "opt": [0, 3], "issue": 1305 }
+  ]
+}
