@@ -62,6 +62,24 @@ def platform : String :=
   let os := if System.Platform.isOSX then "macos" else if System.Platform.isWindows then "windows" else "linux"
   s!"{os}-{arch}"
 
+/-- `CM_DUMP_TARGET=1` で出る行（`[CM_TARGET] triple=… cpu=… features=…`）の、CPUの名前 -/
+def cpuIn (output : String) : Option String :=
+  ((output.splitOn "\n").find? (·.startsWith "[CM_TARGET] ")).bind fun line =>
+    ((line.splitOn " cpu=")[1]?.map fun rest => (rest.splitOn " ").headD "").filter (!·.isEmpty)
+
+/--
+`cm` が、どのCPUに合わせてコードを作るか（LLVMでのCPUの名前）。
+
+指定が無ければ、`cm` は動かしている機械のCPUに合わせるので、同じOSでも、機械によって検査の結果が変わることがある。
+-/
+def targetCpu (cm : String) (dir : System.FilePath) (env : Array (String × Option String) := #[]) (track : Option Track := none) : IO (Option String) := do
+  IO.FS.createDirAll dir
+  let src := dir / "target.cm"
+  IO.FS.writeFile src "int main() {\n    return 0;\n}\n"
+  let args := #["compile", "-O0", "-o", (dir / "target").toString, src.toString]
+  let r ← runTracked track "対象のCPUの確認" cm args (timeoutMs := 120000) (env := cleanEnv ++ #[("CM_DUMP_TARGET", some "1")] ++ env)
+  return cpuIn (r.stderr ++ r.stdout)
+
 /-- 標準エラー出力の最初の数行（リンカの警告は除く） -/
 def firstLines (s : String) (n : Nat := 3) : String :=
   " / ".intercalate (((s.splitOn "\n").map Str.trim |>.filter fun l => !l.isEmpty && !l.startsWith "ld: warning").take n)

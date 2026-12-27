@@ -133,7 +133,8 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
   let whole := c.proof && c.exec && c.tool
   let known ← loadKnown (root / "known-failures" / "native")
   let mutants ← loadMutants (root / "mutants" / "native")
-  p.say s!"検査を作り、定義の誤りを調べる: {wanted.length} 項目、最適化 {c.opts}、同時に {c.jobs} 個"
+  let cpu := (← p.track "全体" "準備" fun t => targetCpu cm (c.work / "target") (track := some t)).getD "不明"
+  p.say s!"検査を作り、定義の誤りを調べる: {wanted.length} 項目、最適化 {c.opts}、同時に {c.jobs} 個、対象のCPU {cpu}"
   -- 時間のかかる計算は、動いているものとして記録する（`IO.lazyPure` は、計算を記録の間に行わせるため）
   let generated ← p.track "全体" "検査の生成" fun _ => IO.lazyPure fun _ => wanted.map fun it => (it, it.exec c.level c.seed)
   let batches ← match c.shard with
@@ -298,7 +299,7 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
   let part := match c.shard with
     | some shard => s!"\n- 組: {shard.label}（検証項目を {shard.count} 個の組に分け、{shard.index} 番目の組の {items.length} 項目だけを検証した）"
     | none => ""
-  let settings := s!"- `cm`: {Str.trim version.stdout}\n- 機械: {platform}\n- 量: {if c.level == .quick then "quick" else "full"}、種: {c.seed}、最適化: {", ".intercalate (c.opts.map (s!"-O{·}"))}\n- 方法: {"、".intercalate methods}{part}{scope}"
+  let settings := s!"- `cm`: {Str.trim version.stdout}\n- 機械: {platform}、対象のCPU: {cpu}\n- 量: {if c.level == .quick then "quick" else "full"}、種: {c.seed}、最適化: {", ".intercalate (c.opts.map (s!"-O{·}"))}\n- 方法: {"、".intercalate methods}{part}{scope}"
   let report := c.work / "report.md"
   -- CIのジョブのサマリーには大きさの上限があるので、件数にまとめた概要を別のファイルに書く
   let digest := c.work / "summary.md"

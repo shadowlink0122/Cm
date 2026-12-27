@@ -247,16 +247,6 @@ def perform (ctx : ToolCtx) (arch : String) (s : Setting) (opt : Nat) : IO Row :
     | .ok proof => { item := itemId, case := s.tag, opt, method := .tool, outcome := .pass, detail := proof }
     | .error why => { item := itemId, case := s.tag, opt, method := .tool, outcome := .fail, detail := why }
 
-/-- ビルドした機械のCPUの名前を、LLVMが知らないか（知らないときは、名前が `generic` になる） -/
-def isUnnamed (ctx : ToolCtx) : IO Bool := do
-  let top := ctx.work / "host"
-  IO.FS.createDirAll top
-  let dir ← IO.FS.realPath top
-  IO.FS.writeFile (dir / "mix.cm") source
-  let env := cleanEnv ++ #[("CM_TARGET_CPU", none), ("CM_TARGET_FEATURES", none), ("CM_DUMP_TARGET", some "1"), ("CM_MODULE_CODEGEN", none)]
-  let c ← run ctx.cm #["compile", "-O0", "-o", (dir / "mix").toString, (dir / "mix.cm").toString] (cwd := some dir) (timeoutMs := 120000) (env := env)
-  return ((targetLines (c.stderr ++ c.stdout)).filterMap targetOf).any (·.cpu == "generic")
-
 /-- 利用者向けの説明（`cm help` の出力と、チュートリアルの全てのページ） -/
 def guides (ctx : ToolCtx) : IO String := do
   let help ← run ctx.cm #["help"] (env := cleanEnv)
@@ -276,7 +266,9 @@ def check (ctx : ToolCtx) : IO (List Row) := do
   let texts := variables.flatMap fun name => ctx.opts.map fun opt =>
     let (outcome, detail) := match explained guide name with | .ok proof => (Outcome.pass, proof) | .error why => (Outcome.fail, why)
     { item := itemId, case := s!"explained_{name}", opt, method := .tool, outcome, detail }
-  let unnamed ← isUnnamed ctx
+  -- LLVMが名前を知らないCPUでは、名前が `generic` になる
+  let host ← targetCpu ctx.cm (ctx.work / "host") (env := #[("CM_TARGET_CPU", none), ("CM_TARGET_FEATURES", none)])
+  let unnamed := host == some "generic"
   let todo := (settingsFor arch).flatMap fun s => ctx.opts.map ({ s with unnamed }, ·)
   return (← parMap ctx.jobs todo fun (s, opt) => perform ctx arch s opt) ++ texts
 
