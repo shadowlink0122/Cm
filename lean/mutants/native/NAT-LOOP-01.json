@@ -1,0 +1,165 @@
+{
+  "item": "NAT-LOOP-01",
+  "mutants": [
+    {
+      "name": "loop-removed",
+      "kind": "source",
+      "case": "idle_main_return",
+      "find": "while (true) { }",
+      "replace": "",
+      "why": "本体が空のループが消えて、後の文へ進む"
+    },
+    {
+      "name": "loop-once",
+      "kind": "source",
+      "case": "idle_function",
+      "find": "while (true) { }",
+      "replace": "if (true) { }",
+      "why": "ループの本体を1回だけ実行して、関数から戻る"
+    },
+    {
+      "name": "condition-read",
+      "kind": "source",
+      "case": "idle_global",
+      "find": "bool running = true;",
+      "replace": "bool running = false;",
+      "why": "条件に使うグローバル変数の値が違う"
+    },
+    {
+      "name": "condition-wrapped",
+      "kind": "source",
+      "case": "idle_unsigned",
+      "find": "i >= (0 as uint)",
+      "replace": "(i as int) >= 0",
+      "why": "符号なしの値を、符号つきとして比べて、ループを抜ける"
+    },
+    {
+      "name": "counted",
+      "kind": "source",
+      "case": "idle_sleep",
+      "find": "while (true) {",
+      "replace": "for (int k = 0; k < 3; k++) {",
+      "why": "3回だけ回って、終わる"
+    },
+    {
+      "name": "other-value",
+      "kind": "source",
+      "case": "idle_never_equal",
+      "find": "a == 4",
+      "replace": "a == 5",
+      "why": "決して成り立たないはずの条件が成り立って、ループを抜ける"
+    },
+    {
+      "name": "wrong-branch",
+      "kind": "source",
+      "case": "idle_switch",
+      "find": "case(3)",
+      "replace": "case(4)",
+      "why": "止まらないループの無い側へ進む"
+    },
+    {
+      "name": "process-ends",
+      "kind": "source",
+      "case": "idle_count",
+      "find": "n++;",
+      "replace": "n++;\n        alarm(0 as uint);\n        if (n == 9) {\n            return;\n        }",
+      "why": "ループの途中で、関数から戻る"
+    },
+    {
+      "name": "turn-lost",
+      "kind": "source",
+      "case": "event_tick",
+      "find": "n == 3",
+      "replace": "n == 2",
+      "why": "最後の1回が実行されない"
+    },
+    {
+      "name": "exit-code",
+      "kind": "source",
+      "case": "event_code",
+      "find": "exit(i);",
+      "replace": "exit(0);",
+      "why": "終了コードが違う"
+    },
+    {
+      "name": "stale-count",
+      "kind": "source",
+      "case": "event_serve",
+      "find": "done++;",
+      "replace": "done += 2;",
+      "why": "繰り返しのたびに読む値が違う"
+    },
+    {
+      "name": "close-lost",
+      "kind": "source",
+      "case": "event_destructor",
+      "find": "println(\"close {self.id}\");",
+      "replace": "",
+      "why": "繰り返しの終わりのデストラクタが動かない"
+    },
+    {
+      "name": "defer-early",
+      "kind": "source",
+      "case": "event_defer",
+      "find": "defer {",
+      "replace": "{",
+      "why": "`defer` の本体が、すぐに実行される"
+    },
+    {
+      "name": "goes-on",
+      "kind": "source",
+      "case": "event_divide",
+      "find": "6 / n",
+      "replace": "n == 0 ? 0 : 6 / n",
+      "why": "ゼロ除算で止まらずに、次の回へ進む"
+    },
+    {
+      "name": "other-signal",
+      "kind": "source",
+      "case": "event_signal",
+      "find": "kill(getpid(), 15);\n    while (true) { }",
+      "replace": "kill(getpid(), 9);",
+      "why": "別のシグナルで終わる"
+    },
+    {
+      "name": "one-more",
+      "kind": "source",
+      "case": "ends_break",
+      "find": "count >= 5",
+      "replace": "count > 5",
+      "why": "`break` で抜けるのが、1回遅れる"
+    },
+    {
+      "name": "count-lost",
+      "kind": "source",
+      "case": "ends_shift",
+      "find": "n = n >> by;",
+      "replace": "n = n >> 1;",
+      "why": "進め方が違い、繰り返した回数が変わる"
+    },
+    {
+      "name": "wrap-early",
+      "kind": "source",
+      "case": "ends_wrap_tiny",
+      "find": "wrap_tiny(1 as tiny)",
+      "replace": "wrap_tiny(2 as tiny)",
+      "why": "値が折り返すまでの回数が違う"
+    },
+    {
+      "name": "node-lost",
+      "kind": "source",
+      "case": "ends_list",
+      "find": "next: &b",
+      "replace": "next: &c",
+      "why": "リストの1つの要素を読まない"
+    },
+    {
+      "name": "output-lost",
+      "kind": "source",
+      "case": "ends_after_return",
+      "find": "println(\"end\");",
+      "replace": "",
+      "why": "止まらないループより前の出力が無い"
+    }
+  ]
+}
