@@ -1,0 +1,405 @@
+{
+  "item": "NAT-RT-FMT-01",
+  "mutants": [
+    {
+      "name": "byte-sign-lost",
+      "kind": "source",
+      "case": "every_tiny_decimal",
+      "find": "\"{v} \"",
+      "replace": "\"{v as utiny} \"",
+      "why": "`tiny` の負の値が、符号なしの値で表示される"
+    },
+    {
+      "name": "byte-narrow-hex",
+      "kind": "source",
+      "case": "every_tiny_hex",
+      "find": "\"{v:x} \"",
+      "replace": "\"{v as utiny:x} \"",
+      "why": "負の値の16進が、8ビットの幅で表示される"
+    },
+    {
+      "name": "byte-upper",
+      "kind": "source",
+      "case": "every_utiny_upper",
+      "find": "{v:X}",
+      "replace": "{v:x}",
+      "why": "大文字の16進が、小文字になる"
+    },
+    {
+      "name": "byte-octal",
+      "kind": "source",
+      "case": "every_utiny_octal",
+      "find": "{v:o}",
+      "replace": "{v:x}",
+      "why": "8進が、16進になる"
+    },
+    {
+      "name": "byte-zero-sign",
+      "kind": "source",
+      "case": "every_tiny_zero",
+      "find": "{v:07}",
+      "replace": "{v:7}",
+      "why": "ゼロ埋めが、空白になる"
+    },
+    {
+      "name": "byte-last",
+      "kind": "source",
+      "case": "every_utiny_decimal",
+      "find": "\"{v} \"",
+      "replace": "\"{v == 255 ? 254 : v as int} \"",
+      "why": "最大の値だけが、1つ小さくなる"
+    },
+    {
+      "name": "short-one-value",
+      "kind": "source",
+      "case": "every_short_decimal",
+      "find": "string s = \"{v}\";",
+      "replace": "string s = v == -12345 ? \"-12346\" : \"{v}\";",
+      "why": "65536個のうちの1つの値だけが誤る"
+    },
+    {
+      "name": "short-one-digit",
+      "kind": "source",
+      "case": "every_ushort_hex",
+      "find": "string s = \"{v:x}\";",
+      "replace": "string s = v == 40959 ? \"9ffe\" : \"{v:x}\";",
+      "why": "65536個のうちの1つの値の、最後の桁だけが誤る"
+    },
+    {
+      "name": "short-sign-extend",
+      "kind": "source",
+      "case": "every_ushort_binary",
+      "find": "{v:b}",
+      "replace": "{v as short:b}",
+      "why": "符号なしの値が、符号つきに広げられる"
+    },
+    {
+      "name": "short-zero-minus",
+      "kind": "source",
+      "case": "every_short_zero",
+      "find": "string s = \"{v:07}\";",
+      "replace": "string s = v == -1 ? \"00000-1\" : \"{v:07}\";",
+      "why": "ゼロ埋めの符号が、先頭に来ない"
+    },
+    {
+      "name": "int-as-long",
+      "kind": "source",
+      "case": "sweep_int_hex",
+      "find": "{v:x}",
+      "replace": "{v as long:x}",
+      "why": "`int` の負の値の16進が、64ビットの幅で表示される"
+    },
+    {
+      "name": "uint-as-int",
+      "kind": "source",
+      "case": "sweep_uint_decimal",
+      "find": "{v}",
+      "replace": "{v as int}",
+      "why": "`uint` の大きい値が、負の値で表示される"
+    },
+    {
+      "name": "long-low-bits",
+      "kind": "source",
+      "case": "sweep_long_decimal",
+      "find": "{v}",
+      "replace": "{v as int}",
+      "why": "`long` の下位の32ビットだけが表示される"
+    },
+    {
+      "name": "ulong-as-long",
+      "kind": "source",
+      "case": "sweep_ulong_decimal",
+      "find": "{v}",
+      "replace": "{v as long}",
+      "why": "`ulong` の大きい値が、負の値で表示される"
+    },
+    {
+      "name": "ulong-one-value",
+      "kind": "source",
+      "case": "sweep_ulong_octal",
+      "find": "string s = \"{v:o}\";",
+      "replace": "string s = i == 9 ? \"7\" : \"{v:o}\";",
+      "why": "16384個のうちの1つの値だけが誤る"
+    },
+    {
+      "name": "isize-high-bits",
+      "kind": "source",
+      "case": "sweep_isize_binary",
+      "find": "{v:b}",
+      "replace": "{(v as ulong) & (9223372036854775807 as ulong):b}",
+      "why": "最上位のビットが失われる"
+    },
+    {
+      "name": "usize-upper",
+      "kind": "source",
+      "case": "sweep_usize_upper",
+      "find": "{v:X}",
+      "replace": "{v:x}",
+      "why": "`usize` の大文字の16進が、小文字になる"
+    },
+    {
+      "name": "long-center",
+      "kind": "source",
+      "case": "sweep_long_center",
+      "find": "{v:*^9x}",
+      "replace": "{v:*>9x}",
+      "why": "中央に寄せる指定が、右に寄せる指定になる"
+    },
+    {
+      "name": "edge-digit-ten",
+      "kind": "source",
+      "case": "edge_long",
+      "find": "{v} {v:x}",
+      "replace": "{v} {v + 1:x}",
+      "why": "16進が、1つ大きい値になる"
+    },
+    {
+      "name": "edge-min",
+      "kind": "source",
+      "case": "edge_int",
+      "find": "{v:o}",
+      "replace": "{0 - v:o}",
+      "why": "8進が、符号を変えた値になる"
+    },
+    {
+      "name": "edge-top-bit",
+      "kind": "source",
+      "case": "edge_ulong",
+      "find": "{v:b}",
+      "replace": "{v >> 1:b}",
+      "why": "2進の最後の桁が失われる"
+    },
+    {
+      "name": "edge-separator",
+      "kind": "source",
+      "case": "edge_tiny",
+      "find": "{v:X} {v:o}",
+      "replace": "{v:o} {v:X}",
+      "why": "2つの表記が入れ替わる"
+    },
+    {
+      "name": "width-left",
+      "kind": "source",
+      "case": "width_int_decimal_default",
+      "find": "{v:20}",
+      "replace": "{v:<20}",
+      "why": "幅だけの指定が、左に寄せる指定になる"
+    },
+    {
+      "name": "width-short",
+      "kind": "source",
+      "case": "width_long_decimal_right",
+      "find": "{v:>25}",
+      "replace": "{v:>24}",
+      "why": "幅が1つ足りない"
+    },
+    {
+      "name": "width-odd",
+      "kind": "source",
+      "case": "width_uint_decimal_middle",
+      "find": "\"[{v:^12}]\"",
+      "replace": "\" [{v:^11}]\"",
+      "why": "中央に寄せるときの余りが、左側に付く"
+    },
+    {
+      "name": "width-zero-space",
+      "kind": "source",
+      "case": "width_long_hex_padded",
+      "find": "{v:021x}",
+      "replace": "{v:21x}",
+      "why": "16進のゼロ埋めが、空白になる"
+    },
+    {
+      "name": "width-cut",
+      "kind": "source",
+      "case": "width_ulong_decimal_left",
+      "find": "\"[{v:<3}]\"",
+      "replace": "\"[{v % 1000:<3}]\"",
+      "why": "幅より長い値が、切り詰められる"
+    },
+    {
+      "name": "wide-limit",
+      "kind": "source",
+      "case": "wide_right",
+      "find": "{v:>4096}",
+      "replace": "{v:>4095}",
+      "why": "大きい幅が1つ足りない"
+    },
+    {
+      "name": "wide-sign",
+      "kind": "source",
+      "case": "wide_padded",
+      "find": "{v:01025}",
+      "replace": "{v:1025}",
+      "why": "大きい幅のゼロ埋めが、空白になる"
+    },
+    {
+      "name": "fill-space",
+      "kind": "source",
+      "case": "fill_left_plus",
+      "find": "{v:%<8}",
+      "replace": "{v:<8}",
+      "why": "埋める文字の `%` が、空白になる"
+    },
+    {
+      "name": "fill-first-byte",
+      "kind": "source",
+      "case": "fill_right_minus",
+      "find": "{v:あ>8}",
+      "replace": "{v:?>8}",
+      "why": "非ASCIIの埋める文字が、別の文字になる"
+    },
+    {
+      "name": "fill-side",
+      "kind": "source",
+      "case": "fill_middle_minus",
+      "find": "{v:-^8}",
+      "replace": "{v:->8}",
+      "why": "埋める文字の付く側が違う"
+    },
+    {
+      "name": "code-byte",
+      "kind": "source",
+      "case": "code_char_int",
+      "find": "println(\"[{v:c}]\");",
+      "replace": "println(\"[{v % 256:c}]\");",
+      "why": "文字の番号の下位の8ビットだけを使う"
+    },
+    {
+      "name": "code-one-value",
+      "kind": "source",
+      "case": "code_every_int",
+      "find": "string s = \"{v:c}\";",
+      "replace": "string s = p == 40000 ? \"?\" : \"{v:c}\";",
+      "why": "1つの文字だけが誤る"
+    },
+    {
+      "name": "code-decimal",
+      "kind": "source",
+      "case": "code_every_ulong",
+      "find": "{v:c}",
+      "replace": "{v}",
+      "why": "文字でなく、番号が出力される"
+    },
+    {
+      "name": "code-high",
+      "kind": "source",
+      "case": "code_every_uint",
+      "find": "string s = \"{v:c}\";",
+      "replace": "string s = p > 1114100 ? \"\" : \"{v:c}\";",
+      "why": "最後の文字が失われる"
+    },
+    {
+      "name": "path-println",
+      "kind": "source",
+      "case": "path_ulong_println",
+      "find": "println(v);",
+      "replace": "println(v as long);",
+      "why": "`println` へ渡した `ulong` が、符号つきで表示される"
+    },
+    {
+      "name": "path-print",
+      "kind": "source",
+      "case": "path_utiny_print",
+      "find": "print(v);",
+      "replace": "print(v as tiny);",
+      "why": "`print` へ渡した `utiny` が、符号つきで表示される"
+    },
+    {
+      "name": "path-concat",
+      "kind": "source",
+      "case": "path_long_concat",
+      "find": "\"<\" + v",
+      "replace": "\"<\" + (v as int)",
+      "why": "連結で、`long` の下位の32ビットだけが使われる"
+    },
+    {
+      "name": "path-field",
+      "kind": "source",
+      "case": "path_short_field",
+      "find": "{c.value}",
+      "replace": "{c.pad}",
+      "why": "隣のフィールドの値が表示される"
+    },
+    {
+      "name": "path-element",
+      "kind": "source",
+      "case": "path_ushort_element",
+      "find": "int k = 1;",
+      "replace": "int k = 2;",
+      "why": "隣の要素の値が表示される"
+    },
+    {
+      "name": "path-display",
+      "kind": "source",
+      "case": "path_uint_display",
+      "find": "second: v}",
+      "replace": "second: v / 2}",
+      "why": "`Display` の2つ目のフィールドの値が違う"
+    },
+    {
+      "name": "path-debug",
+      "kind": "source",
+      "case": "path_usize_debug",
+      "find": "w.debug()",
+      "replace": "\"Note_usize {{ first: {w.first as int}, second: {w.second} }}\"",
+      "why": "`Debug` の1つ目のフィールドの上位のビットが失われる"
+    },
+    {
+      "name": "path-variant",
+      "kind": "source",
+      "case": "path_isize_variant",
+      "find": "v as Mixed_isize",
+      "replace": "(v / 2) as Mixed_isize",
+      "why": "ユニオンに入れた値が違う"
+    },
+    {
+      "name": "path-returned",
+      "kind": "source",
+      "case": "path_tiny_returned",
+      "find": "\"<{v}>\"",
+      "replace": "\"<{v:x}>\"",
+      "why": "関数が返す文字列の表記が違う"
+    },
+    {
+      "name": "const-format",
+      "kind": "source",
+      "case": "const_long",
+      "find": "{c1:X}",
+      "replace": "{c1:x}",
+      "why": "定数の大文字の16進が、小文字になる"
+    },
+    {
+      "name": "const-min",
+      "kind": "source",
+      "case": "const_direct_int",
+      "find": "{((-1) as int):b}",
+      "replace": "{((-1) as int):o}",
+      "why": "リテラルの2進が、8進になる"
+    },
+    {
+      "name": "many-shift",
+      "kind": "source",
+      "case": "many_println",
+      "find": "{tiny_0} {tiny_0:x}",
+      "replace": "{tiny_0:x} {tiny_0}",
+      "why": "2つのプレースホルダの値が入れ替わる"
+    },
+    {
+      "name": "many-last",
+      "kind": "source",
+      "case": "many_text",
+      "find": "{usize_1:*^9x}",
+      "replace": "{usize_1:*^17x}",
+      "why": "最後のプレースホルダの幅が違う"
+    },
+    {
+      "name": "many-adjacent",
+      "kind": "source",
+      "case": "many_adjacent",
+      "find": "{long_1:X}{long_1:o}",
+      "replace": "{long_1:X} {long_1:o}",
+      "why": "隣り合うプレースホルダの間に、空白が入る"
+    }
+  ]
+}
