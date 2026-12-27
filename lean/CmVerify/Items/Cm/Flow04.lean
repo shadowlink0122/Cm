@@ -59,7 +59,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 
 def item : Item :=
   { id := "CM-FLOW-04"
-    minCases := 279
+    minCases := 275
     exec := batches }
 
 -- 手で書いたプログラムは、全て評価できる

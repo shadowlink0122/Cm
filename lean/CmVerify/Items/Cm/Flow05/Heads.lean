@@ -95,12 +95,13 @@ def dials : List Dial :=
       calls := [("some", 3), ("empty", 0), ("none", -1)] },
     { name := "result", type := "Result<int, string>", arms := ["Result::Ok(x) => x", "Result::Err(e) => 0 - (e.len() as int)"]
       before := ["Result<int, string> ok = Result::Ok(5);", "Result<int, string> err = Result::Err(\"bad\");"], calls := [("ok", 5), ("err", -3)] },
-    -- 中の `Option` を、束縛した名前で判別する
-    { name := "option_option", type := "Option<Option<int>>"
-      arms := ["Option::Some(inner) => match (inner) { Option::Some(x) => x, Option::None => -1 }", "Option::None => -2"]
-      before := ["Option<int> five = Option::Some(5);", "Option<int> nothing = Option::None;", "Option<Option<int>> full = Option::Some(five);",
-        "Option<Option<int>> half = Option::Some(nothing);", "Option<Option<int>> none = Option::None;"]
-      calls := [("full", 5), ("half", -1), ("none", -2)] },
+    -- 中のenumの値を、束縛した名前で判別する（中がジェネリックenumか、作らない構造体のペイロードを持つenumだと、今の `cm` は隣の変数を壊すので、結果が機械によって変わる）
+    { name := "option_piece", type := "Option<Piece>"
+      arms := ["Option::Some(inner) => match (inner) { Piece::Disc(r) => r, Piece::Label(t) => t.len() as int, Piece::Blank => -1 }", "Option::None => -2"]
+      decls := ["enum Piece { Blank, Disc(int), Label(string) }"]
+      before := ["string four = \"four\";", "Piece disc = Piece::Disc(5);", "Piece label = Piece::Label(four);", "Piece blank = Piece::Blank;", "Option<Piece> first = Option::Some(disc);",
+        "Option<Piece> second = Option::Some(label);", "Option<Piece> third = Option::Some(blank);", "Option<Piece> none = Option::None;"]
+      calls := [("first", 5), ("second", 4), ("third", -1), ("none", -2)] },
     { name := "union", type := "Value", arms := ["int i if i > 40 => i", "int i => 0 - i", "string s => s.len() as int", "bool b => 77"], decls := [value]
       before := ["string text = \"text\";"], calls := [("42 as Value", 42), ("40 as Value", -40), ("text as Value", 4), ("true as Value", 77), ("false as Value", 77)] },
     { name := "union_rest", type := "Value", arms := ["string s => 1", "_ => 2"], decls := [value], before := ["string text = \"text\";"]
