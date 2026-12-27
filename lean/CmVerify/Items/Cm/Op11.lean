@@ -1,6 +1,7 @@
 import CmVerify.Items.Cm.Op11.Constants
 import CmVerify.Items.Cm.Op11.Examples
 import CmVerify.Items.Cm.Op11.Random
+import CmVerify.Items.Cm.Op11.Undecided
 import CmVerify.Spec.Logic.Test
 
 /-!
@@ -19,6 +20,7 @@ import CmVerify.Spec.Logic.Test
   - 数でない値を選ぶ三項演算子（文字列、構造体、配列、ポインタ、enum）
   - チュートリアルの例
   - 疑似乱数で作る式
+  - `bool` でない条件の三項演算子（`Op11/Undecided.lean`。拒否しても、受理して正しい枝を選んでもよい）
 
 右側の被演算子と、選ばれない枝にある副作用の有無は、`CM-FLOW-06` で確かめる（ここでは、副作用のある被演算子を書かない）。
 -/
@@ -60,14 +62,16 @@ def batches (level : Level) (seed : Nat) : List Batch := [
   { name := "place", cases := loopCases placeShapes (fun _ => true) level seed },
   { name := "branch", cases := loopCases branchShapes (fun _ => true) level seed },
   -- チュートリアルの例
-  { name := "examples", cases := exampleCases } ]
+  { name := "examples", cases := exampleCases },
+  -- `bool` でない条件
+  { name := "undecided", cases := undecidedCases ++ [boolCondition] } ]
 
 /-- `quick` の検査の数（種によらない） -/
 def quickCount : Nat := proofs.length + ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-OP-11"
-    minCases := 1161
+    minCases := 1177
     proof := proofs
     exec := batches }
 

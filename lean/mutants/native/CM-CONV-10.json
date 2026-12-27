@@ -88,6 +88,22 @@
       "find": "float s = 2.5 as float;",
       "replace": "ufloat s = 2.5 as ufloat;",
       "why": "float の値を、ビット列は同じまま ufloat の値にすり替える（値の表し方だけで変種を選び、先に書いた ufloat の変種にする誤りと同じ出力にする）"
+    },
+    {
+      "name": "undecided-branch-other-value",
+      "kind": "source",
+      "case": "undecided_branch_ternary_union_last",
+      "find": "first ? s : (i as IntOrText)",
+      "replace": "first ? (i as IntOrText) : (j as IntOrText)",
+      "why": "枝の型が混ざる三項演算子を受理したうえで、別の値になる"
+    },
+    {
+      "name": "undecided-plus-ignored",
+      "kind": "source",
+      "case": "undecided_plus_int",
+      "find": "IntOrText v = u + 1;",
+      "replace": "IntOrText v = u;",
+      "why": "ユニオンの値の `+` を受理したうえで、足す前の値になる"
     }
   ]
 }

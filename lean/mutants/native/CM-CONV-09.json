@@ -72,6 +72,22 @@
       "find": "Duo back = k as Duo;",
       "replace": "Duo back = d;",
       "why": "インターフェース値から具象の型への as を、型検査が通す式にすり替える（ダウンキャストを拒否しないコンパイラと同じ結果にする）"
+    },
+    {
+      "name": "self-pointer-other",
+      "kind": "source",
+      "case": "self_pointer_address",
+      "find": "Marked* p = &self;",
+      "replace": "Fox other = Fox{n: 5, m: 2}; Marked* p = &other;",
+      "why": "`self` のアドレスから作ったインターフェースのポインタが、別の値を指す"
+    },
+    {
+      "name": "undecided-branch-first-chosen",
+      "kind": "source",
+      "case": "undecided_branch_ternary_struct_first",
+      "find": "first ? d : wrapped",
+      "replace": "first ? (e as Named) : (d as Named)",
+      "why": "枝の型が混ざる三項演算子を受理したうえで、選ばれなかった枝の値になる"
     }
   ]
 }

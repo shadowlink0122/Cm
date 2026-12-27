@@ -1,0 +1,8 @@
+{
+  "item": "CM-OP-11",
+  "entries": [
+    { "case": "undecided_cond_int", "opt": [0, 1, 2, 3], "issue": 1015 },
+    { "case": "undecided_cond_int_literal", "opt": [0, 1, 2, 3], "issue": 1015 },
+    { "case": "undecided_cond_int_local", "opt": [0, 1, 2, 3], "issue": 1015 }
+  ]
+}

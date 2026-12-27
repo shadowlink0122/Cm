@@ -4,9 +4,11 @@ import CmVerify.Items.Cm.Op14.Enums
 import CmVerify.Items.Cm.Op14.Examples
 import CmVerify.Items.Cm.Op14.Floats
 import CmVerify.Items.Cm.Op14.Generics
+import CmVerify.Items.Cm.Op14.Numbers
 import CmVerify.Items.Cm.Op14.Padding
 import CmVerify.Items.Cm.Op14.Rejects
 import CmVerify.Items.Cm.Op14.Sequences
+import CmVerify.Items.Cm.Op14.Undecided
 import CmVerify.Items.Cm.Op14.ValueEnums
 import CmVerify.Items.Cm.Op14.Zero
 import CmVerify.Spec.Equal.Test
@@ -30,7 +32,8 @@ import CmVerify.Spec.Equal.Test
 - 定数の経路（リテラル、`const`、グローバル）を確かめる（`Constants.lean`）
 - ジェネリックな構造体とenumを、文書に例のある範囲で確かめる（`Generics.lean`）
 - チュートリアルと仕様書の例を確かめる（`Examples.lean`）
-- コンパイルエラーになる比較が拒否されることを確かめる（`Rejects.lean`）
+- コンパイルエラーになる比較が拒否されることを確かめる（`Rejects.lean`、構造体と数値の比較は `Numbers.lean`）
+- ペイロード付きのenumの順序の比較を確かめる（`Undecided.lean`。拒否しても、受理して `==` と矛盾しない結果になってもよい）
 
 まとまりは、対象の種類ごとに分ける。
 組み込みのジェネリックenumの値と `Option::Some` の比較と、グローバルに置いたペイロード付きのenumどうしの比較は、検査ごとに別のまとまりにする（今のnativeは、前者をコンパイルエラーにし、後者で `-O1` 以上のコンパイラが異常終了するので、同じプログラムの他の検査を巻き込まないようにする）。
@@ -76,14 +79,18 @@ def batches (_ : Level) (_ : Nat) : List Batch := [
   { name := "examples", cases := exampleCases },
   { name := "examples-other", cases := exampleOtherCases },
   -- コンパイラが拒否する比較と、受理されるバリアントの名前との比較
-  { name := "rejects", cases := rejectCases ++ acceptCases } ]
+  { name := "rejects", cases := rejectCases ++ acceptCases },
+  -- 構造体と数値の比較
+  { name := "numbers", cases := numberCases ++ [numberAccepted] },
+  -- 順序の比較
+  { name := "undecided", cases := undecidedCases } ]
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-OP-14"
-    minCases := 476
+    minCases := 486
     exec := batches }
 
 /--

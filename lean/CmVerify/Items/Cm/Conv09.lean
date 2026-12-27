@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Conv09.Extras
+import CmVerify.Items.Cm.Conv09.Undecided
 import CmVerify.Spec.Upcast.Test
 
 /-!
@@ -20,6 +21,7 @@ import CmVerify.Spec.Upcast.Test
   - 仕様書とチュートリアルのコードの例
   - コンパイルエラーになるはずの変換
   - ジェネリックな `impl` で実装した構造体からの変換
+- 受理するかどうかを文書が決めていない書き方の検査（`Conv09/Undecided.lean`。枝の型の混在と、メソッドの中の `self`）
 
 まとまりは、場所の組と構造体ごとに分ける。
 今のコンパイラで変換が入らない場所と、コンパイルできない形は、検査ごとに別のまとまりにする（異常終了やコンパイルの失敗に、他の検査を巻き込まない）。
@@ -55,7 +57,9 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
     { name := "branch-each", cases := branchEachCases } ] ++
   Kind.few.map (fun k => { name := s!"multi-{k.word}", cases := [multiCase k .val, multiCase k .as] }) ++
   [ { name := "document", cases := documentCases },
-    { name := "reject", cases := rejectCases } ] ++
+    { name := "reject", cases := rejectCases },
+    { name := "undecided", cases := undecidedCases },
+    { name := "self-address", cases := [selfAddress] } ] ++
   genericImplCases.map (fun c => { name := c.name.replace "_" "-", cases := [c] })
 
 /-- `quick` の検査の数 -/
@@ -63,7 +67,7 @@ def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + �
 
 def item : Item :=
   { id := "CM-CONV-09"
-    minCases := 325
+    minCases := 339
     exec := batches }
 
 /-- 全ての検査 -/

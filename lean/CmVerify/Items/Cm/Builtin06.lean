@@ -39,6 +39,6 @@ def allCases : List ExecCase := (item.exec .quick 1).flatMap (·.cases)
 -- 期待する行は、制御文字を含まず、`#` で始まらない
 #guard allCases.all fun c => c.expect.all fun l => !l.text.startsWith "#" && l.text.toList.all fun ch => ch.toNat ≥ 32 && ch.toNat != 127
 -- 疑似乱数の検査は、3通りの終わり方を全て含む
-#guard ["normal", "stop", "abort"].all fun kind => (randomBatches .quick 1).any fun b => b.cases.any fun c => (match c.ending with | .normal => "normal" | .stop _ _ => "stop" | .abort _ => "abort" | .reject _ => "reject") == kind
+#guard ["normal", "stop", "abort"].all fun kind => (randomBatches .quick 1).any fun b => b.cases.any fun c => (match c.ending with | .normal => "normal" | .stop _ _ => "stop" | .abort _ => "abort" | _ => "reject") == kind
 
 end CmVerify.Items.Cm.Builtin06

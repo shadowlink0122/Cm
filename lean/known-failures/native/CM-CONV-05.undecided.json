@@ -1,0 +1,16 @@
+{
+  "item": "CM-CONV-05",
+  "entries": [
+    { "case": "undecided_wide_name_hex_80000000", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_match_hex_80000000", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_name_hex_ffffffff", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_match_hex_ffffffff", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_name_above_max", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_match_above_max", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_name_below_min", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_match_below_min", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_name_low_bits_zero", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_name_after_max", "opt": [0, 1, 2, 3], "issue": 1040 },
+    { "case": "undecided_wide_match_after_max", "opt": [0, 1, 2, 3], "issue": 1040 }
+  ]
+}

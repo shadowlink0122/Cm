@@ -4,6 +4,7 @@ import CmVerify.Items.Cm.Conv05.Operands
 import CmVerify.Items.Cm.Conv05.Random
 import CmVerify.Items.Cm.Conv05.Rejects
 import CmVerify.Items.Cm.Conv05.Select
+import CmVerify.Items.Cm.Conv05.Undecided
 import CmVerify.Spec.Enum.Test
 
 /-!
@@ -28,6 +29,7 @@ import CmVerify.Spec.Enum.Test
   - `switch` と `match` の対象（`Select.lean`）
   - 疑似乱数で作る値enum（`Random.lean`）
   - 型エラーになる変換（`Rejects.lean`）
+  - `int` に収まらない値のバリアント（`Undecided.lean`。拒否しても、受理して正しい値になってもよい）
   - チュートリアルの例（`Examples.lean`）
 -/
 
@@ -54,6 +56,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "random", cases := randomCases level seed },
     { name := "reject-payload", cases := payloadRejects },
     { name := "reject-other-enum", cases := otherEnumRejects },
+    { name := "undecided", cases := undecidedCases ++ [lowBitsZero] },
     { name := "examples-values", cases := exampleValueCases },
     { name := "examples-match", cases := exampleMatchCases },
     { name := "examples-switch", cases := exampleSwitchCases } ]
@@ -66,7 +69,7 @@ def quickCount : Nat := proofs.length + execCount (batches .quick 1)
 
 def item : Item :=
   { id := "CM-CONV-05"
-    minCases := 720
+    minCases := 731
     proof := proofs
     exec := batches }
 

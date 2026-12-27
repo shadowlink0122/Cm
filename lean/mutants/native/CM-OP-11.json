@@ -64,6 +64,22 @@
       "find": "return c ? x : d ? y : z;",
       "replace": "return c ? x : d ? z : y;",
       "why": "文字列を選ぶ入れ子の三項演算子が、内側の枝を取り違える"
+    },
+    {
+      "name": "undecided-only-one-is-true",
+      "kind": "source",
+      "case": "undecided_cond_long",
+      "find": "return n ? 10 : 20;",
+      "replace": "return n == 1 ? 10 : 20;",
+      "why": "`long` の条件を受理したうえで、`1` のときだけ真の枝を選ぶ"
+    },
+    {
+      "name": "undecided-zero-is-true",
+      "kind": "source",
+      "case": "undecided_cond_char",
+      "find": "return n ? 10 : 20;",
+      "replace": "return true ? 10 : 20;",
+      "why": "`char` の条件を受理したうえで、`0` でも真の枝を選ぶ"
     }
   ]
 }

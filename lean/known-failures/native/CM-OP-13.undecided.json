@@ -1,0 +1,13 @@
+{
+  "item": "CM-OP-13",
+  "entries": [
+    { "case": "undecided_order_slice_less", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_slice_greater", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_slice_less_equal", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_slice_greater_equal", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_array_less", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_array_greater", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_array_less_equal", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_array_greater_equal", "opt": [0, 1, 2, 3], "issue": 959 }
+  ]
+}
