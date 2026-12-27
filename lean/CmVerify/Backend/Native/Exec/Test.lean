@@ -4,11 +4,12 @@ import CmVerify.Backend.Native.Exec
 # 実行の照合の判定の確認
 
 ビルドのときに、具体的な実行の結果で判定を確かめる。
+まとまりの残りを動かさなくなる条件は、終わらない実行ファイルを作る偽の `cm` で確かめる。
 -/
 
 namespace CmVerify.Backend.Native.Exec.Test
 
-open CmVerify CmVerify.Backend CmVerify.Backend.Native
+open CmVerify CmVerify.Backend CmVerify.Backend.Native CmVerify.Report
 
 /-- 実行の結果を作る（終了コードが `none` なら時間切れ） -/
 def ran (code : Option UInt32) (stdout : String) (stderr : String := "") : RunOut :=
@@ -79,8 +80,8 @@ def failed (code : Option UInt32) (output : String) : RunOut :=
 #guard (judgeAlone rejecting (failed (some 1) "error: Undefined variable 'x'\n")).isSome
 
 -- 成功した行の根拠に、終わり方が出る
-#guard Str.hasSub (execRow "X" 0 stopping none).detail "終了コード 1 で止まる"
-#guard Str.hasSub (execRow "X" 0 aborting none).detail "0以外の終了コードで止まる"
+#guard Str.hasSub (execRow "X" 0 stopping .pass).detail "終了コード 1 で止まる"
+#guard Str.hasSub (execRow "X" 0 aborting .pass).detail "0以外の終了コードで止まる"
 
 -- オブジェクトファイルが無ければ、環境変数を足さない
 #guard linkEnv [] == #[]
@@ -96,5 +97,70 @@ def withEnv : ExecConfig :=
   cleanEnv ++ #[("CM_CODEGEN_TIMEOUT", some "1"), ("CCC_OVERRIDE_OPTIONS", some "+a.o")]
 -- 何も足さなければ、呼び出した側の設定を消す指定だけになる
 #guard compileEnv { cm := "cm", dir := ".", opt := 0 } == cleanEnv
+
+/-- 作った実行ファイルが終わらない `cm` -/
+def endless : String :=
+  "#!/bin/sh
+while [ \"$1\" != -o ]; do shift; done
+printf '#!/bin/sh\\nexec sleep 6\\n' > \"$2\"
+chmod +x \"$2\"
+"
+
+/-- 1つのまとまり（まとめて動かす検査8個、既知の失敗2個、単独で動かす検査1個）を `endless` で動かし、作ったプログラムの数と、検査の種類ごとの件数を出力する（`limit` は全体の時間の上限） -/
+def runEndless (limit : Option Nat) : IO Unit := IO.FS.withTempDir fun dir => do
+  let cm := dir / "cm"
+  IO.FS.writeFile cm endless
+  IO.setAccessRights cm { user := { read := true, write := true, execution := true } }
+  let p ← Progress.new 1 (put := fun _ => pure ()) (limit := limit)
+  let expect := [Line.exact "1"]
+  let cases : List ExecCase := (List.range 8).map (fun i => { name := s!"c{i}", expect }) ++
+    [{ name := "k0", expect }, { name := "k1", expect }, { name := "a0", expect, whole := some "" }]
+  let rows ← p.track "X" "準備" fun t =>
+    runBatch { cm := cm.toString, dir := dir / "out", opt := 0, timeoutMs := 100, track := some t } "X" ["k0", "k1"] { name := "b", cases }
+  let made ← if ← (dir / "out").pathExists then (dir / "out").readDir else pure #[]
+  let texts := rows.map fun r => s!"{r.case.take 1} {if r.outcome == .fail then "失敗" else "未実施"}{if r.untried then "（動かしていない）" else ""} {r.detail}"
+  IO.println s!"プログラム {(made.filter (·.fileName.endsWith ".cm")).size} 個"
+  for t in texts.eraseDups do IO.println s!"{(texts.filter (· == t)).length} 件: {t}"
+
+-- 上限に何度も達したら、残りの検査は動かさずに失敗にし、既知の失敗と、単独で動かす検査は、それとは別に最後まで動かす
+/--
+info: プログラム 10 個
+2 件: c 失敗 実行が時間切れ
+6 件: c 失敗（動かしていない） 同じまとまりのプログラムが、時間か出力の上限に 6 回達したので、動かしていない（最後に達したもの: b-a-b）
+2 件: k 失敗 実行が時間切れ
+1 件: a 失敗 実行が時間切れ
+-/
+#guard_msgs in #eval runEndless none
+
+-- 全体の時間の上限を過ぎていたら、1つも動かさずに、全てを未実施にする
+/--
+info: プログラム 0 個
+8 件: c 未実施 時間の上限（0分）を過ぎたので動かしていない
+2 件: k 未実施 時間の上限（0分）を過ぎたので動かしていない
+1 件: a 未実施 時間の上限（0分）を過ぎたので動かしていない
+-/
+#guard_msgs in #eval runEndless (some 0)
+
+/-- `n` 個の検査のうち1つだけが終わらないとき、その1つに絞るまでに上限に達する回数（`fuel` は分け直す回数の上限） -/
+def narrowing : Nat → Nat → Nat
+  | 0, _ => 1
+  | fuel + 1, n => if n ≤ 1 then 1 else 1 + narrowing fuel (n - n / 2)
+
+#guard narrowing 1000 325 == 10
+-- 終わらない検査が1つだけなら、それに絞れて、残りの検査も動かせる
+#guard (List.range 1000).all fun n => narrowing 1000 (n + 1) < haltLimit (n + 1)
+
+/-- コマンドの終わりまでの結果を得られなかった実行の結果 -/
+def cut (halt : Halt) : RunOut := { compileError := none, run := { code := none, stdout := "", stderr := "", halt } }
+
+-- 壊したソースが終わらないか、出力し続ければ、検出とする
+#guard (judgeMutant stopping (cut .time)).1
+#guard (judgeMutant stopping (cut (.output 1000))).1
+-- 残った子プロセスが出力を閉じない場合は、コンパイルでも実行でも、検出としない
+#guard !(judgeMutant stopping (cut .pipe)).1
+#guard !(judgeMutant rejecting { failed none "" with compileHalt := some .pipe }).1
+#guard (judgeMutant rejecting (ran (some 0) "")).1
+#guard !(judgeMutant stopping (failed (some 1) "error")).1
+#guard !(judgeMutant stopping (ran (some 1) "#1\nbefore\n" "division by zero")).1
 
 end CmVerify.Backend.Native.Exec.Test
