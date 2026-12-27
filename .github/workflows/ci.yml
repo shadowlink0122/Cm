@@ -357,7 +357,10 @@ jobs:
   # ========================================
   lean-verify:
     name: Leanによる検証 native ${{ matrix.shard }}/${{ matrix.shards }} (${{ matrix.os }})
-    needs: [build, lean-build]
+    # 片方のOSのビルドが失敗しても（ランナーを確保できずに取り消されたときも）、もう片方のOSの検証は動かす
+    # ビルドの無いOSのジョブは、アーティファクトの取得で失敗する
+    needs: [changes, build, lean-build]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.code == 'true') }}
     strategy:
       fail-fast: false
       matrix:
