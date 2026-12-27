@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "form_array_best", "opt": [0, 3], "issue": 1282 },
+    { "case": "form_array_total", "opt": [0, 3], "issue": 1282 }
+  ]
+}

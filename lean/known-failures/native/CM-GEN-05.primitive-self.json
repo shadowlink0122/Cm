@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "self_bool", "opt": [0, 3], "issue": 623 },
+    { "case": "self_uint", "opt": [0, 3], "issue": 623 },
+    { "case": "self_ulong", "opt": [0, 3], "issue": 623 }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "change_element_large", "opt": [0, 3], "issue": 723 },
+    { "case": "change_field_small", "opt": [0, 3], "issue": 723 },
+    { "case": "change_local_large", "opt": [0, 3], "issue": 723 },
+    { "case": "change_pointer_small", "opt": [0, 3], "issue": 723 },
+    { "case": "change_value_small", "opt": [0, 3], "issue": 723 }
+  ]
+}

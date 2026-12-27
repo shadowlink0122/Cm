@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "dynamic_shape", "opt": [0, 3], "issue": 756 },
+    { "case": "given_shape", "opt": [0, 3], "issue": 756 },
+    { "case": "tell_shape", "opt": [0, 3], "issue": 756 }
+  ]
+}

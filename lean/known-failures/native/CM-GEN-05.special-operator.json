@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "special_add", "opt": [0, 3], "issue": 1114 },
+    { "case": "special_core", "opt": [0, 3], "issue": 1114 },
+    { "case": "special_equal", "opt": [0, 3], "issue": 1114 },
+    { "case": "special_order", "opt": [0, 3], "issue": 1114 }
+  ]
+}
