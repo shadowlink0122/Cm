@@ -265,8 +265,7 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
     for it in items do
       -- 1件も検証せずに成功になるのを防ぐ
       for opt in c.opts do
-        let n := (classified.filter fun (r, st) => r.item == it.id && r.opt == opt &&
-          (match st with | .ok | .knownFail _ => true | _ => false)).length
+        let n := (classified.filter fun (r, st) => r.item == it.id && r.opt == opt && st.counted).length
         if n < it.minCases then
           errors := errors ++ [s!"{it.id} -O{opt}: 検証した組み合わせが {n} 件で、下限の {it.minCases} 件を下回る"]
       if !mres.any (·.mutant.item == it.id) then

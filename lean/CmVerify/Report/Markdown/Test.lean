@@ -101,6 +101,9 @@ def registry : List Known := [{ item := "CM-OP-02", case := "known1", opt := [0]
 #guard classify registry { registered with untried := true } == .newFail
 #guard (mergeRows [registered, { registered with untried := true }]).map (classify registry) == [.newFail]
 
+-- 件数の下限と比べる数には、失敗した検査も入れる
+#guard [Status.ok, .knownFail 1, .newFail, .unexpectedPass 1, .notRun].map (·.counted) == [true, true, true, true, false]
+
 /-- 試していない壊した出力がある結果 -/
 def untried : Summary :=
   { sample with rows := [], mutants := [mutant "swap" true, { mutant "late" false with notRun := true, detail := "動かしていない" }] }

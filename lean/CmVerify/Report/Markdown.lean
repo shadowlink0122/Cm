@@ -22,6 +22,9 @@ inductive Status where
   | notRun
   deriving Repr, BEq, Inhabited
 
+/-- 件数の下限と比べる数に入れるかどうか（失敗した検査は、その失敗を報告するので、検査が足りないとは数えない） -/
+def Status.counted (st : Status) : Bool := st != .notRun
+
 /-- わざと壊した出力の検出の結果 -/
 structure MutantResult where
   mutant : Mutant
