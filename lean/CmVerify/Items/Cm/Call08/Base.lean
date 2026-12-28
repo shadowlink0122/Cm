@@ -108,18 +108,24 @@ def entryCall (e : Entry) (i : Nat) (args : List String) : List String :=
     | _ => s!"r{i} as int"
   [ s!"{entryType e} r{i} = {e.name}({", ".intercalate args});", s!"println(\"\{{shown}}\");" ]
 
-/-- 関数を呼ぶ検査（`consts` はリテラルの実引数、`runs` はスライスから読んだ実引数。この順に1回ずつ呼ぶ） -/
-def entryCase (e : Entry) (caseName : String) (consts runs : List (List Int)) : ExecCase :=
+/--
+関数を呼ぶ検査（`consts` はリテラルの実引数、`runs` はスライスから読んだ実引数。この順に1回ずつ呼ぶ）。
+`wholes` を渡すと、最後に、整数のスライスから読んで `double` へ変換した実引数でも呼ぶ（引数が1つの浮動小数の関数だけ）。
+-/
+def entryCase (e : Entry) (caseName : String) (consts runs : List (List Int)) (wholes : List Int := []) : ExecCase :=
   let flat := runs.flatten
   let width := (runs.head?.map (·.length)).getD 0
   let setup := if flat.isEmpty then [] else
     s!"{entryType e}[] src;" :: flat.map fun v => s!"src.push({entryLiteral e v});"
+  let wholeSetup := if wholes.isEmpty then [] else "int[] whole;" :: wholes.map fun v => s!"whole.push({v});"
   let constCalls := consts.zipIdx.flatMap fun (args, i) => entryCall e i (args.map (entryLiteral e))
   let runCalls := runs.zipIdx.flatMap fun (args, i) =>
     entryCall e (consts.length + i) (args.zipIdx.map fun (_, j) => s!"src[{i * width + j}]")
+  let wholeCalls := wholes.zipIdx.flatMap fun (_, i) =>
+    entryCall e (consts.length + runs.length + i) [s!"whole[{i}] as double"]
   featured caseName e.name [countDecl, entryDecl e]
-    (setup ++ constCalls ++ runCalls ++ ["println(\"{callsOf@N}\");"])
-    (e.expected (consts ++ runs))
+    (setup ++ wholeSetup ++ constCalls ++ runCalls ++ wholeCalls ++ ["println(\"{callsOf@N}\");"])
+    (e.expected (consts ++ runs ++ wholes.map fun v => [v * 4]))
 
 /-- 引数2つの整数の関数の検査（リテラルの実引数と、実行時に決まる実引数で1回ずつ呼ぶ） -/
 def intsCase (kind : Kind) (name : String) : ExecCase :=
@@ -143,5 +149,15 @@ def wholeCase (caseName : String) (src : String) (expect : List String) : ExecCa
   "int r1 = malloc(src[0], src[1]);", "println(\"{r1}\");",
   "println(\"{callsOfmalloc}\");", "cv_features(3);"]
 #guard (intsCase .libc "malloc").expect.map (·.text) == ["1029", "1062", "2", "abcd 4 true true", "2 7 -3", "plain"]
+
+/-- 整数から変換した実引数でも呼ぶ検査の例 -/
+def wholeExample : ExecCase := entryCase { name := "floor", kind := .math, sig := .real } "example" [] [[2]] [3]
+
+#guard wholeExample.body == [
+  "double[] src;", "src.push(0.5);", "int[] whole;", "whole.push(3);",
+  "double r0 = floor(src[0]);", "println(\"{r0 as int}\");",
+  "double r1 = floor(whole[0] as double);", "println(\"{r1 as int}\");",
+  "println(\"{callsOffloor}\");", "cv_features(3);"]
+#guard (wholeExample.expect.map (·.text)).take 3 == ["104", "124", "2"]
 
 end CmVerify.Items.Cm.Call08

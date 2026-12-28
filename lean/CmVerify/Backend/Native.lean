@@ -141,6 +141,18 @@ def linkEnv (objects : List String) : Array (String × Option String) :=
 def compileEnv (cfg : ExecConfig) : Array (String × Option String) :=
   cleanEnv ++ (cfg.env.map fun (k, v) => (k, some v)).toArray ++ linkEnv cfg.objects
 
+/-- 検査のプログラムを動かすときの、スタックの上限（KB） -/
+def stackKb : Nat := 8192
+
+/--
+実行ファイルを、スタックの上限を決めて動かすコマンド（`args` は、実行ファイルへ渡す引数）。
+
+上限の既定は機械によって違うので（macOSとLinuxの多くは8MBだが、もっと大きい機械もある）、決めておかないと、スタックを使い切る不具合の検査の結果が機械によって変わる。
+`exec` で置き換えるので、時間切れのときに止めるプロセスは、実行ファイルのものになる。
+-/
+def boundedStack (exe : String) (args : Array String := #[]) : String × Array String :=
+  ("/bin/sh", #["-c", s!"ulimit -s {stackKb} && exec \"$0\" \"$@\"", exe] ++ args)
+
 /-- プログラムをコンパイルして動かす -/
 def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut := do
   IO.FS.createDirAll cfg.dir
@@ -158,7 +170,8 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   else if !(← exe.pathExists) then
     pure { compileError := some s!"コンパイルは成功を返したが、実行ファイルが無い: {firstLines output}", compileOutput := output, run := default }
   else
-    let r ← runTracked cfg.track s!"{name} の実行" exe.toString #[] (timeoutMs := cfg.timeoutMs) (env := cleanEnv)
+    let (cmd, args) := boundedStack exe.toString
+    let r ← runTracked cfg.track s!"{name} の実行" cmd args (timeoutMs := cfg.timeoutMs) (env := cleanEnv)
     pure { compileError := none, compileOutput := output, run := r }
 
 /-- 最適化の後のLLVM IRを出す（`--lir-opt`） -/

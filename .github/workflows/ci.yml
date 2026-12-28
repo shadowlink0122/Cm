@@ -168,7 +168,7 @@ jobs:
         run: brew install googletest
 
       # C++の再コンパイルをOS別キャッシュで短縮する（cmakeはCMAKE_*_COMPILER_LAUNCHER環境変数をconfigure時に取り込む）
-      # 上限は、1回のビルドの分（ubuntuで約450MB、macOSで約270MB）の2倍より大きくする（古いソースの分で上限に達すると、まだ使う分まで消され、ソースが同じでも半分ほどしか当たらなくなる）
+      # 上限は、1回のビルドの分（ubuntuで約450MB、macOSで約280MB）の2倍より大きくする（古いソースの分で上限に達すると、まだ使う分まで消され、ソースが同じでも半分ほどしか当たらなくなる）
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:

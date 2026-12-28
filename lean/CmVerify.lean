@@ -20,6 +20,7 @@ import CmVerify.Backend.Process.Test
 import CmVerify.Backend.Progress
 import CmVerify.Backend.Progress.Test
 import CmVerify.Backend.Native
+import CmVerify.Backend.Native.Test
 import CmVerify.Backend.Native.Exec
 import CmVerify.Backend.Native.Exec.Test
 import CmVerify.Backend.Native.Proof
