@@ -41,7 +41,7 @@ if ! cmp -s "$work/comparator.json" comparator.json; then
 fi
 
 # 3. lake comparator による照合
-gate_linux "lake comparator"
+gate_ready "lake comparator"
 gate_run "$work/comparator.log" . lake comparator
 code=$?
 case "$code" in

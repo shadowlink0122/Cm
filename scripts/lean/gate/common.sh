@@ -7,7 +7,7 @@
 #   require: 失敗にする（CIで使う）
 
 # lake が検査を始められなかった（終了コード 2）ときの理由（詳しい理由は、その前に出すログにある）
-GATE_BLOCKED="検査を始められない。隔離の仕組み（bwrap）を使えないことが多い"
+GATE_BLOCKED="検査を始められない。隔離の仕組み（bwrap）が、名前空間を作れないことが多い"
 
 # gate_skip <検査の名前> <理由>: 検査を動かせないときに呼ぶ
 gate_skip() {
@@ -19,10 +19,13 @@ gate_skip() {
     exit 0
 }
 
-# gate_linux <検査の名前>: Linuxでなければ、検査を動かさない
-gate_linux() {
+# gate_ready <検査の名前>: Linuxでないか、隔離の仕組み（bwrap）が無ければ、検査を動かさない
+gate_ready() {
     if [ "$(uname -s)" != Linux ]; then
         gate_skip "$1" "Linuxでしか動かない"
+    fi
+    if ! command -v bwrap > /dev/null 2>&1; then
+        gate_skip "$1" "隔離の仕組み（bwrap）が無い"
     fi
 }
 
