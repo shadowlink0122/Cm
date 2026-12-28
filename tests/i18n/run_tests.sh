@@ -28,9 +28,15 @@ run_case() {
         FAIL=$((FAIL + 1))
         return
     fi
-    local out
+    local out code
     out=$("$@" 2>&1)
+    code=$?
     local ok=1 detail=""
+    # 診断を出した後で異常終了しても、出力だけを見ると合格になるので、シグナルによる終了（128以上）は失敗にする
+    if [ $code -ge 128 ]; then
+        ok=0
+        detail="crashed: exit code $code"
+    fi
     while IFS= read -r line; do
         [ -z "$line" ] && continue
         case "$line" in
@@ -257,11 +263,12 @@ run_case emit-linker-script-lir-opt-en "$CM" compile --target=baremetal-arm --li
 # 書き出し先が出力ファイルと同じ場合と、書き出し先のディレクトリが無い場合は、出力ファイルを書き出す前にエラーにする
 # コマンドの後に一時ディレクトリに残ったファイルを「left: 名前」で出力し、出力ファイルが残らないことを確かめる
 run_and_list_lds() {
-    "$@"
-    local f
+    local f code=0
+    "$@" || code=$?
     for f in "$TMPDIR_LDS"/*; do
         [ -e "$f" ] && echo "left: $(basename "$f")"
     done
+    return $code
 }
 run_case emit-linker-script-same-output-en run_and_list_lds "$CM" compile --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/same.ld"
 run_case emit-linker-script-same-output-ja run_and_list_lds "$CM" compile --lang=ja --target=baremetal-arm --emit-linker-script "$DIR/firmware.cm" -o "$TMPDIR_LDS/same.ld"

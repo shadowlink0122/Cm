@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -93,12 +93,15 @@ jobs:
       - name: Check C++ format
         run: scripts/ci/check_cpp_format.sh ${{ env.LLVM_VERSION }}
 
+      # 前の検査が失敗しても、違反を1回で全て見つけられるように、続きの検査も動かす
       # src/internal層間の依存規律（逆依存・層違反の検出。compiler-architecture-restructure 第1段）
       - name: Check layer dependencies
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_layer_deps.py --matrix
 
       # ビルトインレジストリとランタイムC実装のシグネチャ突き合わせ（runtime-builtin-registry 第3段）
       - name: Check builtin signatures
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_builtin_signatures.py
 
   # ========================================
@@ -122,26 +125,33 @@ jobs:
           node-version: '24'
 
       - name: Install dependencies
+        id: deps
         run: ../scripts/ci/install_extension_deps.sh
 
       - name: TypeScript compile
         run: npm run compile
 
+      # 前の検査が失敗しても、違反を1回で全て見つけられるように、続きの検査も動かす（依存パッケージを入れられなかったときは動かさない）
       - name: ESLint check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run lint
 
       - name: Prettier format check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run format:check
 
       # 文法JSONがsrc/grammar/のソースから生成された最新状態であることを検証
       - name: Grammar sync check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run verify:grammar
 
       - name: Unit tests
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm test
 
       # リリースと同じ手順で、.vsixを作れることを確かめる
       - name: Package
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: ../scripts/ci/package_vscode_extension.sh
 
   # ========================================
@@ -184,7 +194,7 @@ jobs:
           - os: macos-15
             arch: arm64
             verify-jobs: 3
-            # macOSのランナーは同時に2〜4個しか動かず、15分以上待ったジョブは始まらずに取り消されることがあるので、かかる時間がそろうように3つにまとめる（取り消されたジョブは、rerun-unacquired.yml が再実行する）
+            # macOSのランナーは同時に5個までしか動かせず、GitHubの側で足りないときは、15分以上待ったジョブが始まらずに取り消されるので、かかる時間がそろうように3つにまとめる（取り消されたジョブは、rerun-unacquired.yml が再実行する）
             tests:
               - { name: "テスト C++、LLVMネイティブ、SV", run: [cpp, llvm-o0, llvm-o3, sv-o0, sv-o3] }
               - { name: "テスト JIT、JS", run: [jit-o0, jit-o3, js-o0, js-o3] }

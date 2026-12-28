@@ -7,24 +7,25 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 
 | スクリプト | 用途 | 使用ワークフロー |
 |---|---|---|
-| install_packages.sh <パッケージ>... | パッケージのインストール（Linux=apt / macOS=brew。失敗したら2回まで再試行する。ほかの install_*.sh も使う） | platform (build) |
+| install_packages.sh <パッケージ>... | パッケージのインストール（Linux=apt / macOS=brew。失敗したら2回まで再試行する） | ほかの install_*.sh が使う |
 | install_llvm.sh [ver] | LLVMインストール（Linux=apt / macOS=brew） | platform / release |
-| install_clang_format.sh [ver] | clang-formatインストール | ci (lint) |
+| install_clang_format.sh [ver] | clang-formatインストール（既にあれば何もしない） | ci (lint) |
 | check_cpp_format.sh [ver] | C++フォーマット検査（make format-checkと同一対象） | ci (lint) |
 | build_compiler.sh <type> <arch> [--testing] | CMake configure+ビルド | platform / release |
 | verify_build.sh | 成果物検証（`cm` が動き、実行時ライブラリがあること） | platform / release |
 | check_cm_format.sh | Cmのソースのフォーマット検査（make format-checkと同一対象） | platform (test) |
-| install_wasmtime.sh | wasmtimeインストール+検証（macOS=brew。失敗時はnodeフォールバックを警告付きで許可） | platform (test) |
+| install_wasmtime.sh | 固定したバージョンのwasmtimeのインストール+検証（macOSで取得に失敗したときはbrew。どちらも失敗したときは、警告を出してnodeで代わりをする） | platform (test) |
 | install_sv_tools.sh | iverilogインストール（入れられなければ失敗） | platform (test) |
 | install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | platform (lean-build / lean-verify) |
 | lean/shards.sh [yml] | `lean-verify` の `shard` の並びが、1から組の数までそろっていることの確認（検証されない組を防ぐ） | platform (lean-build) |
 | lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run` に要るファイルを1つの `.tar.gz` にまとめる | platform (lean-build) |
 | lean/unpack.sh <in> | `lean/pack.sh` でまとめたファイルを、Leanのビルドの場所に広げる | platform (lean-verify) |
-| tests/run.sh <名前>... | `tests/list.txt` のテストを、渡した順に全て動かし、結果と件数を一覧にする（1つでも失敗すれば失敗。道具が無くて検査を飛ばしたテストも失敗にする） | platform (test) |
+| tests/run.sh <名前>... | `tests/list.txt` のテストを、渡した順に全て動かし、結果と件数を一覧にする（1つでも失敗すれば失敗。道具が無くて検査を飛ばしたテストと、15分で終わらないテストも失敗にする） | platform (test) |
+| tests/limit.py <秒> <コマンド>... | コマンドを、時間の上限つきで動かす（macOSのランナーには `timeout` が無いため） | tests/run.sh が使う |
 | tests/check.sh <OS> <JSON> | テストのジョブの一覧（`ci.yml` の `tests`）に、`tests/list.txt` のうちそのOSで動かす全てのテストが1つずつ入っていることの確認（動かないテストを防ぐ） | platform (build) |
 | run_gtests.sh [dir] | ビルド済みの全てのgtest（`*_test`、既定は `build/bin`）を実行し、失敗したテストをAnnotationに出す（1件も無ければ失敗） | platform (test) |
-| run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行と件数のAnnotation出力 | platform (test) |
-| run_benchmarks.sh | JITベンチマーク実行 | platform (test) |
+| run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行と件数のAnnotation出力（失敗したテストの一覧は、ジョブのサマリーにも出す） | platform (test) |
+| run_benchmarks.sh | JITベンチマーク実行（かかった時間を、ジョブのサマリーに出す） | platform (test) |
 | check_examples.sh | `examples` の型検査と、セルフホストのサンプルの通し実行 | platform (test) |
 | check_version_branch.sh | VERSIONとブランチ名の整合 | version-check |
 | check_release_note.sh | リリースノート存在確認 | version-check |

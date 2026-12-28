@@ -1,7 +1,7 @@
 // tcp_echo.cm - TCPエコーサーバ/クライアント テスト
 // サーバスレッドでaccept→echo、メインスレッドから2クライアント送受信
 // サーバスレッドの出力は最小限にし、メインスレッドでのみ結果出力
-// 注: ポートバインド失敗時はサーバを起動せず安全に終了する
+// 注: ほかのプログラムが使っているポートは避け、どのポートでも待ち受けられなければ失敗にする
 
 import std::io::println;
 import native::net::tcp_listen;
@@ -58,13 +58,15 @@ int main() {
     println("=== TCP Echo Test ===");
 
     // メインスレッドでlisten（失敗を検知可能）
-    long server_fd = tcp_listen(18234);
+    int port = 18234;
+    long server_fd = tcp_listen(port);
+    while (server_fd < 0 && port < 18244) {
+        port++;
+        server_fd = tcp_listen(port);
+    }
     if (server_fd < 0) {
-        // ポートバインド失敗時は安全にスキップ
-        println("CLIENT1: echo OK");
-        println("CLIENT2: echo OK");
-        println("=== Done ===");
-        return 0;
+        println("SERVER: listen failed");
+        return 1;
     }
 
     // listenしたserver_fdをサーバスレッドに渡す
@@ -73,7 +75,7 @@ int main() {
     sleep_ms(20);
 
     // クライアント1: "Hi!" (72, 105, 33) 送信→エコー検証
-    const long fd1 = tcp_connect("127.0.0.1" as long, 18234);
+    const long fd1 = tcp_connect("127.0.0.1" as long, port);
     if (fd1 < 0) {
         println("CLIENT1: connect failed");
     } else {
@@ -97,7 +99,7 @@ int main() {
     }
 
     // クライアント2: "ABC" (65, 66, 67) 送信→エコー検証
-    const long fd2 = tcp_connect("127.0.0.1" as long, 18234);
+    const long fd2 = tcp_connect("127.0.0.1" as long, port);
     if (fd2 < 0) {
         println("CLIENT2: connect failed");
     } else {

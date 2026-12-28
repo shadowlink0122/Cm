@@ -8,5 +8,6 @@ case "$(uname -s)" in
     *) package=iverilog ;;
 esac
 "$(dirname "${BASH_SOURCE[0]}")/install_packages.sh" "$package"
-command -v iverilog
 command -v vvp
+# OSによって版が違うので、ログに残す（-V は版と著作権の表示を出す）
+iverilog -V | sed -n 1p

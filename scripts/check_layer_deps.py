@@ -2,7 +2,7 @@
 # ============================================================
 # src/internal層間の依存規律チェック（compiler-architecture-restructure 第1段）
 # 各層のソースが#includeで参照してよい層をALLOWEDの隣接リストで固定し、逆依存・新規の層違反をlint時に検出する。
-# 依存を追加する場合は設計文書docs/design/v0.17.0/compiler-architecture-restructure.mdの依存図と整合させてからALLOWEDを更新すること
+# 依存を追加する場合は設計文書docs/archive/v0.17.0/architecture/compiler-architecture-restructure.mdの依存図と整合させてからALLOWEDを更新すること
 # ============================================================
 
 import os
@@ -93,6 +93,11 @@ def main():
             print(f"{src:<{width}s}" + "  ".join(f"{v:10d}" for v in row))
 
     ok = True
+    # 置き場所や #include の書き方が変わって読み取れなくなると、何も調べないまま通過するので、失敗にする
+    missing = [l for l in ALLOWED if l not in layers]
+    if missing or not edges:
+        ok = False
+        print(f"エラー: 調べる対象を読み取れません（無い層: {', '.join(missing) or 'なし'}、依存辺: {len(edges)}本）")
     if unknown:
         ok = False
         print(f"エラー: ALLOWEDに未登録の層があります: {', '.join(unknown)}")
@@ -108,7 +113,7 @@ def main():
     if ok:
         print(f"✅ 層依存チェック通過（{len(layers)}層・依存辺{len(edges)}本）")
         return 0
-    print("設計文書の依存図（docs/design/v0.17.0/compiler-architecture-restructure.md）を参照してください")
+    print("設計文書の依存図（docs/archive/v0.17.0/architecture/compiler-architecture-restructure.md）を参照してください")
     return 1
 
 

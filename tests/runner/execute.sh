@@ -24,10 +24,14 @@ run_single_test() {
     fi
 
     # //! platform: ディレクティブチェック
-    local platform_skip_reason
-    platform_skip_reason=$(check_platform_directive "$test_file" "$BACKEND")
-    if [ $? -ne 0 ]; then
-        echo -e "${YELLOW}[SKIP]${NC} $category/$test_name - $platform_skip_reason"
+    local platform_reason platform_status=0
+    platform_reason=$(check_platform_directive "$test_file" "$BACKEND") || platform_status=$?
+    if [ $platform_status -eq 2 ]; then
+        echo -e "${RED}[FAIL]${NC} $category/$test_name - $platform_reason"
+        ((FAILED++))
+        return
+    elif [ $platform_status -ne 0 ]; then
+        echo -e "${YELLOW}[SKIP]${NC} $category/$test_name - $platform_reason"
         ((SKIPPED++))
         return
     fi
@@ -544,8 +548,13 @@ PY
     # .errorファイルがある場合（エラーテスト）
     if [ "$is_error_test" = true ]; then
         # エラーが期待される（非ゼロexit codeならPASS）
-        # macOS CIではPython timeout wrapperによりexit codeが変わる場合がある
-        if [ $exit_code -ne 0 ]; then
+        # コンパイラや生成したプログラムの異常終了は、期待したエラーではないので失敗にする
+        if crashed_by_signal "$exit_code" "$output_file"; then
+            echo -e "${RED}[FAIL]${NC} $category/$test_name - Expected error but crashed (exit code: $exit_code)"
+            echo "  Output (first 10 lines):"
+            head -n 10 "$output_file" 2>/dev/null | sed 's/^/    /'
+            ((FAILED++))
+        elif [ $exit_code -ne 0 ]; then
             echo -e "${GREEN}[PASS]${NC} $category/$test_name"
             ((PASSED++))
         else
@@ -581,9 +590,14 @@ PY
             ((FAILED++))
         else
             # 出力を比較
+            local self_skip
+            self_skip="$(self_skip_reason "$output_file")"
             if diff -q "$expect_file" "$output_file" > /dev/null 2>&1; then
                 echo -e "${GREEN}[PASS]${NC} $category/$test_name"
                 ((PASSED++))
+            elif [ -n "$self_skip" ]; then
+                echo -e "${YELLOW}[SKIP]${NC} $category/$test_name - $self_skip"
+                ((SKIPPED++))
             else
                 echo -e "${RED}[FAIL]${NC} $category/$test_name - Output mismatch"
                 echo "  Expected:"

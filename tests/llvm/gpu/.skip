@@ -1,0 +1,3 @@
+# Metal（macOSのGPU）を使うので、GPUの無いランナーとLinuxでは期待どおりに動かない（macOSで確かめるときは、手元で cm compile して動かす）
+llvm
+jit

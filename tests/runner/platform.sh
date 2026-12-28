@@ -70,6 +70,25 @@ platform_name_matches_target() {
     esac
 }
 
+# //! platform: に書ける名前か。戻り値: 0=書ける
+platform_name_is_known() {
+    case "$1" in
+        native|jit|wasm|js|ts|web|sv|verilog|systemverilog|uefi) return 0 ;;
+        baremetal|baremetal-arm|baremetal-x86|bm|bm-x86) return 0 ;;
+    esac
+    return 1
+}
+
+# ディレクティブの中の、書けない名前（空白区切り。無ければ空）
+unknown_platform_names() {
+    local names name unknown=""
+    IFS='|' read -ra names <<< "${1#!}"
+    for name in "${names[@]}"; do
+        platform_name_is_known "$name" || unknown="$unknown $name"
+    done
+    echo $unknown
+}
+
 # ディレクティブ（"js|web" のOR形式か "!native|jit" のNOT形式）がターゲットで有効か。戻り値: 0=有効
 platform_directive_allows() {
     local directive="$1" target="$2"
@@ -114,8 +133,8 @@ allowed_platform_targets() {
 # プラットフォームディレクティブチェック
 # //! platform: js|web  (or形式)
 # //! platform: !native (not形式)
-# 戻り値: 0=マッチ(実行可), 1=不一致(スキップ)
-# 標準出力: マッチしなかった場合のスキップ理由
+# 戻り値: 0=マッチ(実行可), 1=不一致(スキップ), 2=書けない名前がある(失敗)
+# 標準出力: マッチしなかった場合のスキップか失敗の理由
 check_platform_directive() {
     local test_file="$1"
     local backend="$2"
@@ -126,6 +145,14 @@ check_platform_directive() {
     # ディレクティブがなければマッチ扱い
     if [ -z "$directive" ]; then
         return 0
+    fi
+
+    # 書けない名前（書き間違いなど）はどのターゲットにも一致しないので、全てのバックエンドで動かないまま成功しないように失敗にする
+    local unknown
+    unknown=$(unknown_platform_names "$directive")
+    if [ -n "$unknown" ]; then
+        echo "Unknown platform name in directive: $unknown"
+        return 2
     fi
 
     # バックエンドがコンパイルするターゲットの1つでも有効なら実行する（llvm-baremetalは有効なターゲットだけでコンパイルする）

@@ -85,6 +85,10 @@ if [ "$BACKEND" = "js" ] && ! command -v node >/dev/null 2>&1; then
     echo "Error: Node.js が見つかりません（jsバックエンドのテストに必要）"
     exit 1
 fi
+if [ "$BACKEND" = "sv" ] && ! { command -v iverilog >/dev/null 2>&1 && command -v vvp >/dev/null 2>&1; }; then
+    echo "Error: iverilog が見つかりません（svバックエンドのテストで、生成したSVの検査とシミュレーションに必要）"
+    exit 1
+fi
 
 # キャッシュオプションの構築
 # インクリメンタルビルド廃止に伴い、cmへ渡すキャッシュオプションは無い（-n/--no-cacheは互換のため受理のみ）
@@ -215,6 +219,9 @@ main() {
         exit 1
     elif [ $TOTAL -eq 0 ]; then
         log "Status: FAILED (テストが1件もない)"
+        exit 1
+    elif [ $((PASSED + SKIPPED)) -ne $TOTAL ]; then
+        log "Status: FAILED (結果の無いテストが$((TOTAL - PASSED - SKIPPED))件ある)"
         exit 1
     else
         log "Status: SUCCESS"

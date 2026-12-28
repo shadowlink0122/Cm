@@ -13,8 +13,16 @@ TEST_EXIT_CODE=${PIPESTATUS[0]}
 echo "test_exit_code=${TEST_EXIT_CODE}" >> "$GH_OUTPUT"
 
 # FAIL行と詳細（Expected/Got/Diff/Output）をAnnotationに出力
-awk '
+failures="$(awk '
+# 集めている途中の失敗を出す（続けて失敗したときは次のFAIL行で、最後の失敗は終わりで出す）
+function flush() {
+    if (collecting) {
+        print "::error::" fail_line detail
+    }
+    collecting = 0
+}
 /\[FAIL\]/ {
+    flush()
     fail_line = $0
     gsub(/\033\[[0-9;]*m/, "", fail_line)
     detail = ""
@@ -27,16 +35,23 @@ collecting && /^  (Expected|Got|Diff|Output)/ {
     detail = detail " | " line
     next
 }
-collecting && !/^  / {
-    print "::error::" fail_line detail
-    collecting = 0
+!/^  / {
+    flush()
 }
 END {
-    if (collecting) {
-        print "::error::" fail_line detail
-    }
+    flush()
 }
-' test_output.log
+' test_output.log)"
+if [ -n "$failures" ]; then
+    echo "$failures"
+    # Annotationは1つのステップで10件までしか表示されないので、全ての失敗をジョブのサマリーにも出す
+    {
+        echo "失敗したテスト（${TARGET}）"
+        echo
+        sed -E 's/^::error::(\[FAIL\] )?/- /' <<< "$failures"
+        echo
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
 
 # 件数は、1つのnoticeにまとめる（1つのステップで表示されるのは10件までなので、続けて動かしたスイートの分があふれないようにする）
 counts="$(grep -E "^(Total|Passed|Failed|Skipped|Status):" test_output.log | tr -s ' ' | paste -sd ',' - | sed 's/,/, /g')"

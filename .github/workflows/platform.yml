@@ -54,9 +54,6 @@ jobs:
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
-      - name: Install Google Test
-        run: scripts/ci/install_packages.sh ${{ runner.os == 'macOS' && 'googletest' || 'libgtest-dev' }}
-
       # C++の再コンパイルをOS別キャッシュで短縮する（cmakeはCMAKE_*_COMPILER_LAUNCHER環境変数をconfigure時に取り込む）
       # 保存するのは、このビルドで使った分（ubuntuで約450MB、macOSで約280MB）だけにする（古いソースの分を残すと、ビルドのたびに増えて、復元と保存に時間がかかる）
       # 上限は、使った分の2倍より大きくする（ビルドの途中で上限に達すると、まだ使う分まで消される）
@@ -207,7 +204,7 @@ jobs:
         shard: [1, 2, 3, 4]
         shards: [4]
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     # 既知の失敗が閉じたissueを指していないかを gh で確かめるため、issueの読み取りを許す
     permissions:
       contents: read
@@ -242,8 +239,9 @@ jobs:
           VERIFY_JOBS: ${{ inputs.verify-jobs }}
           VERIFY_FLAGS: "--check-issues"
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
-          # ジョブの上限（45分）で打ち切られると報告が残らないので、準備（1分ほど）と、動いているものの終わり（証明は1ファイルで最長10分余り）を待って報告を出す時間を引いた値にする
-          VERIFY_LIMIT: 30
+          # ジョブの上限（60分）で打ち切られると報告が残らないので、準備（1分ほど）と、動いているものの終わり（証明は1ファイルで最長10分余り）を待って報告を出す時間を引いた値にする
+          # 一番長い組は、macOSで25分ほどかかる（ランナーの速さによって変わるので、余裕を持たせる）
+          VERIFY_LIMIT: 45
         run: make verify-native-run
 
       # ジョブのサマリーは1つのステップで1MiBまでなので、件数にまとめた概要を出す（組み合わせごとの一覧は、アーティファクトの report.md にある）

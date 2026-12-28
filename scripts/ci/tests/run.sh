@@ -4,12 +4,15 @@
 # 使い方: scripts/ci/tests/run.sh <テストの名前>...（リポジトリの直下で動かす。名前は、同じ場所の list.txt にある）
 #
 # 1つが失敗しても残りを動かし、最後に全ての結果を一覧にする。1つでも失敗していれば、終了コードを1にする。
+# 1つが止まっても残りを動かせるように、テストごとに時間の上限を付ける（TEST_LIMIT_MINUTES、既定は15分。一番長いテストは、CIのmacOSで5分ほどかかる）。
 # 道具（wasmtime など）が無くて検査を飛ばしたテストも、失敗にする（要る道具はワークフローで入れるので、入れ忘れや、動かない道具に気づけるようにする）。
 # テストごとの出力は、.tmp/ci-tests/<テストの名前>.log にも残す。
 set -uo pipefail
 
-list="$(dirname "${BASH_SOURCE[0]}")/list.txt"
+here="$(dirname "${BASH_SOURCE[0]}")"
+list="$here/list.txt"
 logs=".tmp/ci-tests"
+limit="${TEST_LIMIT_MINUTES:-15}"
 
 # 名前に対応するコマンドを出す（無ければ、何も出さない）
 command_of() {
@@ -52,13 +55,15 @@ for name in "$@"; do
     command="$(command_of "$name")"
     echo "=== [${number}/$#] ${name} を始める（${command}）"
     begin=$SECONDS
-    bash -c "$command" 2>&1 | tee "$logs/$name.log"
+    python3 "$here/limit.py" "$((limit * 60))" bash -c "$command" 2>&1 | tee "$logs/$name.log"
     code=${PIPESTATUS[0]}
     elapsed=$((SECONDS - begin))
     minutes="$(printf '%d分%02d秒' $((elapsed / 60)) $((elapsed % 60)))"
     missing="$(missing_of "$logs/$name.log")"
     result="失敗"
-    if [ "$code" -ne 0 ]; then
+    if [ "$code" -eq 124 ]; then
+        echo "::error::${name} が${limit}分で終わらなかったので止めました"
+    elif [ "$code" -ne 0 ]; then
         echo "::error::${name} が失敗しました（終了コード ${code}）"
     elif [ -n "$missing" ]; then
         echo "::error::${name} に、道具が無くて飛ばした検査があります: $(head -3 <<< "$missing" | paste -sd ' ' -)"
