@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Conv10.Extras
+import CmVerify.Items.Cm.Conv10.Undecided
 import CmVerify.Spec.Union.Test
 
 /-!
@@ -23,6 +24,7 @@ import CmVerify.Spec.Union.Test
   - チュートリアルのコードの例
   - `as` を書かない格納が、型エラーになるはずの検査
   - ユニオンの型を直接書いた変数の宣言
+- 受理するかどうかを文書が決めていない書き方（`Conv10/Undecided.lean`）
 
 まとまりは、場所の組ごとに分ける。
 今のコンパイラで変換が入らない場所と、コンパイルできない形は、検査ごとに別のまとまりにする（コンパイルの失敗や異常終了に、他の検査を巻き込まない）。
@@ -41,7 +43,8 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
     { name := "switch", cases := switchCases },
     { name := "copy", cases := copyCases },
     { name := "document", cases := documentCases },
-    { name := "reject", cases := rejectCases } ] ++
+    { name := "reject", cases := rejectCases },
+    { name := "undecided", cases := undecidedCases } ] ++
   inlineDeclCases.map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- `quick` の検査の数 -/
@@ -49,7 +52,7 @@ def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + �
 
 def item : Item :=
   { id := "CM-CONV-10"
-    minCases := 1186
+    minCases := 1204
     exec := batches }
 
 /-- 全ての検査 -/

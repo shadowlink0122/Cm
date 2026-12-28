@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Conv07.Places
+import CmVerify.Items.Cm.Conv07.Undecided
 import CmVerify.Spec.SliceCopy.Test
 
 /-!
@@ -16,6 +17,7 @@ import CmVerify.Spec.SliceCopy.Test
 - 変換元の経路を変えた検査（ループで作った配列、`const`、グローバル変数、フィールド、ポインタ経由のフィールド、配列の配列の要素、関数の戻り値）
 - 配列の長さを変えた検査（1、2、40）
 - それ以外の場所の検査（`Conv07/Places.lean` の表）
+- 受理するかどうかを文書が決めていない書き方、コンパイルエラーになる複合代入、メソッドへ渡す `double` の配列リテラル（`Conv07/Undecided.lean`）
 
 まとまりは、要素の型ごとに分ける。
 64ビットの整数の配列を値で受け取る関数と、`string` の配列を値で受け取る同じ形の関数を1つのプログラムに並べると、`-O2` 以上でコンパイラが異常終了するので、要素の型の違う検査を同じまとまりに入れない。
@@ -62,14 +64,15 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   Elem.all.map (fun e => { name := s!"doc-{e.tag}", cases := documentedCases e }) ++
   sourceElems.map (fun e => { name := s!"src-{e.tag}", cases := sourceCases e }) ++
   Elem.few.map (fun e => { name := s!"len-{e.tag}", cases := lengthCases e }) ++
-  placeBatches
+  placeBatches ++
+  [ { name := "literal-double", cases := doubleLiterals }, { name := "undecided", cases := undecidedCases }, { name := "reject", cases := compoundRejects } ]
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-CONV-07"
-    minCases := 830
+    minCases := 870
     exec := batches }
 
 /-- 全ての検査 -/
@@ -98,8 +101,8 @@ def hasText (s part : String) : Bool := (s.splitOn part).length > 1
 #guard allCases.all fun c => (sourceLines c).all fun l => !hasText l "__"
 -- 出力されるはずの行は、検査の区切りの目印（`#` で始まる行）と紛れない
 #guard allCases.all fun c => c.expect.all fun l => !l.text.startsWith "#"
--- どの検査も、1行以上を出力する
-#guard allCases.all fun c => !c.expect.isEmpty
+-- 型エラーを確かめる検査のほかは、どの検査も1行以上を出力する
+#guard allCases.all fun c => c.name.startsWith "reject_" || !c.expect.isEmpty
 -- 段の並びの誤り（まだ作っていないスライスの出力）は無い
 #guard allCases.all fun c => c.expect.all fun l => l.text != "検査の作り方の誤り"
 -- 1つの関数の中で、同じ名前の変数を2回宣言しない（検査の本体と、仮引数で受け取る形の関数）

@@ -93,13 +93,18 @@ def validate (catalog : List Catalog.Entry) (all : List Item) (batches : List (I
     let dupBatches := (duplicates (bs.map (·.name))).map fun n => s!"{it.id}: 同じ名前のまとまりが2つ以上ある: {n}"
     let markers := (cases.filter fun c => c.whole.isNone && c.expect.any fun l => !l.isUnspec && l.text.startsWith "#").map fun c =>
       s!"{it.id}: 検査 {c.name} の期待する出力に、`#` で始まる行がある（検査の区切りの目印と紛れる）"
+    let noDiags := fun (c : ExecCase) (diags : List String) =>
+      if diags.isEmpty || diags.any (·.isEmpty) then
+        some s!"{it.id}: 検査 {c.name} に、診断に含まれるはずの文字列が無い（別の誤りで失敗しても成功になってしまう）"
+      else none
     let rejects := cases.filterMap fun c =>
       match c.ending with
       | .reject diags =>
         if !c.expect.isEmpty then some s!"{it.id}: 検査 {c.name} はコンパイラが拒否するはずなのに、期待する出力がある"
-        else if diags.isEmpty || diags.any (·.isEmpty) then
-          some s!"{it.id}: 検査 {c.name} に、診断に含まれるはずの文字列が無い（別の誤りで失敗しても成功になってしまう）"
-        else none
+        else noDiags c diags
+      | .rejectOr diags =>
+        if c.expect.isEmpty then some s!"{it.id}: 検査 {c.name} に、受理したときに期待する出力が無い"
+        else noDiags c diags
       | _ => none
     let cNames := bs.flatMap fun b =>
       let names := b.cSources.map (·.1)

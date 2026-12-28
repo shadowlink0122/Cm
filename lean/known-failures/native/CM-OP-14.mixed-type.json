@@ -1,0 +1,10 @@
+{
+  "item": "CM-OP-14",
+  "entries": [
+    { "case": "reject_number_eq_struct_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_number_eq_int_struct", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_number_ne_struct_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_number_lt_struct_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_number_eq_derived_int", "opt": [0, 1, 2, 3], "issue": 533 }
+  ]
+}

@@ -54,7 +54,7 @@ def judgeReject (diags : List String) (o : RunOut) : Option String :=
 /-- 単独で動かした検査を判定する（一致すれば `none`、違えば理由） -/
 def judgeAlone (c : ExecCase) (o : RunOut) : Option String :=
   match c.ending, o.compileError with
-  | .reject diags, _ => judgeReject diags o
+  | .reject diags, _ | .rejectOr diags, some _ => judgeReject diags o
   | _, some why => some why
   | _, none =>
     if o.run.halted then some s!"実行が{o.run.halt.text}"
@@ -74,7 +74,7 @@ def judgeAlone (c : ExecCase) (o : RunOut) : Option String :=
           | some e => some s!"標準エラー出力に「{e}」が無い{errNote}"
           | none => compareLines c.expect actual
       match c.ending with
-      | .normal =>
+      | .normal | .rejectOr _ =>
         if o.run.code != some 0 then some s!"終了コードが違う（期待 0、実際 {showCode o.run.code}{errNote}）"
         else if !ended then some "最後まで実行されなかった"
         else compareLines c.expect actual
@@ -105,6 +105,8 @@ def whyIncomplete (o : RunOut) : Option String :=
 /-- 1つの検査の結果 -/
 inductive CaseResult where
   | pass
+  /-- 受理するかどうかを文書が決めていないプログラムを、コンパイラが拒否した（診断の行） -/
+  | refused (diag : String)
   | fail (why : String)
   /-- 同じまとまりのプログラムが何度も上限に達したので、動かさずに失敗にした -/
   | untried (why : String)
@@ -144,7 +146,11 @@ def runNext (cfg : ExecConfig) (halts : Halts) (name source : String) : IO (Exce
 def runAlone (cfg : ExecConfig) (halts : Halts) (name : String) (c : ExecCase) : IO (ExecCase × CaseResult) := do
   match ← runNext cfg halts name (compose [c]) with
   | .error r => pure (c, r)
-  | .ok o => pure (c, .ofJudge (judgeAlone c o))
+  | .ok o => pure (c, match c.ending, judgeAlone c o with
+    | _, some why => .fail why
+    | .rejectOr (d :: _), none =>
+      if o.compileError.isSome then .refused (((o.compileOutput.splitOn "\n").find? (Str.hasSub · d)).getD "") else .pass
+    | _, none => .pass)
 
 /-- まとめると最後まで動かないのに、分けると全て一致したプログラムの記録（名前と、まとめたときの理由） -/
 abbrev Splits := IO.Ref (List (String × String))
@@ -174,9 +180,11 @@ def runCases (cfg : ExecConfig) (halts : Halts) (splits : Splits) (name : String
 /-- 結果を行にする -/
 def execRow (item : String) (opt : Nat) (c : ExecCase) (result : CaseResult) : Row :=
   let n := c.expect.length
+  let undecided := "（受理するかどうかを、文書は決めていない）"
   let (outcome, detail) : Outcome × String := match result with
     | .fail why | .untried why => (.fail, why)
     | .notRun why => (.notRun, why)
+    | .refused diag => (.pass, s!"コンパイラが拒否した{undecided}: {diag}")
     | .pass =>
       let unspec := (c.expect.filter (·.isUnspec)).length
       let unspecNote := if unspec == 0 then "" else s!"（うち値を規定しない {unspec} 行は、形だけを確かめた）"
@@ -184,7 +192,8 @@ def execRow (item : String) (opt : Nat) (c : ExecCase) (result : CaseResult) : R
         | .normal => s!"出力 {n} 行が一致{unspecNote}"
         | .stop code _ => s!"出力 {n} 行が一致{unspecNote}、終了コード {code} で止まる"
         | .abort _ => s!"出力 {n} 行が一致{unspecNote}、0以外の終了コードで止まる（値は規定しない）"
-        | .reject diags => s!"コンパイラが拒否し、診断に「{"」「".intercalate diags}」がある")
+        | .reject diags => s!"コンパイラが拒否し、診断に「{"」「".intercalate diags}」がある"
+        | .rejectOr _ => s!"出力 {n} 行が一致{unspecNote}{undecided}")
   let untried := match result with
     | .untried _ => true
     | _ => false
@@ -230,7 +239,7 @@ def runBatch (cfg0 : ExecConfig) (item : String) (known : List String) (b : Batc
 /-- わざと壊したソースを動かした結果から、検出したかどうかと、その理由を決める -/
 def judgeMutant (c : ExecCase) (o : RunOut) : Bool × String :=
   let isReject := match c.ending with
-    | .reject _ => true
+    | .reject _ | .rejectOr _ => true
     | _ => false
   match o.halt, o.compileError with
   -- 残った子プロセスが出力を閉じないのは、壊したことの効果とは限らない

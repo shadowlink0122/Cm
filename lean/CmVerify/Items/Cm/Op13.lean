@@ -1,6 +1,7 @@
 import CmVerify.Items.Cm.Op13.Examples
 import CmVerify.Items.Cm.Op13.Floats
 import CmVerify.Items.Cm.Op13.Rejects
+import CmVerify.Items.Cm.Op13.Undecided
 import CmVerify.Spec.Sequence.Test
 
 /-!
@@ -19,6 +20,7 @@ import CmVerify.Spec.Sequence.Test
 - 作り方の違う値どうしの検査（`push`、`pop`、`filter`、関数の戻り値、仮引数、要素への書き込み）
 - チュートリアルの例
 - インターフェース値を要素に持つ配列とスライスの比較が、コンパイルエラーになることの検査
+- 順序の比較の検査（`Op13/Undecided.lean`。拒否しても、受理して `==` と矛盾しない結果になってもよい）
 
 まとまりは、要素の型の種類ごとに分ける。
 64ビットの整数の配列を値で受け取る関数と、`string` の配列を値で受け取る同じ形の関数を1つのプログラムに並べると、`-O2` 以上でコンパイラが異常終了するので、整数と `string` を同じまとまりに入れない。
@@ -48,14 +50,16 @@ def batches (_ : Level) (_ : Nat) : List Batch := [
   -- 作り方の違う値どうしと、チュートリアルの例
   { name := "builds", cases := buildCases ++ exampleCases },
   -- コンパイラが拒否する比較
-  { name := "rejects", cases := rejectCases } ]
+  { name := "rejects", cases := rejectCases },
+  -- 順序の比較
+  { name := "undecided", cases := undecidedCases } ]
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-OP-13"
-    minCases := 362
+    minCases := 370
     exec := batches }
 
 -- 最低の組み合わせの数は、`quick` の検査の数と同じである

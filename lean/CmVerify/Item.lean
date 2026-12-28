@@ -76,6 +76,12 @@ inductive Ending where
   診断に含まれるはずの文字列を1つ以上書く（書かないと、指定の誤りや別の誤りで失敗しても成功になってしまう）。
   -/
   | reject (diagHas : List String)
+  /--
+  コンパイラがプログラムを拒否するか、受理するなら、`expect` のとおりに最後まで動く。
+  受理するかどうかを文書が決めていない書き方に使う（受理したうえで、誤った値になるか異常終了すれば、どちらに決めても誤りである）。
+  拒否したときの条件は `.reject` と同じである（診断に含まれるはずの文字列を1つ以上書く）。
+  -/
+  | rejectOr (diagHas : List String)
   deriving Repr, BEq, Inhabited
 
 /--
@@ -103,6 +109,10 @@ structure ExecCase where
 
 /-- 単独のプログラムにして動かす検査かどうか -/
 def ExecCase.alone (c : ExecCase) : Bool := c.whole.isSome || c.ending != .normal
+
+/-- 受理するかどうかを文書が決めていない書き方の検査を作る（拒否するなら、位置の付いた診断を出す） -/
+def ExecCase.undecided (name : String) (decls body : List String) (expect : List Line) : ExecCase :=
+  { name := "undecided_" ++ name, decls, body, expect, ending := .rejectOr ["error: ", " --> "] }
 
 /-- 1つのプログラムにまとめる検査の並び -/
 structure Batch where

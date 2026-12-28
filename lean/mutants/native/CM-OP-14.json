@@ -152,6 +152,14 @@
       "find": "string[6] tails = [\"b\", \"d\", \"\", \"c\", \"い\", \"B\"];",
       "replace": "string[6] tails = [\"B\", \"d\", \"\", \"c\", \"い\", \"B\"];",
       "why": "Eq を実装していない入れ子の構造体の中の配列で、連結で作る文字列の内容を変える（作り方の違う同じ内容の文字列を等しくないとする誤りと同じ出力にする）"
+    },
+    {
+      "name": "number-control-order",
+      "kind": "source",
+      "case": "accept_number_field",
+      "find": "w.v == n",
+      "replace": "w.v != n",
+      "why": "フィールドの比較の向きが変わる"
     }
   ]
 }

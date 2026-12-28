@@ -90,6 +90,24 @@ def failed (code : Option UInt32) (output : String) : RunOut :=
 #guard Str.hasSub (execRow "X" 0 stopping .pass).detail "終了コード 1 で止まる"
 #guard Str.hasSub (execRow "X" 0 aborting .pass).detail "0以外の終了コードで止まる"
 
+/-- 受理するかどうかを文書が決めていない検査 -/
+def undecided : ExecCase :=
+  { name := "undecided", expect := [Line.exact "3"], ending := .rejectOr ["error: "] }
+
+-- 拒否しても、受理して期待どおりに動いてもよい
+#guard (judgeAlone undecided (failed (some 1) "error: Type mismatch\n")).isNone
+#guard (judgeAlone undecided (ran (some 0) "#1\n3\n#end\n")).isNone
+-- 受理したうえで、値が違うか、最後まで動かない
+#guard (judgeAlone undecided (ran (some 0) "#1\n4\n#end\n")).isSome
+#guard (judgeAlone undecided (ran (some 139) "#1\n3\n")).isSome
+-- 診断を出さずに失敗したか、コンパイラが異常終了した
+#guard (judgeAlone undecided (failed (some 1) "")).isSome
+#guard (judgeAlone undecided (failed (some 134) "error: Type mismatch\n")).isSome
+-- 単独のプログラムにして動かし、拒否したか受理したかを、根拠に書く
+#guard undecided.alone
+#guard (execRow "X" 0 undecided (.refused "error: Type mismatch")).detail == "コンパイラが拒否した（受理するかどうかを、文書は決めていない）: error: Type mismatch"
+#guard Str.hasSub (execRow "X" 0 undecided .pass).detail "出力 1 行が一致（受理するかどうかを、文書は決めていない）"
+
 -- オブジェクトファイルが無ければ、環境変数を足さない
 #guard linkEnv [] == #[]
 -- オブジェクトファイルは、`+` を付けて空白で区切る
@@ -167,6 +185,8 @@ def cut (halt : Halt) : RunOut := { compileError := none, run := { code := none,
 #guard !(judgeMutant stopping (cut .pipe)).1
 #guard !(judgeMutant rejecting { failed none "" with compileHalt := some .pipe }).1
 #guard (judgeMutant rejecting (ran (some 0) "")).1
+#guard (judgeMutant undecided (ran (some 0) "#1\n4\n#end\n")).1
+#guard !(judgeMutant undecided (failed (some 1) "error: Type mismatch\n")).1
 #guard !(judgeMutant stopping (failed (some 1) "error")).1
 #guard !(judgeMutant stopping (ran (some 1) "#1\nbefore\n" "division by zero")).1
 

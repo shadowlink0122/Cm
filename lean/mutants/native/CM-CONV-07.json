@@ -88,6 +88,30 @@
       "find": "gv_global_init_array_tiny[0] = alt[0];",
       "replace": "gv_global_init_array_tiny[0] = alt[0]; gs_global_init_array_tiny[0] = alt[0];",
       "why": "グローバル変数の配列への書き込みが、その配列から変換したグローバル変数のスライスへ届く"
+    },
+    {
+      "name": "method-literal-element",
+      "kind": "source",
+      "case": "method_lit_slice_double",
+      "find": "[1.5, 2.5, 3.5]",
+      "replace": "[1.5, 2.5, 3.0]",
+      "why": "メソッドの実引数の配列リテラルの最後の要素が、別の値になる"
+    },
+    {
+      "name": "method-literal-order",
+      "kind": "source",
+      "case": "method_lit_fixed_double",
+      "find": "[1.5, 2.5, 3.5]",
+      "replace": "[2.5, 1.5, 3.5]",
+      "why": "メソッドの実引数の配列リテラルの要素が、入れ替わる"
+    },
+    {
+      "name": "compound-plus-accepted",
+      "kind": "source",
+      "case": "reject_compound_plus",
+      "find": "int[] both = kept + more;",
+      "replace": "int[] both = kept;",
+      "why": "スライスどうしの `+` を、診断なしで受理する"
     }
   ]
 }
