@@ -79,7 +79,8 @@
 | `lean/` | 新設（nativeに要る分は作った） |
 | `src/` | LLVMの最適化の前のIRを出すオプションの追加（証明に要る場合だけ。他の変更は無い） |
 | `Makefile` | `verify` 系のターゲットの追加 |
-| `.github/workflows/ci.yml` | 変更の検出の条件と、検証のジョブの追加 |
+| `.github/workflows/ci.yml` | 変更の検出の条件の追加 |
+| `.github/workflows/platform.yml` | 検証のジョブの追加（`ci.yml` がOSごとに呼ぶ） |
 | `.github/workflows/` | 定期実行のワークフローの追加 |
 | `docs/design/cm_grammar.md` | BNFを `docs/bnf/common/` からの生成に切り替える |
 | `docs/CONTRIBUTING.md` | 検証の実行方法、既知の失敗の登録の手順 |

@@ -19,6 +19,7 @@
 
 - `.github/workflows/ci.yml` は、マージ先が `main` のPR、`main` と `develop` へのpush、手動実行で起動する
 - 1回の実行は45ジョブで、うち20ジョブがmacOSで動く（調査の時点。#920 の後はgtestのジョブが2つになり、31ジョブになった）
+- 調査の後に、下の表の `build` から後のジョブは `.github/workflows/platform.yml` へ移り、`ci.yml` がOSごとに1回ずつ呼ぶ形になった（片方のOSの遅れや失敗が、もう片方のOSのジョブを止めない）
 
 | ジョブ | 数 | 内容 |
 |---|---|---|
@@ -358,7 +359,7 @@
 
 | 対象 | 変更の内容 | 規模 | 既存への影響 |
 |---|---|---|---|
-| `.github/workflows/ci.yml` | 計画のジョブ、動的なマトリクス、結果の集約 | 大（約450行の大半） | リリースPRでは全テストのまま |
+| `.github/workflows/ci.yml` と `.github/workflows/platform.yml` | 計画のジョブ、動的なマトリクス、結果の集約 | 大（2つのファイルの大半） | リリースPRでは全テストのまま |
 | `scripts/ci/select/` | 新設（対応表、計画、出力の比較、自己テスト） | 中 | 新規の追加だけ |
 | `tests/unified_test_runner.sh`、`tests/runner/` | テストのファイルの一覧を受け取る入口 | 小（数十行） | 既存のオプションは変えない |
 | `Makefile` | `make test-affected` | 小 | 新規の追加だけ |
@@ -367,7 +368,7 @@
 | `src/internal/codegen/llvm/native/` | 事前コンパイルの共通部を `aot/` へ移す（任意） | 中（11ファイル、約3,300行の移動） | 該当のファイルを変えているopenのPRと衝突する |
 | `docs/` | 運用の説明、移したパスの追従 | 小 | — |
 
-### CI（`.github/workflows/ci.yml`）
+### CI（`.github/workflows/ci.yml` と `.github/workflows/platform.yml`）
 
 - `pull_request` のマージ先の絞り込みを外し、全PRで起動する（実行する範囲は計画のジョブが決める）
 - `changes` ジョブを計画のジョブ（`plan`）に置き換える
@@ -379,7 +380,8 @@
     - 選ばれたテストの一覧（成果物として後続のジョブへ渡す）
   - マージ先が `main` のPR、push、手動実行では全テストにする
   - PRにラベル `ci:full` があれば全テストにする（`pull_request` の `types` に `labeled` を加える）
-- 後続のジョブは `strategy.matrix` を `fromJSON(needs.plan.outputs.<名前>)` で受け取り、空のときは `if:` でジョブごと飛ばす（空のマトリクスはエラーになるため）
+- 計画のジョブの出力は、`ci.yml` から、ビルドとテストのジョブがある `platform.yml` へ、入力（`with`）として渡す
+- `platform.yml` のジョブは `strategy.matrix` を `fromJSON(inputs.<名前>)` で受け取り、空のときは `if:` でジョブごと飛ばす（空のマトリクスはエラーになるため）
 - gtestは、#920 で入った `cpp-test`（OSごとに全てのgtestを実行する）をそのまま使い、計画のジョブの出力で実行の可否だけを決める
 - `tooling-test` の各 `make` は、計画のジョブの出力を見てステップの `if:` で個別に実行の可否を決める
 - `benchmark` は `main` 向けのPRとpushだけで実行する
@@ -387,7 +389,7 @@
   - 全ジョブを `needs` にとり、`if: always()` で動かして、失敗したジョブか取り消されたジョブがあれば失敗にする（飛ばしたジョブは失敗に数えない）
   - feature向けのPRに必須チェックを課す場合は、このジョブ1つを指定すればよい
 - 影響範囲
-  - `ci.yml` の大半（約450行）を書き換える
+  - `ci.yml` と `platform.yml` の大半を書き換える
   - ほかのワークフロー（`release-gate.yml` など）は変更しない
   - リリースPRの必須チェック（関連issueの解決チェック）には影響しない
 
