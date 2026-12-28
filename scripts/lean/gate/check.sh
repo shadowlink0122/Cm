@@ -25,7 +25,7 @@ case "$code" in
         ;;
     2)
         gate_log "$log"
-        gate_skip "lake check" "隔離の仕組み（bwrap）を使えない"
+        gate_skip "lake check" "$GATE_BLOCKED"
         ;;
     *)
         gate_log "$log"

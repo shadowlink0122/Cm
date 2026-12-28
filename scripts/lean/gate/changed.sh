@@ -23,14 +23,24 @@ if [ -z "$files" ]; then
     exit 0
 fi
 
-message="既にある命題が変わっています。命題を弱めていないかを、人が確かめてください（$(echo "$files" | wc -l | tr -d ' ') 個のファイル）"
+count="$(echo "$files" | wc -l | tr -d ' ')"
+message="既にある命題が変わっています。命題を弱めていないかを、人が確かめてください（${count} 個のファイル）"
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    echo "::warning::${message}"
+    echo "::warning title=Leanの命題の変更::${message}"
 else
     echo "⚠️  ${message}"
+fi
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    { echo "### ⚠️ ${message}"; echo; echo "$files" | sed 's/^/- `/; s/$/`/'; } >> "$GITHUB_STEP_SUMMARY"
 fi
 # 変わる前の行（消えた行）を、ファイルごとに出す
 for file in $files; do
     echo "--- ${file}"
-    git -C "$repo" diff --no-renames --unified=0 "$base" "$head" -- "$file" | grep '^-[^-]' | cut -c1-300 | head -n 20 || true
+    patch="$(git -C "$repo" diff --no-renames --unified=0 "$base" "$head" -- "$file")"
+    grep '^-[^-]' <<< "$patch" | cut -c1-300 | head -n 20 || true
+    # GitHubでは、変わった行に注釈を付ける（消えたファイルには付けられない）
+    line="$(grep -m 1 '^@@' <<< "$patch" | sed -E 's/^@@ -[0-9,]+ \+([0-9]+).*/\1/' || true)"
+    if [ -n "${GITHUB_ACTIONS:-}" ] && [ -n "$line" ] && [ "$line" != 0 ]; then
+        echo "::warning file=${file},line=${line},title=Leanの命題の変更::既にある命題が変わっています。命題を弱めていないかを確かめてください"
+    fi
 done

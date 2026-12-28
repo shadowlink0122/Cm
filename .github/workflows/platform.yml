@@ -201,9 +201,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          # 既にある命題の変更を調べるために、PRのマージ先のコミットも取得する
-          fetch-depth: 2
 
       - name: Install Lean
         run: scripts/ci/install_lean.sh
@@ -222,11 +219,6 @@ jobs:
         env:
           LEAN_GATE: require
         run: scripts/lean/gate/selftest.sh
-
-      # PRのマージの結果のコミットは、1つ目の親がマージ先である
-      - name: Warn about changed statements
-        if: github.event_name == 'pull_request'
-        run: scripts/lean/gate/changed.sh HEAD^1 HEAD
 
   # ========================================
   # Leanによる検証（cm とLeanのビルド共有、nativeバックエンドの O0/O3 × 検証項目の組）

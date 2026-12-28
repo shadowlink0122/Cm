@@ -46,15 +46,18 @@ commit "命題を弱める"
 git -C "$repo" rm -q lean/Challenge/A.lean
 commit "命題を消す"
 
-added="$(GATE_REPO="$repo" GITHUB_ACTIONS='' "$root/scripts/lean/gate/changed.sh" HEAD~3 HEAD~2)"
+added="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~3 HEAD~2)"
 grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$added"
 report "命題を足しただけの変更には、警告を出さない" $?
-weakened="$(GATE_REPO="$repo" GITHUB_ACTIONS='' "$root/scripts/lean/gate/changed.sh" HEAD~2 HEAD~1)"
+weakened="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~2 HEAD~1)"
 grep -q '既にある命題が変わっています' <<< "$weakened" && grep -q -e '-theorem a.stmt : 1 = 1 := sorry' <<< "$weakened"
 report "命題を書き換えた変更に、警告と、変わる前の行を出す" $?
-removed="$(GATE_REPO="$repo" GITHUB_ACTIONS='' "$root/scripts/lean/gate/changed.sh" HEAD~1 HEAD)"
+removed="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~1 HEAD)"
 grep -q '既にある命題が変わっています' <<< "$removed"
 report "命題のファイルを消した変更に、警告を出す" $?
+annotated="$(GATE_REPO="$repo" GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~2 HEAD~1)"
+grep -q '^::warning file=lean/Challenge/A.lean,line=1,' <<< "$annotated"
+report "GitHubでは、変わった行に注釈を付ける" $?
 
 # ---------- GATE-05 と GATE-06 ----------
 if [ "$(uname -s)" != Linux ]; then
@@ -75,6 +78,12 @@ project() {
     printf 'theorem comm (a b : Nat) : a + b = b + a := sorry\n' > "$dir/Challenge.lean"
     printf '%s\n' "$2" > "$dir/Solution.lean"
     printf '{\n  "challenge_module": "Challenge",\n  "solution_module": "Solution",\n  "theorem_names": ["comm"],\n  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]\n}\n' > "$dir/comparator.json"
+    # lake check は、隔離した中からプロジェクトに書けないので、先にビルドして lake-manifest.json を作っておく
+    if ! gate_run "$work/$1.build.log" "$dir" lake build Challenge Solution; then
+        gate_log "$work/$1.build.log"
+        echo "❌ 確認用のプロジェクト（$1）をビルドできない"
+        exit 1
+    fi
 }
 project accepted 'theorem comm (a b : Nat) : a + b = b + a := Nat.add_comm a b'
 project axiom 'axiom cheat : False
@@ -89,7 +98,7 @@ expect() {
     local code=$?
     if [ "$code" -eq 2 ]; then
         gate_log "$work/$name.log"
-        gate_skip "GATE-05 と GATE-06 の確認" "隔離の仕組み（bwrap）を使えない"
+        gate_skip "GATE-05 と GATE-06 の確認" "$GATE_BLOCKED"
     fi
     [ "$code" -eq "$want" ]
     local ok=$?

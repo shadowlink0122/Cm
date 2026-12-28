@@ -50,7 +50,7 @@ case "$code" in
         ;;
     2)
         gate_log "$work/comparator.log"
-        gate_skip "lake comparator" "隔離の仕組み（bwrap）を使えない"
+        gate_skip "lake comparator" "$GATE_BLOCKED"
         ;;
     *)
         gate_log "$work/comparator.log"

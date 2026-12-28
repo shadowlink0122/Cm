@@ -13,6 +13,8 @@
 - `lake check` と `lake comparator` は、確かめるコードを隔離する仕組み（`bwrap`）がLinuxにしか無いので、Linuxでしか動かない
   - 他のOSの `make verify-proofs` は、実行しなかったことを表示する
   - CIは、Linuxのジョブ「Leanの証明の外部の検査」で `LEAN_GATE=require` を指定し、動かせなければ失敗にする
+- 命題の変更の警告は、`lean/Challenge/` を変えたPRで動くワークフロー（`.github/workflows/lean-statements.yml`）が出す
+  - 変わった行に注釈を付ける（命題を足すだけのPRには出さない）
 - 全入力の証明（`bv_decide` が専用の公理を作る）は、既定のビルドに入らないので、ここでは確かめない（使った公理は、検証のときに一覧と照合する）
 
 ## 命題の照合
