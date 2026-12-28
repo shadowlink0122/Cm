@@ -25,7 +25,9 @@ for bench in 06_prime_sieve 07_fibonacci_memoized 04_array_sort 05_matrix_multip
             FAIL=$((FAIL + 1))
         fi
     else
-        echo "⚠️ $bench: SKIP (file not found)"
+        # 名前を変えたベンチマークが、動かないまま成功しないように、無ければ失敗にする
+        echo "❌ $bench: FAIL (file not found)"
+        FAIL=$((FAIL + 1))
     fi
 done
 

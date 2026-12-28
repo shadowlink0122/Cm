@@ -38,9 +38,14 @@ skip() { echo "[SKIP] $1"; SKIP=$((SKIP + 1)); }
 
 TSC_AVAILABLE=0
 if command -v npx >/dev/null 2>&1; then
-    if npx -y -p typescript@5 tsc --version >/dev/null 2>&1; then
-        TSC_AVAILABLE=1
-    fi
+    # 最初の1回でtypescriptを取得するので、一時的な失敗は再試行する
+    for _ in 1 2 3; do
+        if npx -y -p typescript@5 tsc --version >/dev/null 2>&1; then
+            TSC_AVAILABLE=1
+            break
+        fi
+        sleep 2
+    done
 fi
 
 typecheck() {

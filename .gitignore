@@ -5,6 +5,7 @@
 
 # Build artifacts
 build/
+/dist/
 /build-*/
 !docs/architecture/build/
 cmake-build-*/

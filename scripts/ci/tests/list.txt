@@ -1,21 +1,39 @@
-# CIで動かすテストの名前と、コマンド
+# CIで動かすテストの名前、動かすOS、コマンド
+# OSは、両方のOSで動かすなら all、Ubuntuだけで動かすなら ubuntu と書く
 # どのテストをどのジョブで動かすかは、OSごとに .github/workflows/ci.yml の tests に、この名前で書く
 # libs（libm など）と sanitize（ランタイムの対応）はOSで結果が変わりうるので、ツール群のテストも両方のOSで動かす
+# macOSのランナーは足りないので、-O1 と -O2 の統合テストはUbuntuだけで動かす
 # MIRインタプリタの統合テストは、JITと検証の範囲が重なるので、CIでは動かさない（手元の make test では動かす）
-cpp       scripts/ci/run_gtests.sh build/bin
-jit-o0    scripts/ci/run_backend_tests.sh tjitp0
-jit-o3    scripts/ci/run_backend_tests.sh tjitp3
-llvm-o0   scripts/ci/run_backend_tests.sh tlp0
-llvm-o3   scripts/ci/run_backend_tests.sh tlp3
-wasm-o0   scripts/ci/run_backend_tests.sh twp0
-wasm-o3   scripts/ci/run_backend_tests.sh twp3
-js-o0     scripts/ci/run_backend_tests.sh tjp0
-js-o3     scripts/ci/run_backend_tests.sh tjp3
-sv-o0     scripts/ci/run_backend_tests.sh tsvp0
-sv-o3     scripts/ci/run_backend_tests.sh tsvp3
-cm-test   make test-cm-test
-libs      make test-libs
-i18n      make test-i18n
-lint      make test-lint
-sanitize  make test-sanitize
-ts        make test-ts
+cpp        all     scripts/ci/run_gtests.sh build/bin
+jit-o0     all     scripts/ci/run_backend_tests.sh tjitp0
+jit-o1     ubuntu  scripts/ci/run_backend_tests.sh tjitp1
+jit-o2     ubuntu  scripts/ci/run_backend_tests.sh tjitp2
+jit-o3     all     scripts/ci/run_backend_tests.sh tjitp3
+llvm-o0    all     scripts/ci/run_backend_tests.sh tlp0
+llvm-o1    ubuntu  scripts/ci/run_backend_tests.sh tlp1
+llvm-o2    ubuntu  scripts/ci/run_backend_tests.sh tlp2
+llvm-o3    all     scripts/ci/run_backend_tests.sh tlp3
+wasm-o0    all     scripts/ci/run_backend_tests.sh twp0
+wasm-o1    ubuntu  scripts/ci/run_backend_tests.sh twp1
+wasm-o2    ubuntu  scripts/ci/run_backend_tests.sh twp2
+wasm-o3    all     scripts/ci/run_backend_tests.sh twp3
+js-o0      all     scripts/ci/run_backend_tests.sh tjp0
+js-o1      ubuntu  scripts/ci/run_backend_tests.sh tjp1
+js-o2      ubuntu  scripts/ci/run_backend_tests.sh tjp2
+js-o3      all     scripts/ci/run_backend_tests.sh tjp3
+sv-o0      all     scripts/ci/run_backend_tests.sh tsvp0
+sv-o1      ubuntu  scripts/ci/run_backend_tests.sh tsvp1
+sv-o2      ubuntu  scripts/ci/run_backend_tests.sh tsvp2
+sv-o3      all     scripts/ci/run_backend_tests.sh tsvp3
+baremetal  ubuntu  scripts/ci/run_backend_tests.sh test-baremetal
+uefi       ubuntu  scripts/ci/run_backend_tests.sh test-uefi
+examples   ubuntu  scripts/ci/check_examples.sh
+benchmark  ubuntu  scripts/ci/run_benchmarks.sh
+fmt        all     scripts/ci/check_cm_format.sh
+cm-test    all     make test-cm-test
+libs       all     make test-libs
+i18n       all     make test-i18n
+lint       all     make test-lint
+sanitize   all     make test-sanitize
+ts         all     make test-ts
+dist       ubuntu  scripts/ci/tests/dist.sh

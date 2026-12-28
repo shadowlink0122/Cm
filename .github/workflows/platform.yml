@@ -49,26 +49,23 @@ jobs:
       - name: Check test jobs
         env:
           TESTS: ${{ inputs.tests }}
-        run: scripts/ci/tests/check.sh "$TESTS"
+        run: scripts/ci/tests/check.sh ${{ inputs.os }} "$TESTS"
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
-      - name: Install Google Test (Ubuntu)
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y libgtest-dev
-
-      - name: Install Google Test (macOS)
-        if: runner.os == 'macOS'
-        run: brew install googletest
+      - name: Install Google Test
+        run: scripts/ci/install_packages.sh ${{ runner.os == 'macOS' && 'googletest' || 'libgtest-dev' }}
 
       # C++の再コンパイルをOS別キャッシュで短縮する（cmakeはCMAKE_*_COMPILER_LAUNCHER環境変数をconfigure時に取り込む）
-      # 上限は、1回のビルドの分（ubuntuで約450MB、macOSで約280MB）の2倍より大きくする（古いソースの分で上限に達すると、まだ使う分まで消され、ソースが同じでも半分ほどしか当たらなくなる）
+      # 保存するのは、このビルドで使った分（ubuntuで約450MB、macOSで約280MB）だけにする（古いソースの分を残すと、ビルドのたびに増えて、復元と保存に時間がかかる）
+      # 上限は、使った分の2倍より大きくする（ビルドの途中で上限に達すると、まだ使う分まで消される）
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: cm-ci-${{ inputs.os }}
           max-size: 1GB
+          evict-old-files: job
 
       - name: Build compiler
         env:
@@ -82,10 +79,6 @@ jobs:
       - name: Verify build
         run: scripts/ci/verify_build.sh
 
-      # make format-check の .cm 整形検証と同じゲート（ビルド済みのcmを使用）
-      - name: Check Cm format (tests/common, libs)
-        run: find tests/common libs -type f -name '*.cm' -print0 | xargs -0 ./cm fmt --check -q
-
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -94,10 +87,11 @@ jobs:
             build/bin/
             build/lib/
             cm
-          retention-days: 1
+          # 後の日に失敗したジョブだけを再実行しても使えるように、テストのログと同じ日数だけ残す
+          retention-days: 7
 
   # ========================================
-  # テスト（ビルド共有。C++のテスト、ビルドした cm に対するバックエンドごとの統合テスト、ツール群のE2E）
+  # テスト（ビルド共有。C++のテスト、ビルドした cm に対するバックエンドごとの統合テスト、ツール群のE2E、配布物の作成、UEFIとベアメタルのコンパイル、ベンチマーク）
   # どのテストをどのジョブで動かすかは ci.yml の tests が、それぞれのコマンドは scripts/ci/tests/list.txt が決める
   # ========================================
   test:
@@ -122,20 +116,21 @@ jobs:
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
-      # JSのテストと、npx でtypescript（tsc）を取得して型検査まで行うTypeScriptのE2Eに使う
+      # JSのテストと、npx でtypescript（tsc）を取得して型検査まで行うTypeScriptのE2Eと、配布物に入れるVSCode拡張の作成に使う
       - name: Setup Node.js
-        if: contains(join(matrix.test.run), 'js-') || contains(matrix.test.run, 'ts')
+        if: contains(join(matrix.test.run), 'js-') || contains(matrix.test.run, 'ts') || contains(matrix.test.run, 'dist')
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       # WASMのテストと、サニタイザのE2EのWASMの部分に使う（インストールと検証を1つのスクリプトで行い、wasmtimeが無いまま、テストが検証されずに飛ばされるのを防ぐ）
       - name: Install wasmtime
         if: contains(join(matrix.test.run), 'wasm-') || contains(matrix.test.run, 'sanitize')
         run: scripts/ci/install_wasmtime.sh
 
+      # SVのテストと、cm test のE2EのSVの部分に使う
       - name: Install SV tools
-        if: contains(join(matrix.test.run), 'sv-')
+        if: contains(join(matrix.test.run), 'sv-') || contains(matrix.test.run, 'cm-test')
         run: scripts/ci/install_sv_tools.sh
 
       # native O3の一部のテスト（parse_option_test と sync_basic）が、特定のランナーでだけSIGILLになることがあるので、CPUの種類と cm が選んだターゲットを記録する（ローカルのarm64と、x86_64のqemuでは再現しない）
@@ -151,8 +146,10 @@ jobs:
           CM_TEST_MAX_JOBS: "2"
         run: scripts/ci/tests/run.sh ${{ join(matrix.test.run, ' ') }}
 
+      # ログを残せなくても、テストの結果は変わらないので、ジョブを失敗にしない
       - name: Upload test logs
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: test-logs-${{ join(matrix.test.run, '+') }}-${{ inputs.os }}
@@ -193,7 +190,7 @@ jobs:
           if-no-files-found: error
           # 中身は圧縮してあるので、もう一度は圧縮しない
           compression-level: 0
-          retention-days: 1
+          retention-days: 7
 
   # ========================================
   # Leanによる検証（cm とLeanのビルド共有、nativeバックエンドの O0/O3 × 検証項目の組）
@@ -257,9 +254,10 @@ jobs:
             cat .tmp/verify/native/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # 報告と、証明に使ったIR・定理、生成したプログラム（実行ファイルは除く）を残す
+      # 報告と、証明に使ったIR・定理、生成したプログラム（実行ファイルは除く）を残す（残せなくても、検証の結果は変わらないので、ジョブを失敗にしない）
       - name: Upload verification report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: lean-verify-native-${{ inputs.os }}-${{ matrix.shard }}
@@ -274,59 +272,3 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
-
-  # ========================================
-  # Baremetal / UEFI コンパイルテスト（Linuxのみ）
-  # ========================================
-  baremetal-test:
-    name: Baremetal / UEFI
-    needs: build
-    if: startsWith(inputs.os, 'ubuntu-')
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ inputs.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Run Baremetal compile tests
-        run: make test-baremetal
-
-      - name: Run UEFI compile tests
-        run: make test-uefi
-
-      # リリースtarballに同梱されるexamplesが現行コンパイラで検査を通ることを保証する
-      - name: Check examples compile
-        run: scripts/ci/check_examples.sh
-
-  # ========================================
-  # Benchmark - パフォーマンスベンチマーク（Linuxのみ）
-  # ========================================
-  benchmark:
-    name: Benchmark
-    needs: build
-    if: startsWith(inputs.os, 'ubuntu-')
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ inputs.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Run Benchmarks
-        run: scripts/ci/run_benchmarks.sh

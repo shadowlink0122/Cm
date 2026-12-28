@@ -33,9 +33,6 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       extension: ${{ steps.filter.outputs.extension }}
@@ -44,18 +41,24 @@ jobs:
 
       # code: コンパイラのビルド・テスト結果に影響しうる変更（src/tests/libs/examples/ビルド定義/CIスクリプト/Leanによる検証）
       # extension: VSCode拡張のみに影響する変更
-      - uses: dorny/paths-filter@v3
+      # token を空にすると、変更したファイルをGitHubのAPIでなく git diff で調べる（APIは3000個までしか返さないので、大きなリリースPRでは、後ろのほうの vscode-extension/ などの変更を見落とす）
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
+          token: ''
           filters: |
             code:
               - 'src/**'
               - 'tests/**'
               - 'libs/**'
               - 'examples/**'
+              - 'third-party/**'
+              - 'cmake/**'
               - 'CMakeLists.txt'
               - 'Makefile'
               - 'VERSION'
+              - '.clang-format'
+              - '.cmconfig.yml'
               - 'scripts/**'
               - 'lean/**'
               # Leanによる検証が、検証項目の一覧としてこの文書の表を読む
@@ -64,6 +67,9 @@ jobs:
               - '.github/workflows/platform.yml'
             extension:
               - 'vscode-extension/**'
+              - 'VERSION'
+              - 'scripts/ci/install_extension_deps.sh'
+              - 'scripts/ci/package_vscode_extension.sh'
               - '.github/workflows/ci.yml'
 
   # ========================================
@@ -113,10 +119,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install dependencies
-        run: npm install
+        run: ../scripts/ci/install_extension_deps.sh
 
       - name: TypeScript compile
         run: npm run compile
@@ -134,6 +140,10 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # リリースと同じ手順で、.vsixを作れることを確かめる
+      - name: Package
+        run: ../scripts/ci/package_vscode_extension.sh
+
   # ========================================
   # OSごとのビルドとテスト（中身は platform.yml）
   # OSごとに別の呼び出しにして、片方のOSのランナーが足りないときやビルドが失敗したときも、もう片方のOSのテストは最後まで動かす
@@ -147,7 +157,7 @@ jobs:
       fail-fast: false
       matrix:
         # verify-jobs は、ランナーのCPUの数に合わせる（証明は1件で1GB余りのメモリを使うので、これより増やさない）
-        # tests は、1行が1つのジョブになり、run のテストを順に動かす（名前の一覧は scripts/ci/tests/list.txt。どちらのOSにも、全てのテストを1つずつ入れる）
+        # tests は、1行が1つのジョブになり、run のテストを順に動かす（名前の一覧は scripts/ci/tests/list.txt。そのOSで動かす全てのテストを、1つずつ入れる）
         include:
           - os: ubuntu-24.04
             arch: x86_64
@@ -156,23 +166,29 @@ jobs:
               - { name: "C++テスト", run: [cpp] }
               - { name: "統合テスト JIT実行 O0", run: [jit-o0] }
               - { name: "統合テスト JIT実行 O3", run: [jit-o3] }
+              - { name: "統合テスト JIT実行、SV生成テスト O1、O2", run: [jit-o1, jit-o2, sv-o1, sv-o2] }
               - { name: "統合テスト LLVMネイティブ実行 O0", run: [llvm-o0] }
               - { name: "統合テスト LLVMネイティブ実行 O3", run: [llvm-o3] }
+              - { name: "統合テスト LLVMネイティブ実行 O1、O2", run: [llvm-o1, llvm-o2] }
               - { name: "統合テスト WASMコンパイル+実行 O0", run: [wasm-o0] }
               - { name: "統合テスト WASMコンパイル+実行 O3", run: [wasm-o3] }
+              - { name: "統合テスト WASMコンパイル+実行 O1、O2", run: [wasm-o1, wasm-o2] }
               - { name: "統合テスト JSコード生成+実行 O0", run: [js-o0] }
               - { name: "統合テスト JSコード生成+実行 O3", run: [js-o3] }
+              - { name: "統合テスト JSコード生成+実行 O1、O2", run: [js-o1, js-o2] }
               - { name: "統合テスト SV生成テスト O0", run: [sv-o0] }
               - { name: "統合テスト SV生成テスト O3", run: [sv-o3] }
-              - { name: "Tooling (cm test / libs / i18n / lint / sanitize / ts)", run: [cm-test, libs, i18n, lint, sanitize, ts] }
+              - { name: "Tooling (fmt / cm test / libs / i18n / lint / sanitize / ts / dist)", run: [fmt, cm-test, libs, i18n, lint, sanitize, ts, dist] }
+              - { name: "Baremetal / UEFI", run: [baremetal, uefi, examples] }
+              - { name: "Benchmark", run: [benchmark] }
           - os: macos-15
             arch: arm64
             verify-jobs: 3
-            # macOSのランナーは同時に2〜4個しか動かず、30分ほど待ったジョブは始まらずに取り消されるので、かかる時間がそろうように3つにまとめる
+            # macOSのランナーは同時に2〜4個しか動かず、15分以上待ったジョブは始まらずに取り消されることがあるので、かかる時間がそろうように3つにまとめる（取り消されたジョブは、rerun-unacquired.yml が再実行する）
             tests:
               - { name: "テスト C++、LLVMネイティブ、SV", run: [cpp, llvm-o0, llvm-o3, sv-o0, sv-o3] }
               - { name: "テスト JIT、JS", run: [jit-o0, jit-o3, js-o0, js-o3] }
-              - { name: "テスト WASM、Tooling", run: [wasm-o0, wasm-o3, cm-test, libs, i18n, lint, sanitize, ts] }
+              - { name: "テスト WASM、Tooling", run: [wasm-o0, wasm-o3, fmt, cm-test, libs, i18n, lint, sanitize, ts] }
     # 呼び出す先のジョブは、ここで許した権限までしか使えない（issues は、Leanによる検証が既知の失敗のissueを確かめるのに使う）
     permissions:
       contents: read

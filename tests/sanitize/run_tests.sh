@@ -268,6 +268,9 @@ else
 fi
 
 # ---------- address: 実行時検証（ランタイムが動作する環境のみ） ----------
+# LinuxのASanは、既定では解放漏れも調べ、文字列の補間が作る文字列の解放漏れを見つけて、正常なプログラムも失敗で終わらせる
+# ここで確かめるのは不正なメモリアクセスの検出なので、macOSの既定と同じく、解放漏れは調べない
+export ASAN_OPTIONS=detect_leaks=0
 # プローブ: 正常プログラムのASanビルドが正常終了するかでランタイムの健全性を判定する
 if $CM compile --sanitize=address -O0 "$CASES/valid/ok.cm" -o "$WORK/ok_asan" >/dev/null 2>&1; then
     probe_out=$($TIMEOUT_CMD "$WORK/ok_asan" 2>&1)
@@ -298,6 +301,7 @@ if $CM compile --sanitize=address -O0 "$CASES/valid/ok.cm" -o "$WORK/ok_asan" >/
         fi
     else
         skip "address/native runtime checks: ASan runtime unhealthy on this OS (probe exit=$probe_code)"
+        echo "$probe_out" | head -20 | sed 's/^/    /'
     fi
 else
     fail "address/native: compile ok.cm"
@@ -387,6 +391,7 @@ if $CM compile --sanitize=thread -O0 "$CASES/valid/ok.cm" -o "$WORK/ok_tsan" >/d
         pass "thread/native: in-bounds program runs normally under TSan"
     else
         skip "thread/native runtime check: TSan runtime unhealthy on this OS (probe exit=$probe_code)"
+        echo "$probe_out" | head -20 | sed 's/^/    /'
     fi
 else
     fail "thread/native: compile ok.cm"

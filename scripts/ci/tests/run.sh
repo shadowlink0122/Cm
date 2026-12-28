@@ -4,6 +4,7 @@
 # 使い方: scripts/ci/tests/run.sh <テストの名前>...（リポジトリの直下で動かす。名前は、同じ場所の list.txt にある）
 #
 # 1つが失敗しても残りを動かし、最後に全ての結果を一覧にする。1つでも失敗していれば、終了コードを1にする。
+# 道具（wasmtime など）が無くて検査を飛ばしたテストも、失敗にする（要る道具はワークフローで入れるので、入れ忘れや、動かない道具に気づけるようにする）。
 # テストごとの出力は、.tmp/ci-tests/<テストの名前>.log にも残す。
 set -uo pipefail
 
@@ -12,12 +13,22 @@ logs=".tmp/ci-tests"
 
 # 名前に対応するコマンドを出す（無ければ、何も出さない）
 command_of() {
-    awk -v name="$1" '$1 == name { sub(/^[^ ]+ +/, ""); print; exit }' "$list"
+    awk -v name="$1" '$1 == name { sub(/^[^ ]+ +[^ ]+ +/, ""); print; exit }' "$list"
+}
+
+# ログから、色の指定を除く
+plain() {
+    sed $'s/\x1b\\[[0-9;]*m//g' "$1"
+}
+
+# 道具が無くて飛ばした検査の行を取り出す
+missing_of() {
+    plain "$1" | grep -E '^\[SKIP\].*(not found|not installed|not available|unhealthy)'
 }
 
 # ログから件数の行を取り出し、1行にまとめる（書き方がテストのスクリプトごとに違うので、書かれたまま使う）
 counts_of() {
-    sed $'s/\x1b\\[[0-9;]*m//g' "$1" | grep -E '^(Total|Passed|Failed|Skipped):|PASS=[0-9]|^実行したテスト:' | tail -4 | tr -s ' ' | paste -sd ',' - | sed 's/,/, /g'
+    plain "$1" | grep -E '^(Total|Passed|Failed|Skipped):|PASS=[0-9]|^実行したテスト:' | tail -4 | tr -s ' ' | paste -sd ',' - | sed 's/,/, /g'
 }
 
 if [ "$#" -eq 0 ]; then
@@ -45,11 +56,17 @@ for name in "$@"; do
     code=${PIPESTATUS[0]}
     elapsed=$((SECONDS - begin))
     minutes="$(printf '%d分%02d秒' $((elapsed / 60)) $((elapsed % 60)))"
-    result="成功"
+    missing="$(missing_of "$logs/$name.log")"
+    result="失敗"
     if [ "$code" -ne 0 ]; then
-        result="失敗"
-        failed=$((failed + 1))
         echo "::error::${name} が失敗しました（終了コード ${code}）"
+    elif [ -n "$missing" ]; then
+        echo "::error::${name} に、道具が無くて飛ばした検査があります: $(head -3 <<< "$missing" | paste -sd ' ' -)"
+    else
+        result="成功"
+    fi
+    if [ "$result" = "失敗" ]; then
+        failed=$((failed + 1))
     fi
     echo "=== [${number}/$#] ${name}: ${result}（${minutes}）"
     counts="$(counts_of "$logs/$name.log")"

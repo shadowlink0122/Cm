@@ -23,11 +23,6 @@ run_tests_sequential() {
             category_dir="$PROGRAMS_DIR/$platform_dir/$category"
         fi
 
-        if [ ! -d "$category_dir" ]; then
-            log "Warning: Category directory '$platform_dir/$category' not found, skipping"
-            continue
-        fi
-
         log "Testing category: $platform_dir/$category"
         log "----------------------------------------"
 

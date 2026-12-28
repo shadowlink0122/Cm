@@ -20,7 +20,9 @@
 - `.github/workflows/ci.yml` は、マージ先が `main` のPR、`main` と `develop` へのpush、手動実行で起動する
 - 1回の実行は45ジョブで、うち20ジョブがmacOSで動く（調査の時点。#920 の後はgtestのジョブが2つになり、31ジョブになった）
 - 調査の後に、下の表の `build` から後のジョブは `.github/workflows/platform.yml` へ移り、`ci.yml` がOSごとに1回ずつ呼ぶ形になった（片方のOSの遅れや失敗が、もう片方のOSのジョブを止めない）
-  - gtest、統合テスト、ツール群のテストは1つの `test` ジョブになり、どのテストをどのジョブで動かすかを、`ci.yml` の `tests` がOSごとに決める（Ubuntuは12個、macOSは3個のジョブ）
+  - gtest、統合テスト、ツール群のテスト、UEFIとベアメタルのコンパイル、ベンチマークは1つの `test` ジョブになり、どのテストをどのジョブで動かすかを、`ci.yml` の `tests` がOSごとに決める（Ubuntuは18個、macOSは3個のジョブ）
+  - `-O1` と `-O2` の統合テストも、Ubuntuだけで動かすようになった
+  - macOSのランナーを割り当てられずに取り消されたジョブは、`.github/workflows/rerun-unacquired.yml` が再実行する
 
 | ジョブ | 数 | 内容 |
 |---|---|---|

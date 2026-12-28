@@ -4,10 +4,11 @@
 set -euo pipefail
 
 VERSION="${1:-17}"
+INSTALL="$(dirname "${BASH_SOURCE[0]}")/install_packages.sh"
 sudo apt-get update
-sudo apt-get install -y "clang-format-${VERSION}" || {
-    wget -q https://apt.llvm.org/llvm.sh && chmod +x llvm.sh
-    sudo ./llvm.sh "${VERSION}"
-    sudo apt-get install -y "clang-format-${VERSION}"
+"$INSTALL" "clang-format-${VERSION}" || {
+    curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o llvm.sh https://apt.llvm.org/llvm.sh
+    sudo bash llvm.sh "${VERSION}"
+    "$INSTALL" "clang-format-${VERSION}"
 }
 echo "✅ clang-format-${VERSION} インストール完了"
