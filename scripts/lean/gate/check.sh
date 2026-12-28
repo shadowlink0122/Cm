@@ -12,7 +12,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 . "$root/scripts/lean/gate/common.sh"
 dir="${1:-$root/lean}"
 
-gate_linux "lake check"
+gate_ready "lake check"
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT

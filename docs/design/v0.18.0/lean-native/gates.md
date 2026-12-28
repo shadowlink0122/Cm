@@ -11,7 +11,7 @@
 | `GATE-09` | 既にある命題を書き換えたか消した変更に、人の確認を求める警告を出す | `git diff` |
 
 - `lake check` と `lake comparator` は、確かめるコードを隔離する仕組み（`bwrap`）がLinuxにしか無いので、Linuxでしか動かない
-  - 他のOSの `make verify-proofs` は、実行しなかったことを表示する
+  - 他のOSと、`bwrap` を入れていないLinuxの `make verify-proofs` は、実行しなかったことを表示する
   - CIは、Linuxのジョブ「Leanの証明の外部の検査」で `LEAN_GATE=require` を指定し、動かせなければ失敗にする
 - 命題の変更の警告は、`lean/Challenge/` を変えたPRで動くワークフロー（`.github/workflows/lean-statements.yml`）が出す
   - 変わった行に注釈を付ける（命題を足すだけのPRには出さない）

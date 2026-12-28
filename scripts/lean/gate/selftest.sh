@@ -60,13 +60,13 @@ grep -q '^::warning file=lean/Challenge/A.lean,line=1,' <<< "$annotated"
 report "GitHubでは、変わった行に注釈を付ける" $?
 
 # ---------- GATE-05 と GATE-06 ----------
-if [ "$(uname -s)" != Linux ]; then
+if [ "$(uname -s)" != Linux ] || ! command -v bwrap > /dev/null 2>&1; then
     if [ "$failed" -ne 0 ]; then
         echo "❌ 失敗するはずの入力の確認: ${failed} 件が期待と違う"
         exit 1
     fi
     echo "✅ 失敗するはずの入力の確認: ${passed} 件が期待どおり（GATE-09）"
-    gate_skip "GATE-05 と GATE-06 の確認" "Linuxでしか動かない"
+    gate_ready "GATE-05 と GATE-06 の確認"
 fi
 
 # project <名前> <証明の側のソース>: 命題が「加算は交換できる」だけの、小さいプロジェクトを作る
