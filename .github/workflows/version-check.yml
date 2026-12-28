@@ -20,7 +20,9 @@ concurrency:
 jobs:
   version-check:
     name: VERSION一致チェック
-    runs-on: ubuntu-22.04
+    # このリポジトリの feature/v* は、pushのときに確かめているので、そのブランチからのPRでは動かさない（同じコミットを2回確かめない）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'feature/v')
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -29,11 +31,15 @@ jobs:
       - name: VERSIONファイルとブランチ名の整合チェック
         run: scripts/ci/check_version_branch.sh
 
+      # 前の検査が失敗しても、違反を1回で全て見つけられるように、続きの検査も動かす
       - name: リリースノートの存在チェック
+        if: ${{ !cancelled() }}
         run: scripts/ci/check_release_note.sh
 
       - name: チュートリアルのバージョン表記チェック
+        if: ${{ !cancelled() }}
         run: scripts/ci/check_tutorial_version.sh
 
       - name: VSCode拡張 package.json バージョンチェック
+        if: ${{ !cancelled() }}
         run: scripts/ci/check_vscode_version.sh

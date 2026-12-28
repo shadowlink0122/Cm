@@ -17,10 +17,12 @@
 
 ### CIの構成
 
-- `.github/workflows/ci.yml` は、マージ先が `main` のPR、`main` と `develop` へのpush、手動実行で起動する
+- `.github/workflows/ci.yml` は、マージ先が `main` のPR、`main` へのpush、手動実行で起動する
 - 1回の実行は45ジョブで、うち20ジョブがmacOSで動く（調査の時点。#920 の後はgtestのジョブが2つになり、31ジョブになった）
 - 調査の後に、下の表の `build` から後のジョブは `.github/workflows/platform.yml` へ移り、`ci.yml` がOSごとに1回ずつ呼ぶ形になった（片方のOSの遅れや失敗が、もう片方のOSのジョブを止めない）
-  - gtest、統合テスト、ツール群のテストは1つの `test` ジョブになり、どのテストをどのジョブで動かすかを、`ci.yml` の `tests` がOSごとに決める（Ubuntuは12個、macOSは3個のジョブ）
+  - gtest、統合テスト、ツール群のテスト、UEFIとベアメタルのコンパイル、ベンチマークは1つの `test` ジョブになり、どのテストをどのジョブで動かすかを、`ci.yml` の `tests` がOSごとに決める（Ubuntuは18個、macOSは3個のジョブ）
+  - `-O1` と `-O2` の統合テストも、Ubuntuだけで動かすようになった
+  - macOSのランナーを割り当てられずに取り消されたジョブは、`.github/workflows/rerun-unacquired.yml` が再実行する
 
 | ジョブ | 数 | 内容 |
 |---|---|---|
@@ -376,8 +378,7 @@
   - 出力するもの
     - 実行の範囲（全テストか選択か）
     - 実行するOSの一覧
-    - テストのジョブの一覧（JSON。`platform.yml` の `tests` に渡す形で、gtest、統合テスト、ツール群のテストから選ぶ）
-    - UEFIとベアメタル、ベンチマークの実行の可否
+    - テストのジョブの一覧（JSON。`platform.yml` の `tests` に渡す形で、`scripts/ci/tests/list.txt` のテストから選ぶ）
     - 選ばれたテストの一覧（成果物として後続のジョブへ渡す）
   - マージ先が `main` のPR、push、手動実行では全テストにする
   - PRにラベル `ci:full` があれば全テストにする（`pull_request` の `types` に `labeled` を加える）

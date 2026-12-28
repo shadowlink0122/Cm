@@ -1,4 +1,4 @@
-//! platform: llvm
+//! platform: !js|ts
 // 非スカラ要素のHOFはネイティブ系ターゲットでは診断エラー（局所処理調査E系: 従来は型検査を通過してから無診断で誤コンパイル/クラッシュしていた。js/tsは構造的loweringのため引き続き許可される）
 import std::io::println;
 

@@ -23,11 +23,6 @@ run_tests_sequential() {
             category_dir="$PROGRAMS_DIR/$platform_dir/$category"
         fi
 
-        if [ ! -d "$category_dir" ]; then
-            log "Warning: Category directory '$platform_dir/$category' not found, skipping"
-            continue
-        fi
-
         log "Testing category: $platform_dir/$category"
         log "----------------------------------------"
 
@@ -148,6 +143,11 @@ run_tests_parallel() {
                     echo -e "${YELLOW}[SKIP]${NC} $category/$test_name - $reason"
                     ((SKIPPED++))
                     ;;
+                *)
+                    # 結果を書く前に止まったときや、書き込みに失敗したとき（空き容量の不足など）は、空のファイルが残る
+                    echo -e "${RED}[FAIL]${NC} $category/$test_name - Empty result file"
+                    ((FAILED++))
+                    ;;
             esac
         else
             echo -e "${RED}[FAIL]${NC} $category/$test_name - No result file"
@@ -178,10 +178,13 @@ run_parallel_test() {
     fi
 
     # //! platform: ディレクティブチェック
-    local platform_skip_reason
-    platform_skip_reason=$(check_platform_directive "$test_file" "$BACKEND")
-    if [ $? -ne 0 ]; then
-        echo "SKIP:$platform_skip_reason" > "$result_file"
+    local platform_reason platform_status=0
+    platform_reason=$(check_platform_directive "$test_file" "$BACKEND") || platform_status=$?
+    if [ $platform_status -eq 2 ]; then
+        echo "FAIL:$platform_reason" > "$result_file"
+        return
+    elif [ $platform_status -ne 0 ]; then
+        echo "SKIP:$platform_reason" > "$result_file"
         return
     fi
 
@@ -547,8 +550,11 @@ PY
     # .errorファイルがある場合（エラーテスト）
     if [ "$is_error_test" = true ]; then
         # エラーが期待される（非ゼロexit codeならPASS）
-        # macOS CIではPython timeout wrapperによりexit codeが変わる場合がある
-        if [ $exit_code -ne 0 ]; then
+        # コンパイラや生成したプログラムの異常終了は、期待したエラーではないので失敗にする
+        if crashed_by_signal "$exit_code" "$output_file"; then
+            echo "FAIL:Expected error but crashed (exit code: $exit_code)" > "$result_file"
+            cat "$output_file" > "${result_file}.error" 2>/dev/null || true
+        elif [ $exit_code -ne 0 ]; then
             echo "PASS" > "$result_file"
         else
             echo "FAIL:Expected error but succeeded" > "$result_file"
@@ -575,8 +581,12 @@ PY
                 cat "$output_file" > "${result_file}.error" 2>/dev/null || true
             fi
         else
+            local self_skip
+            self_skip="$(self_skip_reason "$output_file")"
             if diff -q "$expect_file" "$output_file" > /dev/null 2>&1; then
                 echo "PASS" > "$result_file"
+            elif [ -n "$self_skip" ]; then
+                echo "SKIP:$self_skip" > "$result_file"
             else
                 echo "FAIL:Output mismatch" > "$result_file"
                 # 差分を保存（集計時に表示され、CIログから原因を特定できるようにする）

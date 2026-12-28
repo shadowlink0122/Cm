@@ -45,8 +45,7 @@ check "native step guard" nonzero "platform: sv" "$CM" test "$DIR/native_step_er
 # JITフロー: 否定形のディレクティブ（!js|sv）は、SVの名前を含んでもSVフローに振り分けない
 check "negated sv directive" 0 "\[PASS\] adds" "$CM" test "$DIR/negated-sv.cm"
 
-# 通常ビルドでは #[test] が除去される（テスト関数だけのファイルはmain無しエラーになる
-# ため、#[test]除去の検証は tests/common/preprocessor/test_attr_excluded.cm が担う）
+# 通常ビルドでは #[test] が除去される（テスト関数だけのファイルはmain無しエラーになるため、#[test]除去の検証は tests/common/metaprogramming/preprocessor/test_attr_excluded.cm が担う）
 
 # SVフロー: iverilog があればシミュレーションまで実行
 if command -v iverilog >/dev/null 2>&1 && command -v vvp >/dev/null 2>&1; then

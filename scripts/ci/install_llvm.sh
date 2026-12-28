@@ -4,6 +4,7 @@
 set -euo pipefail
 
 VERSION="${1:-17}"
+INSTALL="$(dirname "${BASH_SOURCE[0]}")/install_packages.sh"
 
 # GitHub Actions外でも動くように環境ファイルは/dev/nullへフォールバック
 GH_PATH="${GITHUB_PATH:-/dev/null}"
@@ -12,16 +13,15 @@ GH_ENV="${GITHUB_ENV:-/dev/null}"
 case "$(uname -s)" in
     Linux)
         if [ ! -d "/usr/lib/llvm-${VERSION}" ]; then
-            wget -q https://apt.llvm.org/llvm.sh
-            chmod +x llvm.sh
-            sudo ./llvm.sh "${VERSION}"
+            curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o llvm.sh https://apt.llvm.org/llvm.sh
+            sudo bash llvm.sh "${VERSION}"
         fi
-        sudo apt-get install -y "llvm-${VERSION}-dev" "clang-${VERSION}" libssl-dev
+        "$INSTALL" "llvm-${VERSION}-dev" "clang-${VERSION}" libssl-dev
         echo "/usr/lib/llvm-${VERSION}/bin" >> "$GH_PATH"
         echo "LLVM_DIR=/usr/lib/llvm-${VERSION}/lib/cmake/llvm" >> "$GH_ENV"
         ;;
     Darwin)
-        brew install "llvm@${VERSION}" openssl@3
+        "$INSTALL" "llvm@${VERSION}" openssl@3
         LLVM_PREFIX="$(brew --prefix "llvm@${VERSION}")"
         echo "${LLVM_PREFIX}/bin" >> "$GH_PATH"
         echo "LDFLAGS=-L${LLVM_PREFIX}/lib" >> "$GH_ENV"

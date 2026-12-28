@@ -85,6 +85,10 @@ if [ "$BACKEND" = "js" ] && ! command -v node >/dev/null 2>&1; then
     echo "Error: Node.js が見つかりません（jsバックエンドのテストに必要）"
     exit 1
 fi
+if [ "$BACKEND" = "sv" ] && ! { command -v iverilog >/dev/null 2>&1 && command -v vvp >/dev/null 2>&1; }; then
+    echo "Error: iverilog が見つかりません（svバックエンドのテストで、生成したSVの検査とシミュレーションに必要）"
+    exit 1
+fi
 
 # キャッシュオプションの構築
 # インクリメンタルビルド廃止に伴い、cmへ渡すキャッシュオプションは無い（-n/--no-cacheは互換のため受理のみ）
@@ -143,6 +147,14 @@ else
     done
     CATEGORIES="${expanded# }"
 fi
+
+# カテゴリの名前の間違いや、ディレクトリの改名で、テストを動かさないまま成功しないように、無いカテゴリは失敗にする
+for entry in $CATEGORIES; do
+    if [ ! -d "$PROGRAMS_DIR/${entry%%:*}/${entry##*:}" ]; then
+        echo "Error: カテゴリ '$entry' のディレクトリがありません: $PROGRAMS_DIR/${entry%%:*}/${entry##*:}" >&2
+        exit 1
+    fi
+done
 
 # 一時ディレクトリ作成
 mkdir -p "$TEMP_DIR"
@@ -204,6 +216,12 @@ main() {
 
     if [ $FAILED -gt 0 ]; then
         log "Status: FAILED"
+        exit 1
+    elif [ $TOTAL -eq 0 ]; then
+        log "Status: FAILED (テストが1件もない)"
+        exit 1
+    elif [ $((PASSED + SKIPPED)) -ne $TOTAL ]; then
+        log "Status: FAILED (結果の無いテストが$((TOTAL - PASSED - SKIPPED))件ある)"
         exit 1
     else
         log "Status: SUCCESS"

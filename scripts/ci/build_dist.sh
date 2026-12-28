@@ -15,10 +15,13 @@ mkdir -p "${DIST_DIR}"/{bin,lib,vscode-extension,docs/tutorials,examples}
 cp cm "${DIST_DIR}/bin/"
 
 # ランタイムライブラリ
-cp build/lib/*.o build/lib/*.a "${DIST_DIR}/lib/" 2>/dev/null || true
+cp build/lib/*.o build/lib/*.a "${DIST_DIR}/lib/"
+
+# 標準ライブラリ（cm は、実行ファイルのあるディレクトリの隣の libs を探す）
+cp -R libs "${DIST_DIR}/libs"
 
 # VSCode拡張
-cp vscode-extension/cm-language-*.vsix "${DIST_DIR}/vscode-extension/" 2>/dev/null || true
+cp "vscode-extension/cm-language-${VERSION}.vsix" "${DIST_DIR}/vscode-extension/"
 
 # チュートリアル
 cp -r docs/tutorials/ja "${DIST_DIR}/docs/tutorials/"
@@ -60,8 +63,7 @@ cp README.md VERSION "${DIST_DIR}/"
 (cd dist && tar czf "cm-v${VERSION}-${OS}-${ARCH}.tar.gz" "cm-v${VERSION}-${OS}-${ARCH}/")
 
 echo "=== Distribution Contents ==="
-find "${DIST_DIR}" -type f | head -30
-echo "..."
+du -sh "${DIST_DIR}"/*
 echo "=== Archive ==="
 ls -lh "dist/cm-v${VERSION}-${OS}-${ARCH}.tar.gz"
 echo "✅ Distribution build complete!"

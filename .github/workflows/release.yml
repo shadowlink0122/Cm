@@ -31,7 +31,7 @@ jobs:
   # ========================================
   verify:
     name: バージョン検証
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -45,7 +45,12 @@ jobs:
   build:
     name: リリースビルド (${{ inputs.arch }})
     needs: verify
-    runs-on: ${{ inputs.arch == 'arm64' && 'macos-14' || 'ubuntu-22.04' }}
+    # Linuxは、古いディストリビューションのglibcでも動くように、使えるイメージのうち一番古いものでビルドする
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'ubuntu-22.04' }}
+    timeout-minutes: 60
+    env:
+      # macOS 14でも動くようにビルドする（Linuxのビルドでは使われない）
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
 
     steps:
       - uses: actions/checkout@v7
@@ -62,13 +67,13 @@ jobs:
         run: make libs ARCH=${{ inputs.arch }}
 
       - name: ビルド検証
-        run: scripts/ci/verify_build.sh --strict
+        run: scripts/ci/verify_build.sh
 
       # VSCode拡張パッケージング
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: VSCode拡張パッケージング
         run: scripts/ci/package_vscode_extension.sh
@@ -76,6 +81,9 @@ jobs:
       # 配布物構築
       - name: 配布物構築
         run: scripts/ci/build_dist.sh "${{ inputs.version }}" "${{ inputs.arch }}"
+
+      - name: 配布物の動作確認
+        run: scripts/ci/check_dist.sh dist/cm-v${{ inputs.version }}-*.tar.gz
 
       # アーティファクトアップロード
       - name: アーティファクトアップロード

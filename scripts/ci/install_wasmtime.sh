@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # wasmtimeのインストールと検証（CI/ローカル共用）
 #
-# インストールはOSごとに信頼性の高い経路を使う。
-# - macOS: brewで入れ、失敗したときは固定したバージョンのリリースを直接取得する
-# - Linux: 固定したバージョンのリリースを直接取得する
+# どのOSでも、固定したバージョンのリリースを直接取得する（wasmtimeの更新だけでテストの結果が変わらないようにする）。
+# macOSで取得に失敗したときは、brewの最新版を入れる。
 #
 # 公式のinstall.shは最新版のバージョンをGitHub APIへ問い合わせるため、共有ランナーではレート制限に当たってバージョンを読み違え、取得に失敗することがある。
 # リリースのファイルの直接取得はAPIのレート制限の対象外なので、バージョンを固定して直接取得し、一時的な失敗は再試行する。
@@ -47,17 +46,12 @@ install_pinned() {
 }
 
 if ! command -v wasmtime >/dev/null 2>&1; then
-    case "$(uname -s)" in
-        Darwin)
-            brew install wasmtime || {
-                echo "::warning::brew install wasmtime に失敗。wasmtime ${WASMTIME_VERSION} のリリースを直接取得します"
-                install_pinned || echo "::warning::wasmtime ${WASMTIME_VERSION} のリリースを取得できませんでした"
-            }
-            ;;
-        *)
-            install_pinned || echo "::warning::wasmtime ${WASMTIME_VERSION} のリリースを取得できませんでした"
-            ;;
-    esac
+    if ! install_pinned; then
+        echo "::warning::wasmtime ${WASMTIME_VERSION} のリリースを取得できませんでした"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            brew install wasmtime || echo "::warning::brew install wasmtime に失敗しました"
+        fi
+    fi
 fi
 
 # 検証（インストール失敗の静かな素通りを防ぐ）

@@ -26,8 +26,8 @@ def parseStates (text : String) (limit : Nat) : Except String States := do
   found.foldlM (init := {}) fun states j => do
     pure (states.insert (← j.getObjValAs? Nat "number") ((← j.getObjValAs? String "state") == "CLOSED"))
 
-/-- 全てのissueの状態を調べる（できなければ理由を返す） -/
-def fetchStates (track : Option Track := none) (limit : Nat := fetchLimit) : IO (Except String States) := do
+/-- 全てのissueの状態を、1回だけ問い合わせる（できなければ理由を返す） -/
+def fetchOnce (track : Option Track) (limit : Nat) : IO (Except String States) := do
   let args := #["issue", "list", "--state", "all", "--limit", toString limit, "--json", "number,state"]
   match ← (runTracked track "`gh issue list` の実行" "gh" args (timeoutMs := 120000)).toBaseIO with
   | .error e => pure (.error s!"`gh` を動かせない: {e}")
@@ -36,5 +36,14 @@ def fetchStates (track : Option Track := none) (limit : Nat := fetchLimit) : IO 
     else if r.code != some 0 then
       pure (.error s!"`gh issue list` が失敗した（終了コード {r.code.getD 0}）: {firstLines r.stderr}")
     else pure ((parseStates r.stdout limit).mapError fun e => s!"`gh issue list` の出力を使えない: {e}")
+
+/-- 全てのissueの状態を調べる。
+通信の一時的な失敗で、済んだ検証まで失敗にしないように、間を置いて `retries` 回まで再試行する（それでもできなければ、最後の理由を返す） -/
+def fetchStates (track : Option Track := none) (limit : Nat := fetchLimit) (retries : Nat := 2) : IO (Except String States) := do
+  match ← fetchOnce track limit, retries with
+  | .error _, n + 1 =>
+    IO.sleep 10000
+    fetchStates track limit n
+  | result, _ => pure result
 
 end CmVerify.Backend.Issue
