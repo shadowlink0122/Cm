@@ -6,9 +6,12 @@ import CmVerify.Str
 `lean/` のLeanのソースに、証明を素通りさせる書き方が無いことを確かめる。
 注釈と文字列の中身は除いてから調べる。
 
-- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`、カーネルの検査を止める設定（`debug.skipKernelTC`）、取り込んだときに処理を動かす属性（`@[init]`、`@[builtin_…]`）
+- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`、カーネルの検査を止める設定（`debug.skipKernelTC`）、書ける一覧（`allowedAttrs`）に無い属性
+  - 命令、項、作戦の処理を足す属性と、取り込んだときに処理を動かす属性（`init`、`tactic`、`builtin_…` など）が多くあるので、書いてよい属性のほうを並べる
 - `Spec/` と `Target/` に書いてはいけないもの: `partial`（停止しない定義は意味論にしない）
 - 検査の命令を定義するファイルの外に書いてはいけないもの: 命令や項の処理を足す書き方（`elab`、`macro` など。検査の命令を差し替えられるため）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）
+- 証明の道具を定義するファイル（`toolFiles`）の外に書いてはいけないもの: `simp` の中で動く処理を足す書き方（`simproc_decl` など）
+- `#eval` は、`Test.lean` という名前のファイルにだけ書ける（宣言に残らない処理を、その場で動かせるため）
 - `Challenge/`（人が確かめる命題）には、取り込み、名前空間、変数の宣言と、`theorem 名前.stmt … := sorry` の形の命題だけを書く（命題を文面に書かずに作る書き方と、ほかの宣言を書けないようにする）
   - 命題の中には、作戦（`by`）と、名前の直後に `%` を付けた書き方（`type_of%` など）を書けない
 - `Challenge/` の外から `Challenge` を取り込んではいけない（証明の無い命題を、証明に使えないようにする）
@@ -63,6 +66,13 @@ def hasWord (s word : String) : Bool :=
     | _ => false
   check parts
 
+/-- 空白と改行で区切った語 -/
+def tokens (code : String) : List String :=
+  let (done, last) := code.toList.foldl (init := (([] : List String), ([] : List Char))) fun (done, word) c =>
+    if c.isWhitespace then (if word.isEmpty then done else String.ofList word.reverse :: done, [])
+    else (done, c :: word)
+  (if last.isEmpty then done else String.ofList last.reverse :: done).reverse
+
 /-- どこにも書いてはいけない単語 -/
 def forbiddenEverywhere : List String :=
   ["sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern"]
@@ -90,24 +100,68 @@ def challengeHeads : List String := ["import", "namespace", "end", "open", "sect
 /-- 命題の中に書いてはいけない単語（作戦は、命題を文面に書かずに作れる） -/
 def forbiddenInChallenge : List String := ["by"]
 
-/-- 属性の並び（`@[…]` と `attribute […]`）の中身 -/
+/-- 証明の道具（`simp` の中で動く書き換えの処理）を定義するファイル（`lean/` から見たパス） -/
+def toolFiles : List String := ["CmVerify/Proof/Norm.lean"]
+
+/--
+書ける属性（宣言に印を付けるだけで、処理を足さないもの）。
+ここに無い属性は、どのファイルにも書けない。
+`init` は取り込んだときに処理を動かし、`tactic`、`command_elab`、`builtin_…` などは命令、項、作戦の処理を足すので、禁止するものを並べると漏れる。
+-/
+def allowedAttrs : List String :=
+  ["simp", "cm_spec", "llvm_sem", "cm_spec_proc", "inline", "noinline", "always_inline", "specialize", "reducible",
+   "irreducible", "ext", "grind", "instance", "match_pattern", "inherit_doc", "deprecated"]
+
+/-- 開いた `[` に対応する `]` までの文字（`cs` は、`[` の次から） -/
+def bracketBody (cs : List Char) : List Char :=
+  let rec go : List Char → Nat → List Char → List Char
+    | [], _, acc => acc.reverse
+    | c :: rest, depth, acc =>
+      if c == '[' then go rest (depth + 1) (c :: acc)
+      else if c != ']' then go rest depth (c :: acc)
+      else if depth == 0 then acc.reverse
+      else go rest (depth - 1) (c :: acc)
+  go cs 0 []
+
+/--
+属性の並び（`@[…]` と `attribute […]`）の中身。
+`@[` は、前の文字が何であっても属性の始まりとして読む（Leanも、前に空白が無くても属性として読む）。
+-/
 def attrLists (code : String) : List String :=
   let direct := (code.splitOn "@[").drop 1
   let later := ((code.splitOn "attribute").drop 1).filterMap fun rest =>
-    match rest.splitOn "[" with
-    | gap :: body :: _ => if gap.toList.all Char.isWhitespace then some body else none
+    match rest.toList.dropWhile Char.isWhitespace with
+    | '[' :: body => some (String.ofList body)
     | _ => none
-  (direct ++ later).map fun body => (body.splitOn "]").headD ""
+  (direct ++ later).map fun body => String.ofList (bracketBody body.toList)
+
+/-- 属性の並びを、括弧の外の `,` で分ける -/
+def attrEntries (body : String) : List String :=
+  let (done, last, _) := body.toList.foldl (init := (([] : List String), ([] : List Char), 0)) fun (done, cur, depth) c =>
+    if c == ',' && depth == 0 then (String.ofList cur.reverse :: done, [], depth)
+    else if c == '(' || c == '[' then (done, c :: cur, depth + 1)
+    else if c == ')' || c == ']' then (done, c :: cur, depth - 1)
+    else (done, c :: cur, depth)
+  (String.ofList last.reverse :: done).reverse
 
 /--
-書いてはいけない属性があれば、違反に出す名前を返す。
-`init` は、モジュールを取り込んだときに処理を動かす（`initialize` と同じ働きをする）。
-`builtin_` で始まる属性は、Leanの本体の表に、命令や項の処理を足す。
+属性の名前（`local`、`scoped` と、属性を外すときの `-` は除く）。
+英数字と `_` で始まらない語（`«init»` など）は、その語をそのまま返す（書ける属性の名前とは一致しない）。
 -/
-def forbiddenAttrs (code : String) : List String :=
-  let lists := attrLists code
-  (if lists.any (hasWord · "init") then ["@[init]"] else [])
-    ++ (if lists.any (Str.hasSub · "builtin_") then ["@[builtin_…]"] else [])
+def attrName (entry : String) : String :=
+  let words := match tokens entry with
+    | kind :: next :: rest => if kind == "local" || kind == "scoped" then next :: rest else kind :: next :: rest
+    | ts => ts
+  match words with
+  | [] => ""
+  | word :: _ =>
+    let cs := word.toList.dropWhile (· == '-')
+    let name := cs.takeWhile fun c => c.isAlphanum || c == '_'
+    String.ofList (if name.isEmpty then cs else name)
+
+/-- ソースに書いてある属性の名前（同じ名前は1つにまとめる） -/
+def attrNames (code : String) : List String :=
+  ((((attrLists code).flatMap attrEntries).map attrName).filter (!·.isEmpty)).eraseDups
 
 /--
 名前の直後に `%` を付けた書き方（`type_of%`、`value_of%` など）があるかどうか。
@@ -120,13 +174,6 @@ def hasElabMark (code : String) : Bool :=
 /-- 人が確かめる命題のファイル（`Challenge/` の下と、その一覧の `Challenge.lean`）かどうか（`path` は `lean/` から見たパス） -/
 def isChallenge (path : String) : Bool :=
   path == "Challenge.lean" || path.startsWith "Challenge/"
-
-/-- 空白と改行で区切った語 -/
-def tokens (code : String) : List String :=
-  let (done, last) := code.toList.foldl (init := (([] : List String), ([] : List Char))) fun (done, word) c =>
-    if c.isWhitespace then (if word.isEmpty then done else String.ofList word.reverse :: done, [])
-    else (done, c :: word)
-  (if last.isEmpty then done else String.ofList last.reverse :: done).reverse
 
 /-- 取り込むモジュールの名前（`import` の次の語と、その次の語。`«»` は外す） -/
 def imports (code : String) : List String :=
@@ -180,9 +227,10 @@ def challengeShape (code : String) : List String :=
 def violations (path : String) (text : String) : List String :=
   let code := stripCommentsAndStrings text
   let challenge := isChallenge path
+  let gate := gateFiles.contains path
   let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
   let words := forbiddenEverywhere ++ (if semantic then ["partial"] else [])
-    ++ (if gateFiles.contains path then [] else forbiddenOutsideGate)
+    ++ (if gate then [] else forbiddenOutsideGate)
     ++ (if challenge then forbiddenInChallenge else [])
   -- 命題のファイルでは、命題の証明としての、行の終わりの `:= sorry` を除いてから調べる
   let scanned := if challenge then dropProofs code else code
@@ -191,9 +239,17 @@ def violations (path : String) (text : String) : List String :=
   -- 証明した定理の型をそのまま取り込む書き方など（命題が、文面に現れなくなる）
   let marks := if challenge && hasElabMark code then
       [s!"{path}: 名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"] else []
+  -- 検査の命令を定義するファイルには、命令や項の処理を足す属性も書ける（単語として違反にした名前は、重ねて出さない）
+  let attrsOk := allowedAttrs ++ (if gate then forbiddenOutsideGate else [])
+  let attrs := ((attrNames code).filter fun a => !attrsOk.contains a && !found.contains a).map fun a =>
+    s!"{path}: `@[{a}]` を書いてはいけない（書ける属性は、`lean/README.md` の規則にある）"
+  let procs := if !gate && !toolFiles.contains path && Str.hasSub code "simproc" then
+      [s!"{path}: `simproc` を含む書き方（`simproc_decl` など）を書いてはいけない（証明の道具を定義するファイルにだけ書ける）"] else []
+  let evals := if hasWord code "#eval" && !path.endsWith "/Test.lean" then
+      [s!"{path}: `#eval` を書いてはいけない（`Test.lean` という名前のファイルにだけ書ける）"] else []
   let imported := if !challenge && importsChallenge code then [s!"{path}: `Challenge` を取り込んではいけない"] else []
   let shape := if challenge then (challengeShape code).map (s!"{path}: " ++ ·) else []
-  (found ++ parts ++ forbiddenAttrs code).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ marks ++ imported ++ shape
+  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ attrs ++ procs ++ evals ++ marks ++ imported ++ shape
 
 /-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
 partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do

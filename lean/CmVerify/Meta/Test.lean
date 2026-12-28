@@ -58,16 +58,43 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "macro \"x\" : term => `(1)" == 1
 #guard count other "run_cmd pure ()" == 1
 #guard count other "initialize pure ()" == 1
--- 取り込んだときに処理を動かす属性は、`initialize` と同じ働きをする
-#guard violations other "@[init] def setup : IO Unit := pure ()" == [s!"{other}: `@[init]` を書いてはいけない"]
+-- 属性は、書ける一覧にあるものだけを書ける（取り込んだときに処理を動かす `init` は、`initialize` と同じ働きをする）
+#guard violations other "@[init] def setup : IO Unit := pure ()" ==
+  [s!"{other}: `@[init]` を書いてはいけない（書ける属性は、`lean/README.md` の規則にある）"]
 #guard count other "@[inline, init setup] opaque x : Nat" == 1
 #guard count other "attribute [init] setup" == 1
-#guard count other "@[builtin_command_elab kind] def f : Nat := 0" == 1
+#guard count other "attribute\n  [init] setup" == 1
+#guard count other "@[«init»] def setup : IO Unit := pure ()" == 1
+#guard count other "def a : Nat := b@[init] def setup : IO Unit := pure ()" == 1
 #guard count "CmVerify/Witness.lean" "@[init] def setup : IO Unit := pure ()" == 1
+-- 命令、項、作戦の処理を足す属性
+#guard count other "@[builtin_command_elab kind] def f : Nat := 0" == 1
+#guard count other "@[tactic kind] def f : Nat := 0" == 1
+#guard count other "@[specialize, app_unexpander f] def g : Nat := 0" == 1
+#guard count other "@[tactic a] def f : Nat := 0\n@[tactic b] def g : Nat := 0" == 1
+-- 単語として違反にした名前は、属性としては重ねて出さない
+#guard count other "@[command_elab kind] def f : Nat := 0" == 1
+#guard count "CmVerify/Witness.lean" "@[command_elab kind] def f : Nat := 0" == 0
+-- 書ける属性
+#guard count other "@[simp, cm_spec, inline] def f : Nat := 0" == 0
+#guard count other "@[simp ←, grind =] theorem t : True := trivial" == 0
+#guard count other "@[deprecated f (since := \"2026-12-29\"), reducible] def g : Nat := 0" == 0
+#guard count other "attribute [simp] f" == 0
+#guard count other "attribute [local simp] f" == 0
+#guard count other "attribute [-simp] f" == 0
+#guard count other "attribute [cm_spec_proc] Nat.reduceAdd" == 0
 -- `init` という名前の変数と、名前付きの引数は、属性にしない
 #guard count other "def f (init : Nat) : List Nat := [init]" == 0
 #guard count other "def f (xs : List Nat) : Nat := xs.foldl (init := 0) (· + ·)" == 0
-#guard count other "attribute [simp] f" == 0
+-- `simp` の中で動く処理を足す書き方は、証明の道具を定義するファイルにだけ書ける
+#guard count other "simproc_decl p (_) := fun _ => pure .continue" == 1
+#guard count other "simproc_pattern% _ => p" == 1
+#guard count "CmVerify/Proof/Norm.lean" "simproc_decl p (_) := fun _ => pure .continue" == 0
+-- `#eval` は、`Test.lean` という名前のファイルにだけ書ける
+#guard violations other "#eval 1" == [s!"{other}: `#eval` を書いてはいけない（`Test.lean` という名前のファイルにだけ書ける）"]
+#guard count other "#guard_msgs in #eval! f" == 1
+#guard count "CmVerify/Backend/X/Test.lean" "#eval 1" == 0
+#guard count other "def evalAll : Nat := 0" == 0
 -- 項や作戦の中で処理を動かす書き方も同じ
 #guard count other "def t : Nat := by_elab pure (Lean.mkNatLit 1)" == 1
 #guard count other "theorem t : True := by run_tac pure ()" == 1
