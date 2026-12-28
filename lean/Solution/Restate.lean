@@ -1,0 +1,114 @@
+import Lean
+
+/-!
+# 証明した定理を、照合のための名前で宣言し直す
+
+`lake comparator` は、命題のモジュール（`Challenge`）と証明のモジュール（`Solution`）にある、同じ名前の定理の命題を比べる。
+定義と定理は同じファイルに書いてあるので、命題のモジュールは、定理と同じ名前を使えない（定義を取り込むと、定理も一緒に入ってくる）。
+そこで、どちらのモジュールでも、定理の名前の後ろに `.stmt` を付ける（`foo` の命題は `foo.stmt`）。
+
+- 命題のモジュールは、命題を手で書き、証明を `sorry` にする
+- 証明のモジュールは、`restate_all` が、証明した定理の型をそのまま命題にし、その定理を証明にして宣言する（書き写さないので、証明した定理と食い違わない）
+-/
+
+open Lean Elab Command
+
+namespace Solution
+
+/-- 照合のための名前（定理の名前の後ろに `stmt` を付ける） -/
+def stmtName (name : Name) : Name := .str name "stmt"
+
+/-- 照合のための名前かどうか -/
+def isStmtName : Name → Bool
+  | .str _ "stmt" => true
+  | _ => false
+
+/--
+`theorem` で宣言した定理かどうか。
+Leanが自動で作る定理（等式の補題など）、命題の構造体の射影、`private` の定理は含めない。
+-/
+def isWrittenTheorem (name : Name) : CommandElabM Bool := do
+  let env ← getEnv
+  match env.find? name with
+  | some (.thmInfo _) =>
+    if name.isInternal || isReservedName env name || (env.getProjectionFnInfo? name).isSome then return false
+    return (← findDeclarationRanges? name).isSome
+  | _ => return false
+
+/-- 名前が `pre` で始まる、`theorem` で宣言した定理（名前の順） -/
+def writtenTheorems (pre : Name) : CommandElabM (Array Name) := do
+  let mut names : Array Name := #[]
+  for (name, _) in (← getEnv).constants.toList do
+    if pre.isPrefixOf name && (← isWrittenTheorem name) then
+      names := names.push name
+  return names.qsort (fun a b => a.toString < b.toString)
+
+/-- `restate_all 名前空間`: 名前空間の全ての定理を、照合のための名前で宣言し直す -/
+elab "restate_all " ns:ident : command => do
+  let names ← writtenTheorems ns.getId
+  for name in names do
+    let some info := (← getEnv).find? name | continue
+    liftCoreM <| addDecl <| .thmDecl {
+      name := stmtName name
+      levelParams := info.levelParams
+      type := info.type
+      value := mkConst name (info.levelParams.map mkLevelParam)
+    }
+  logInfo m!"{names.size} 個の定理を、照合のための名前で宣言し直した"
+
+/-- 式が使う定数のうち、もう一方の式が使っていないもの -/
+def onlyIn (a b : Expr) : Array Name :=
+  let used := b.getUsedConstants
+  a.getUsedConstants.filter (!used.contains ·)
+
+/--
+名前が `ns` で始まる定理と、その命題（定理の名前の後ろに `.stmt` を付けた定理）を突き合わせる。
+返すのは、定理の名前と、合わないものの説明である。
+
+- 命題の無い定理
+- 定理の無い命題
+- 型の違う命題（どこが違うかの手がかりに、片方だけが使う定数を出す）
+-/
+def stmtProblems (ns : Name) : CommandElabM (Array Name × Array String) := do
+  let env ← getEnv
+  let theorems := (← writtenTheorems ns).filter (!isStmtName ·)
+  let mut problems : Array String := #[]
+  for name in theorems do
+    let some proved := env.find? name | continue
+    match env.find? (stmtName name) with
+    | some (.thmInfo claimed) =>
+      if proved.type != claimed.type || proved.levelParams != claimed.levelParams then
+        problems := problems.push
+          s!"{name}: 命題が、証明した定理と違う（定理だけが使う定数: {onlyIn proved.type claimed.type}、命題だけが使う定数: {onlyIn claimed.type proved.type}）"
+    | some _ => problems := problems.push s!"{name}: 命題（{stmtName name}）を、`theorem` で書く"
+    | none => problems := problems.push s!"{name}: 命題（{stmtName name}）が無い"
+  for (name, _) in env.constants.toList do
+    if let .str base "stmt" := name then
+      if ns.isPrefixOf name && !name.isInternal && !theorems.contains base then
+        problems := problems.push s!"{name}: 命題に合う定理（{base}）が無い"
+  return (theorems, problems.qsort (· < ·))
+
+/--
+`#stmt_check "ファイル"`: 名前空間 `CmVerify` の定理と、`Challenge/` に書いた命題を突き合わせる。
+`Challenge` と、定理のあるモジュールを取り込んだ環境で使う（`scripts/lean/gate/compare.sh`）。
+
+- 合わないものがあれば、エラーにする
+- 無ければ、`lake comparator` の設定（照合するモジュール、定理の名前、使ってよい公理）をファイルに書く
+
+`lake comparator` はLinuxでしか動かないので、どのOSでも食い違いが分かるように、ここでも型を比べる。
+型が違う原因で多いのは、命題の中の `match` と、組を分解する `fun (a, b) => …` である（定理ごとに別の名前の補助の定義が作られるので、同じ書き方でも型が一致しない。射影などで書き換える）。
+-/
+elab "#stmt_check " path:str : command => do
+  let (theorems, problems) ← stmtProblems `CmVerify
+  if problems.isEmpty then
+    let config := Json.mkObj [
+      ("challenge_module", "Challenge"),
+      ("solution_module", "Solution"),
+      ("theorem_names", Json.arr (theorems.map fun n => Json.str (stmtName n).toString)),
+      ("permitted_axioms", Json.arr #["propext", "Quot.sound", "Classical.choice"])]
+    IO.FS.writeFile path.getString (config.pretty ++ "\n")
+    logInfo m!"命題と定理の突き合わせ: {theorems.size} 個が一致した"
+  else
+    throwError "命題と定理の突き合わせ: {problems.size} 個が合わない\n{"\n".intercalate problems.toList}"
+
+end Solution

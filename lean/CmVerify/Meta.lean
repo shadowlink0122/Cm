@@ -8,6 +8,8 @@ import CmVerify.Str
 
 - どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`
 - `Spec/` と `Target/` に書いてはいけないもの: `partial`（停止しない定義は意味論にしない）
+- `Challenge/`（人が確かめる命題）は、証明を書かないので、定理の証明としての `:= sorry` だけを許す
+- `Challenge/` の外から `Challenge` を取り込んではいけない（証明の無い命題を、証明に使えないようにする）
 -/
 
 namespace CmVerify.Meta
@@ -62,32 +64,51 @@ def hasWord (s word : String) : Bool :=
 def forbiddenEverywhere : List String :=
   ["sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern"]
 
-/-- 1つのファイルの違反 -/
+/-- 人が確かめる命題のファイル（`Challenge/` の下と、その一覧の `Challenge.lean`）かどうか（`path` は `lean/` から見たパス） -/
+def isChallenge (path : String) : Bool :=
+  path == "Challenge.lean" || path.startsWith "Challenge/"
+
+/-- `Challenge` を取り込んでいるかどうか -/
+def importsChallenge (code : String) : Bool :=
+  (code.splitOn "\n").any fun line =>
+    match (line.splitOn " ").filter (!·.isEmpty) with
+    | "import" :: m :: _ => m == "Challenge" || m.startsWith "Challenge."
+    | _ => false
+
+/-- 1つのファイルの違反（`path` は `lean/` から見たパス） -/
 def violations (path : String) (text : String) : List String :=
   let code := stripCommentsAndStrings text
-  let semantic := Str.hasSub path "/Spec/" || Str.hasSub path "/Target/"
+  let challenge := isChallenge path
+  let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
   let words := forbiddenEverywhere ++ (if semantic then ["partial"] else [])
-  let found := words.filter (hasWord code ·)
+  -- 命題のファイルでは、定理の証明としての `:= sorry` を除いてから調べる
+  let scanned := if challenge then code.replace ":= sorry" "" else code
+  let found := words.filter (hasWord scanned ·)
   let native := if Str.hasSub code "+native" then ["decide +native"] else []
-  (found ++ native).map fun w => s!"{path}: `{w}` を書いてはいけない"
+  let imported := if !challenge && importsChallenge code then [s!"{path}: `Challenge` を取り込んではいけない"] else []
+  (found ++ native).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ imported
 
-/-- ディレクトリの下の `.lean` を集める -/
-partial def leanFiles (dir : System.FilePath) : IO (List System.FilePath) := do
+/-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
+partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do
   let mut out := []
-  for e in ← dir.readDir do
+  for e in ← (root / dir).readDir do
+    let path := s!"{dir}/{e.fileName}"
     if ← e.path.isDir then
-      out := out ++ (← leanFiles e.path)
+      out := out ++ (← leanFiles root path)
     else if e.path.extension == some "lean" then
-      out := out ++ [e.path]
+      out := out ++ [path]
   pure out
 
 /-- `lean/` のソースを検査し、違反の一覧を返す -/
 def check (root : System.FilePath) : IO (List String) := do
-  let files := (← leanFiles (root / "CmVerify")) ++ [root / "Main.lean", root / "CmVerify.lean"]
+  let mut files := ["Main.lean", "CmVerify.lean", "Solution.lean", "Challenge.lean"]
+  for dir in ["CmVerify", "Solution", "Challenge"] do
+    if ← (root / dir).isDir then
+      files := files ++ (← leanFiles root dir)
   let mut out := []
   for f in files do
-    if ← f.pathExists then
-      out := out ++ violations f.toString (← IO.FS.readFile f)
+    if ← (root / f).pathExists then
+      out := out ++ violations f (← IO.FS.readFile (root / f))
   pure out
 
 end CmVerify.Meta

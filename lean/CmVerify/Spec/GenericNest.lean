@@ -78,7 +78,7 @@ theorem subst_subst (t : Ty) (f g : String → Option Ty) (h : ∀ p ∈ t.param
 /-- 外側の型引数を代入した特殊化のフィールドは、型引数へ先に代入した特殊化のフィールドと同じである（規則1） -/
 theorem fieldsWith_subst (t : Template) (args : List Ty) (g : String → Option Ty)
     (h : ∀ f ∈ t.fields, ∀ p ∈ f.2.params, (t.env args p).isSome) :
-    (t.fieldsWith args).map (fun (n, u) => (n, u.subst g)) = t.fieldsWith (args.map (·.subst g)) := by
+    (t.fieldsWith args).map (fun f => (f.1, f.2.subst g)) = t.fieldsWith (args.map (·.subst g)) := by
   simp only [Template.fieldsWith, List.map_map]
   refine List.map_congr_left fun f hf => ?_
   simp only [Function.comp_apply, Prod.mk.injEq, true_and]

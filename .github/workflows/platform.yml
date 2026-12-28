@@ -190,6 +190,45 @@ jobs:
           retention-days: 7
 
   # ========================================
+  # Leanの証明の外部の検査（Linuxだけ。lake check と lake comparator は、コードを隔離する仕組みがLinuxにしか無い）
+  # ビルドの結果は、ビルドの記録ごと渡さないと使い回せず、渡すと作り直すのと変わらない時間がかかるので、ここでもう1度ビルドする（他のジョブは、このジョブを待たない）
+  # ========================================
+  lean-check:
+    name: Leanの証明の外部の検査
+    if: startsWith(inputs.os, 'ubuntu')
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 既にある命題の変更を調べるために、PRのマージ先のコミットも取得する
+          fetch-depth: 2
+
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      - name: Enable sandbox
+        run: scripts/ci/lean/sandbox.sh
+
+      # 全ての宣言をカーネルで確かめ直し（lake check）、証明した定理の命題を lean/Challenge/ と照合する（lake comparator）
+      - name: Check proofs
+        env:
+          LEAN_GATE: require
+        run: make verify-proofs
+
+      # 許可していない公理と、弱めた命題が、不合格になることを確かめる
+      - name: Check that broken proofs are rejected
+        env:
+          LEAN_GATE: require
+        run: scripts/lean/gate/selftest.sh
+
+      # PRのマージの結果のコミットは、1つ目の親がマージ先である
+      - name: Warn about changed statements
+        if: github.event_name == 'pull_request'
+        run: scripts/lean/gate/changed.sh HEAD^1 HEAD
+
+  # ========================================
   # Leanによる検証（cm とLeanのビルド共有、nativeバックエンドの O0/O3 × 検証項目の組）
   # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
   # 件数にまとめた概要はジョブのサマリーに、報告（合格した組み合わせと根拠を含む）はアーティファクトに出す

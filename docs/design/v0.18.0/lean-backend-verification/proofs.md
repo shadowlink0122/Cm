@@ -52,6 +52,7 @@ CIで機械的に検査し、見つかれば失敗にする。
 
 - `bv_decide` は、計算の1回ごとに `_native` を名前に含む専用の公理を作る（[Lean公式の説明](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)）
 - `lake check` は標準の3つ以外の公理を拒否するので、全入力の証明は別の検査に分ける
+- nativeの実装では、定理を定義と同じファイルに書いたので、命題を `lean/Challenge/` に分けて書き、`lake comparator` で照合する（[証明の外部の検査](../lean-native/gates.html)）
 
 ### 証明が意味を持つことの確認
 

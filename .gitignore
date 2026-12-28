@@ -116,3 +116,6 @@ test_output.log
 lean/.lake/
 # 検証項目のモジュールの一覧は scripts/lean/registry.sh がビルドの前に作る
 lean/CmVerify/Items/All.lean
+# 命題のモジュールの一覧と、命題の照合の設定は scripts/lean/gate/compare.sh が作る
+lean/Challenge.lean
+lean/comparator.json

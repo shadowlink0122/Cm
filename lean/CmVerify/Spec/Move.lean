@@ -364,7 +364,7 @@ open CmVerify.Spec.Drop
 
 /-- 変数の持つものを置き換えた後に読むと、置き換えたものになる -/
 theorem lookup_store (vars : List (String × Slot)) (x : String) (slot : Slot) (h : (vars.lookup x).isSome = true) :
-    (vars.map fun (y, old) => if y == x then (y, slot) else (y, old)).lookup x = some slot := by
+    (vars.map fun p => if p.1 == x then (p.1, slot) else p).lookup x = some slot := by
   induction vars with
   | nil => simp at h
   | cons head rest ih =>
