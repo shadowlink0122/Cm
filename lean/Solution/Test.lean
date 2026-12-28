@@ -42,6 +42,11 @@ elab "#expect_stmt_problems " ns:ident " [" expected:str,* "]" : command => do
   unless problems.size == want.size && (problems.zip want).all (fun (got, w) => got.startsWith w) do
     throwError "期待と違う: {problems}"
 
+-- このファイルは `CmVerify` の定理を取り込んでいないので、突き合わせは、合格にせずにエラーにする（設定のファイルは書かない）
+/-- error: 命題と定理の突き合わせ: 定理が1個も無い（`CmVerify` の全体を取り込んで使う） -/
+#guard_msgs in
+#stmt_check "/dev/null"
+
 #expect_stmt_problems SolutionTest [
   "SolutionTest.gone.stmt: 命題に合う定理（SolutionTest.gone）が無い",
   "SolutionTest.kind: 命題（SolutionTest.kind.stmt）を、`theorem` で書く",

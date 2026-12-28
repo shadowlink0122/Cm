@@ -93,6 +93,9 @@ def stmtProblems (ns : Name) (theoremRoot : Name := `CmVerify) (stmtRoot : Name 
 -/
 elab "#stmt_check " path:str : command => do
   let (theorems, problems) ← stmtProblems `CmVerify
+  -- 定理が1個も見えないのは、取り込みの誤りである（照合する定理が無いまま、合格にしない）
+  if theorems.isEmpty then
+    throwError "命題と定理の突き合わせ: 定理が1個も無い（`CmVerify` の全体を取り込んで使う）"
   if problems.isEmpty then
     let config := Json.mkObj [
       ("challenge_module", "Challenge"),

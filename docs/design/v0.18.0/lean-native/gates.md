@@ -12,13 +12,16 @@
 | `GATE-09` | 既にある命題を変えたか消した変更に、人の確認を求める警告を出す | `scripts/lean/gate/changed.sh` |
 
 - `lake check` と `lake comparator` は、確かめるコードを隔離する仕組み（`bwrap`）がLinuxにしか無いので、Linuxでしか動かない
-  - 他のOSと、`bwrap` を入れていないLinuxの `make verify-proofs` は、実行しなかったことを表示する
+  - 他のOSと、`bwrap` を使えないLinux（入れていない、名前空間を作れない）の `make verify-proofs` は、実行しなかったことを表示する
   - CIは、Linuxのジョブ「Leanの証明の外部の検査」で `LEAN_GATE=require` を指定し、動かせなければ失敗にする
+  - `LEAN_GATE` に `auto`（既定）と `require` 以外の値を書くと、エラーにする（書き誤った値で、動かせない検査が成功になるのを防ぐ）
+  - 動かせる環境で `lake` が検査を始められなかったとき（終了コード2。設定の誤りなど）は、どちらの値でも失敗にする
   - 公理の検査だけは、どのOSでも `scripts/lean/gate/axioms.sh` が確かめる（`sorry` と書かずに公理に頼る証明を、`lake check` の無い環境でも見つける）
   - 同じ検査が、動かすときの実装を差し替える宣言（`extern`、`implemented_by`、`unsafe`）も、ビルドした結果から見つける
 - 命題の変更の警告は、`lean/Challenge/` を変えたPRで動くワークフロー（`.github/workflows/lean-statements.yml`）が出す
   - 命題ごとに、注釈と空白の違いを除いた文面を比べる（行を足して前提を加える変更も、命題の変更になる）
   - 命題の外の行（`variable`、`open`、`namespace` など）が変わったときも出す（命題を足すだけのPRには出さない）
+  - GitHubでは、変わった命題の始まる行に注釈を付ける
 - 全入力の証明（`bv_decide` が専用の公理を作る）は、既定のビルドに入らないので、ここでは確かめない（使った公理は、検証のときに一覧と照合する）
 
 ## 命題の照合
@@ -100,10 +103,12 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-05` の公理の検査 | 証明の無い値（`sorryAx`）で証明した定理と、それを使う定理、実装を差し替えた定義 | `lean/CmVerify/Axioms/Test.lean`（ビルドのとき） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
-| `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題 | `lean/Solution/Test.lean`（ビルドのとき） |
+| `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題、定理が1個も見えない環境 | `lean/Solution/Test.lean`（ビルドのとき） |
+| `GATE-06` の前の突き合わせ | 命題のファイルが取り込まないモジュールの定理、命題のディレクトリが無い状態 | `scripts/lean/gate/selftest.sh` |
 | `GATE-07` | 許していない公理を使った証明、公理の一覧の無い出力 | `lean/CmVerify/Proof/Run/Test.lean`（ビルドのとき） |
 | `GATE-08` | 具体例の無い定理、前提が成り立たない定理、定義の中に書いた前提、値の無い型の仮引数、`witness` を使わずに書いた具体例、検査の対象から外れる書き方 | `lean/CmVerify/Witness/Test.lean`（ビルドのとき） |
 | `GATE-09` | 命題を書き換えた変更、行を足して前提を加えた変更、命題の外の行を変えた変更、命題のファイルを消した変更 | `scripts/lean/gate/selftest.sh` |
+| `LEAN_GATE` | `auto` と `require` 以外の値 | `scripts/lean/gate/selftest.sh` |
 | `GATE-10` | 検出できなかった壊した出力、壊した出力を1件も試していない検証項目 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
 | `GATE-11` | 検証した組み合わせの数が、下限を下回る結果 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
 | `GATE-12` | 既知の失敗に登録の無い失敗 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
