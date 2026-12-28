@@ -42,8 +42,11 @@ jobs:
             exit 0
           fi
           # 古いコミットの実行を再実行すると、同じブランチの新しい実行が取り消される
-          newest="$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" \
-            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].head_sha')"
+          head_repository_id="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '.head_repository.id')"
+          newest="$(gh api --paginate -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=100 \
+            --jq ".workflow_runs[] | select(.head_repository.id == $head_repository_id) | .head_sha")"
+          newest="${newest%%$'\n'*}"
           if [ "$newest" != "$SHA" ]; then
             echo "::notice::同じブランチに、より新しいコミットの実行があるので、再実行しない"
             exit 0
