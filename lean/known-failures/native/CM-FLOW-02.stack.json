@@ -1,0 +1,7 @@
+{
+  "item": "CM-FLOW-02",
+  "entries": [
+    { "case": "stack_struct_array_element", "opt": [0, 1, 2, 3], "issue": 957 },
+    { "case": "stack_union_value", "opt": [0, 1], "issue": 957 }
+  ]
+}

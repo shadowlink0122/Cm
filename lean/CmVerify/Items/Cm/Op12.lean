@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Op12.NulLiteral
+import CmVerify.Items.Cm.Op12.Rejects
 import CmVerify.Spec.Text.Test
 
 /-!
@@ -16,6 +17,7 @@ import CmVerify.Spec.Text.Test
 - 文字列のリテラル型の値
 - チュートリアルの例
 - 埋め込みのNULを含むリテラル（置き場所によらずに確かめられるように、多数のリテラルを並べる）
+- 文字列と、文字列でない値の比較が、コンパイルエラーになること（`Op12/Rejects.lean`）
 
 結果の文字列は、値の表記のほかに、長さ（`len()` と `byte_len()`）と、全てのバイトの値（`byte_at(i)`）で確かめる。
 -/
@@ -50,14 +52,16 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     -- チュートリアルの例
     { name := "examples", cases := exampleCases },
     -- 埋め込みのNULを含むリテラル
-    { name := nulBatch, cases := nulLiteralCases } ]
+    { name := nulBatch, cases := nulLiteralCases },
+    -- 文字列と、文字列でない値の比較
+    { name := "mixed", cases := rejectCases ++ acceptCases } ]
 
 /-- `quick` の検査の数（種によらない） -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 def item : Item :=
   { id := "CM-OP-12"
-    minCases := 340
+    minCases := 348
     exec := batches }
 
 -- 最低の組み合わせの数は、`quick` の検査の数と同じである

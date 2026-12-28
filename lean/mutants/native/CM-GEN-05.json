@@ -160,6 +160,14 @@
       "find": "a.order(b) < 0 ? b : a",
       "replace": "a.order(b) < 0 ? a : b",
       "why": "ジェネリックなインターフェースのメソッドの結果で、選ぶ側が逆になる"
+    },
+    {
+      "name": "method-order",
+      "kind": "source",
+      "case": "accept_method_less",
+      "find": "return self.a < self.b;",
+      "replace": "return self.a > self.b;",
+      "why": "メソッドの本体の比較の向きが変わる"
     }
   ]
 }

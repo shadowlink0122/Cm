@@ -82,6 +82,9 @@ def failed (code : Option UInt32) (output : String) : RunOut :=
 #guard (judgeAlone rejecting (failed (some 1) "\n")).isSome
 -- 診断に、指定した文字列が無い
 #guard (judgeAlone rejecting (failed (some 1) "error: Undefined variable 'x'\n")).isSome
+-- 内部の失敗は、警告と合わさって期待する文字列がそろっても、拒否ではない
+#guard internalFailures.all fun f =>
+  (judgeAlone { rejecting with ending := .reject ["error: ", " --> "] } (failed (some 1) s!"warning: Implicit narrowing\n   --> a.cm:1:1\nLLVM code generation error: {f}\n")) == some s!"コンパイラが、内部の失敗で止まった: LLVM code generation error: {f}"
 
 -- 成功した行の根拠に、終わり方が出る
 #guard Str.hasSub (execRow "X" 0 stopping .pass).detail "終了コード 1 で止まる"

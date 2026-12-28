@@ -200,6 +200,14 @@
       "find": "vs.map((string v) => v);",
       "replace": "println(\"{vs.len()}\");",
       "why": "`string` の要素の `map` が受理される"
+    },
+    {
+      "name": "initial-ignored",
+      "kind": "source",
+      "case": "initial_named_uint_5",
+      "find": "xs.reduce(plus_uint_5, 5)",
+      "replace": "xs.reduce(plus_uint_5, 0)",
+      "why": "`reduce` が、初期値のリテラルを使わない"
     }
   ]
 }

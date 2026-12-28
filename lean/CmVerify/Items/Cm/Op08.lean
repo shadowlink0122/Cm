@@ -1,4 +1,4 @@
-import CmVerify.Item
+import CmVerify.Items.Cm.Op08.Rejects
 import CmVerify.Spec.Float
 import CmVerify.Spec.Float.Test
 
@@ -15,6 +15,7 @@ import CmVerify.Spec.Float.Test
   - 2進で正確に表せる10進のリテラルを使う検査
 - 結果がNaNの行は、NaNであることだけを確かめる
 - `ufloat` と `udouble` は、負でない値だけを入力にし、結果が負になる行は値を規定しない
+- 浮動小数のビット演算とシフトが型エラーになることは、`Op08/Rejects.lean` で確かめる
 -/
 
 namespace CmVerify.Items.Cm.Op08
@@ -271,9 +272,16 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := t.name
       cases := (opsOf t).map (loopCase · t vals) ++ [foldCase t, litCase t] }
 
+/-- 全てのまとまり -/
+def allBatches (level : Level) (seed : Nat) : List Batch :=
+  batches level seed ++ [{ name := "bits", cases := rejectCases ++ acceptCases }]
+
 def item : Item :=
   { id := "CM-OP-08"
-    minCases := 50
-    exec := batches }
+    minCases := 64
+    exec := allBatches }
+
+-- 最低の組み合わせの数は、`quick` の検査の数と同じである
+#guard item.minCases == ((allBatches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
 end CmVerify.Items.Cm.Op08

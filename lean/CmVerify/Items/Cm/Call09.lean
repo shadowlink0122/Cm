@@ -1,3 +1,4 @@
+import CmVerify.Items.Cm.Call09.Aliases
 import CmVerify.Items.Cm.Call09.Enums
 import CmVerify.Items.Cm.Call09.Extras
 import CmVerify.Items.Cm.Call09.Names
@@ -9,7 +10,7 @@ import CmVerify.Items.Cm.Call09.Names
 意味論の定義は `CmVerify/Spec/Scope.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-call-09.md` にある。
 
 方法は、実行の照合だけである（確かめるのは名前の解決なので、証明の対象にしない）。
-検査の種類は、`Structs.lean`、`Enums.lean`、`Names.lean`、`Extras.lean` の先頭に書いてある。
+検査の種類は、`Structs.lean`、`Enums.lean`、`Names.lean`、`Extras.lean`、`Aliases.lean` の先頭に書いてある。
 
 今の `cm` でコンパイルできない検査は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
 -/
@@ -39,14 +40,14 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   [ { name := "names", cases := sound (nameCases ++ variableCases ++ functionCases) },
     { name := "types", cases := sound (sameCases ++ partialCases ++ singleCases) },
     { name := "generics", cases := sound (genericCases ++ aliasCases ++ exampleCases) } ] ++
-  grouped "random" 12 (randomCases level seed) ++ [{ name := "rejects", cases := rejectCases }] ++ moduleCases.map (fun c => { name := c.name.replace "_" "-", cases := [c] }) ++
+  grouped "random" 12 (randomCases level seed) ++ [{ name := "rejects", cases := rejectCases }] ++ (moduleCases ++ moduleAliasCases).map (fun c => { name := c.name.replace "_" "-", cases := [c] }) ++
   ((structCases ++ memberCases ++ enumCases ++ slotCases ++ nameCases ++ variableCases ++ functionCases ++ sameCases ++ partialCases ++ singleCases ++ genericCases ++ aliasCases ++ exampleCases).filter broken).map
     fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
-def item : Item := { id := "CM-CALL-09", minCases := 401, exec := batches }
+def item : Item := { id := "CM-CALL-09", minCases := 406, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

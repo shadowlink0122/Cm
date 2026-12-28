@@ -1,3 +1,4 @@
+import CmVerify.Items.Cm.Builtin02.Initial
 import CmVerify.Items.Cm.Builtin02.Odd
 import CmVerify.Items.Cm.Builtin02.Random
 import CmVerify.Str
@@ -12,6 +13,7 @@ import CmVerify.Str
 
 - メソッド、コールバックの書き方、要素の型の組（`Script.lean`。値の表は `Gen/Elements.lean` にある）
 - キャプチャする変数の型と置き場所、コールバックを入れておく場所（`Captures.lean`）
+- `reduce` の初期値に書いたリテラル（`Initial.lean`）
 - レシーバの形、連鎖、要素の数、呼ばれる順序、アキュムレータの型など（`Extras.lean`）
 - 今の `cm` で誤る形（`Odd.lean`）と、疑似乱数の検査（`Random.lean`）
 -/
@@ -48,13 +50,13 @@ def randomBatches (level : Level) (seed : Nat) : List Batch :=
   (List.range ((cs.length + 23) / 24)).map fun i => { name := s!"random-{i}", cases := (cs.drop (i * 24)).take 24 }
 
 /-- 検証項目（`minCases` は、`quick` の全ての検査の数） -/
-def item : Item := { id := "CM-BUILTIN-02", minCases := 636, exec := fun level seed => kindBatches ++ extraBatches ++ randomBatches level seed }
+def item : Item := { id := "CM-BUILTIN-02", minCases := 657, exec := fun level seed => kindBatches ++ extraBatches ++ initialBatches ++ randomBatches level seed }
 
 /-- 全ての検査（疑似乱数の検査は、`quick` の、種が `1` のもの） -/
 def allCases : List ExecCase := (item.exec .quick 1).flatMap (·.cases)
 
 -- 件数とプログラムの数の上限
-#guard allCases.length == item.minCases && (item.exec .quick 1).length ≤ 60
+#guard allCases.length == item.minCases && (item.exec .quick 1).length ≤ 70
 -- 検査とまとまりの名前は重ならない
 #guard (dedup (allCases.map (·.name))).length == allCases.length && (dedup ((item.exec .quick 1).map (·.name))).length == (item.exec .quick 1).length
 -- 生成するソースの名前は、連続したアンダースコアを含まない

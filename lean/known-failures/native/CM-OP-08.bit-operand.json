@@ -1,0 +1,17 @@
+{
+  "item": "CM-OP-08",
+  "entries": [
+    { "case": "reject_bit_and_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_or_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_xor_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_shl_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_shr_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_and_float", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_and_right_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_shl_left_double", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_and_assign", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_or_assign", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_shl_assign", "opt": [0, 1, 2, 3], "issue": 1008 },
+    { "case": "reject_bit_and_constant", "opt": [0, 1, 2, 3], "issue": 1008 }
+  ]
+}

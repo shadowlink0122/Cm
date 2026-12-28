@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "reject_method_less", "opt": [0, 1, 2, 3], "issue": 935 },
+    { "case": "reject_method_greater_equal", "opt": [0, 1, 2, 3], "issue": 935 },
+    { "case": "reject_method_same", "opt": [0, 1, 2, 3], "issue": 935 },
+    { "case": "reject_method_other", "opt": [0, 1, 2, 3], "issue": 935 }
+  ]
+}

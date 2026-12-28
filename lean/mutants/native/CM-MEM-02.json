@@ -56,6 +56,22 @@
       "find": "a[5] = 7;",
       "replace": "a[4] = 7;",
       "why": "範囲の外の定数の添字が、コンパイルエラーにならずに受理される"
+    },
+    {
+      "name": "size-call-accepted",
+      "kind": "source",
+      "case": "reject_size_param_number",
+      "find": "int first(int[4] a)",
+      "replace": "int first(int[2] a)",
+      "why": "長さの違う配列を渡す呼び出しが、受理される"
+    },
+    {
+      "name": "size-param-length",
+      "kind": "source",
+      "case": "accept_size_forms",
+      "find": "return a[2] + a.len();",
+      "replace": "return a[2] + 2;",
+      "why": "仮引数の長さが、宣言と違う値になる"
     }
   ]
 }

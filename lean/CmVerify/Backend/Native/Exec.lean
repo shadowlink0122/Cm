@@ -28,6 +28,13 @@ def showCode (c : Option UInt32) : String :=
   | some n => if n > 128 && n < 160 then s!"{n}（128 + シグナル {n - 128}）" else toString n
   | none => "時間切れ"
 
+/--
+コンパイラの内部の失敗を伝える文面。
+プログラムの誤りを伝える診断ではないが、警告の行と合わさると、期待する文字列（`error: ` と ` --> `）がそろうことがある。
+-/
+def internalFailures : List String :=
+  ["LLVM module verification failed", "Code generation subprocess", "Code generation timeout", "Code generation aborted", "Output size exceeded", "Linking failed"]
+
 /-- コンパイラが拒否するはずの検査を判定する -/
 def judgeReject (diags : List String) (o : RunOut) : Option String :=
   match o.compileError, o.compileCode with
@@ -38,6 +45,7 @@ def judgeReject (diags : List String) (o : RunOut) : Option String :=
     if code == 0 then some s!"コンパイラが、実行ファイルを作らずに、終了コード 0 で終わった: {firstLines o.compileOutput}"
     else if code ≥ 128 then some s!"コンパイラが異常終了した（終了コード {showCode (some code)}）: {firstLines o.compileOutput}"
     else if (Str.trim o.compileOutput).isEmpty then some s!"コンパイラが診断を出さずに失敗した（終了コード {code}）"
+    else if let some l := (o.compileOutput.splitOn "\n").find? fun l => internalFailures.any (Str.hasSub l ·) then some s!"コンパイラが、内部の失敗で止まった: {Str.trim l}"
     else
       match diags.find? fun d => !Str.hasSub o.compileOutput d with
       | some d => some s!"コンパイラの診断に「{d}」が無い: {firstLines o.compileOutput}"
