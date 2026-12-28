@@ -41,6 +41,10 @@ def onlyIn (a b : Expr) : Array Name :=
   let used := b.getUsedConstants
   a.getUsedConstants.filter (!used.contains ·)
 
+/-- 宣言のあるモジュール（今のファイルの宣言なら `none`） -/
+def moduleOf (env : Environment) (name : Name) : Option Name :=
+  (env.getModuleIdxFor? name).map fun idx => env.header.moduleNames[idx.toNat]!
+
 /--
 名前が `ns` で始まる定理と、その命題（定理の名前の後ろに `.stmt` を付けた定理）を突き合わせる。
 返すのは、定理の名前と、合わないものの説明である。
@@ -48,29 +52,38 @@ def onlyIn (a b : Expr) : Array Name :=
 - 命題の無い定理
 - 定理の無い命題
 - 型の違う命題（どこが違うかの手がかりに、片方だけが使う定数を出す）
+- 置き場所の違うもの（定理は名前が `theoremRoot` で始まるモジュールに、命題は名前が `stmtRoot` で始まるモジュールに書く。今のファイルに書いたものは調べない）
 -/
-def stmtProblems (ns : Name) : CommandElabM (Array Name × Array String) := do
+def stmtProblems (ns : Name) (theoremRoot : Name := `CmVerify) (stmtRoot : Name := `Challenge) :
+    CommandElabM (Array Name × Array String) := do
   let env ← getEnv
   let theorems := (← CmVerify.Theorems.written ns).filter (!isStmtName ·)
   let mut problems : Array String := #[]
   for name in theorems do
     let some proved := env.find? name | continue
+    if let some m := moduleOf env name then
+      unless theoremRoot.isPrefixOf m do
+        problems := problems.push s!"{name}: 定理が、`{theoremRoot}` のモジュールでなく、{m} にある"
     match env.find? (stmtName name) with
     | some (.thmInfo claimed) =>
+      if let some m := moduleOf env (stmtName name) then
+        unless stmtRoot.isPrefixOf m do
+          problems := problems.push s!"{name}: 命題が、`{stmtRoot}` のモジュールでなく、{m} にある"
       if proved.type != claimed.type || proved.levelParams != claimed.levelParams then
         problems := problems.push
           s!"{name}: 命題が、証明した定理と違う（定理だけが使う定数: {onlyIn proved.type claimed.type}、命題だけが使う定数: {onlyIn claimed.type proved.type}）"
     | some _ => problems := problems.push s!"{name}: 命題（{stmtName name}）を、`theorem` で書く"
     | none => problems := problems.push s!"{name}: 命題（{stmtName name}）が無い"
-  for (name, _) in env.constants.toList do
-    if let .str base "stmt" := name then
+  -- 定理でない宣言（`stmt` という名前の構成子など）は、命題として数えない
+  for (name, info) in env.constants.toList do
+    if let (.str base "stmt", .thmInfo _) := (name, info) then
       if ns.isPrefixOf name && !name.isInternal && !theorems.contains base then
         problems := problems.push s!"{name}: 命題に合う定理（{base}）が無い"
   return (theorems, problems.qsort (· < ·))
 
 /--
 `#stmt_check "ファイル"`: 名前空間 `CmVerify` の定理と、`Challenge/` に書いた命題を突き合わせる。
-`Challenge` と、定理のあるモジュールを取り込んだ環境で使う（`scripts/lean/gate/compare.sh`）。
+`CmVerify` の全体と `Challenge` を取り込んだ環境で使う（`scripts/lean/gate/compare.sh`。命題のファイルが取り込むモジュールだけだと、命題のファイルの無いモジュールの定理を見逃す）。
 
 - 合わないものがあれば、エラーにする
 - 無ければ、`lake comparator` の設定（照合するモジュール、定理の名前、使ってよい公理）をファイルに書く

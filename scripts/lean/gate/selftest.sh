@@ -3,7 +3,7 @@
 #
 # 使い方: scripts/lean/gate/selftest.sh
 #
-# - GATE-09: 一時的なリポジトリで、命題を書き換えた変更に警告が出て、足しただけの変更には出ないこと（どのOSでも動く）
+# - GATE-09: 一時的なリポジトリで、既にある命題を変えた変更（行の書き換え、前提の行の追加、注釈にしての置き換え、命題の外の行の追加、削除）に警告が出て、足しただけの変更には出ないこと（どのOSでも動く）
 # - GATE-05 と GATE-06: 小さいLeanのプロジェクトで、許可していない公理と、弱めた命題が不合格になること（Linuxでしか動かない）
 set -uo pipefail
 
@@ -37,26 +37,46 @@ commit() {
     git -C "$repo" -c user.name=gate-selftest -c user.email=gate-selftest@example.invalid -c commit.gpgsign=false commit -q --no-verify -m "$1"
 }
 git -C "$repo" init -q
-printf 'theorem a.stmt : 1 = 1 := sorry\n' > "$repo/lean/Challenge/A.lean"
+statement="$repo/lean/Challenge/A.lean"
+printf 'namespace N\n\ntheorem a.stmt : 1 = 1 := sorry\n\ntheorem c.stmt (n : Nat) :\n    n = n := sorry\n\nend N\n' > "$statement"
 commit "元の命題"
-printf 'theorem b.stmt : 2 = 2 := sorry\n' >> "$repo/lean/Challenge/A.lean"
-commit "命題を足す"
-printf 'theorem a.stmt : 1 = 1 ∨ True := sorry\ntheorem b.stmt : 2 = 2 := sorry\n' > "$repo/lean/Challenge/A.lean"
-commit "命題を弱める"
+printf 'namespace N\n\n-- 注釈\ntheorem a.stmt :  1 = 1 := sorry\n\ntheorem c.stmt (n : Nat) :\n    n = n := sorry\n\ntheorem b.stmt : 2 = 2 := sorry\n\nend N\n' > "$statement"
+commit "命題を足し、注釈と空白を変える"
+printf 'namespace N\n\ntheorem a.stmt : 1 = 1 ∨ True := sorry\n\ntheorem c.stmt (n : Nat) :\n    n = n := sorry\n\ntheorem b.stmt : 2 = 2 := sorry\n\nend N\n' > "$statement"
+commit "命題の行を書き換える"
+printf 'namespace N\n\ntheorem a.stmt : 1 = 1 ∨ True := sorry\n\ntheorem c.stmt (n : Nat) :\n    n < 0 →\n    n = n := sorry\n\ntheorem b.stmt : 2 = 2 := sorry\n\nend N\n' > "$statement"
+commit "行を足して、前提を足す"
+printf 'namespace N\n\ntheorem a.stmt : 1 = 1 ∨ True := sorry\n\ntheorem c.stmt (n : Nat) :\n    n < 0 →\n    n = n := sorry\n\n/-\ntheorem b.stmt : 2 = 2 := sorry\n-/\ntheorem b.stmt (h : False) : 2 = 2 := sorry\n\nend N\n' > "$statement"
+commit "注釈にして、弱めた命題を足す"
+printf 'namespace N\n\nvariable (h : False)\ninclude h\n\ntheorem a.stmt : 1 = 1 ∨ True := sorry\n\ntheorem c.stmt (n : Nat) :\n    n < 0 →\n    n = n := sorry\n\n/-\ntheorem b.stmt : 2 = 2 := sorry\n-/\ntheorem b.stmt (h : False) : 2 = 2 := sorry\n\nend N\n' > "$statement"
+commit "命題の外に、変数の行を足す"
 git -C "$repo" rm -q lean/Challenge/A.lean
 commit "命題を消す"
 
-added="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~3 HEAD~2)"
+# changed <元> <先>: 一時的なリポジトリの2つのコミットを比べる
+changed() {
+    GATE_REPO="$repo" GITHUB_ACTIONS="${3:-}" GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" "$1" "$2"
+}
+added="$(changed HEAD~6 HEAD~5)"
 grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$added"
-report "命題を足しただけの変更には、警告を出さない" $?
-weakened="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~2 HEAD~1)"
-grep -q '既にある命題が変わっています' <<< "$weakened" && grep -q -e '-theorem a.stmt : 1 = 1 := sorry' <<< "$weakened"
-report "命題を書き換えた変更に、警告と、変わる前の行を出す" $?
-removed="$(GATE_REPO="$repo" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~1 HEAD)"
-grep -q '既にある命題が変わっています' <<< "$removed"
+report "命題を足し、注釈と空白を変えただけの変更には、警告を出さない" $?
+rewritten="$(changed HEAD~5 HEAD~4)"
+grep -q '既にある命題が変わっています' <<< "$rewritten" && grep -q '命題が変わった: N.a.stmt' <<< "$rewritten" && grep -q '元: theorem a.stmt : 1 = 1 := sorry' <<< "$rewritten"
+report "命題の行を書き換えた変更に、警告と、変わる前の命題を出す" $?
+premise="$(changed HEAD~4 HEAD~3)"
+grep -q '命題が変わった: N.c.stmt' <<< "$premise" && grep -q '先: theorem c.stmt (n : Nat) : n < 0 → n = n := sorry' <<< "$premise"
+report "行を足して前提を足した変更に、警告を出す" $?
+commented="$(changed HEAD~3 HEAD~2)"
+grep -q '命題が変わった: N.b.stmt' <<< "$commented"
+report "命題を注釈にして、弱めた命題を足した変更に、警告を出す" $?
+outside="$(changed HEAD~2 HEAD~1)"
+grep -q '命題の外の行が変わった' <<< "$outside" && grep -q '先: include h' <<< "$outside"
+report "命題の外に変数の行を足した変更に、警告を出す" $?
+removed="$(changed HEAD~1 HEAD)"
+grep -q '既にある命題が変わっています' <<< "$removed" && grep -q '命題のファイルが消えた' <<< "$removed"
 report "命題のファイルを消した変更に、警告を出す" $?
-annotated="$(GATE_REPO="$repo" GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~2 HEAD~1)"
-grep -q '^::warning file=lean/Challenge/A.lean,line=1,' <<< "$annotated"
+annotated="$(changed HEAD~5 HEAD~4 true)"
+grep -q '^::warning file=lean/Challenge/A.lean,line=3,' <<< "$annotated"
 report "GitHubでは、変わった行に注釈を付ける" $?
 
 # ---------- GATE-05 と GATE-06 ----------

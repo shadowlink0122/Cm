@@ -6,10 +6,12 @@ import CmVerify.Str
 `lean/` のLeanのソースに、証明を素通りさせる書き方が無いことを確かめる。
 注釈と文字列の中身は除いてから調べる。
 
-- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`
+- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`、カーネルの検査を止める設定（`debug.skipKernelTC`）
 - `Spec/` と `Target/` に書いてはいけないもの: `partial`（停止しない定義は意味論にしない）
-- `Challenge/`（人が確かめる命題）は、証明を書かないので、定理の証明としての `:= sorry` だけを許す
+- 検査の命令を定義するファイルの外に書いてはいけないもの: 命令や項の処理を足す書き方（`elab`、`macro` など。検査の命令を差し替えられるため）
+- `Challenge/`（人が確かめる命題）には、取り込み、名前空間、変数の宣言と、`theorem 名前.stmt … := sorry` の形の命題だけを書く（命題を文面に書かずに作る書き方と、ほかの宣言を書けないようにする）
 - `Challenge/` の外から `Challenge` を取り込んではいけない（証明の無い命題を、証明に使えないようにする）
+- `CmVerify/` のファイルは、全て `CmVerify.lean` から取り込みをたどって届くこと（届かないファイルは、ビルドも検査もされない）
 -/
 
 namespace CmVerify.Meta
@@ -64,16 +66,84 @@ def hasWord (s word : String) : Bool :=
 def forbiddenEverywhere : List String :=
   ["sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern"]
 
+/-- どこにも書いてはいけない文字の並びと、違反に出す名前（単語の一部でも、`«»` で囲んでも見つける） -/
+def forbiddenParts : List (String × String) :=
+  [("+native", "decide +native"), ("skipKernelTC", "debug.skipKernelTC")]
+
+/-- 命令や項の処理を足す単語（検査の命令を差し替えられるので、検査の命令を定義するファイルにだけ書ける） -/
+def forbiddenOutsideGate : List String :=
+  ["elab", "elab_rules", "macro", "macro_rules", "command_elab", "term_elab", "initialize", "builtin_initialize",
+   "run_cmd", "run_meta", "run_elab"]
+
+/-- 検査の命令を定義するファイル（`lean/` から見たパス） -/
+def gateFiles : List String :=
+  ["CmVerify/Axioms.lean", "CmVerify/Axioms/Test.lean", "CmVerify/Witness.lean", "CmVerify/Witness/Test.lean",
+   "Solution/Restate.lean", "Solution/Test.lean"]
+
+/-- 命題のファイルの、字下げしていない行の初めに書ける単語 -/
+def challengeHeads : List String := ["import", "namespace", "end", "open", "section", "variable", "theorem"]
+
+/-- 命題の中に書いてはいけない単語（作戦は、命題を文面に書かずに作れる） -/
+def forbiddenInChallenge : List String := ["by"]
+
 /-- 人が確かめる命題のファイル（`Challenge/` の下と、その一覧の `Challenge.lean`）かどうか（`path` は `lean/` から見たパス） -/
 def isChallenge (path : String) : Bool :=
   path == "Challenge.lean" || path.startsWith "Challenge/"
 
-/-- `Challenge` を取り込んでいるかどうか -/
+/-- 空白と改行で区切った語 -/
+def tokens (code : String) : List String :=
+  let (done, last) := code.toList.foldl (init := (([] : List String), ([] : List Char))) fun (done, word) c =>
+    if c.isWhitespace then (if word.isEmpty then done else String.ofList word.reverse :: done, [])
+    else (done, c :: word)
+  (if last.isEmpty then done else String.ofList last.reverse :: done).reverse
+
+/-- 取り込むモジュールの名前（`import` の次の語と、その次の語。`«»` は外す） -/
+def imports (code : String) : List String :=
+  let ts := (tokens code).map fun t => (t.replace "«" "").replace "»" ""
+  -- `import all 名前` のように、間に1語を挟む書き方も拾う（モジュールでない語が混ざっても、害は無い）
+  ((ts.zip (ts.drop 1)) ++ (ts.zip (ts.drop 2))).filterMap fun (a, b) => if a == "import" then some b else none
+
+/-- `Challenge` を取り込んでいるかどうか（`import` の後で改行する書き方、1行に2つ書く書き方、`«»` で囲んだ名前も調べる） -/
 def importsChallenge (code : String) : Bool :=
-  (code.splitOn "\n").any fun line =>
-    match (line.splitOn " ").filter (!·.isEmpty) with
-    | "import" :: m :: _ => m == "Challenge" || m.startsWith "Challenge."
-    | _ => false
+  (imports code).any fun m => m == "Challenge" || m.startsWith "Challenge."
+
+/-- 行の終わりの `:= sorry`（命題の証明）を除く -/
+def dropProofs (code : String) : String :=
+  let tail := ":= sorry".toList.reverse
+  "\n".intercalate <| (code.splitOn "\n").map fun line =>
+    let cs := line.toList.reverse.dropWhile Char.isWhitespace
+    if cs.take tail.length == tail then String.ofList (cs.drop tail.length).reverse else line
+
+/--
+命題のファイルの形の違反を返す（`code` は、注釈と文字列の中身を除いたもの）。
+
+- 字下げしていない行は、`challengeHeads` の単語で始める
+- 命題は、行の初めの `theorem 名前.stmt` で始め、`:= sorry` で終わる行で閉じる
+- 字下げした行は、命題の中にだけ書ける（命題を閉じた後の字下げした行から、別の宣言を始められないようにする）
+-/
+def challengeShape (code : String) : List String :=
+  let (inside, found) := (code.splitOn "\n").zipIdx.foldl (init := (false, ([] : List String))) fun (inside, found) (line, i) =>
+    match tokens line with
+    | [] => (inside, found)
+    | head :: rest =>
+      let pos := s!"{i + 1} 行"
+      let closes := (head :: rest).reverse.take 2 == ["sorry", ":="]
+      if line.startsWith " " || line.startsWith "\t" then
+        if inside then (!closes, found)
+        else (false, found ++ [s!"{pos}: 字下げした行は、命題の中にだけ書ける"])
+      else
+        let unclosed := if inside then [s!"{pos}: 前の命題が `:= sorry` で終わっていない"] else []
+        if head == "theorem" then
+          let named := match rest with
+            | name :: _ => if name.endsWith ".stmt" then [] else [s!"{pos}: 命題の名前（{name}）は、`.stmt` で終える"]
+            | [] => [s!"{pos}: 命題の名前が無い"]
+          (!closes, found ++ unclosed ++ named)
+        else if !challengeHeads.contains head then
+          (false, found ++ unclosed ++ [s!"{pos}: 命題のファイルに書けない行（`{head}`）"])
+        else if rest.contains "theorem" then
+          (false, found ++ unclosed ++ [s!"{pos}: 命題は、行の初めの `theorem` で始める"])
+        else (false, found ++ unclosed)
+  if inside then found ++ ["最後の命題が `:= sorry` で終わっていない"] else found
 
 /-- 1つのファイルの違反（`path` は `lean/` から見たパス） -/
 def violations (path : String) (text : String) : List String :=
@@ -81,12 +151,17 @@ def violations (path : String) (text : String) : List String :=
   let challenge := isChallenge path
   let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
   let words := forbiddenEverywhere ++ (if semantic then ["partial"] else [])
-  -- 命題のファイルでは、定理の証明としての `:= sorry` を除いてから調べる
-  let scanned := if challenge then code.replace ":= sorry" "" else code
+    ++ (if gateFiles.contains path then [] else forbiddenOutsideGate)
+    ++ (if challenge then forbiddenInChallenge else [])
+  -- 命題のファイルでは、命題の証明としての、行の終わりの `:= sorry` を除いてから調べる
+  let scanned := if challenge then dropProofs code else code
   let found := words.filter (hasWord scanned ·)
-  let native := if Str.hasSub code "+native" then ["decide +native"] else []
+  let parts := forbiddenParts.filterMap fun (part, shown) => if Str.hasSub code part then some shown else none
+  -- 証明した定理の型をそのまま取り込む書き方（命題が、文面に現れなくなる）
+  let typeOf := if challenge && Str.hasSub code "type_of%" then ["type_of%"] else []
   let imported := if !challenge && importsChallenge code then [s!"{path}: `Challenge` を取り込んではいけない"] else []
-  (found ++ native).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ imported
+  let shape := if challenge then (challengeShape code).map (s!"{path}: " ++ ·) else []
+  (found ++ parts ++ typeOf).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ imported ++ shape
 
 /-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
 partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do
@@ -99,6 +174,49 @@ partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String)
       out := out ++ [path]
   pure out
 
+/-- 無ければ検査にならないファイルとディレクトリ（`lean/` でない場所で動かしたときに、1個も調べずに合格にしない） -/
+def required : List String := ["CmVerify", "CmVerify.lean", "Main.lean"]
+
+/-- モジュールの名前から、`lean/` から見たパスを作る -/
+def modulePath (name : String) : String := name.replace "." "/" ++ ".lean"
+
+/--
+ソースの全体を見て分かる違反を返す（`files` は調べるファイルで、`lean/` から見たパス）。
+
+- 無ければ検査にならないファイルが無い
+- `CmVerify/` のファイルのうち、`CmVerify.lean` から取り込みをたどっても届かないもの
+- ビルドの設定（`lakefile.toml`）の、カーネルの検査を止める設定と、設定をLeanで書いたファイル（`lakefile.lean`。任意の処理を書けるので、置かない）
+-/
+def overall (root : System.FilePath) (files : List String) : IO (List String) := do
+  let mut out := []
+  for f in required do
+    unless ← (root / f).pathExists do
+      out := out ++ [s!"{f}: 無い（`lean/` で動かす）"]
+  let mut table : List (String × List String) := []
+  for f in files do
+    if ← (root / f).pathExists then
+      table := (f, (imports (stripCommentsAndStrings (← IO.FS.readFile (root / f)))).map modulePath) :: table
+  -- 1回に1つのファイルを取り出す（積む数は取り込みの数を超えないので、回数の上限が決まる）
+  let mut seen : List String := []
+  let mut todo := ["CmVerify.lean"]
+  for _ in [0:files.length + table.foldl (· + ·.2.length) 0 + 1] do
+    match todo with
+    | [] => break
+    | f :: rest =>
+      todo := rest
+      unless seen.contains f do
+        seen := f :: seen
+        todo := ((table.lookup f).getD []).filter (!seen.contains ·) ++ todo
+  for f in files do
+    if f.startsWith "CmVerify/" && !seen.contains f then
+      out := out ++ [s!"{f}: `CmVerify.lean` から取り込まれていない（ビルドも検査もされない）"]
+  if ← (root / "lakefile.toml").pathExists then
+    if Str.hasSub (← IO.FS.readFile (root / "lakefile.toml")) "skipKernelTC" then
+      out := out ++ ["lakefile.toml: カーネルの検査を止める設定（`debug.skipKernelTC`）を書いてはいけない"]
+  if ← (root / "lakefile.lean").pathExists then
+    out := out ++ ["lakefile.lean: 置いてはいけない（ビルドの設定は `lakefile.toml` に書く）"]
+  pure out
+
 /-- `lean/` のソースを検査し、違反の一覧を返す -/
 def check (root : System.FilePath) : IO (List String) := do
   let mut files := ["Main.lean", "CmVerify.lean", "Solution.lean", "Challenge.lean"]
@@ -109,6 +227,16 @@ def check (root : System.FilePath) : IO (List String) := do
   for f in files do
     if ← (root / f).pathExists then
       out := out ++ violations f (← IO.FS.readFile (root / f))
+  pure (out ++ (← overall root files))
+
+/-- 調べたファイルの数（ディレクトリごと。合格の表示に出して、調べる場所の誤りに気づけるようにする） -/
+def inventory (root : System.FilePath) : IO (List (String × Nat)) := do
+  let mut out := []
+  for dir in ["CmVerify", "Solution", "Challenge"] do
+    let mut n := 0
+    if ← (root / dir).isDir then
+      n := (← leanFiles root dir).length
+    out := out ++ [(dir, n)]
   pure out
 
 end CmVerify.Meta

@@ -25,13 +25,13 @@ if [ ! -f Challenge.lean ] || ! cmp -s "$work/Challenge.lean" Challenge.lean; th
     cp "$work/Challenge.lean" Challenge.lean
 fi
 
-# 2. 定理と命題の突き合わせ
-if ! lake build Solution Solution.Test Challenge > "$work/build.log" 2>&1; then
+# 2. 定理と命題の突き合わせ（CmVerify の全体を取り込み、命題のファイルの無いモジュールの定理も対象にする）
+if ! lake build CmVerify Solution Solution.Test Challenge > "$work/build.log" 2>&1; then
     gate_log "$work/build.log"
     echo "❌ 命題のモジュール（Challenge）か、証明のモジュール（Solution）をビルドできません"
     exit 1
 fi
-printf 'import Challenge\nimport Solution.Restate\n#stmt_check "%s"\n' "$work/comparator.json" > "$work/Check.lean"
+printf 'import CmVerify\nimport Challenge\nimport Solution.Restate\n#stmt_check "%s"\n' "$work/comparator.json" > "$work/Check.lean"
 if ! lake env lean "$work/Check.lean"; then
     echo "❌ 命題（lean/Challenge/）と、証明した定理が合いません"
     exit 1

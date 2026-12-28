@@ -27,6 +27,11 @@ theorem kind : True := trivial
 set_option linter.defProp false in
 def kind.stmt : True := trivial
 
+-- `stmt` という名前の構成子は、命題として数えない
+inductive Shape where
+  | stmt
+  | expr
+
 end SolutionTest
 
 open Lean Elab Command in

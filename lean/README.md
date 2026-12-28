@@ -101,7 +101,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 | `CmVerify/Backend/` | コマンドの実行、nativeの実行と照合 | AIが書いてよい |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み、結果の集計と報告 | AIが書いてよい |
 | `CmVerify/Witness.lean`、`CmVerify/Theorems.lean` | 前提の付いた定理の具体例を書く命令と、その検査 | AIが書いてよい |
-| `CmVerify/Axioms.lean` | 全ての宣言が使う公理の検査 | AIが書いてよい |
+| `CmVerify/Axioms.lean` | 全ての宣言が使う公理と、実装の差し替えの検査 | AIが書いてよい |
 | `Challenge/` | 定理の命題（証明は書かない） | 定理と同じ命題を書く。既にある命題の変更は、人が確かめる |
 | `Solution.lean`、`Solution/` | 命題の照合のために、証明した定理を宣言し直す仕組み | AIが書いてよい |
 | `known-failures/` | 既知の失敗 | issueと対応づける |
@@ -140,9 +140,11 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 
 `make verify-proofs` が `cmverify meta` で確かめる。
 
-- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`
-  - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理も調べる（Leanの標準の3つの公理以外があれば、`make verify-proofs` が失敗にする）
+- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`
+  - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理と、実装の差し替えも、ビルドした結果から調べる（問題があれば、`make verify-proofs` が失敗にする）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
+- 命令や項の処理を足す書き方（`elab`、`macro`、`initialize`、`run_cmd` など）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
+- `CmVerify/` のファイルは、全て `CmVerify.lean` から取り込みをたどって届くようにする（届かないファイルは、ビルドも検査もされない）
 - 生成した定理が依存してよい公理は、`propext`、`Classical.choice`、`Quot.sound` と、`bv_decide` が定理ごとに足す公理（`<定理>._native.bv_decide.ax_<番号>`）だけである
   - 後者は、SATソルバの出したLRATの証明を、Leanで証明済みの検査器をコンパイルして動かして確かめた結果であり、Leanのコンパイラを信頼することにあたる
   - 報告の根拠の欄に、その公理の数を出す
@@ -152,10 +154,12 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 - 定理の直後に、`witness 定理 値… 前提の証明…` を書く（定理を、具体的な値に当てはめる）
 - `make verify-proofs` が、前提の付いた全ての定理に具体例があることを確かめる
 - 定理は、名前空間 `CmVerify` の中に、`private` を付けずに、`theorem` で書く（そうでない定理は検査の対象から外れるので、`make verify-proofs` が失敗にする）
+  - 名前には、`_` で始まる部分と、Leanが自動で作る定理の名前（`foo.eq_1` など）を使わない
 
 定理の命題は、`Challenge/` にも書く。
 
 - `CmVerify/<パス>.lean` に定理 `foo` を足したら、`Challenge/<パス>.lean` に、同じ命題を `theorem foo.stmt … := sorry` の形で書く
+  - `Challenge/` のファイルに書けるのは、取り込み、名前空間、変数の宣言と、この形の命題だけである
 - `make verify-proofs` が、定理と命題を突き合わせ、Linuxでは `lake comparator`（命題の照合）と `lake check`（別に動くカーネルでの確認と、公理の検査）も動かす
 - 既にある命題を変えるときは、その変更だけのPRにする
 
