@@ -15,6 +15,7 @@ import CmVerify.Gen.Program
 import CmVerify.Proof.Norm
 import CmVerify.Proof.Emit
 import CmVerify.Proof.Run
+import CmVerify.Proof.Run.Test
 import CmVerify.Backend.Process
 import CmVerify.Backend.Process.Test
 import CmVerify.Backend.Progress
@@ -35,6 +36,8 @@ import CmVerify.Report.Catalog
 import CmVerify.Report.Catalog.Test
 import CmVerify.Report.Markdown
 import CmVerify.Report.Markdown.Test
+import CmVerify.Report.Coverage
+import CmVerify.Report.Coverage.Test
 import CmVerify.Meta
 import CmVerify.Meta.Test
 import CmVerify.Witness
