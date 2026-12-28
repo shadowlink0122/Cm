@@ -1,0 +1,52 @@
+# ランナーを割り当てられずに取り消されたジョブを、自動で再実行する
+# GitHubのmacOSのランナーが足りないと、ジョブは15分以上待たされたあと、1つのステップも動かさずに取り消され、実行の全体が失敗になる
+# 失敗したジョブに、始まったもの（テストの失敗など）が1つでもあれば再実行しないので、本当の失敗が隠れることはない
+# workflow_run は、既定のブランチ（main）にあるこのファイルで動く
+name: Rerun Unacquired Jobs
+
+on:
+  workflow_run:
+    workflows: [CI, Release Build]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    name: 始まらなかったジョブの再実行
+    # 新しいpushや手動で取り消された実行の結論は cancelled なので、対象にならない
+    # 1回につき15分以上待つので、10回目まで続けると、2時間以上の不足に耐える
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 失敗したジョブが全て始まらなかったものなら再実行
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          failed="$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" --jq '
+            .jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+            | (if .conclusion == "cancelled" and (.runner_id // 0) == 0 and (.steps | length) == 0
+               then "始まらなかった" else "始まってから失敗した" end) + ": " + .name')"
+          echo "$failed"
+          if [ -z "$failed" ] || grep -q '^始まってから失敗した' <<< "$failed"; then
+            echo "::notice::失敗したジョブが、始まらなかったものだけではないので、再実行しない"
+            exit 0
+          fi
+          # 古いコミットの実行を再実行すると、同じブランチの新しい実行が取り消される
+          newest="$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].head_sha')"
+          if [ "$newest" != "$SHA" ]; then
+            echo "::notice::同じブランチに、より新しいコミットの実行があるので、再実行しない"
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed
+          echo "::notice::始まらなかった $(grep -c . <<< "$failed") 個のジョブを再実行した（次は $((ATTEMPT + 1)) 回目）"
