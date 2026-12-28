@@ -1,4 +1,5 @@
 import CmVerify.Spec.Int
+import CmVerify.Witness
 
 /-!
 # 利用者が定義した演算子（演算子のオーバーロード）の意味論
@@ -171,5 +172,7 @@ theorem le_eq_lt_or_eq (d : Defs α) (lt eq : α → α → Bool) (hl : d.lt = s
     (a b : α) (total : lt b a = !(lt a b || eq a b)) :
     compare d .le a b = some (lt a b || eq a b) := by
   simp [compare, derivation, hl, total]
+
+witness le_eq_lt_or_eq (α := Nat) { lt := some Nat.blt } Nat.blt Nat.beq rfl 1 2 rfl
 
 end CmVerify.Spec.Operator

@@ -1,4 +1,5 @@
 import CmVerify.Spec.Layout.Enum
+import CmVerify.Witness
 
 /-!
 # typedefユニオンの配置と、値のバイトの並びの意味論
@@ -62,6 +63,8 @@ theorem ty_eq_enum (vs : Variants) (h : Enum.payloads vs ≠ []) : ty vs = Enum.
   | nil => exact absurd hp h
   | cons p ps => rfl
 
+witness ty_eq_enum [some .pointer] (List.cons_ne_nil _ _)
+
 /-- 置いた値から読んだタグは、変種の番号である -/
 theorem tag_image (vs : Variants) (i : Nat) (p : Image) : Enum.tagOf (image vs i p) = Enum.bytes tagSize i :=
   Enum.tag_encode _ _ _
@@ -88,6 +91,8 @@ theorem le_maxPayload (ps : List Ty) (m r : Nat) (h : maxPayload ps m = some r) 
       | head => rw [hs] at hn; cases hn; omega
       | tail _ ht => exact h2 t ht n hn
 
+witness le_maxPayload [.pointer] 0 _ rfl
+
 /-- 大きさの決まるユニオンでは、どの変種のペイロードも、領域に収まる（隣のデータへはみ出さない） -/
 theorem fits (vs : Variants) (size n : Nat) (t : Ty) (hs : sizeOf (ty vs) = some size) (ht : t ∈ Enum.payloads vs)
     (hn : sizeOf t = some n) : tagSize + n ≤ size := by
@@ -102,5 +107,7 @@ theorem fits (vs : Variants) (size n : Nat) (t : Ty) (hs : sizeOf (ty vs) = some
     · cases hs
       have : m ≤ larger m minPayload := by unfold larger; split <;> omega
       omega
+
+witness fits [some .pointer] _ _ .pointer rfl (.head _) rfl
 
 end CmVerify.Spec.Layout.Union

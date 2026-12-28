@@ -1,4 +1,5 @@
 import CmVerify.Spec.Text
+import CmVerify.Witness
 
 /-!
 # 文字列の組み込みメソッドの意味論
@@ -123,6 +124,8 @@ theorem bound_le (n : Nat) (i : Int) : bound n i ≤ n := by unfold bound; split
 
 theorem bound_of_nat {n k : Nat} (h : k ≤ n) : bound n (k : Int) = k := by unfold bound; split <;> omega
 
+witness bound_of_nat (n := 3) (k := 2) (by decide)
+
 /-- 先頭から末尾までの部分は、元の並びである -/
 theorem sub_whole (xs : List α) : sub xs 0 xs.length = xs := by
   have h0 : bound xs.length 0 = 0 := by unfold bound; simp
@@ -132,6 +135,8 @@ theorem sub_whole (xs : List α) : sub xs 0 xs.length = xs := by
 theorem sub_append (xs : List α) (k : Nat) (h : k ≤ xs.length) : sub xs 0 k ++ sub xs k xs.length = xs := by
   have h0 : bound xs.length 0 = 0 := by unfold bound; simp
   simp [sub, h0, bound_of_nat h, bound_of_nat (Nat.le_refl xs.length)]
+
+witness sub_append [1, 2, 3] 1 (by decide)
 
 /-- 部分の長さは、終端と開始の差である -/
 theorem length_sub (xs : List α) (a b : Int) : (sub xs a b).length = bound xs.length b - bound xs.length a := by
@@ -150,6 +155,8 @@ theorem findAt_prefix [BEq α] [LawfulBEq α] (t xs : List α) (i : Nat) (h : fi
       | none => simp [hf] at h
       | some j => simp only [hf, Option.map_some, Option.some.injEq] at h; subst h; simpa using ih j hf
 
+witness findAt_prefix [2] [1, 2, 3] 1 rfl
+
 /-- `indexOf` の戻り値から、探した長さだけを取り出すと、探した並びになる -/
 theorem sub_findAt [BEq α] [LawfulBEq α] (t xs : List α) (i : Nat) (h : findAt t xs = some i) :
     sub xs i ((i + t.length : Nat) : Int) = t := by
@@ -167,6 +174,8 @@ theorem sub_findAt [BEq α] [LawfulBEq α] (t xs : List α) (i : Nat) (h : findA
     subst this
     have hb : bound xs.length (i : Int) = xs.length := by unfold bound; split <;> omega
     simp [sub, hb]
+
+witness sub_findAt [2] [1, 2, 3] 1 rfl
 
 /-- 見つからないことは、`t` が始まる位置が無いことと同じである -/
 theorem findAt_none [BEq α] (t xs : List α) : findAt t xs = none ↔ count t xs = 0 := by
@@ -200,11 +209,15 @@ theorem strip_first (p : α → Bool) (xs : List α) (x : α) (h : (strip p xs).
   rw [← hr, List.head?_append, h] at this
   simpa using this
 
+witness strip_first (· == 0) [0, 1, 0] 1 rfl
+
 /-- 両端を取り除いた部分の末尾は、`p` を満たさない -/
 theorem strip_last (p : α → Bool) (xs : List α) (x : α) (h : (strip p xs).getLast? = some x) : p x = false := by
   simp only [strip, List.getLast?_reverse] at h
   have := List.head?_dropWhile_not p (xs.dropWhile p).reverse
   rw [h] at this
   simpa using this
+
+witness strip_last (· == 0) [0, 1, 0] 1 rfl
 
 end CmVerify.Spec.StringOps

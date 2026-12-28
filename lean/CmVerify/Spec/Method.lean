@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # インスタンスメソッドと静的メソッドの意味論
@@ -113,6 +114,8 @@ theorem call_value [BEq σ] (t : Receiver) (h : passing t = some .value) (m : Me
     (call t m r a).2 = some r := by
   simp [call, h]
 
+witness call_value (σ := Nat) (α := Nat) (β := Nat) .primitive rfl (fun s a => (s + a, s)) 1 2
+
 /-- 構造体では、終わったときの `self` の値が、レシーバの値になる -/
 theorem call_record [BEq σ] (m : Method σ α β) (r : σ) (a : α) : (call .record m r a).2 = some (m r a).2 := rfl
 
@@ -126,5 +129,7 @@ theorem fill_all (ps : List (Option α)) (as : List α) (h : ps.length = as.leng
   | cons p ps ih => cases as with
     | nil => simp at h
     | cons a as => simp [fill, ih as (by simpa using h)]
+
+witness fill_all [none, some 1] [2, 3] rfl
 
 end CmVerify.Spec.Method

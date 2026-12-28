@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # `assert` と `panic` の意味論
 
@@ -72,12 +74,16 @@ def rows (s : String) : List String :=
 theorem run_step_done {x : Act} {s : String} (hx : x.step = (s, .done)) (xs : List Act) : run (x :: xs) = (s ++ (run xs).1, (run xs).2) := by
   simp only [run, hx]
 
+witness run_step_done (x := .out "a") (s := "a") rfl []
+
 /-- 止まる動作の結果は、続きによらない -/
 theorem run_step_stop {x : Act} {s : String} {e : End} (hx : x.step = (s, e)) (he : e ≠ .done) (xs : List Act) : run (x :: xs) = (s, e) := by
   cases e with
   | done => exact absurd rfl he
   | failed => simp only [run, hx]
   | panicked t => simp only [run, hx]
+
+witness run_step_stop (x := .assert false "m") rfl (by decide) []
 
 /-- 止まらなかった並びの後には、続きの結果がそのまま並ぶ -/
 theorem run_append_done (a b : List Act) (h : (run a).2 = .done) : run (a ++ b) = ((run a).1 ++ (run b).1, (run b).2) := by
@@ -94,6 +100,8 @@ theorem run_append_done (a b : List Act) (h : (run a).2 = .done) : run (a ++ b) 
       · rw [run_step_stop hx he] at h
         exact absurd h he
 
+witness run_append_done [.out "a"] [.out "b"] rfl
+
 /-- 止まった後の動作は、実行されない -/
 theorem run_append_stopped (a b : List Act) (h : (run a).2 ≠ .done) : run (a ++ b) = run a := by
   induction a with
@@ -107,6 +115,8 @@ theorem run_append_stopped (a b : List Act) (h : (run a).2 ≠ .done) : run (a +
         rw [run_step_done hx] at h
         rw [run_step_done hx, run_step_done hx, ih h]
       · rw [run_step_stop hx he, run_step_stop hx he]
+
+witness run_append_stopped [.panic "m"] [.out "b"] (by decide)
 
 /-- 条件が真の `assert` は、結果を変えない -/
 theorem run_passing (msg : String) (as : List Act) : run (.assert true msg :: as) = run as := by

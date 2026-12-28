@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # ジェネリックの本体の中のラムダの意味論
 
@@ -161,6 +163,8 @@ theorem Env.related.put {h : α → β} {e : Env α} {e' : Env β} (r : e.relate
   flags := r.flags
   fns := r.fns
 
+witness Env.related.put (h := (id : Nat → Nat)) (e := {}) (e' := {}) ⟨fun _ => rfl, rfl, fun _ => trivial⟩ "x" 1
+
 theorem Env.related.define {h : α → β} {e : Env α} {e' : Env β} (r : e.related h e') (f : String) {a : Fn α} {b : Fn β} (hf : a.related h b) :
     (e.define f a).related h (e'.define f b) where
   vars := r.vars
@@ -170,6 +174,9 @@ theorem Env.related.define {h : α → β} {e : Env α} {e' : Env β} (r : e.rel
     · simp [Env.define, hg, hf]
     · simpa [Env.define, hg] using r.fns g
 
+witness Env.related.define (h := (id : Nat → Nat)) (e := {}) (e' := {}) ⟨fun _ => rfl, rfl, fun _ => trivial⟩ "f"
+  (a := .named fun _ => none) (b := .named fun _ => none) (fun _ => rfl)
+
 theorem Env.related.enter {h : α → β} (ps : List String) : ∀ (vs : List α) {e : Env α} {e' : Env β}, e.related h e' → agree h (e.enter ps vs) (e'.enter ps (vs.map h)) := by
   induction ps with
   | nil => intro vs e e' r; cases vs <;> simp [Env.enter, agree, r]
@@ -178,6 +185,8 @@ theorem Env.related.enter {h : α → β} (ps : List String) : ∀ (vs : List α
     cases vs with
     | nil => simp [Env.enter, agree]
     | cons v vs => simpa [Env.enter] using ih vs (r.put p v)
+
+witness Env.related.enter (h := (id : Nat → Nat)) ["x"] [1] (e := {}) (e' := {}) ⟨fun _ => rfl, rfl, fun _ => trivial⟩
 
 /-- 値を `h` で写した状態での評価は、評価の結果を `h` で写したものになる -/
 theorem eval_map (h : α → β) (fuel : Nat) :
@@ -284,5 +293,7 @@ theorem run_map (h : α → β) (fuel : Nat) (e : Env α) (e' : Env β) (body : 
     | some f' =>
       simp only [h2, h3, agree] at h1
       simpa [run, h2, h3] using (eval_map h fuel).1 f f' result h1
+
+witness run_map (id : Nat → Nat) 1 {} {} [] (.var "x") ⟨fun _ => rfl, rfl, fun _ => trivial⟩
 
 end CmVerify.Spec.GenericClosure

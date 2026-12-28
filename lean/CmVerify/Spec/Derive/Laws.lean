@@ -1,4 +1,5 @@
 import CmVerify.Spec.Derive
+import CmVerify.Witness
 
 /-!
 # 自動実装の意味論が満たす性質
@@ -62,6 +63,8 @@ theorem lexLt_asymm (xs ys : List Nat) : Text.lexLt xs ys = true → Text.lexLt 
       · exact ⟨by omega, fun e => by omega⟩
       · exact ⟨by omega, fun _ => ih ys h⟩
 
+witness lexLt_asymm [1] [2] rfl
+
 theorem lexLt_total (xs ys : List Nat) : Text.lexLt xs ys = false → Text.lexLt ys xs = false → xs = ys := by
   induction xs generalizing ys with
   | nil => cases ys <;> simp [Text.lexLt]
@@ -73,6 +76,8 @@ theorem lexLt_total (xs ys : List Nat) : Text.lexLt xs ys = false → Text.lexLt
       rintro ⟨h1, h2⟩ ⟨h3, h4⟩
       have e : x = y := by omega
       exact ⟨e, ih ys (h2 e) (h4 e.symm)⟩
+
+witness lexLt_total [1] [1] rfl rfl
 
 theorem ordText_eq (a b : String) : ordText a b = .eq ↔ Text.eq a b = true := by
   unfold ordText Text.lt Text.eq
@@ -138,6 +143,9 @@ theorem eqs_of_orders (xs ys : List Value) (h : eqs xs ys = some p) (h' : orders
       simp_all
 
 end
+
+witness eq_of_order (.bool true) (.bool true) rfl rfl
+witness eqs_of_orders [.bool true] [.bool true] rfl rfl
 
 mutual
 
@@ -211,10 +219,15 @@ theorem mixes_of_eqs (h : BitVec 32) (xs ys : List Value) (e : eqs xs ys = some 
 
 end
 
+witness mix_of_eq 0 (.bool true) (.bool true) rfl
+witness mixes_of_eqs 0 [.bool true] [.bool true] rfl
+
 /-- 等しい構造体の `hash()` は等しい -/
 theorem hash_of_eq (e : eq a b = some true) : hash a = hash b := by
   cases a <;> cases b <;> simp [eq, hash] at e ⊢
   exact mixes_of_eqs basis _ _ e
+
+witness hash_of_eq (a := .bool true) (b := .bool true) rfl
 
 /-- 順序が定まる値では、`a <= b` は、`a < b` か `a == b` が成り立つことと同じである -/
 theorem le_iff (o : order a b = some r) (e : eq a b = some p) : le a b = some (r == .lt || p) := by
@@ -223,6 +236,8 @@ theorem le_iff (o : order a b = some r) (e : eq a b = some p) : le a b = some (r
   simp only [le, lt, order_swap a b, o]
   cases r <;> rfl
 
+witness le_iff (a := .bool true) (b := .bool true) rfl rfl
+
 /-- 順序が定まる値では、`<`、`==`、`>` のうち、ちょうど1つが成り立つ -/
 theorem trichotomy (o : order a b = some r) (e : eq a b = some p) :
     [lt a b, some p, gt a b] ∈ [[some true, some false, some false], [some false, some true, some false], [some false, some false, some true]] := by
@@ -230,5 +245,7 @@ theorem trichotomy (o : order a b = some r) (e : eq a b = some p) :
   subst this
   simp only [gt, lt, order_swap a b, o]
   cases r <;> decide
+
+witness trichotomy (a := .bool true) (b := .bool true) rfl rfl
 
 end CmVerify.Spec.Derive

@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 多段の左辺値の意味論
 
@@ -112,6 +114,8 @@ theorem lookup_setField_same (n : String) (v : β) : (fs : List (String × β)) 
       simp only [e, Bool.false_eq_true, ite_false, List.lookup]
       exact lookup_setField_same n v rest h
 
+witness lookup_setField_same "x" 2 [("x", 1)] rfl
+
 /-- 置き換えていないフィールドは、変わらない -/
 theorem lookup_setField_other (n m : String) (v : β) (h : m ≠ n) : (fs : List (String × β)) →
     (setField n v fs).lookup m = fs.lookup m
@@ -127,6 +131,8 @@ theorem lookup_setField_other (n m : String) (v : β) (h : m ≠ n) : (fs : List
       simp only [e, Bool.false_eq_true, ite_false, List.lookup]
       rw [lookup_setField_other n m v h rest]
 
+witness lookup_setField_other "x" "y" 2 (by decide) [("x", 1)]
+
 /-- 置き換えた段を読むと、置き換えた値になる -/
 theorem child_setChild_same (v c new : Val α) (s : Step) (h : child? v s = some c) :
     child? (setChild v s new) s = some new := by
@@ -134,6 +140,8 @@ theorem child_setChild_same (v c new : Val α) (s : Step) (h : child? v s = some
   · exact lookup_setField_same _ _ _ (by simp [h])
   · obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp h
     simp [hi]
+
+witness child_setChild_same (.array [.leaf (1 : Nat)]) (.leaf 1) (.leaf 2) (.index 0) rfl
 
 /-- 置き換えていない段は、変わらない -/
 theorem child_setChild_other (v new : Val α) (s t : Step) (h : s ≠ t) :
@@ -143,6 +151,8 @@ theorem child_setChild_other (v new : Val α) (s t : Step) (h : s ≠ t) :
   · rename_i i j
     exact List.getElem?_set_ne (fun e => h (by rw [e]))
 
+witness child_setChild_other (.array [.leaf (1 : Nat)]) (.leaf 2) (.index 0) (.index 1) (by decide)
+
 /-- 書いた後に同じ経路を読むと、書いた値になる -/
 theorem get_set_same : (p : Path) → (v new w : Val α) → set? v p new = some w → get? w p = some new
   | [], _, _, _, h => by simpa [set?, get?] using h.symm
@@ -151,6 +161,8 @@ theorem get_set_same : (p : Path) → (v new w : Val α) → set? v p new = some
     obtain ⟨c, hc, d, hd, rfl⟩ := h
     simp only [get?, child_setChild_same v c d s hc, Option.bind_some]
     exact get_set_same rest c new d hd
+
+witness get_set_same [.index 0] (.array [.leaf (1 : Nat)]) (.leaf 2) _ rfl
 
 /-- 書いた後に、途中で分かれる別の経路を読むと、書く前の値のままである（規則3） -/
 theorem get_set_other : (p q : Path) → (v new w : Val α) → apart p q = true → set? v p new = some w →
@@ -166,5 +178,7 @@ theorem get_set_other : (p q : Path) → (v new w : Val α) → apart p q = true
       simp only [get?, child_setChild_same v c d s hc, hc, Option.bind_some]
       exact get_set_other p q c new d hp hd
     · simp only [get?, child_setChild_other v d s t e]
+
+witness get_set_other [.index 0] [.index 1] (.array [.leaf (1 : Nat), .leaf 3]) (.leaf 2) _ rfl rfl
 
 end CmVerify.Spec.Place

@@ -643,13 +643,14 @@ VERIFY_LIMIT ?=
 verify-require-lake:
 	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
 
-# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査、証明の外部の検査
+# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査、前提の付いた定理の具体例の確認、証明の外部の検査
 # 検証項目のモジュールの一覧（lean/CmVerify/Items/All.lean）は、ビルドの前に毎回作る
 # 外部の検査（lake comparator と lake check）はLinuxでしか動かないので、他のOSでは、実行しなかったことを表示する（LEAN_GATE=require なら失敗にする）
 .PHONY: verify-proofs
 verify-proofs: verify-require-lake
 	@scripts/lean/registry.sh
 	@cd lean && lake build && ./.lake/build/bin/cmverify meta
+	@scripts/lean/gate/witness.sh
 	@scripts/lean/gate/compare.sh
 	@scripts/lean/gate/check.sh
 

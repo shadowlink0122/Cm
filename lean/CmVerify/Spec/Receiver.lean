@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # メソッドの呼び出しとレシーバ
 
@@ -94,6 +96,8 @@ theorem get_put_same (v x : Value) (p : Path) (h : (get v p).isSome) : get (put 
         exact ih w h
     | _ => simp [get] at h
 
+witness get_put_same (.parts [.num 1]) (.num 2) [0] rfl
+
 /-- 場所の中へ書くことは、その場所の値を書き換えることと同じである -/
 theorem get_put_inside (m x : Value) (p q : Path) : get (put m (p ++ q) x) p = (get m p).map fun v => put v q x := by
   induction p generalizing m with
@@ -127,6 +131,8 @@ theorem get_put_apart (m x : Value) (p q : Path) (h : apart p q = true) : get (p
         · simp only [put, get, List.getElem?_modify_ne _ _ e]
       | _ => rfl
 
+witness get_put_apart (.parts [.num 1, .num 3]) (.num 2) [0] [1] rfl
+
 /-- 重ならない場所は、その中の場所とも重ならない -/
 theorem apart_inside (p q r : Path) (h : apart p q = true) : apart (p ++ r) q = true := by
   induction p generalizing q with
@@ -138,9 +144,13 @@ theorem apart_inside (p q r : Path) (h : apart p q = true) : apart (p ++ r) q = 
       simp only [apart, Bool.or_eq_true, List.cons_append] at h ⊢
       exact h.imp id (ih q)
 
+witness apart_inside [0] [1] [2] rfl
+
 /-- 文を1つ実行すると、レシーバの場所の値は、値に対して文を実行した結果になる -/
 theorem step_here (m : Value) (self : Path) (s : Step) (v : Value) (h : get m self = some v) : get (step self m s) self = some (s.on v) := by
   simp only [step, h, get_put_inside, Option.map_some, Step.on]
+
+witness step_here (.parts [.num 1]) [0] ⟨[], fun v => v⟩ (.num 1) rfl
 
 /-- メソッドの呼び出しの後の、レシーバの場所の値は、前の値に対して本体を実行した結果である（場所の種類によらない） -/
 theorem call_here (m : Value) (self : Path) (body : List Step) (v : Value) (h : get m self = some v) :
@@ -148,6 +158,8 @@ theorem call_here (m : Value) (self : Path) (body : List Step) (v : Value) (h : 
   induction body generalizing m v with
   | nil => simpa [call, run] using h
   | cons s body ih => exact ih (step self m s) (s.on v) (step_here m self s v h)
+
+witness call_here (.parts [.num 1]) [0] [⟨[], fun v => v⟩] (.num 1) rfl
 
 /-- レシーバと重ならない場所の値は、メソッドの呼び出しで変わらない -/
 theorem call_apart (m : Value) (self q : Path) (body : List Step) (h : apart self q = true) : get (call m self body) q = get m q := by
@@ -160,6 +172,8 @@ theorem call_apart (m : Value) (self q : Path) (body : List Step) (h : apart sel
     · exact get_put_apart _ _ _ _ (apart_inside _ _ _ h)
     · rfl
 
+witness call_apart (.parts [.num 1, .num 3]) [0] [1] [⟨[], fun v => v⟩] rfl
+
 /-- 続けて2回呼び出すことは、2つの本体を続けて実行することと同じである（変更は積み重なる） -/
 theorem call_twice (m : Value) (self : Path) (a b : List Step) : call (call m self a) self b = call m self (a ++ b) := by
   simp [call, List.foldl_append]
@@ -169,5 +183,7 @@ theorem call_on_copy (vs : List Value) (v : Value) (body : List Step) (i : Nat) 
     get (call (enter (.parts vs) v) [vs.length] body) (i :: p) = get (.parts vs) (i :: p) := by
   rw [call_apart _ _ _ _ (by simp only [apart, Bool.or_false, bne_iff_ne]; omega)]
   simp only [enter, get, List.getElem?_append_left h]
+
+witness call_on_copy [.num 1] (.num 2) [⟨[], fun v => v⟩] 0 [] (by decide)
 
 end CmVerify.Spec.Receiver

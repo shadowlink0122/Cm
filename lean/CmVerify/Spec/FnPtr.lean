@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 関数ポインタの値と、置き場所への代入
 
@@ -100,6 +102,8 @@ theorem write_same (s : Store) (p : Nat) (v : Value) : write s p v p = v := by s
 /-- 代入は、ほかの場所の値を変えない -/
 theorem write_other (s : Store) (p q : Nat) (v : Value) (h : q ≠ p) : write s p v q = s q := by simp [write, h]
 
+witness write_other (fun _ => none) 0 1 (some 3) (by decide)
+
 /-- 関数の名前を代入した直後の呼び出しは、前の値に関係なく、その関数を呼ぶ -/
 theorem call_after_assign (input round p n : Nat) (s : State) :
     (exec input round (.seq (.assign p (.name n)) (.call p)) s).map (·.calls) = some (s.calls ++ [n]) := by
@@ -117,6 +121,8 @@ theorem assign_twice (input round p : Nat) (n : Nat) (v : Source) (s : State) :
 theorem copy_is_independent (input round p q : Nat) (v : Source) (s : State) (h : q ≠ p) :
     ((exec input round (.seq (.assign q (.place p)) (.assign p v)) s).map (·.store q)) = some (s.store p) := by
   simp [exec, Source.eval, write, h]
+
+witness copy_is_independent 0 0 0 1 (.name 3) ⟨fun _ => none, []⟩ (by decide)
 
 /-- 分岐は、選ばれた枝だけを実行したときと同じである（選ばれなかった枝の代入は、何も変えない） -/
 theorem choose_runs_one (input round : Nat) (c : Cond) (yes no : Stmt) (s : State) :
@@ -138,6 +144,8 @@ theorem call_before_assign (input round p : Nat) (v : Source) (s : State) :
 /-- `null` を指す場所の呼び出しは、未定義の動作である -/
 theorem call_null (input round p : Nat) (s : State) (h : s.store p = none) : exec input round (.call p) s = none := by
   simp [exec, h]
+
+witness call_null 0 0 0 ⟨fun _ => none, []⟩ rfl
 
 /-- `null` の関数ポインタの呼び出しには、結果が無い -/
 theorem apply_null (fs : Nat → α → β) (x : α) : apply fs none x = none := rfl

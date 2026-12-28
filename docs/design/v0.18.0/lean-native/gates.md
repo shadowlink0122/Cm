@@ -8,6 +8,7 @@
 |---|---|---|
 | `GATE-05` | ビルドした全ての宣言が、別に動くカーネルでも通り、標準の3つの公理だけを使っている | `lake check` |
 | `GATE-06` | 証明した定理の命題が、`lean/Challenge/` に書いた命題と同じである | `lake comparator` |
+| `GATE-08` | 前提の付いた全ての定理に、前提を満たす具体例がある | `witness`（`lean/CmVerify/Witness.lean` の命令） |
 | `GATE-09` | 既にある命題を書き換えたか消した変更に、人の確認を求める警告を出す | `git diff` |
 
 - `lake check` と `lake comparator` は、確かめるコードを隔離する仕組み（`bwrap`）がLinuxにしか無いので、Linuxでしか動かない
@@ -36,11 +37,34 @@
   - Leanが定理ごとに別の名前の補助の定義を作るので、同じ書き方でも型が一致しない
   - 射影（`p.1`、`p.2`）や `Option.bind` で書く
 
+## 前提を満たす具体例
+
+前提（命題の仮引数）の付いた定理は、前提が互いに矛盾していると、どんな結論でも証明できてしまう。
+そこで、前提の付いた定理の直後に、その定理を具体的な値に当てはめた式を書く。
+
+```lean
+theorem load_eq_read (m : Memory α) (p x : Nat) (hp : m[p]? = some (.ref x)) (hx : x < m.length) :
+    step m (.load p 1) = step m (.read x) := by
+  simp [step, follow, hp, hx]
+
+witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
+```
+
+- `witness` は、当てはめた結果を、定理の名前の後ろに `.witness` を付けた名前で宣言する
+  - 値と、前提の証明を、全て渡す（決まらない値や、変数が残るとエラーにする）
+  - 標準の3つの公理以外を使った証明は、エラーにする
+- `scripts/lean/gate/witness.sh` が、前提の付いた全ての定理に具体例があることを確かめる（どのOSでも動く）
+  - 具体例の名前の宣言が、その定理を当てはめた形でなければ、失敗にする
+- 対象は、`theorem` で宣言した定理のうち、型の先頭に命題の仮引数を持つものである（`→` で書いた前提と、命題のクラスの引数を含む）
+- 具体例は、前提を同時に満たす値が1組あることだけを示す（結論が正しいことの確認ではない）
+- 検査の対象から外れる書き方があれば、失敗にする（名前空間 `CmVerify` の外の定理、`private` の定理、`def` で書いた証明）
+
 ## 定理を足すとき
 
-1. 定理を `lean/CmVerify/` に書く
-2. 同じ命題を、`lean/Challenge/` の同じパスのファイルに、名前に `.stmt` を付けて書く（証明は `:= sorry`）
-3. `make verify-proofs` で確かめる
+1. 定理を `lean/CmVerify/` に、名前空間 `CmVerify` の中の `theorem` として書く（`private` は付けない）
+2. 前提の付いた定理なら、直後に `witness` で具体例を書く
+3. 同じ命題を、`lean/Challenge/` の同じパスのファイルに、名前に `.stmt` を付けて書く（証明は `:= sorry`）
+4. `make verify-proofs` で確かめる
 
 既にある命題を変えるときは、その変更だけのPRにする（CIが警告を出すので、命題を弱めていないことを人が確かめる）。
 
@@ -60,5 +84,6 @@
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題 | `lean/Solution/Test.lean`（ビルドのとき） |
+| `GATE-08` | 具体例の無い定理、前提が成り立たない定理、`witness` を使わずに書いた具体例、検査の対象から外れる書き方 | `lean/CmVerify/Witness/Test.lean`（ビルドのとき） |
 | `GATE-09` | 命題を書き換えた変更、命題のファイルを消した変更 | `scripts/lean/gate/selftest.sh` |
 | `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース | `lean/CmVerify/Meta/Test.lean`（ビルドのとき） |

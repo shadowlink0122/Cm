@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 型ごとのゼロ値
 
@@ -93,5 +95,7 @@ theorem zero_struct (fs : List Ty) : zero (.struct fs) = .struct (fs.map zero) :
 theorem zero_array (n : Nat) (t : Ty) : ∀ v ∈ List.replicate n (zero t), v = zero t := by
   intro v h
   exact (List.mem_replicate.mp h).2
+
+witness zero_array 2 .num (.num 0) (.head _)
 
 end CmVerify.Spec.Zero

@@ -1,4 +1,5 @@
 import CmVerify.Spec.Text
+import CmVerify.Witness
 
 /-!
 # Cの関数との間で受け渡す文字列の内容
@@ -25,12 +26,16 @@ theorem content_plain (s : String) (h : Plain s) : content s = s := by
   have e : s.toList.takeWhile (·.toNat != 0) = s.toList := by simpa using List.takeWhile_append_of_pos (l₂ := []) h
   rw [e, String.ofList_toList]
 
+witness content_plain "ab" (by simp [Plain])
+
 /-- 最初のNULの後ろに何があっても、見える内容は変わらない -/
 theorem content_cut (a b : String) (h : Plain a) : content (a ++ "\x00" ++ b) = a := by
   unfold content
   have e : (a ++ "\x00" ++ b).toList = a.toList ++ ('\x00' :: b.toList) := by simp [String.toList_append]
   rw [e, List.takeWhile_append_of_pos h, List.takeWhile_cons]
   simp [String.ofList_toList]
+
+witness content_cut "ab" "cd" (by simp [Plain])
 
 /-- 見える内容は、NULを含まない -/
 theorem plain_content (s : String) : Plain (content s) := by

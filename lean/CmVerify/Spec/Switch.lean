@@ -1,4 +1,5 @@
 import CmVerify.Spec.Int
+import CmVerify.Witness
 
 /-!
 # `switch` の枝の選び方
@@ -87,6 +88,8 @@ theorem toInt_ofInt (t : IntTy) (v : Int) (h : t.minVal ≤ v ∧ v ≤ t.maxVal
       | (rw [Int.bmod_def]; split <;> omega)
       | omega
 
+witness toInt_ofInt .int 5 (by decide)
+
 /-- 整数にした値が等しいことと、型の幅の値が等しいことは同じである -/
 theorem toInt_inj (t : IntTy) (x y : BitVec t.width) : toInt t x = toInt t y ↔ x = y := by
   unfold toInt
@@ -129,6 +132,8 @@ theorem arm_hits (t : IntTy) (x : BitVec t.width) (p : Pat) (h : p.fits t) :
     simp only [Pat.arm, Arm.hits, Pat.hits, ← a, ← b]
     cases t.signed <;> rfl
 
+witness arm_hits .int 5#32 (.one 5) rfl
+
 /-- 並べたパターンについても、2つの書き方は同じ値に当たる -/
 theorem armHits_eq (t : IntTy) (x : BitVec t.width) (ps : List Pat) (h : ps.all (·.fits t)) :
     armHits t.signed x (ps.map (·.arm t)) = caseHits (Pat.hits (toInt t x)) ps := by
@@ -139,6 +144,8 @@ theorem armHits_eq (t : IntTy) (x : BitVec t.width) (ps : List Pat) (h : ps.all 
     simp only [List.map_cons, armHits, caseHits, List.any_cons, arm_hits t x p h.1]
     rw [ih h.2]
     rfl
+
+witness armHits_eq .int 5#32 [.one 5] rfl
 
 /-- `result` は、`select` が選んだ `case` の値を返す（選ばれなければ `other`） -/
 theorem result_eq_select (t : IntTy) (x : BitVec t.width) (other : α) (cs : List (List Pat × α))
@@ -155,5 +162,7 @@ theorem result_eq_select (t : IntTy) (x : BitVec t.width) (other : α) (cs : Lis
     | false =>
       simp only [Bool.false_eq_true, ite_false, ih h.2, select]
       cases List.findIdx? (caseHits (Pat.hits (toInt t x))) (cs.map (·.1)) <;> simp
+
+witness result_eq_select .int 5#32 0 [([.one 5], 1)] rfl
 
 end CmVerify.Spec.Switch

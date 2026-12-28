@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 式を1回書いたら、1回だけ評価される
 
@@ -91,9 +93,13 @@ theorem evalAll_perm (es : Nat → Effect) {o₁ o₂ : List Nat} (h : o₁.Perm
   cases hb : evalAll es o₂
   simp_all
 
+witness evalAll_perm (fun _ => ⟨fun _ => 0, fun _ => 0⟩) (o₁ := [0, 1]) (o₂ := [1, 0]) (List.Perm.swap 1 0 [])
+
 /-- 1回ずつ評価する順序は、どれも同じ結果になる -/
 theorem once_eq (es : Nat → Effect) {n : Nat} {order : List Nat} (h : Once n order) : evalAll es order = evalOnce es n :=
   evalAll_perm es h
+
+witness once_eq (fun _ => ⟨fun _ => 0, fun _ => 0⟩) (n := 2) (order := [1, 0]) (List.Perm.swap 0 1 [])
 
 /-- 1回ずつ評価すると、どの部分式も、評価の回数は1で、値は最初の評価の値である -/
 theorem evalOnce_spec (es : Nat → Effect) {n k : Nat} (h : k < n) : (evalOnce es n).times k = 1 ∧ (evalOnce es n).got k = (es k).value 0 := by
@@ -102,9 +108,13 @@ theorem evalOnce_spec (es : Nat → Effect) {n k : Nat} (h : k < n) : (evalOnce 
   · rw [evalOnce, evalAll_times, hc]
   · simp [evalOnce, evalAll, foldl_got, hc, Run.start]
 
+witness evalOnce_spec (fun _ => ⟨fun _ => 0, fun _ => 0⟩) (n := 2) (k := 0) (by decide)
+
 /-- 評価の回数が `1` でない部分式があれば、並びは1回ずつの順序ではない -/
 theorem not_once (es : Nat → Effect) {n k : Nat} {order : List Nat} (h : k < n) (ht : (evalAll es order).times k ≠ 1) : ¬Once n order := by
   intro ho
   exact ht (by rw [once_eq es ho]; exact (evalOnce_spec es h).1)
+
+witness not_once (fun _ => ⟨fun _ => 0, fun _ => 0⟩) (n := 2) (k := 0) (order := []) (by decide) (by decide)
 
 end CmVerify.Spec.EvalCount

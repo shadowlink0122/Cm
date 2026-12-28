@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 名前空間とネストした型の、名前の解決
 
@@ -108,6 +110,8 @@ theorem resolve_top (t : Table α) (name : Path) : resolve t [] name = t.lookup 
 theorem resolve_here (t u : Table α) (at' name : Path) (d : α) (h : t.lookup (at' ++ name) = some d) : resolve (t ++ u) at' name = some d := by
   simp [resolve, scopes, List.range_succ, List.lookup_append, h]
 
+witness resolve_here [(["a", "f"], 1)] [] ["a"] ["f"] 1 rfl
+
 /-- 内側の有効範囲に同じ並びの名前が無ければ、完全に修飾した名前は、どこから書いても、同じ宣言を指す -/
 theorem resolve_full (t : Table α) (at' name : Path) (h : ∀ s ∈ scopes at', s ≠ [] → t.lookup (s ++ name) = none) :
     resolve t at' name = t.lookup name := by
@@ -138,6 +142,8 @@ theorem resolve_full (t : Table α) (at' name : Path) (h : ∀ s ∈ scopes at',
   apply split _ h
   simp only [scopes, List.mem_map, List.mem_reverse, List.mem_range]
   exact ⟨0, Nat.succ_pos _, List.take_zero⟩
+
+witness resolve_full [(["f"], 1)] ["a"] ["f"] (by decide)
 
 /-- ネストした型の宣言を、enumの本体のどこに足しても、メンバの値は変わらない -/
 theorem number_nested (next : Int) (xs ys : List EnumItem) (decl : String) : number next (xs ++ .nested decl :: ys) = number next (xs ++ ys) := by

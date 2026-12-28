@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # アドレスの取得の意味論
@@ -118,10 +119,14 @@ theorem load_eq_read (m : Memory α) (p x : Nat) (hp : m[p]? = some (.ref x)) (h
     step m (.load p 1) = step m (.read x) := by
   simp [step, follow, hp, hx]
 
+witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
+
 /-- `p` が `x` を指すとき、ポインタ越しに書いた後の記憶域は、`x` へ直接書いた後の記憶域と同じである -/
 theorem store_eq_write (m : Memory α) (p x : Nat) (v : α) (hp : m[p]? = some (.ref x)) (hx : x < m.length) :
     step m (.store p 1 v) = step m (.write x v) := by
   simp [step, follow, hp, hx]
+
+witness store_eq_write [.ref 1, .value (7 : Nat)] 0 1 9 rfl (by decide)
 
 /-- 場所 `x` への書き込みは、別の場所の値を変えない -/
 theorem write_other (m m' : Memory α) (x y : Nat) (v : α) (s : List (Seen α)) (h : step m (.write x v) = some (m', s)) (hy : x ≠ y) :
@@ -131,5 +136,7 @@ theorem write_other (m m' : Memory α) (x y : Nat) (v : α) (s : List (Seen α))
   · simp only [Option.some.injEq, Prod.mk.injEq] at h
     rw [← h.1, List.getElem?_set_ne hy]
   · exact absurd h (by simp)
+
+witness write_other [.value (7 : Nat), .value 8] [.value 9, .value 8] 0 1 9 [] rfl (by decide)
 
 end CmVerify.Spec.Address

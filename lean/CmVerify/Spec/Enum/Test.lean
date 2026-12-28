@@ -1,4 +1,5 @@
 import CmVerify.Spec.Enum
+import CmVerify.Witness
 
 /-!
 # `Spec/Enum.lean` の定義の確認
@@ -188,9 +189,13 @@ theorem known_of_mem (vals : List (BitVec 32)) (x : BitVec 32) (h : x ∈ vals) 
     | head => simp [known, same_refl]
     | tail _ h' => simp [known, ih h']
 
+witness known_of_mem [1#32] 1#32 (.head _)
+
 /-- バリアントの値からの変換は、どの幅の型へも、必ず規定される -/
 theorem toInt_specified (vals : List (BitVec 32)) (wd : Nat) (x : BitVec 32) (h : x ∈ vals) :
     (toInt vals wd x).unspec = false := by
   simp [toInt, known_of_mem vals x h]
+
+witness toInt_specified [1#32] 32 1#32 (.head _)
 
 end CmVerify.Spec.Enum.Test

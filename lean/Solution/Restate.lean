@@ -1,4 +1,4 @@
-import Lean
+import CmVerify.Theorems
 
 /-!
 # 証明した定理を、照合のための名前で宣言し直す
@@ -23,29 +23,9 @@ def isStmtName : Name → Bool
   | .str _ "stmt" => true
   | _ => false
 
-/--
-`theorem` で宣言した定理かどうか。
-Leanが自動で作る定理（等式の補題など）、命題の構造体の射影、`private` の定理は含めない。
--/
-def isWrittenTheorem (name : Name) : CommandElabM Bool := do
-  let env ← getEnv
-  match env.find? name with
-  | some (.thmInfo _) =>
-    if name.isInternal || isReservedName env name || (env.getProjectionFnInfo? name).isSome then return false
-    return (← findDeclarationRanges? name).isSome
-  | _ => return false
-
-/-- 名前が `pre` で始まる、`theorem` で宣言した定理（名前の順） -/
-def writtenTheorems (pre : Name) : CommandElabM (Array Name) := do
-  let mut names : Array Name := #[]
-  for (name, _) in (← getEnv).constants.toList do
-    if pre.isPrefixOf name && (← isWrittenTheorem name) then
-      names := names.push name
-  return names.qsort (fun a b => a.toString < b.toString)
-
 /-- `restate_all 名前空間`: 名前空間の全ての定理を、照合のための名前で宣言し直す -/
 elab "restate_all " ns:ident : command => do
-  let names ← writtenTheorems ns.getId
+  let names ← CmVerify.Theorems.written ns.getId
   for name in names do
     let some info := (← getEnv).find? name | continue
     liftCoreM <| addDecl <| .thmDecl {
@@ -71,7 +51,7 @@ def onlyIn (a b : Expr) : Array Name :=
 -/
 def stmtProblems (ns : Name) : CommandElabM (Array Name × Array String) := do
   let env ← getEnv
-  let theorems := (← writtenTheorems ns).filter (!isStmtName ·)
+  let theorems := (← CmVerify.Theorems.written ns).filter (!isStmtName ·)
   let mut problems : Array String := #[]
   for name in theorems do
     let some proved := env.find? name | continue

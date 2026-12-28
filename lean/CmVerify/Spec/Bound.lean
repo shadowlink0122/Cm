@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 型パラメータの境界の意味論
 
@@ -96,8 +98,13 @@ theorem provided_is_implemented (impls : List (Impl β)) (declares : String → 
     simp only [Bound.provides, Bool.and_eq_true] at p
     exact h.elim (iha · p.1) (ihb · p.2)
 
+witness provided_is_implemented [⟨"T", "I", [("m", (1 : Nat))]⟩] (fun i m => i == "I" && m == "m") "T" "m"
+  (by simp) (.one "I") (by decide) (by decide)
+
 /-- ほかの型の実装を足しても、選ばれる実装は変わらない -/
 theorem select_other (impls : List (Impl β)) (x : Impl β) (t m : String) (h : x.type ≠ t) : select (x :: impls) t m = select impls t m := by
   simp [select, h]
+
+witness select_other ([] : List (Impl Nat)) ⟨"T", "I", []⟩ "U" "m" (by decide)
 
 end CmVerify.Spec.Bound

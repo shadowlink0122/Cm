@@ -1,4 +1,5 @@
 import CmVerify.Spec.Drop
+import CmVerify.Witness
 
 /-!
 # `move` の規則
@@ -211,6 +212,8 @@ theorem read_some (r : Run) (mark : String) (h : r.value.isSome = true) : ∃ r'
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
   exact ⟨{ r with out := (mark, v) :: r.out }, by simp only [Run.read, hv], rfl, rfl⟩
 
+witness read_some ⟨some 0, true, []⟩ "u" rfl
+
 theorem finish_some (r : Run) (n : Nat) (h : 0 < n → r.value.isSome = true) : ∃ r', finish r n = some r' ∧ r'.value = r.value := by
   induction n generalizing r with
   | zero => exact ⟨r, rfl, rfl⟩
@@ -219,16 +222,22 @@ theorem finish_some (r : Run) (n : Nat) (h : 0 < n → r.value.isSome = true) : 
     obtain ⟨r2, h3, h4⟩ := ih r1 (fun _ => h2 ▸ h (Nat.succ_pos n))
     exact ⟨r2, by simp only [finish, h1, h3], h4.trans h2⟩
 
+witness finish_some ⟨some 0, true, []⟩ 1 (fun _ => rfl)
+
 theorem step_ok {fs : List Fault} {next s : State} (h : step fs next = .ok s) : fs = [] ∧ s = next := by
   unfold step at h
   split at h
   · next he => exact ⟨List.isEmpty_iff.mp he, (Except.ok.inj h).symm⟩
   · cases h
 
+witness step_ok (fs := []) (next := {}) rfl
+
 theorem broken_nil {b : Bool} {f : Fault} (h : broken b f = []) : b = false := by
   cases b
   · rfl
   · cases h
+
+witness broken_nil (b := false) (f := .used) rfl
 
 /-- 並びを実行できれば、ブロックの本体としても、最後まで実行できる -/
 theorem inBlock_some {s : State} {r r1 : Run} {n1 : Nat} {body : List Op} (h : runAll r 0 body = some (r1, n1)) (hf : Fits s r1 n1) :
@@ -236,7 +245,12 @@ theorem inBlock_some {s : State} {r r1 : Run} {n1 : Nat} {body : List Op} (h : r
   obtain ⟨r2, h2, h3⟩ := finish_some r1 n1 (fun hn => hf.1 (hf.2 hn).2)
   exact ⟨r2, by simp only [inBlock, h, h2], fun hm => h3 ▸ hf.1 hm⟩
 
+witness inBlock_some (s := {}) (r := ⟨some 0, true, []⟩) (r1 := ⟨some 0, true, []⟩) (n1 := 0) (body := []) (by simp [runAll])
+  (And.intro (fun _ => rfl) (fun h => absurd h (Nat.lt_irrefl 0)))
+
 theorem fits_zero {s : State} {r : Run} (h : s.moved = false → r.value.isSome = true) : Fits s r 0 := ⟨h, fun h => absurd h (Nat.lt_irrefl 0)⟩
+
+witness fits_zero (s := {}) (r := ⟨some 0, true, []⟩) (fun _ => rfl)
 
 mutual
 
@@ -349,12 +363,17 @@ theorem sound (ops : List Op) (s s' : State) (h : checkAll s ops = .ok s') :
 
 end
 
+witness Op.sound .use {} _ rfl
+witness sound [.use] {} _ rfl
+
 /-- 検査が受理した関数の本体は、分岐を通っても通らなくても、`move` した変数を読まずに最後まで実行できる -/
 theorem accepted_runs (taken : Bool) (body : List Op) (s : State) (h : checkAll {} body = .ok s) : (output taken body).isSome = true := by
   obtain ⟨_, _, _, r1⟩ := sound body {} s h
   obtain ⟨_, _, ha, hb⟩ := r1 { value := some 0, taken } 0 (fits_zero (fun _ => rfl))
   obtain ⟨r2, h2, _⟩ := inBlock_some ha hb
   simp only [output, h2, Option.map_some, Option.isSome_some]
+
+witness accepted_runs true [.use] _ rfl
 
 /-! ## 取り出した場所に残る値 -/
 
@@ -381,6 +400,8 @@ theorem lookup_store (vars : List (String × Slot)) (x : String) (slot : Slot) (
       simp only [List.map_cons, hy, Bool.false_eq_true, ↓reduceIte, List.lookup_cons, hx] at h ⊢
       exact ih h
 
+witness lookup_store [("x", .gone)] "x" .gone rfl
+
 /-- 場所に値があれば、その場所の値を置き換えられる -/
 theorem put_some (v old new : Value) (p : Path) (h : v.at p = some old) : ∃ w, v.put p new = some w := by
   induction p generalizing v with
@@ -392,6 +413,8 @@ theorem put_some (v old new : Value) (p : Path) (h : v.at p = some old) : ∃ w,
       have hr : part.at rest = some old := by simpa [Value.at, hi] using h
       obtain ⟨w, hw⟩ := ih part hr
       cases v <;> simp_all [Value.put, Value.parts]
+
+witness put_some .plain .plain .plain [] rfl
 
 theorem ownersAll_set (vs : List Value) (i : Nat) (old new : Value) (h : vs[i]? = some old) :
     ownersAll (vs.set i new) + old.owners = ownersAll vs + new.owners := by
@@ -408,6 +431,8 @@ theorem ownersAll_set (vs : List Value) (i : Nat) (old new : Value) (h : vs[i]? 
       have := ih i (by simpa using h)
       simp only [List.set_cons_succ, ownersAll]
       omega
+
+witness ownersAll_set [.plain] 0 .plain .plain rfl
 
 /-- 場所の値を置き換えると、値の中の、デストラクタを持つ値の数は、置き換えた部分の差だけ変わる -/
 theorem put_owners (v old new w : Value) (p : Path) (ha : v.at p = some old) (hp : v.put p new = some w) : w.owners + old.owners = v.owners + new.owners := by
@@ -439,6 +464,8 @@ theorem put_owners (v old new w : Value) (p : Path) (ha : v.at p = some old) (hp
     | variant => simp at hp
     | plain => simp at hp
 
+witness put_owners .plain .plain .plain _ [] rfl rfl
+
 /-- 変数 `x` の持つものを `slot` に置き換えた状態 -/
 def stored (s : St) (x : String) (slot : Slot) : St := { s with vars := s.vars.map fun (y, old) => if y == x then (y, slot) else (y, old) }
 
@@ -447,9 +474,13 @@ theorem store_run (s : St) (x : String) (slot : Slot) : (store x slot).run s = s
 theorem owned_run (s : St) (x : String) (v : Value) (h : s.vars.lookup x = some (.own v)) : (owned x).run s = some (v, s) := by
   simp only [owned, StateT.run_bind, StateT.run_get, Option.pure_def, Option.bind_eq_bind, Option.bind_some, h, StateT.run_pure]
 
+witness owned_run ⟨[("x", .own .plain)], [], [], []⟩ "x" .plain rfl
+
 theorem owned_gone (s : St) (x : String) (h : s.vars.lookup x = some .gone) : (owned x).run s = none := by
   simp only [owned, StateT.run_bind, StateT.run_get, Option.pure_def, Option.bind_eq_bind, Option.bind_some, h]
   rfl
+
+witness owned_gone ⟨[("x", .gone)], [], [], []⟩ "x" rfl
 
 theorem lift_run (s : St) (a : α) : (Drop.lift (some a)).run s = some (a, s) := rfl
 
@@ -462,6 +493,8 @@ theorem take_whole (s : St) (x : String) (v : Value) (hv : s.vars.lookup x = som
   simp only [take, StateT.run_bind, StateT.run_get, StateT.run_pure, Option.pure_def, Option.bind_eq_bind, Option.bind_some, hp, Bool.not_false, require_run, owned_run s x v hv,
     Value.at, lift_run, List.isEmpty_nil, ↓reduceIte, store_run]
 
+witness take_whole ⟨[("x", .own .plain)], [], [], []⟩ "x" .plain rfl rfl
+
 /-- 一部を取り出すと、取り出した値は元の部分で、その場所にはゼロ値が残り、変数の中の、デストラクタを持つ値の数は変わらない -/
 theorem take_part (s : St) (x : String) (i : Nat) (rest : Path) (v part z : Value) (hv : s.vars.lookup x = some (.own v)) (hp : s.pinned.contains x = false)
     (ha : v.at (i :: rest) = some part) (hz : part.zero = some z) :
@@ -473,6 +506,8 @@ theorem take_part (s : St) (x : String) (i : Nat) (rest : Path) (v part z : Valu
   · have h1 := put_owners v part z w (i :: rest) ha hw
     have h2 := zero_owners part z hz
     omega
+
+witness take_part ⟨[("x", .own (.array [.plain]))], [], [], []⟩ "x" 0 [] (.array [.plain]) .plain .plain rfl rfl rfl rfl
 
 end Take
 

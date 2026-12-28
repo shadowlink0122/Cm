@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # 固定長の配列からポインタへの変換の意味論
@@ -146,10 +147,14 @@ theorem index_storeAt_same (array : List α) (i : Nat) (v : α) (h : i < array.l
     index (storeAt array decay i v) decay i = some v := by
   simp [index, deref, storeAt, store, write, advance, decay, h]
 
+witness index_storeAt_same [1, 2] 0 5 (by decide)
+
 /-- ポインタ越しの書き込みは、他の位置の要素を変えない -/
 theorem index_storeAt_other (array : List α) (i j : Nat) (v : α) (h : i ≠ j) :
     index (storeAt array decay i v) decay j = index array decay j := by
   simp [index, deref, storeAt, store, write, advance, decay, h]
+
+witness index_storeAt_other [1, 2] 0 1 5 (by decide)
 
 /-- ポインタ越しの書き込みは、配列の長さを変えない -/
 theorem length_storeAt (array : List α) (p : Pointer) (i : Nat) (v : α) :
@@ -160,6 +165,8 @@ theorem length_storeAt (array : List α) (p : Pointer) (i : Nat) (v : α) :
 theorem index_write_same (array : List α) (i : Nat) (v : α) (h : i < array.length) :
     index (write array i v) decay i = some v := by
   simp [index, deref, write, advance, decay, h]
+
+witness index_write_same [1, 2] 0 5 (by decide)
 
 /-- 変換したポインタ越しの書き込みの操作は、配列への代入の操作と同じ結果になる -/
 theorem step_writePointer (array : List α) (i : Nat) (v : α) :

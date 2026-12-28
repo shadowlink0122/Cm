@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # デストラクタを持つ値の破棄の意味論
 
@@ -777,6 +779,9 @@ theorem zeroAll_owners : (vs zs : List Value) → zeroAll vs = some zs → owner
 
 end
 
+witness zero_owners .plain .plain rfl
+witness zeroAll_owners [.plain] [.plain] rfl
+
 /-- 値を書いた場所を読むと、書いた値になる -/
 theorem at_put (v new w : Value) (p : Path) (h : v.put p new = some w) : w.at p = some new := by
   induction p generalizing v w with
@@ -801,5 +806,7 @@ theorem at_put (v new w : Value) (p : Path) (h : v.put p new = some w) : w.at p 
       simp [Value.at, Value.parts, hlt, hi]
     | variant => simp at h
     | plain => simp at h
+
+witness at_put .plain .plain _ [] rfl
 
 end CmVerify.Spec.Drop

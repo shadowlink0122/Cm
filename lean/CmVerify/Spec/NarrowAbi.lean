@@ -1,4 +1,5 @@
 import CmVerify.Spec.Int
+import CmVerify.Witness
 
 /-!
 # Cの関数との境界での、`int` より狭い整数の拡張
@@ -44,9 +45,13 @@ theorem read_passed (signed : Bool) (v : BitVec w) (narrow : w < 32) : (passed (
   · simp only [extensionOf, passed, valueOf, ite_true]
     exact BitVec.toInt_signExtend_of_le (by omega)
 
+witness read_passed true 5#8 (by decide)
+
 /-- 正しく拡張した値は、Cmの `as int` の値と同じである -/
 theorem passed_eq_cast (signed : Bool) (v : BitVec w) (_ : w < 32) : passed (extensionOf signed) v = Spec.Int.cast signed 32 v := by
   cases signed <;> simp [extensionOf, passed, Spec.Int.cast] <;> omega
+
+witness passed_eq_cast true 5#8 (by decide)
 
 /-- 逆の拡張をすると、最上位のビットが立った値は、別の整数になる -/
 theorem wrong_extension : (passed .zero (0x9c#8)).toInt = 156 ∧ (passed .sign (0x9c#8)).toInt = -100 := by decide

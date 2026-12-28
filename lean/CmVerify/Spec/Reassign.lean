@@ -1,5 +1,6 @@
 import CmVerify.Attr
 import CmVerify.Spec.SliceCopy
+import CmVerify.Witness
 
 /-!
 # スライスの変数への再代入の意味論
@@ -125,6 +126,8 @@ inductive Change (α : Type) where
 theorem value_put (s : State α) (x : Nat) (vs : List α) (g : Nat) (h : x < s.length) : value (put s x vs g) x = some vs := by
   simp [value, put, blur, h]
 
+witness value_put [⟨some [1], 0⟩] 0 [5] 0 (by decide)
+
 /-- 再代入の後の中身は、右辺の値の中身である（前の中身と、前の長さによらない） -/
 theorem value_assign (s t : State α) (x : Nat) (r : Rhs α) (vs : List α) (y : Option Nat) (h : x < s.length)
     (hr : eval s r = some (vs, y)) (ht : assign s x r = some t) : value t x = some vs := by
@@ -132,10 +135,14 @@ theorem value_assign (s t : State α) (x : Nat) (r : Rhs α) (vs : List α) (y :
   rw [← ht]
   exact value_put s x vs _ h
 
+witness value_assign [⟨some [1], 0⟩] _ 0 (.fresh [5]) _ _ (by decide) rfl rfl
+
 /-- 再代入の後の長さは、右辺の値の長さである -/
 theorem length_assign (s t : State α) (x : Nat) (r : Rhs α) (vs : List α) (y : Option Nat) (h : x < s.length)
     (hr : eval s r = some (vs, y)) (ht : assign s x r = some t) : (value t x).map List.length = some vs.length := by
   rw [value_assign s t x r vs y h hr ht]; rfl
+
+witness length_assign [⟨some [1], 0⟩] _ 0 (.fresh [5]) _ _ (by decide) rfl rfl
 
 /-- 組の違う変数は、中身を入れても変わらない -/
 theorem value_put_other (s : State α) (x z : Nat) (vs : List α) (g : Nat) (hne : x ≠ z) (hz : z < s.length)
@@ -143,12 +150,16 @@ theorem value_put_other (s : State α) (x z : Nat) (vs : List α) (g : Nat) (hne
   have hc : s[z].group ≠ groupOf s x := by simpa [groupOf, hz] using hg
   simp [value, put, blur, hne, hz, hc]
 
+witness value_put_other [⟨some [1], 0⟩, ⟨some [2], 1⟩] 0 1 [5] 0 (by decide) (by decide) (by decide)
+
 /-- リテラルの再代入は、組の違う変数を変えない -/
 theorem assign_other (s t : State α) (x z : Nat) (vs : List α) (hne : x ≠ z) (hz : z < s.length)
     (hg : groupOf s z ≠ groupOf s x) (ht : assign s x (.fresh vs) = some t) : value t z = value s z := by
   simp only [assign, eval, Option.map_some, Option.some.injEq] at ht
   rw [← ht]
   exact value_put_other s x z vs _ hne hz hg
+
+witness assign_other [⟨some [1], 0⟩, ⟨some [2], 1⟩] _ 0 1 [5] (by decide) (by decide) (by decide) rfl
 
 /-- 再代入の直後の `push` は、右辺の値の末尾に足す（前の長さの位置ではない） -/
 theorem push_assign (s t u : State α) (x : Nat) (vs : List α) (v : α) (h : x < s.length)
@@ -160,5 +171,7 @@ theorem push_assign (s t u : State α) (x : Nat) (vs : List α) (v : α) (h : x 
   simp only [change, hv, changed, SliceCopy.push, Option.bind_some, Option.map_some, Option.some.injEq] at hu
   rw [← hu]
   exact value_put t x _ _ hl
+
+witness push_assign [⟨some [1], 0⟩] _ _ 0 [5] 6 (by decide) rfl rfl
 
 end CmVerify.Spec.Reassign

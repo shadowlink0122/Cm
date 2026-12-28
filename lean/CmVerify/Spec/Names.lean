@@ -1,4 +1,5 @@
 import CmVerify.Spec.Int
+import CmVerify.Witness
 
 /-!
 # 利用者が付けた名前の意味論
@@ -98,6 +99,8 @@ theorem call_rename (f : α → β) (a b : String) (x : α) :
 theorem call_skip (g : Fn α β) (fns : List (Fn α β)) (name : String) (x : α)
     (h : (g.name == name) = false) : call (g :: fns) name x = call fns name x := by
   simp [call, List.find?, h]
+
+witness call_skip (⟨"g", id⟩ : Fn Nat Nat) [] "f" 1 rfl
 
 /-- 検査に使う名前の種類 -/
 inductive Kind where

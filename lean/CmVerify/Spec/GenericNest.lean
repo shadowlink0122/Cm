@@ -1,4 +1,5 @@
 import CmVerify.Spec.GenericStruct
+import CmVerify.Witness
 
 /-!
 # 入れ子にしたジェネリックな型の意味論
@@ -75,6 +76,8 @@ theorem subst_subst (t : Ty) (f g : String → Option Ty) (h : ∀ p ∈ t.param
   | app2 _ a b iha ihb | func a b iha ihb => simp_all [Ty.subst, Ty.params]
   | func2 r a b ihr iha ihb => simp_all [Ty.subst, Ty.params]
 
+witness subst_subst (.param "T") (fun _ => some (.named "int")) (fun _ => none) (fun _ _ => rfl)
+
 /-- 外側の型引数を代入した特殊化のフィールドは、型引数へ先に代入した特殊化のフィールドと同じである（規則1） -/
 theorem fieldsWith_subst (t : Template) (args : List Ty) (g : String → Option Ty)
     (h : ∀ f ∈ t.fields, ∀ p ∈ f.2.params, (t.env args p).isSome) :
@@ -86,6 +89,8 @@ theorem fieldsWith_subst (t : Template) (args : List Ty) (g : String → Option 
   congr 1
   funext n
   exact (env_map t args g n).symm
+
+witness fieldsWith_subst ⟨"Box", ["T"], [("value", .param "T")]⟩ [.named "int"] (fun _ => none) (by decide)
 
 /-! ## 値の中の値の読み書き（規則2から4） -/
 
@@ -143,6 +148,8 @@ theorem strip_disjoint {p q k r : Path} (h : strip p q = none) (h' : strip q p =
           · subst hc; simp [strip, hab]
           · simp [strip, hc] at hk
 
+witness strip_disjoint (p := ["a"]) (q := ["b"]) (k := ["b", "c"]) rfl rfl rfl
+
 /-- 入れた値を読み出すと、入れた値になる（規則2。ペイロードでは、同じバリアントの名前で取り出したとき） -/
 theorem inner_under {α : Type} (p : Path) (w : Nest α) : (Nest.under p w).inner p = w := by
   induction w with
@@ -155,6 +162,8 @@ theorem inner_other {α : Type} (a b : String) (w : Nest α) (h : a ≠ b) : (Ne
   | nil => rfl
   | cons e w ih => simp_all [Nest.under, Nest.inner, strip, Ne.symm h]
 
+witness inner_other "a" "b" ([([], 1)] : Nest Nat) (by decide)
+
 /-- 代入した道の先に無い値は、変わらない（規則3） -/
 theorem inner_write_other {α : Type} (o w : Nest α) (p q : Path) (h : strip p q = none) (h' : strip q p = none) : (o.write p w).inner q = o.inner q := by
   induction o with
@@ -164,6 +173,8 @@ theorem inner_write_other {α : Type} (o w : Nest α) (p q : Path) (h : strip p 
     cases hk : strip q e.1 with
     | none => simp_all [Nest.write, Nest.inner]
     | some r => simp_all [Nest.write, Nest.inner, strip_disjoint h h' hk]
+
+witness inner_write_other [(["a"], (1 : Nat)), (["b"], 2)] [([], 5)] ["a"] ["b"] rfl rfl
 
 /-- 同じ葉を持つ値を代入すると、代入した道の先は、その値になる（規則3） -/
 theorem inner_write_same {α : Type} (o w : Nest α) (p : Path) (hk : (o.inner p).map (·.1) = w.map (·.1)) (hn : (w.map (·.1)).Nodup) :
@@ -196,5 +207,7 @@ theorem inner_write_same {α : Type} (o w : Nest α) (p : Path) (hk : (o.inner p
       simp only [List.map_cons]
       rw [same, rest]
       simp [Nest.leaf, hk.1]
+
+witness inner_write_same [(["a"], (1 : Nat))] [([], 5)] ["a"] rfl (by simp)
 
 end CmVerify.Spec.GenericNest
