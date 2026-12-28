@@ -147,9 +147,32 @@ jobs:
       fail-fast: false
       matrix:
         # verify-jobs は、ランナーのCPUの数に合わせる（証明は1件で1GB余りのメモリを使うので、これより増やさない）
+        # tests は、1行が1つのジョブになり、run のテストを順に動かす（名前の一覧は scripts/ci/tests/list.txt。どちらのOSにも、全てのテストを1つずつ入れる）
         include:
-          - { os: ubuntu-24.04, arch: x86_64, verify-jobs: 4 }
-          - { os: macos-15, arch: arm64, verify-jobs: 3 }
+          - os: ubuntu-24.04
+            arch: x86_64
+            verify-jobs: 4
+            tests:
+              - { name: "C++テスト", run: [cpp] }
+              - { name: "統合テスト JIT実行 O0", run: [jit-o0] }
+              - { name: "統合テスト JIT実行 O3", run: [jit-o3] }
+              - { name: "統合テスト LLVMネイティブ実行 O0", run: [llvm-o0] }
+              - { name: "統合テスト LLVMネイティブ実行 O3", run: [llvm-o3] }
+              - { name: "統合テスト WASMコンパイル+実行 O0", run: [wasm-o0] }
+              - { name: "統合テスト WASMコンパイル+実行 O3", run: [wasm-o3] }
+              - { name: "統合テスト JSコード生成+実行 O0", run: [js-o0] }
+              - { name: "統合テスト JSコード生成+実行 O3", run: [js-o3] }
+              - { name: "統合テスト SV生成テスト O0", run: [sv-o0] }
+              - { name: "統合テスト SV生成テスト O3", run: [sv-o3] }
+              - { name: "Tooling (cm test / libs / i18n / lint / sanitize / ts)", run: [cm-test, libs, i18n, lint, sanitize, ts] }
+          - os: macos-15
+            arch: arm64
+            verify-jobs: 3
+            # macOSのランナーは同時に2〜4個しか動かず、30分ほど待ったジョブは始まらずに取り消されるので、かかる時間がそろうように3つにまとめる
+            tests:
+              - { name: "テスト C++、LLVMネイティブ、SV", run: [cpp, llvm-o0, llvm-o3, sv-o0, sv-o3] }
+              - { name: "テスト JIT、JS", run: [jit-o0, jit-o3, js-o0, js-o3] }
+              - { name: "テスト WASM、Tooling", run: [wasm-o0, wasm-o3, cm-test, libs, i18n, lint, sanitize, ts] }
     # 呼び出す先のジョブは、ここで許した権限までしか使えない（issues は、Leanによる検証が既知の失敗のissueを確かめるのに使う）
     permissions:
       contents: read
@@ -159,3 +182,4 @@ jobs:
       os: ${{ matrix.os }}
       arch: ${{ matrix.arch }}
       verify-jobs: ${{ matrix.verify-jobs }}
+      tests: ${{ toJSON(matrix.tests) }}

@@ -18,6 +18,10 @@ on:
         description: Leanによる検証で、同時に動かす数
         required: true
         type: number
+      tests:
+        description: テストのジョブの一覧（JSON。name がジョブの名前、run が順に動かすテストの名前）
+        required: true
+        type: string
 
 # GITHUB_TOKENは読み取り専用で十分（最小権限の原則）
 permissions:
@@ -40,6 +44,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+
+      # テストのジョブへの分け方に抜けがあると、そのテストが動かないまま成功するので、ビルドの前に確かめる
+      - name: Check test jobs
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: scripts/ci/tests/check.sh "$TESTS"
 
       - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
@@ -87,15 +97,18 @@ jobs:
           retention-days: 1
 
   # ========================================
-  # C++テスト（tests/unit の単体テストと tests/regression の回帰テスト。ビルド共有）
-  # build/bin にある全てのgtest（*_test）を実行するので、CMakeLists.txt へ足したテストはワークフローを変えずに対象になる
-  # 回帰テストのケースファイルはcheckoutから読む
+  # テスト（ビルド共有。C++のテスト、ビルドした cm に対するバックエンドごとの統合テスト、ツール群のE2E）
+  # どのテストをどのジョブで動かすかは ci.yml の tests が、それぞれのコマンドは scripts/ci/tests/list.txt が決める
   # ========================================
-  cpp-test:
-    name: C++テスト
+  test:
+    name: ${{ matrix.test.name }}
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(inputs.tests) }}
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7
@@ -107,61 +120,22 @@ jobs:
       - run: chmod +x build/bin/* cm 2>/dev/null || true
 
       - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
-
-      - name: Run all gtest binaries
-        run: scripts/ci/run_gtests.sh build/bin
-
-  # ========================================
-  # Integration Tests（リリースビルドのcmバイナリに対する機能テスト。ビルド共有、バックエンド × O0/O3）
-  # ========================================
-  integration-test:
-    name: 統合テスト ${{ matrix.config.name }}
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        config:
-          - { id: jit-o0,  name: "JIT実行 O0",            target: tjitp0, backend: jit,       needs_node: false }
-          - { id: jit-o3,  name: "JIT実行 O3",            target: tjitp3, backend: jit,       needs_node: false }
-          - { id: llvm-o0, name: "LLVMネイティブ実行 O0",  target: tlp0,   backend: llvm,      needs_node: false }
-          - { id: llvm-o3, name: "LLVMネイティブ実行 O3",  target: tlp3,   backend: llvm,      needs_node: false }
-          - { id: wasm-o0, name: "WASMコンパイル+実行 O0", target: twp0,  backend: llvm-wasm, needs_node: false }
-          - { id: wasm-o3, name: "WASMコンパイル+実行 O3", target: twp3,  backend: llvm-wasm, needs_node: false }
-          - { id: js-o0,   name: "JSコード生成+実行 O0",  target: tjp0,   backend: js,        needs_node: true  }
-          - { id: js-o3,   name: "JSコード生成+実行 O3",  target: tjp3,   backend: js,        needs_node: true  }
-          - { id: sv-o0,   name: "SV生成テスト O0",       target: tsvp0,  backend: sv,        needs_node: false }
-          - { id: sv-o3,   name: "SV生成テスト O3",       target: tsvp3,  backend: sv,        needs_node: false }
-          # interpreterスイート（MIRインタプリタ）はCIでは実行しない（jit系と検証範囲が重複するためジョブを削減。ローカルのmake testには残置）
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ inputs.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Install LLVM
         run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
 
+      # JSのテストと、npx でtypescript（tsc）を取得して型検査まで行うTypeScriptのE2Eに使う
       - name: Setup Node.js
-        if: matrix.config.needs_node
+        if: contains(join(matrix.test.run), 'js-') || contains(matrix.test.run, 'ts')
         uses: actions/setup-node@v7
         with:
           node-version: '20'
 
-      # インストールと検証を1つのスクリプトで行い、wasmtimeが無いまま、WASMのテストが検証されずに飛ばされるのを防ぐ
+      # WASMのテストと、サニタイザのE2EのWASMの部分に使う（インストールと検証を1つのスクリプトで行い、wasmtimeが無いまま、テストが検証されずに飛ばされるのを防ぐ）
       - name: Install wasmtime
-        if: matrix.config.backend == 'llvm-wasm'
+        if: contains(join(matrix.test.run), 'wasm-') || contains(matrix.test.run, 'sanitize')
         run: scripts/ci/install_wasmtime.sh
 
-      - name: Install SV tools (for SV backend tests)
-        if: matrix.config.backend == 'sv'
-        id: sv_tools
+      - name: Install SV tools
+        if: contains(join(matrix.test.run), 'sv-')
         run: scripts/ci/install_sv_tools.sh
 
       # native O3の一部のテスト（parse_option_test と sync_basic）が、特定のランナーでだけSIGILLになることがあるので、CPUの種類と cm が選んだターゲットを記録する（ローカルのarm64と、x86_64のqemuでは再現しない）
@@ -172,18 +146,18 @@ jobs:
           echo 'int main() { return 0; }' > /tmp/cpu_probe.cm
           CM_DUMP_TARGET=1 ./cm compile /tmp/cpu_probe.cm -o /tmp/cpu_probe.out 2>&1 | grep "CM_TARGET" || true
 
-      - name: Run ${{ matrix.config.name }} Tests
-        id: run_tests
+      - name: Run tests
         env:
           CM_TEST_MAX_JOBS: "2"
-        run: scripts/ci/run_backend_tests.sh ${{ matrix.config.target }}
+        run: scripts/ci/tests/run.sh ${{ join(matrix.test.run, ' ') }}
 
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs-${{ matrix.config.id }}-${{ inputs.os }}
-          path: test_output.log
+          name: test-logs-${{ join(matrix.test.run, '+') }}-${{ inputs.os }}
+          path: .tmp/ci-tests/
+          include-hidden-files: true
           retention-days: 7
 
   # ========================================
@@ -331,56 +305,6 @@ jobs:
       # リリースtarballに同梱されるexamplesが現行コンパイラで検査を通ることを保証する
       - name: Check examples compile
         run: scripts/ci/check_examples.sh
-
-  # ========================================
-  # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E（cm test コマンド / libsの単体テスト / i18nメッセージ / linter機能テスト / サニタイザ）
-  # サニタイザはOS依存が強い（ASan/TSanランタイム・MSanのLinux限定）ため両OSで検証する
-  # ========================================
-  tooling-test:
-    name: Tooling (cm test / libs / i18n / lint / sanitize / ts)
-    needs: build
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ inputs.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      # サニタイザE2Eのwasmレグを有効にする（未導入だとSKIPになるため明示的にインストールする）
-      - name: Install wasmtime
-        run: scripts/ci/install_wasmtime.sh
-
-      - name: Run cm test command E2E
-        run: make test-cm-test
-
-      # libsのimport検査と単体テスト（libs/**/*_test.cm）。libmなどOS側のライブラリの実装差で結果が変わりうるため両OSで実行する
-      - name: Run libs tests
-        run: make test-libs
-
-      - name: Run i18n message E2E
-        run: make test-i18n
-
-      - name: Run linter functional tests
-        run: make test-lint
-
-      - name: Run sanitizer E2E
-        run: make test-sanitize
-
-      # TypeScriptバックエンドのE2Eは、npx でtypescript（tsc）を取得して型検査まで行うので、Node.jsを入れる
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '20'
-
-      - name: Run TypeScript backend E2E
-        run: make test-ts
 
   # ========================================
   # Benchmark - パフォーマンスベンチマーク（Linuxのみ）

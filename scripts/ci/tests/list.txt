@@ -1,0 +1,21 @@
+# CIで動かすテストの名前と、コマンド
+# どのテストをどのジョブで動かすかは、OSごとに .github/workflows/ci.yml の tests に、この名前で書く
+# libs（libm など）と sanitize（ランタイムの対応）はOSで結果が変わりうるので、ツール群のテストも両方のOSで動かす
+# MIRインタプリタの統合テストは、JITと検証の範囲が重なるので、CIでは動かさない（手元の make test では動かす）
+cpp       scripts/ci/run_gtests.sh build/bin
+jit-o0    scripts/ci/run_backend_tests.sh tjitp0
+jit-o3    scripts/ci/run_backend_tests.sh tjitp3
+llvm-o0   scripts/ci/run_backend_tests.sh tlp0
+llvm-o3   scripts/ci/run_backend_tests.sh tlp3
+wasm-o0   scripts/ci/run_backend_tests.sh twp0
+wasm-o3   scripts/ci/run_backend_tests.sh twp3
+js-o0     scripts/ci/run_backend_tests.sh tjp0
+js-o3     scripts/ci/run_backend_tests.sh tjp3
+sv-o0     scripts/ci/run_backend_tests.sh tsvp0
+sv-o3     scripts/ci/run_backend_tests.sh tsvp3
+cm-test   make test-cm-test
+libs      make test-libs
+i18n      make test-i18n
+lint      make test-lint
+sanitize  make test-sanitize
+ts        make test-ts

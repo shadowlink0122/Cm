@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # バックエンドテストスイートの実行（CI/ローカル共用）
 # make <target> を実行し、FAIL行と概要をGitHub Annotationとして出力する。
-# ログは test_output.log に保存される（CIがartifactとしてアップロード）
+# ログは test_output.log に保存される
 # 使用法: run_backend_tests.sh <make_target>
 set -uo pipefail
 
@@ -38,8 +38,10 @@ END {
 }
 ' test_output.log
 
-grep -E "^(Total|Passed|Failed|Skipped|Status):" test_output.log | while read -r line; do
-    echo "::notice::${line}"
-done
+# 件数は、1つのnoticeにまとめる（1つのステップで表示されるのは10件までなので、続けて動かしたスイートの分があふれないようにする）
+counts="$(grep -E "^(Total|Passed|Failed|Skipped|Status):" test_output.log | tr -s ' ' | paste -sd ',' - | sed 's/,/, /g')"
+if [ -n "$counts" ]; then
+    echo "::notice::${TARGET}: ${counts}"
+fi
 
 exit "${TEST_EXIT_CODE}"
