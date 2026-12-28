@@ -77,13 +77,18 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 
 ## 失敗するはずの入力
 
-検査が誤りを見逃さないことを、失敗するはずの入力で確かめる。
+検査が誤りを見逃さないことを、失敗するはずの入力で確かめる（検証の結果を失敗にする条件の `GATE-07`、`GATE-10` から `GATE-13` を含む）。
 
 | 検査 | 入力 | 確かめる場所 |
 |---|---|---|
+| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース | `lean/CmVerify/Meta/Test.lean`（ビルドのとき） |
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題 | `lean/Solution/Test.lean`（ビルドのとき） |
+| `GATE-07` | 許していない公理を使った証明、公理の一覧の無い出力 | `lean/CmVerify/Proof/Run/Test.lean`（ビルドのとき） |
 | `GATE-08` | 具体例の無い定理、前提が成り立たない定理、`witness` を使わずに書いた具体例、検査の対象から外れる書き方 | `lean/CmVerify/Witness/Test.lean`（ビルドのとき） |
 | `GATE-09` | 命題を書き換えた変更、命題のファイルを消した変更 | `scripts/lean/gate/selftest.sh` |
-| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース | `lean/CmVerify/Meta/Test.lean`（ビルドのとき） |
+| `GATE-10` | 検出できなかった壊した出力、壊した出力を1件も試していない検証項目 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
+| `GATE-11` | 検証した組み合わせの数が、下限を下回る結果 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
+| `GATE-12` | 既知の失敗に登録の無い失敗 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |
+| `GATE-13` | 登録したのに成功した組み合わせ、閉じたissueの登録、どの結果にも当たらない登録 | `lean/CmVerify/Report/Coverage/Test.lean`（ビルドのとき） |

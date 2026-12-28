@@ -256,20 +256,12 @@ def runNative (c : Config) (p : Progress) : IO UInt32 := do
   let (classified, stale) ← p.track "全体" "結果の集計" fun _ => IO.lazyPure fun _ =>
     let merged := mergeRows collected
     -- 今回動かした最適化レベルについて、当たる結果が1件も無い登録を探す
-    let stale := if complete then
-        myKnown.filter fun k => (k.opt.filter c.opts.contains).any fun o => !merged.any fun r => r.opt == o && k.matches r
-      else []
+    let stale := if complete then staleKnown myKnown c.opts merged else []
     (merged.map judged, stale)
   let mut closed : List Known := []
   if complete then
-    for it in items do
-      -- 1件も検証せずに成功になるのを防ぐ
-      for opt in c.opts do
-        let n := (classified.filter fun (r, st) => r.item == it.id && r.opt == opt && st.counted).length
-        if n < it.minCases then
-          errors := errors ++ [s!"{it.id} -O{opt}: 検証した組み合わせが {n} 件で、下限の {it.minCases} 件を下回る"]
-      if !mres.any (·.mutant.item == it.id) then
-        errors := errors ++ [s!"{it.id}: わざと壊した出力が1件も登録されていない（検証が誤りを見逃さないことを確かめられない）"]
+    -- 1件も検証せずに成功になるのと、検証が誤りを見逃さないことを確かめないまま成功になるのを防ぐ
+    errors := errors ++ items.flatMap fun it => shortfalls [(it.id, it.minCases)] c.opts classified ++ unguarded [it.id] mres
   if asking then
     -- 他の機械だけで使う登録のissueも確かめる
     let states ← p.stage issueName "問い合わせ" s!"{issues.length} 件" 1 do
