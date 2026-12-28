@@ -20,6 +20,7 @@
 - `.github/workflows/ci.yml` は、マージ先が `main` のPR、`main` と `develop` へのpush、手動実行で起動する
 - 1回の実行は45ジョブで、うち20ジョブがmacOSで動く（調査の時点。#920 の後はgtestのジョブが2つになり、31ジョブになった）
 - 調査の後に、下の表の `build` から後のジョブは `.github/workflows/platform.yml` へ移り、`ci.yml` がOSごとに1回ずつ呼ぶ形になった（片方のOSの遅れや失敗が、もう片方のOSのジョブを止めない）
+  - gtest、統合テスト、ツール群のテストは1つの `test` ジョブになり、どのテストをどのジョブで動かすかを、`ci.yml` の `tests` がOSごとに決める（Ubuntuは12個、macOSは3個のジョブ）
 
 | ジョブ | 数 | 内容 |
 |---|---|---|
@@ -128,7 +129,7 @@
 | `tests/ts/` | 9 | `make test-ts`（`cm run --target=ts`） |
 | `tests/uefi/` | 22 | `make test-uefi` |
 | `tests/baremetal/` | 14 | `make test-baremetal` |
-| `tests/i18n/`、`tests/linter/`、`tests/cmtest/`、`tests/sanitize/`、`tests/libs/` | — | `tooling-test` の各 `make` ターゲット |
+| `tests/i18n/`、`tests/linter/`、`tests/cmtest/`、`tests/sanitize/`、`tests/libs/` | — | ツール群のテストの各 `make` ターゲット |
 | `tests/unit/`、`tests/regression/` | gtest 19本 | `ctest -L unit`、`ctest -L regression` |
 
 - `tests/common/` は言語機能（配列、文字列、ジェネリクスなど）で分類されており、コンパイラの部位との対応は無い
@@ -375,15 +376,14 @@
   - 出力するもの
     - 実行の範囲（全テストか選択か）
     - 実行するOSの一覧
-    - 統合テストのマトリクス（JSON）
-    - gtest、ツール群、UEFIとベアメタル、ベンチマークの実行の可否
+    - テストのジョブの一覧（JSON。`platform.yml` の `tests` に渡す形で、gtest、統合テスト、ツール群のテストから選ぶ）
+    - UEFIとベアメタル、ベンチマークの実行の可否
     - 選ばれたテストの一覧（成果物として後続のジョブへ渡す）
   - マージ先が `main` のPR、push、手動実行では全テストにする
   - PRにラベル `ci:full` があれば全テストにする（`pull_request` の `types` に `labeled` を加える）
 - 計画のジョブの出力は、`ci.yml` から、ビルドとテストのジョブがある `platform.yml` へ、入力（`with`）として渡す
 - `platform.yml` のジョブは `strategy.matrix` を `fromJSON(inputs.<名前>)` で受け取り、空のときは `if:` でジョブごと飛ばす（空のマトリクスはエラーになるため）
-- gtestは、#920 で入った `cpp-test`（OSごとに全てのgtestを実行する）をそのまま使い、計画のジョブの出力で実行の可否だけを決める
-- `tooling-test` の各 `make` は、計画のジョブの出力を見てステップの `if:` で個別に実行の可否を決める
+- 一覧に全てのテストが入っていることの確認（`scripts/ci/tests/check.sh`）は、全テストを実行するときだけ行う
 - `benchmark` は `main` 向けのPRとpushだけで実行する
 - 結果を集約するジョブ（`ci-result`）を置く
   - 全ジョブを `needs` にとり、`if: always()` で動かして、失敗したジョブか取り消されたジョブがあれば失敗にする（飛ばしたジョブは失敗に数えない）

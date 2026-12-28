@@ -47,6 +47,8 @@ run_tests_sequential() {
 run_tests_parallel() {
     local test_files=()
     local results_dir="$TEMP_DIR/parallel_results"
+    # 前に動かしたスイートの結果を消す（残すと、結果を書く前に止まったテストを、前のスイートの結果で成功と数えてしまう）
+    rm -rf "$results_dir"
     mkdir -p "$results_dir"
     
     # 全テストファイルを収集

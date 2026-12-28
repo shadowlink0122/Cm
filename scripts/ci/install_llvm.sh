@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # LLVMツールチェーンのインストール（CI/ローカル共用）
-# 使用法: install_llvm.sh [バージョン] [--minimal]
-#   --minimal: llvm-devのみ（テスト実行ジョブ用）。省略時はclang/libssl込み（ビルド用）
+# 使用法: install_llvm.sh [バージョン]
 set -euo pipefail
 
 VERSION="${1:-17}"
-MODE="full"
-[ "${2:-}" = "--minimal" ] && MODE="minimal"
 
 # GitHub Actions外でも動くように環境ファイルは/dev/nullへフォールバック
 GH_PATH="${GITHUB_PATH:-/dev/null}"
@@ -19,11 +16,7 @@ case "$(uname -s)" in
             chmod +x llvm.sh
             sudo ./llvm.sh "${VERSION}"
         fi
-        if [ "$MODE" = "minimal" ]; then
-            sudo apt-get install -y "llvm-${VERSION}-dev"
-        else
-            sudo apt-get install -y "llvm-${VERSION}-dev" "clang-${VERSION}" libssl-dev
-        fi
+        sudo apt-get install -y "llvm-${VERSION}-dev" "clang-${VERSION}" libssl-dev
         echo "/usr/lib/llvm-${VERSION}/bin" >> "$GH_PATH"
         echo "LLVM_DIR=/usr/lib/llvm-${VERSION}/lib/cmake/llvm" >> "$GH_ENV"
         ;;
@@ -41,4 +34,4 @@ case "$(uname -s)" in
         exit 1
         ;;
 esac
-echo "✅ LLVM ${VERSION} インストール完了 (${MODE})"
+echo "✅ LLVM ${VERSION} インストール完了"
