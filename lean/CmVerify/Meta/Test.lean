@@ -58,6 +58,9 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "macro \"x\" : term => `(1)" == 1
 #guard count other "run_cmd pure ()" == 1
 #guard count other "initialize pure ()" == 1
+-- 項や作戦の中で処理を動かす書き方も同じ
+#guard count other "def t : Nat := by_elab pure (Lean.mkNatLit 1)" == 1
+#guard count other "theorem t : True := by run_tac pure ()" == 1
 #guard count "CmVerify/Witness.lean" "elab \"#x\" : command => pure ()" == 0
 #guard count other "def f := Lean.Elab.Command.elabCommand" == 0
 
@@ -74,7 +77,11 @@ def shape (text : String) : List String := (violations challenge text).map fun v
 #guard shape "theorem t.stmt : True :=\n  sorry" == ["`sorry` を書いてはいけない", "最後の命題が `:= sorry` で終わっていない"]
 #guard shape "theorem t.stmt : True := trivial\ntheorem u.stmt : True := sorry" == ["2 行: 前の命題が `:= sorry` で終わっていない"]
 -- 命題を文面に書かずに作る書き方
-#guard shape "theorem t.stmt : type_of% @t := sorry" == ["`type_of%` を書いてはいけない"]
+#guard shape "theorem t.stmt : type_of% @t := sorry" == ["名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"]
+#guard shape "theorem t.stmt : value_of% t := sorry" == ["名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"]
+#guard shape "theorem t.stmt : by_elab pure (Lean.mkConst `True) := sorry" == ["`by_elab` を書いてはいけない"]
+-- 剰余は、`%` の前に空白を入れれば書ける
+#guard shape "theorem t.stmt (n : Nat) : n % 2 = n % 2 := sorry" == []
 -- 命題のほかの宣言（字下げした行から始める書き方を含む）
 #guard shape "axiom t : False" == ["`axiom` を書いてはいけない", "1 行: 命題のファイルに書けない行（`axiom`）"]
 #guard shape "def helper : Prop := True" == ["1 行: 命題のファイルに書けない行（`def`）"]
