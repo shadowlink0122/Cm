@@ -31,6 +31,21 @@ cp -r docs/tutorials/en "${DIST_DIR}/docs/tutorials/"
 cat > "${DIST_DIR}/docs/DOCUMENTATION.md" << 'EOF'
 # Cm ドキュメント
 
+## インストール
+
+このアーカイブは、`~/.cm` に展開して使います（`cm compile` は、実行時ライブラリを `~/.cm/lib` から探します）。
+
+```bash
+mkdir -p ~/.cm
+tar xzf cm-v<バージョン>-<OS>-<アーキテクチャ>.tar.gz -C ~/.cm --strip-components=1
+export PATH="$HOME/.cm/bin:$PATH"
+```
+
+`cm` の実行には、LLVM 17 と OpenSSL 3 の共有ライブラリが必要です。
+
+- macOS: `brew install llvm@17 openssl@3`
+- Linux: LLVM 17（`libLLVM-17.so.1`）と OpenSSL 3（`libssl.so.3`）
+
 ## オンラインドキュメント
 
 最新のドキュメントはGitHub Pagesで公開されています：
