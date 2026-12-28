@@ -1,4 +1,5 @@
 import CmVerify.Spec.Construct
+import CmVerify.Witness
 
 /-!
 # コンストラクタの多重定義の規則と、選択の意味論
@@ -93,6 +94,8 @@ theorem distinct_of_faults (ds : List Def) (h : faults ds = []) : ds.Pairwise fu
     · simp [c] at hc
   exact List.Pairwise.imp₂ (fun _ _ ne imp => imp ne) hf hc
 
+witness distinct_of_faults [⟨true, []⟩] (by decide)
+
 /-- 個数が2つずつ違う集まりでは、選ばれる定義は、その個数を持つ唯一の定義である -/
 theorem select_iff_of_distinct (ds : List Def) (h : ds.Pairwise fun a b => a.arity ≠ b.arity) (n : Nat) (d : Def) :
     select ds n = some d ↔ d ∈ ds ∧ d.arity = n := by
@@ -120,9 +123,13 @@ theorem select_iff_of_distinct (ds : List Def) (h : ds.Pairwise fun a b => a.ari
         · exact absurd k c
         · exact ⟨m, k⟩
 
+witness select_iff_of_distinct [⟨true, []⟩] (by simp) 0 ⟨true, []⟩
+
 /-- 書いてよい集まりでは、選ばれる定義は、その個数を持つ唯一の定義である -/
 theorem select_iff (ds : List Def) (h : faults ds = []) (n : Nat) (d : Def) : select ds n = some d ↔ d ∈ ds ∧ d.arity = n :=
   select_iff_of_distinct ds (distinct_of_faults ds h) n d
+
+witness select_iff [⟨true, []⟩] (by decide) 0 ⟨true, []⟩
 
 /-- 書いてよい集まりでは、選ばれる定義は、定義を書いた順序によらない -/
 theorem select_perm (ds es : List Def) (p : ds.Perm es) (h : faults ds = []) (n : Nat) : select ds n = select es n := by
@@ -131,5 +138,7 @@ theorem select_perm (ds es : List Def) (p : ds.Perm es) (h : faults ds = []) (n 
   apply Option.ext
   intro d
   rw [select_iff_of_distinct ds hd, select_iff_of_distinct es he, p.mem_iff]
+
+witness select_perm [⟨true, []⟩] [⟨true, []⟩] (List.Perm.refl _) (by decide) 0
 
 end CmVerify.Spec.Overload

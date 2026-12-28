@@ -1,5 +1,6 @@
 import CmVerify.Spec.Bounds
 import CmVerify.Spec.Int
+import CmVerify.Witness
 
 /-!
 # 回復できない実行時エラーの、全てのバックエンドに共通の規則
@@ -106,6 +107,8 @@ theorem run_append_done (a b : List Act) (h : (run a).2 = none) : run (a ++ b) =
       simp only [List.cons_append, run, ih h, String.append_assoc]
     | stop c => simp [run] at h
 
+witness run_append_done [.out "a"] [.out "b"] rfl
+
 /-- 止まった後の動作は、結果を変えない -/
 theorem run_append_stopped (a b : List Act) {c : Cause} (h : (run a).2 = some c) : run (a ++ b) = run a := by
   induction a with
@@ -116,6 +119,8 @@ theorem run_append_stopped (a b : List Act) {c : Cause} (h : (run a).2 = some c)
       simp only [run] at h
       simp only [List.cons_append, run, ih h]
     | stop d => simp [run]
+
+witness run_append_stopped [.stop .unwrapNone] [.out "b"] rfl
 
 /-- 出力だけの並びは、止まらない -/
 theorem run_outs (ss : List String) : (run (ss.map Act.out)).2 = none := by

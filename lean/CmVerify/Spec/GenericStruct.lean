@@ -1,4 +1,5 @@
 import CmVerify.Spec.Generic
+import CmVerify.Witness
 
 /-!
 # ジェネリック構造体と、型の別名の意味論
@@ -73,6 +74,8 @@ theorem get_set_same (o : Obj α) (n : String) (v : α) (h : (o.get n).isSome) :
   | nil => simp [get] at h
   | cons f fs ih => by_cases hf : f.1 = n <;> simp_all [get, set]
 
+witness Obj.get_set_same [("x", (1 : Nat))] "x" 2 rfl
+
 /-- ほかのフィールドは、変わらない -/
 theorem get_set_other (o : Obj α) (n m : String) (v : α) (h : m ≠ n) : (o.set n v).get m = o.get m := by
   induction o with
@@ -82,6 +85,8 @@ theorem get_set_other (o : Obj α) (n m : String) (v : α) (h : m ≠ n) : (o.se
     · have hm : f.1 ≠ m := fun e => h (e.symm.trans hf)
       simp_all [get, set]
     · by_cases hm : f.1 = m <;> simp_all [get, set]
+
+witness Obj.get_set_other [("x", (1 : Nat))] "x" "y" 2 (by decide)
 
 end Obj
 
@@ -120,5 +125,7 @@ theorem expand_app (as : Aliases) (n : String) (a : Ty) : expand as (.app n a) =
 theorem same_app (as : Aliases) (n : String) (a b : Ty) (h : same as a b = true) : same as (.app n a) (.app n b) = true := by
   simp only [same, expand_app, beq_iff_eq] at h ⊢
   rw [h]
+
+witness same_app [] "Box" (.named "int") (.named "int") rfl
 
 end CmVerify.Spec.GenericStruct

@@ -1,4 +1,5 @@
 import CmVerify.Spec.Upcast
+import CmVerify.Witness
 
 /-!
 # インターフェースを通した動的な呼び出しの意味論
@@ -108,10 +109,14 @@ theorem slots_get (m : Impl σ α β) (i : Interface) (k : Nat) (name : String) 
     (m.slots i)[k]? = some (m.method name) := by
   simp [Impl.slots, h]
 
+witness slots_get (⟨⟨"T", "I"⟩, [("f", fun (s a : Nat) => (s + a, s))]⟩ : Impl Nat Nat Nat) ⟨"I", ["f"]⟩ 0 "f" rfl
+
 /-- 宣言の全てのメソッドを実装していれば、表に空きは無い -/
 theorem slots_full (m : Impl σ α β) (i : Interface) (h : m.conforms i = true) : (m.slots i).all Option.isSome = true := by
   simp only [Impl.conforms, Bool.and_eq_true] at h
   simpa [Impl.slots] using h.2
+
+witness slots_full (⟨⟨"T", "I"⟩, [("f", fun (s a : Nat) => (s + a, s))]⟩ : Impl Nat Nat Nat) ⟨"I", ["f"]⟩ (by decide)
 
 /-- 名前が重ならなければ、並べ替えても、名前で選ぶ実装は変わらない -/
 theorem lookup_perm {xs ys : List (String × γ)} (p : xs.Perm ys) (d : (xs.map (·.1)).Nodup) (name : String) :
@@ -129,10 +134,15 @@ theorem lookup_perm {xs ys : List (String × γ)} (p : xs.Perm ys) (d : (xs.map 
     split <;> split <;> simp_all
   | trans p _ ih ih' => rw [ih d, ih' ((p.map (·.1)).nodup_iff.mp d)]
 
+witness lookup_perm (xs := [("a", 1)]) (ys := [("a", 1)]) (List.Perm.refl _) (by simp) "a"
+
 /-- メソッドを書く順番は、メソッドの表を変えない -/
 theorem slots_order (t : Table) (i : Interface) {xs ys : List (String × Method σ α β)} (p : xs.Perm ys) (d : (xs.map (·.1)).Nodup) :
     ({ table := t, methods := xs } : Impl σ α β).slots i = ({ table := t, methods := ys } : Impl σ α β).slots i := by
   exact List.map_congr_left fun name _ => lookup_perm p d name
+
+witness slots_order (σ := Nat) (α := Nat) (β := Nat) ⟨"T", "I"⟩ ⟨"I", ["f"]⟩ (xs := [("f", fun s a => (s + a, s))])
+  (ys := [("f", fun s a => (s + a, s))]) (List.Perm.refl _) (by simp)
 
 /-- 値から変換したインターフェース値を通した呼び出しは、変換元の型の実装を、変換元と同じ値の `self` で動かし、変換元を変えない -/
 theorem invoke_upcastValue (impls : List (Impl σ α β)) (s : State σ) (cell : Nat) (t : Table) (v : σ) (m : Method σ α β) (name : String) (arg : α)
@@ -141,12 +151,18 @@ theorem invoke_upcastValue (impls : List (Impl σ α β)) (s : State σ) (cell :
   refine ⟨_, ?_, Upcast.call_upcastValue_keeps_source s cell t (fun _ => (m v arg).2) v hv⟩
   simp [invoke, Upcast.tableOf_upcastValue s cell t v hv, Upcast.view_upcastValue s cell t v hv, hm]
 
+witness invoke_upcastValue [(⟨⟨"T", "I"⟩, [("f", fun (s a : Nat) => (s + a, s))]⟩ : Impl Nat Nat Nat)] ⟨[5], []⟩ 0 ⟨"T", "I"⟩ 5
+  (fun s a => (s + a, s)) "f" 1 rfl rfl
+
 /-- ポインタから変換したインターフェース値を通した呼び出しは、変換元の型の実装を動かし、終わったときの `self` の値を、変換元へ書く -/
 theorem invoke_upcastPointer (impls : List (Impl σ α β)) (s : State σ) (cell : Nat) (t : Table) (v : σ) (m : Method σ α β) (name : String) (arg : α)
     (hv : s.cells[cell]? = some v) (hm : select impls t name = some m) :
     ∃ after, invoke impls (Upcast.upcastPointer s cell t) s.values.length name arg = some ((m v arg).1, after) ∧ after.cells[cell]? = some (m v arg).2 := by
   refine ⟨_, ?_, by rw [Upcast.call_upcastPointer_reaches_source s cell t (fun _ => (m v arg).2), hv]; rfl⟩
   simp [invoke, Upcast.tableOf_upcastPointer, Upcast.view_upcastPointer, hv, hm]
+
+witness invoke_upcastPointer [(⟨⟨"T", "I"⟩, [("f", fun (s a : Nat) => (s + a, s))]⟩ : Impl Nat Nat Nat)] ⟨[5], []⟩ 0 ⟨"T", "I"⟩ 5
+  (fun s a => (s + a, s)) "f" 1 rfl rfl
 
 /-- コピーしたインターフェース値を通した呼び出しは、コピー元を通した呼び出しと、戻り値も、呼び出しの後の状態も同じである -/
 theorem invoke_copy (impls : List (Impl σ α β)) (s : State σ) (value : Nat) (name : String) (arg : α) (v : Upcast.Value) (h : s.values[value]? = some v) :
@@ -156,5 +172,8 @@ theorem invoke_copy (impls : List (Impl σ α β)) (s : State σ) (value : Nat) 
   have hn := Upcast.getElem?_copy s value v h
   have hc := fun f => Upcast.call_copy s value f v h
   simp only [invoke, Upcast.tableOf, Upcast.view, hs, hn, hc]
+
+witness invoke_copy [(⟨⟨"T", "I"⟩, [("f", fun (s a : Nat) => (s + a, s))]⟩ : Impl Nat Nat Nat)] ⟨[5], [⟨0, ⟨"T", "I"⟩⟩]⟩ 0 "f" 1
+  ⟨0, ⟨"T", "I"⟩⟩ rfl
 
 end CmVerify.Spec.Dispatch

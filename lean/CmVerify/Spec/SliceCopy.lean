@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # 固定長の配列からスライスへの変換の意味論
@@ -152,14 +153,20 @@ theorem onNth_other (f : β → β) (xs : List β) (k j : Nat) (h : j ≠ k) : (
         have hne : j ≠ k := fun e => h (by rw [e])
         simpa [onNth] using ih k j hne
 
+witness onNth_other (· + 1) [1, 2] 0 1 (by decide)
+
 /-- スライスの要素への代入は、他のスライスを変えない -/
 theorem writeSlice_other (s : State α) (k i j : Nat) (v : α) (h : j ≠ k) :
     (step s (.writeSlice k i v)).slices[j]? = s.slices[j]? :=
   onNth_other _ _ _ _ h
 
+witness writeSlice_other ⟨[1], [[1], [2]]⟩ 0 0 1 5 (by decide)
+
 /-- スライスへの `push` は、他のスライスを変えない -/
 theorem pushSlice_other (s : State α) (k j : Nat) (v : α) (h : j ≠ k) :
     (step s (.pushSlice k v)).slices[j]? = s.slices[j]? :=
   onNth_other _ _ _ _ h
+
+witness pushSlice_other ⟨[1], [[1], [2]]⟩ 0 1 5 (by decide)
 
 end CmVerify.Spec.SliceCopy

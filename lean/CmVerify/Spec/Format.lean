@@ -1,5 +1,6 @@
 import CmVerify.Spec.Float
 import CmVerify.Spec.Text
+import CmVerify.Witness
 
 /-!
 # 値を文字列にする規則と、書式の指定の意味論
@@ -107,6 +108,8 @@ theorem digits_lt (b n : Nat) (hb : 2 ≤ b) : ∀ d ∈ digits b n, d < b := by
       · exact ih (n / b) (Nat.div_lt_self (by omega) (by omega)) d hd
       · simp at hd; subst hd; exact Nat.mod_lt _ (by omega)
 
+witness digits_lt 10 5 (by decide) 5 (by simp [digits])
+
 /-- 1つの桁の文字 -/
 def digitChar (upper : Bool) (d : Nat) : Char :=
   if d < 10 then Char.ofNat (48 + d) else Char.ofNat ((if upper then 65 else 97) + d - 10)
@@ -192,6 +195,8 @@ theorem nearest_close (num den : Nat) (h : 0 < den) :
   · rename_i hc
     simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq, not_or, not_and] at hc
     omega
+
+witness nearest_close 1 2 (by decide)
 
 /-- 小数点以下が `p` 桁の表記 -/
 def fixed (num den p : Nat) : String :=

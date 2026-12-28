@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # ポインタの加減算と添字の意味論
@@ -137,6 +138,8 @@ theorem load_store_same (m m' : Memory α) (p : Ptr) (v : α) (h : store m p v =
         simp [hb, hlen]
   · simp at h
 
+witness load_store_same [[1, 2]] _ ⟨0, 0⟩ 5 rfl
+
 /-- 書き込みは、同じ並びの他の位置の値を変えない -/
 theorem load_store_other (m m' : Memory α) (p q : Ptr) (v : α) (hne : p.at' ≠ q.at') (hq : 0 ≤ q.at')
     (h : store m p v = some m') : load m' q = load m q := by
@@ -158,5 +161,7 @@ theorem load_store_other (m m' : Memory α) (p q : Ptr) (v : α) (hne : p.at' �
     · simp only [hb, ite_true]
       cases hm : m[q.block]? <;> simp [hn]
     · simp [hb]
+
+witness load_store_other [[1, 2]] _ ⟨0, 0⟩ ⟨0, 1⟩ 5 (by decide) (by decide) rfl
 
 end CmVerify.Spec.Pointer

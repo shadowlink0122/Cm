@@ -1,4 +1,5 @@
 import CmVerify.Spec.Layout
+import CmVerify.Witness
 
 /-!
 # ペイロード付きenumの配置と、値のバイトの並びの意味論
@@ -119,5 +120,7 @@ theorem payload_encode (size tag : Nat) (p : Image) : payloadOf p.length (encode
 theorem length_encode (size tag : Nat) (p : Image) (h : tagSize + p.length ≤ size) :
     (encode size tag p).length = size := by
   simp [encode, hidden]; omega
+
+witness length_encode 8 0 [] (by decide)
 
 end CmVerify.Spec.Layout.Enum

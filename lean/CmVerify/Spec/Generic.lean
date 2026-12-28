@@ -1,4 +1,5 @@
 import CmVerify.Spec.Implicit
+import CmVerify.Witness
 
 /-!
 # ジェネリック関数の型引数の意味論
@@ -290,6 +291,8 @@ theorem unify_keeps {arg : Nat} {inner : Bool} {p t : Ty} {bs bs' : List Bound} 
   | case1 => simp only [Except.ok.injEq] at h; subst h; simp [find_snoc, hb]
   | _ => simp_all
 
+witness unify_keeps (arg := 0) (inner := true) (p := .param "T") (t := .named "int") (bs := [⟨"U", .named "int", 0⟩]) rfl (q := "U") rfl
+
 /-- 型の内側の照合が成功すると、束縛（と、それを広げた束縛）で置き換えた仮引数の型は、実引数の型になる -/
 theorem unify_sound {arg : Nat} {inner : Bool} {p t : Ty} {bs bs' env : List Bound} (hi : inner = true) (h : unify arg inner p t bs = .ok bs')
     (hs : ∀ q b, find bs' q = some b → find env q = some b) : p.subst (envOf env) = t := by
@@ -310,8 +313,13 @@ theorem unify_sound {arg : Nat} {inner : Bool} {p t : Ty} {bs bs' env : List Bou
     exact ⟨ih3 fun q b hb => hs q b (unify_keeps h (unify_keeps h2 hb)), ih2 fun q b hb => hs q b (unify_keeps h hb)⟩
   | _ => simp_all [Ty.subst]
 
+witness unify_sound (arg := 0) (inner := true) (p := .param "T") (t := .named "int") (bs := []) (env := [⟨"T", .named "int", 0⟩]) rfl rfl
+  (fun _ _ h => h)
+
 /-- 照合で決まった束縛を仮引数の型へ代入すると、実引数の型になる（規則2の、型の内側の場合） -/
 theorem unify_subst {arg : Nat} {p t : Ty} {bs bs' : List Bound} (h : unify arg true p t bs = .ok bs') : p.subst (envOf bs') = t :=
   unify_sound rfl h fun _ _ => id
+
+witness unify_subst (arg := 0) (p := .param "T") (t := .named "int") (bs := []) rfl
 
 end CmVerify.Spec.Generic

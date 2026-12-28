@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # スライスへの格納と取り出しの意味論
@@ -83,13 +84,19 @@ inductive Seen (α : Type) where
 theorem read_write_same (xs : List α) (i : Nat) (v : α) (h : i < xs.length) : (xs.set i v)[i]? = some v := by
   simp [h]
 
+witness read_write_same [1, 2] 0 5 (by decide)
+
 /-- 書いた位置の他を読むと、書く前の値になる -/
 theorem read_write_other (xs : List α) (i j : Nat) (v : α) (h : i ≠ j) : (xs.set i v)[j]? = xs[j]? := by
   simp [h]
 
+witness read_write_other [1, 2] 0 1 5 (by decide)
+
 /-- `push` の後も、前からある要素は変わらない -/
 theorem read_push_old (xs : List α) (i : Nat) (v : α) (h : i < xs.length) : (xs ++ [v])[i]? = xs[i]? :=
   List.getElem?_append_left h
+
+witness read_push_old [1, 2] 0 5 (by decide)
 
 /-- `push` した値は、元の長さの位置から読める -/
 theorem read_push_new (xs : List α) (v : α) : (xs ++ [v])[xs.length]? = some v := by simp

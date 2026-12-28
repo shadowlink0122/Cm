@@ -1,4 +1,5 @@
 import CmVerify.Spec.Index
+import CmVerify.Witness
 
 /-!
 # 添字と、ポインタの加算と減算に使う整数の意味論の確認
@@ -149,6 +150,8 @@ theorem elems_ofInt (t : IndexTy) (v : Int) (h : t.holds v = true) : elems t.sig
     simp [IndexTy.holds, IndexTy.minVal, IndexTy.maxVal, IndexTy.signed, IndexTy.width, elems, BitVec.toInt_ofInt,
       BitVec.toNat_ofInt, Int.bmod] at * <;> omega
 
+witness elems_ofInt .int 5 rfl
+
 /-! ## 読み書きと、ポインタの位置 -/
 
 /-- 書いた値は、同じ添字で読める -/
@@ -162,6 +165,8 @@ theorem readArray_writeArray_same (array : List α) (i : Int) (v : α) (after : 
     have : i.toNat < array.length := by omega
     simp [readArray, position, hi, this]
   · simp at h
+
+witness readArray_writeArray_same [1, 2] 0 5 _ rfl
 
 /-- 書き込みは、他の添字の要素を変えない -/
 theorem readArray_writeArray_other (array : List α) (i j : Int) (v : α) (after : List α)
@@ -178,10 +183,14 @@ theorem readArray_writeArray_other (array : List α) (i j : Int) (v : α) (after
     · simp [hj]
   · simp at h
 
+witness readArray_writeArray_other [1, 2] 0 1 5 _ rfl (by decide)
+
 /-- スライスの負の添字の読み出しは、ゼロ値になる -/
 theorem readSlice_negative (zero : α) (xs : List α) (i : Int) (h : i < 0) : readSlice zero xs i = zero := by
   have : ¬ (0 ≤ i ∧ i < (xs.length : Int)) := by omega
   simp [readSlice, readArray, position, this]
+
+witness readSlice_negative 0 [1, 2] (-1) (by decide)
 
 /-- スライスの長さ以上の添字の読み出しは、ゼロ値になる -/
 theorem readSlice_beyond (zero : α) (xs : List α) (i : Int) (h : (xs.length : Int) ≤ i) :
@@ -189,11 +198,15 @@ theorem readSlice_beyond (zero : α) (xs : List α) (i : Int) (h : (xs.length : 
   have : ¬ (0 ≤ i ∧ i < (xs.length : Int)) := by omega
   simp [readSlice, readArray, position, this]
 
+witness readSlice_beyond 0 [1, 2] 2 (by decide)
+
 /-- スライスの範囲の外への書き込みは、中身を変えない -/
 theorem writeSlice_outside (xs : List α) (i : Int) (v : α) (h : i < 0 ∨ (xs.length : Int) ≤ i) :
     writeSlice xs i v = xs := by
   have : ¬ (0 ≤ i ∧ i < (xs.length : Int)) := by omega
   simp [writeSlice, writeArray, position, this]
+
+witness writeSlice_outside [1, 2] (-1) 5 (by decide)
 
 /-- スライスへの書き込みは、長さを変えない -/
 theorem length_writeSlice (xs : List α) (i : Int) (v : α) : (writeSlice xs i v).length = xs.length := by
@@ -210,15 +223,21 @@ theorem readRows_inside (zero : α) (rows : List (List α)) (i j : Int) (v : α)
     simp only [hi, Option.bind_some] at h
     simp [readRows, readSlice, hi, h]
 
+witness readRows_inside 0 [[1, 2]] 0 1 2 rfl
+
 /-- 外側の添字が範囲の外の、入れ子のスライスの読み出しは、ゼロ値になる -/
 theorem readRows_outside (zero : α) (rows : List (List α)) (i j : Int) (h : i < 0 ∨ (rows.length : Int) ≤ i) :
     readRows zero rows i j = zero := by
   have : ¬ (0 ≤ i ∧ i < (rows.length : Int)) := by omega
   simp [readRows, readSlice, readArray, position, this]
 
+witness readRows_outside 0 [[1, 2]] (-1) 0 (by decide)
+
 /-- 外側の添字が範囲の外の、入れ子のスライスへの書き込みは、中身を変えない -/
 theorem writeRows_outside (rows : List (List α)) (i j : Int) (v : α) (h : i < 0 ∨ (rows.length : Int) ≤ i) :
     writeRows rows i j v = rows := writeSlice_outside _ _ _ h
+
+witness writeRows_outside [[1, 2]] (-1) 0 5 (by decide)
 
 /-- 内側の添字が範囲の外の、入れ子のスライスへの書き込みは、中身を変えない -/
 theorem writeRows_beyond (rows : List (List α)) (i j : Int) (v : α)
@@ -229,6 +248,8 @@ theorem writeRows_beyond (rows : List (List α)) (i j : Int) (v : α)
     simp [writeSlice, writeArray, readSlice, readArray, position, hi, hn]
   · simp [writeSlice, writeArray, position, hi]
 
+witness writeRows_beyond [[1, 2]] 0 2 5 (by decide)
+
 /-- `p + n` が指す位置は、`p` の位置に `n` を足したものである -/
 theorem offset_plus {p q : Pointer} {n : Int} (h : plus p n = some q) : (q.offset : Int) = (p.offset : Int) + n := by
   unfold plus at h
@@ -236,6 +257,8 @@ theorem offset_plus {p q : Pointer} {n : Int} (h : plus p n = some q) : (q.offse
   · cases h
     simp; omega
   · simp at h
+
+witness offset_plus (p := ⟨1⟩) (n := 2) rfl
 
 /-- `(p + n) - n` は、`p` に戻る -/
 theorem minus_plus {p q : Pointer} {n : Int} (h : plus p n = some q) : minus q n = some p := by
@@ -246,11 +269,15 @@ theorem minus_plus {p q : Pointer} {n : Int} (h : plus p n = some q) : minus q n
   simp at *
   omega
 
+witness minus_plus (p := ⟨1⟩) (n := 2) rfl
+
 /-- `(p + n) - p` は、`n` である -/
 theorem gap_plus {p q : Pointer} {n : Int} (h : plus p n = some q) : gap q p = n := by
   have hq := offset_plus h
   simp only [gap]
   omega
+
+witness gap_plus (p := ⟨1⟩) (n := 2) rfl
 
 /-- `p + (q - p)` は、`q` である -/
 theorem plus_gap (p q : Pointer) : plus p (gap q p) = some q := by
@@ -332,6 +359,8 @@ theorem address_plus {p q : Pointer} (base : BitVec 64) (size : Nat) (s : Bool) 
     ofInt_elems]
   simp [addressPlus]
 
+witness address_plus (p := ⟨1⟩) 0#64 4 true 2#32 rfl
+
 /-- 位置で求めた `p - n` のアドレスは、アドレスで求めた `p - n` と同じである -/
 theorem address_minus {p q : Pointer} (base : BitVec 64) (size : Nat) (s : Bool) (n : BitVec w)
     (h : minus p (elems s n) = some q) :
@@ -340,6 +369,8 @@ theorem address_minus {p q : Pointer} (base : BitVec 64) (size : Nat) (s : Bool)
   rw [address_eq base size q, hq, Int.add_mul, ← Int.add_assoc, BitVec.ofInt_add, ← address_eq, BitVec.ofInt_mul,
     BitVec.ofInt_neg, ofInt_elems]
   simp [addressMinus, BitVec.sub_eq_add_neg, BitVec.neg_mul]
+
+witness address_minus (p := ⟨3⟩) 0#64 4 true 2#32 rfl
 
 /-! ## 値を規定しない条件 -/
 
@@ -357,6 +388,8 @@ theorem elems_bounds (s : Bool) (n : BitVec w) (hw : w ≤ 64) :
     simp only [elems, ite_true]
     omega
 
+witness elems_bounds true 2#32 (by decide)
+
 /-- 要素の数と、64バイトまでの要素の大きさの積の範囲 -/
 theorem scaled_bounds (s : Bool) (n : BitVec w) (size : Nat) (hw : w ≤ 64) (hs : size ≤ 64) :
     -(2 ^ 70 : Int) ≤ elems s n * size ∧ elems s n * size ≤ 2 ^ 70 := by
@@ -371,12 +404,16 @@ theorem scaled_bounds (s : Bool) (n : BitVec w) (size : Nat) (hw : w ≤ 64) (hs
     have b : (2 ^ 64 : Int) * size ≤ 2 ^ 64 * 64 := Int.mul_le_mul_of_nonneg_left hs' (by decide)
     omega
 
+witness scaled_bounds true 2#32 4 (by decide) (by decide)
+
 /-- 72ビットの値の上位8ビットが `0` になるのは、元の数が64ビットに収まるときだけである -/
 theorem upper_zero (v : Int) (h1 : -(2 ^ 71 : Int) ≤ v) (h2 : v < 2 ^ 71) :
     ((BitVec.ofInt 72 v).extractLsb' 64 8 != 0#8) = false ↔ 0 ≤ v ∧ v < 2 ^ 64 := by
   simp only [bne_eq_false_iff_eq, ← BitVec.toNat_inj, BitVec.extractLsb'_toNat, BitVec.toNat_ofInt,
     BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow]
   omega
+
+witness upper_zero 5 (by decide) (by decide)
 
 /-- `plusEscapes` が偽になるのは、`p + n` のアドレスを数で求めた値が、64ビットに収まるときだけである -/
 theorem plusEscapes_iff (size : Nat) (p : BitVec 64) (s : Bool) (n : BitVec w) (hw : w ≤ 64) (hs : size ≤ 64) :
@@ -391,6 +428,8 @@ theorem plusEscapes_iff (size : Nat) (p : BitVec 64) (s : Bool) (n : BitVec w) (
   rw [plusEscapes, e]
   exact upper_zero _ (by omega) (by omega)
 
+witness plusEscapes_iff 4 0#64 true 2#32 (by decide) (by decide)
+
 /-- `minusEscapes` が偽になるのは、`p - n` のアドレスを数で求めた値が、64ビットに収まるときだけである -/
 theorem minusEscapes_iff (size : Nat) (p : BitVec 64) (s : Bool) (n : BitVec w) (hw : w ≤ 64) (hs : size ≤ 64) :
     minusEscapes size p s n = false ↔
@@ -404,6 +443,8 @@ theorem minusEscapes_iff (size : Nat) (p : BitVec 64) (s : Bool) (n : BitVec w) 
   rw [minusEscapes, e]
   exact upper_zero _ (by omega) (by omega)
 
+witness minusEscapes_iff 4 8#64 true 2#32 (by decide) (by decide)
+
 /-- 64バイトまでの要素の大きさは、符号付き64ビットの値にしても変わらない -/
 theorem size_toInt (size : Nat) (hs : size ≤ 64) : (BitVec.ofNat 64 size).toInt = (size : Int) := by
   have h : (BitVec.ofNat 64 size).toNat = size := by
@@ -411,11 +452,15 @@ theorem size_toInt (size : Nat) (hs : size ≤ 64) : (BitVec.ofNat 64 size).toIn
     omega
   rw [BitVec.toInt_eq_toNat_of_lt (by omega), h]
 
+witness size_toInt 4 (by decide)
+
 /-- `gapEscapes` が偽になるのは、差のバイト数が、符号付き64ビットに収まるときだけである -/
 theorem gapEscapes_iff (size : Nat) (k : BitVec 64) (hs : size ≤ 64) :
     gapEscapes size k = false ↔ -(2 ^ 63 : Int) ≤ k.toInt * size ∧ k.toInt * size < 2 ^ 63 := by
   simp only [gapEscapes, BitVec.smulOverflow, size_toInt size hs, Bool.or_eq_false_iff, decide_eq_false_iff_not]
   omega
+
+witness gapEscapes_iff 4 2#64 (by decide)
 
 /-- 差のバイト数が収まるときは、2つのアドレスの差を要素の大きさで割ると、要素の数になる -/
 theorem gap_address (size : Nat) (p k : BitVec 64) (h0 : 0 < size) (hs : size ≤ 64) (h : gapEscapes size k = false) :
@@ -433,5 +478,7 @@ theorem gap_address (size : Nat) (p k : BitVec 64) (h0 : 0 < size) (hs : size �
   have : (k.toInt * (size : Int)).tdiv size = k.toInt := Int.mul_tdiv_cancel _ (by omega)
   rw [this]
   exact BitVec.toInt_bmod_cancel k
+
+witness gap_address 4 0#64 2#64 (by decide) (by decide) rfl
 
 end CmVerify.Spec.Index.Test

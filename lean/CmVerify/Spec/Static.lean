@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # 関数の中の `static` 変数の意味論
@@ -100,6 +101,8 @@ theorem call_ignores_init (use : σ → α → σ × β) (s i j : σ) (a : α) :
 /-- 宣言を通らない呼び出しは、置き場所を変えない（規則1） -/
 theorem call_skip (f : Fn σ α β) (cell : Cell σ) (a : α) (out : β) (h : f a = .skip out) : call f cell a = (cell, out) := by
   simp [call, h]
+
+witness call_skip (σ := Nat) (α := Nat) (β := Nat) (fun _ => .skip 1) none 0 1 rfl
 
 /-- 呼び出しの間に、別の関数の呼び出しを幾つ挟んでも、番号 `i` の関数の結果の並びは、その関数だけを同じ順に呼んだときと同じである（規則4） -/
 theorem runAllFrom_independent (fs : Nat → Fn σ α β) (i : Nat) (calls : List (Nat × α)) (cells : Cells σ) :

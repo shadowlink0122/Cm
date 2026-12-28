@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 値の複製
 
@@ -174,6 +176,8 @@ theorem get_set_same {α : Type} (xs : List α) (i : Nat) (x d : α) (h : i < xs
     | zero => simp [set]
     | succ n => simpa [set] using ih n (by simpa using h)
 
+witness get_set_same [1, 2] 0 5 0 (by decide)
+
 /-- 別の番号は、書き換える前の値のままである -/
 theorem get_set_other {α : Type} (xs : List α) (i j : Nat) (x d : α) (h : i ≠ j) : (set xs i x).getD j d = xs.getD j d := by
   induction xs generalizing i j with
@@ -189,11 +193,15 @@ theorem get_set_other {α : Type} (xs : List α) (i j : Nat) (x d : α) (h : i �
       | zero => simp [set]
       | succ m => simpa [set] using ih n m (by omega)
 
+witness get_set_other [1, 2] 0 1 5 0 (by decide)
+
 /-- 変数の全体へ書いても、他の変数の値（スライスの記憶域の番号を含む）は変わらない -/
 theorem write_other (s : State) (to other : Nat) (path : List Nat) (v : Value) (h : to ≠ other) :
     (step s (.write to path v)).vars.getD other default = s.vars.getD other default := by
   simp only [step]
   exact get_set_other _ _ _ _ _ h
+
+witness write_other {} 0 1 [] (.leaf "a") (by decide)
 
 mutual
 
@@ -218,11 +226,16 @@ termination_by sizeOf vs
 
 end
 
+witness resolve_plain 0 [] (.leaf "a") rfl
+witness resolveAll_plain 0 [] [.leaf "a"] rfl
+
 /-- スライスへ要素を足しても、他の変数の値（スライスの記憶域の番号を含む）は変わらない -/
 theorem push_other (s : State) (to other : Nat) (path : List Nat) (v : Value) (h : to ≠ other) :
     (step s (.push to path v)).vars.getD other default = s.vars.getD other default := by
   simp only [step]
   exact get_set_other _ _ _ _ _ h
+
+witness push_other {} 0 1 [] (.leaf "a") (by decide)
 
 /-- 複製した直後は、複製と元が、同じ値で読まれる -/
 theorem copy_same (s : State) (src : Nat) : read (step s (.copy src)) s.vars.length = read s src := by
@@ -233,5 +246,7 @@ theorem write_independent (s : State) (to other : Nat) (path : List Nat) (v : Va
     read (step s (.write to path v)) other = read s other := by
   unfold read
   rw [write_other s to other path v h, resolve_plain _ _ _ p, resolve_plain _ _ _ p]
+
+witness write_independent {} 0 1 [] (.leaf "a") (by decide) rfl
 
 end CmVerify.Spec.Copy

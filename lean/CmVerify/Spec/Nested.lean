@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # 入れ子の並びの意味論
@@ -184,6 +185,8 @@ theorem get_modify_same (f : Tree α → Option (Tree α)) (p : List Nat) :
       obtain ⟨hi, he⟩ := List.getElem?_eq_some_iff.mp hx
       simp [get, hi, he, ih x y hy]
 
+witness get_modify_same (fun t => some t) [] (.leaf (1 : Nat)) _ rfl
+
 /-- 変えた場所と別の要素へ分かれる場所は、前と同じ値のままである（他の行も、同じ行の他の位置も変わらない） -/
 theorem get_modify_apart (f : Tree α → Option (Tree α)) (p : List Nat) :
     ∀ (q : List Nat) (t u : Tree α), apart p q = true → modify f t p = some u → get u q = get t q := by
@@ -206,6 +209,8 @@ theorem get_modify_apart (f : Tree α → Option (Tree α)) (p : List Nat) :
           simp [get, hi, he, ih q x y ha' hy]
         · simp [get, List.getElem?_set_ne hij]
 
+witness get_modify_apart (fun t => some t) [0] [1] (.node [.leaf (1 : Nat), .leaf 2]) _ rfl rfl
+
 /-- 1つの変数の中身を変えても、他の変数は変わらない（格納した要素は、元の変数から独立した複製である） -/
 theorem look_update_other (e e' : Env α) (p q : Place) (f : Tree α → Option (Tree α)) (hv : p.var ≠ q.var)
     (h : update e p f = some e') : look e' q = look e q := by
@@ -215,5 +220,7 @@ theorem look_update_other (e e' : Env α) (p q : Place) (f : Tree α → Option 
   · cases ht
     simp [look, List.getElem?_set_ne hv]
   · simp at ht
+
+witness look_update_other [⟨[], .leaf (1 : Nat)⟩, ⟨[], .leaf 2⟩] _ ⟨0, []⟩ ⟨1, []⟩ (fun t => some t) (by decide) rfl
 
 end CmVerify.Spec.Nested

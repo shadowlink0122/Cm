@@ -100,6 +100,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 | `CmVerify/Proof/` | 定理の生成と確認、仕様書の例の証明 | AIが書いてよい |
 | `CmVerify/Backend/` | コマンドの実行、nativeの実行と照合 | AIが書いてよい |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み、結果の集計と報告 | AIが書いてよい |
+| `CmVerify/Witness.lean`、`CmVerify/Theorems.lean` | 前提の付いた定理の具体例を書く命令と、その検査 | AIが書いてよい |
 | `Challenge/` | 定理の命題（証明は書かない） | 定理と同じ命題を書く。既にある命題の変更は、人が確かめる |
 | `Solution.lean`、`Solution/` | 命題の照合のために、証明した定理を宣言し直す仕組み | AIが書いてよい |
 | `known-failures/` | 既知の失敗 | issueと対応づける |
@@ -144,7 +145,13 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
   - 後者は、SATソルバの出したLRATの証明を、Leanで証明済みの検査器をコンパイルして動かして確かめた結果であり、Leanのコンパイラを信頼することにあたる
   - 報告の根拠の欄に、その公理の数を出す
 
-定理の命題は、`Challenge/` にも書く（[証明の外部の検査](../docs/design/v0.18.0/lean-native/gates.md)）。
+前提の付いた定理には、前提を満たす具体例を付ける（[証明の外部の検査](../docs/design/v0.18.0/lean-native/gates.md)）。
+
+- 定理の直後に、`witness 定理 値… 前提の証明…` を書く（定理を、具体的な値に当てはめる）
+- `make verify-proofs` が、前提の付いた全ての定理に具体例があることを確かめる
+- 定理は、名前空間 `CmVerify` の中に、`private` を付けずに、`theorem` で書く（そうでない定理は検査の対象から外れるので、`make verify-proofs` が失敗にする）
+
+定理の命題は、`Challenge/` にも書く。
 
 - `CmVerify/<パス>.lean` に定理 `foo` を足したら、`Challenge/<パス>.lean` に、同じ命題を `theorem foo.stmt … := sorry` の形で書く
 - `make verify-proofs` が、定理と命題を突き合わせ、Linuxでは `lake comparator`（命題の照合）と `lake check`（別に動くカーネルでの確認と、公理の検査）も動かす

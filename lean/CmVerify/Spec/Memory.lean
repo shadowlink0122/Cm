@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 文字列とスライスの領域の解放の意味論
 
@@ -135,6 +137,8 @@ theorem verdict_ok (start fixed small large : Nat) (h : small < large) :
     omega
   exact ite_eq_left hg
 
+witness verdict_ok 0 0 1 2 (by decide)
+
 /-- 反復ごとに、大きさの下限以上の領域が残れば、増え続けると判定する -/
 theorem verdict_grow (start fixed per small large : Nat) (h : small < large) (hp : minRegion ≤ per) :
     verdictOf start fixed per small large = "grow" := by
@@ -147,5 +151,7 @@ theorem verdict_grow (start fixed per small large : Nat) (h : small < large) (hp
     unfold growth
     omega
   exact ite_eq_right hg
+
+witness verdict_grow 0 0 minRegion 1 2 (by decide) (Nat.le_refl _)
 
 end CmVerify.Spec.Memory

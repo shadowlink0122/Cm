@@ -1,4 +1,5 @@
 import CmVerify.Attr
+import CmVerify.Witness
 
 /-!
 # 具象の型からインターフェースへの変換の意味論
@@ -222,15 +223,21 @@ theorem getElem?_update_other (cells : List α) (cell other : Nat) (f : α → �
   · simp [h]
   · rfl
 
+witness getElem?_update_other [1, 2] 0 1 (· + 1) (by decide)
+
 /-- 値からの変換でできたインターフェース値を通して、変換元と同じ値が読める -/
 theorem view_upcastValue (s : State α) (cell : Nat) (t : Table) (v : α) (h : s.cells[cell]? = some v) :
     view (upcastValue s cell t) s.values.length = some v := by
   simp [view, upcastValue, h]
 
+witness view_upcastValue ⟨[5], []⟩ 0 ⟨"T", "I"⟩ 5 rfl
+
 /-- 値からの変換は、新しいセルを1つ作る -/
 theorem length_upcastValue (s : State α) (cell : Nat) (t : Table) (v : α) (h : s.cells[cell]? = some v) :
     (upcastValue s cell t).cells.length = s.cells.length + 1 := by
   simp [upcastValue, h]
+
+witness length_upcastValue ⟨[5], []⟩ 0 ⟨"T", "I"⟩ 5 rfl
 
 /-- 値からの変換でできたインターフェース値を通した変更は、変換元のセルに届かない（規則1） -/
 theorem call_upcastValue_keeps_source (s : State α) (cell : Nat) (t : Table) (f : α → α) (v : α)
@@ -240,11 +247,15 @@ theorem call_upcastValue_keeps_source (s : State α) (cell : Nat) (t : Table) (f
   have hne : s.cells.length ≠ cell := Nat.ne_of_gt hlt
   simp [call, upcastValue, h, getElem?_update_other _ _ _ _ hne, List.getElem?_append_left hlt]
 
+witness call_upcastValue_keeps_source ⟨[5], []⟩ 0 ⟨"T", "I"⟩ (· + 1) 5 rfl
+
 /-- 値からの変換でできたインターフェース値を通した変更は、そのインターフェース値から読める -/
 theorem view_call_upcastValue (s : State α) (cell : Nat) (t : Table) (f : α → α) (v : α)
     (h : s.cells[cell]? = some v) :
     view (call (upcastValue s cell t) s.values.length f) s.values.length = some (f v) := by
   simp [view, call, upcastValue, h, getElem?_update_same]
+
+witness view_call_upcastValue ⟨[5], []⟩ 0 ⟨"T", "I"⟩ (· + 1) 5 rfl
 
 /-- 値からの変換の後で変換元を書き換えても、インターフェース値を通して読める値は変わらない（規則1） -/
 theorem view_write_upcastValue (s : State α) (cell : Nat) (t : Table) (f : α → α) (v : α)
@@ -253,6 +264,8 @@ theorem view_write_upcastValue (s : State α) (cell : Nat) (t : Table) (f : α �
   have hlt : cell < s.cells.length := (List.getElem?_eq_some_iff.mp h).1
   have hne : cell ≠ s.cells.length := Nat.ne_of_lt hlt
   simp [view, write, upcastValue, h, getElem?_update_other _ _ _ _ hne]
+
+witness view_write_upcastValue ⟨[5], []⟩ 0 ⟨"T", "I"⟩ (· + 1) 5 rfl
 
 /-- ポインタからの変換は、セルを増やさない（規則2） -/
 theorem cells_upcastPointer (s : State α) (cell : Nat) (t : Table) : (upcastPointer s cell t).cells = s.cells := rfl
@@ -277,11 +290,15 @@ theorem getElem?_copy (s : State α) (value : Nat) (v : Value) (h : s.values[val
     (copy s value).values[s.values.length]? = some v := by
   simp [copy, h]
 
+witness getElem?_copy (α := Nat) ⟨[5], [⟨0, ⟨"T", "I"⟩⟩]⟩ 0 ⟨0, ⟨"T", "I"⟩⟩ rfl
+
 /-- コピーしたインターフェース値を通した変更は、コピー元を通した変更と同じ結果になる（規則3） -/
 theorem call_copy (s : State α) (value : Nat) (f : α → α) (v : Value) (h : s.values[value]? = some v) :
     call (copy s value) s.values.length f = call (copy s value) value f := by
   have hlt : value < s.values.length := (List.getElem?_eq_some_iff.mp h).1
   simp [call, copy, h, List.getElem?_append_left hlt]
+
+witness call_copy ⟨[5], [⟨0, ⟨"T", "I"⟩⟩]⟩ 0 (· + 1) ⟨0, ⟨"T", "I"⟩⟩ rfl
 
 /-- コピーは、セルを増やさない（規則3） -/
 theorem cells_copy (s : State α) (value : Nat) : (copy s value).cells = s.cells := by
@@ -292,6 +309,8 @@ theorem cells_copy (s : State α) (value : Nat) : (copy s value).cells = s.cells
 theorem tableOf_upcastValue (s : State α) (cell : Nat) (t : Table) (v : α) (h : s.cells[cell]? = some v) :
     tableOf (upcastValue s cell t) s.values.length = some t := by
   simp [tableOf, upcastValue, h]
+
+witness tableOf_upcastValue ⟨[5], []⟩ 0 ⟨"T", "I"⟩ 5 rfl
 
 /-- メソッドの表は、ポインタからの変換で決まる（規則5） -/
 theorem tableOf_upcastPointer (s : State α) (cell : Nat) (t : Table) :

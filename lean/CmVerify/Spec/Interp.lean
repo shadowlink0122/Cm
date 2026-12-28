@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # 文字列リテラルの補間の意味論
 
@@ -124,5 +126,7 @@ theorem split_doubled (s : List Char) (h : ∀ c ∈ s, c ≠ '\\' ∧ c ≠ '$'
         rw [hd]
         unfold splitWith
         split <;> simp_all
+
+witness split_doubled ['a'] (by decide) 1 (by decide)
 
 end CmVerify.Spec.Interp

@@ -1,3 +1,5 @@
+import CmVerify.Witness
+
 /-!
 # スライスと配列の範囲の検査
 
@@ -155,9 +157,13 @@ def trapCode : Nat := 1
 theorem update_out (xs : List α) (i : Int) (f : α → α) (h : inRange xs i = false) : update xs i f = xs := by
   simp [update, h]
 
+witness update_out [1, 2] 5 (· + 1) (by decide)
+
 /-- 範囲の外の削除は、スライスを変えない -/
 theorem remove_out (xs : List α) (i : Int) (h : inRange xs i = false) : remove xs i = xs := by
   simp [remove, h]
+
+witness remove_out [1, 2] 5 (by decide)
 
 /-- 要素の書き換えは、長さを変えない -/
 theorem length_update (xs : List α) (i : Int) (f : α → α) : (update xs i f).length = xs.length := by
