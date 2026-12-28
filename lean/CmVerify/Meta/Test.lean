@@ -58,6 +58,16 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "macro \"x\" : term => `(1)" == 1
 #guard count other "run_cmd pure ()" == 1
 #guard count other "initialize pure ()" == 1
+-- 取り込んだときに処理を動かす属性は、`initialize` と同じ働きをする
+#guard violations other "@[init] def setup : IO Unit := pure ()" == [s!"{other}: `@[init]` を書いてはいけない"]
+#guard count other "@[inline, init setup] opaque x : Nat" == 1
+#guard count other "attribute [init] setup" == 1
+#guard count other "@[builtin_command_elab kind] def f : Nat := 0" == 1
+#guard count "CmVerify/Witness.lean" "@[init] def setup : IO Unit := pure ()" == 1
+-- `init` という名前の変数と、名前付きの引数は、属性にしない
+#guard count other "def f (init : Nat) : List Nat := [init]" == 0
+#guard count other "def f (xs : List Nat) : Nat := xs.foldl (init := 0) (· + ·)" == 0
+#guard count other "attribute [simp] f" == 0
 -- 項や作戦の中で処理を動かす書き方も同じ
 #guard count other "def t : Nat := by_elab pure (Lean.mkNatLit 1)" == 1
 #guard count other "theorem t : True := by run_tac pure ()" == 1

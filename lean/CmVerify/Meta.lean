@@ -6,7 +6,7 @@ import CmVerify.Str
 `lean/` のLeanのソースに、証明を素通りさせる書き方が無いことを確かめる。
 注釈と文字列の中身は除いてから調べる。
 
-- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`、カーネルの検査を止める設定（`debug.skipKernelTC`）
+- どこにも書いてはいけないもの: `sorry`、`admit`、`axiom`、`native_decide`、`unsafe`、`implemented_by`、`extern` の属性、`decide +native`、カーネルの検査を止める設定（`debug.skipKernelTC`）、取り込んだときに処理を動かす属性（`@[init]`、`@[builtin_…]`）
 - `Spec/` と `Target/` に書いてはいけないもの: `partial`（停止しない定義は意味論にしない）
 - 検査の命令を定義するファイルの外に書いてはいけないもの: 命令や項の処理を足す書き方（`elab`、`macro` など。検査の命令を差し替えられるため）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）
 - `Challenge/`（人が確かめる命題）には、取り込み、名前空間、変数の宣言と、`theorem 名前.stmt … := sorry` の形の命題だけを書く（命題を文面に書かずに作る書き方と、ほかの宣言を書けないようにする）
@@ -89,6 +89,25 @@ def challengeHeads : List String := ["import", "namespace", "end", "open", "sect
 
 /-- 命題の中に書いてはいけない単語（作戦は、命題を文面に書かずに作れる） -/
 def forbiddenInChallenge : List String := ["by"]
+
+/-- 属性の並び（`@[…]` と `attribute […]`）の中身 -/
+def attrLists (code : String) : List String :=
+  let direct := (code.splitOn "@[").drop 1
+  let later := ((code.splitOn "attribute").drop 1).filterMap fun rest =>
+    match rest.splitOn "[" with
+    | gap :: body :: _ => if gap.toList.all Char.isWhitespace then some body else none
+    | _ => none
+  (direct ++ later).map fun body => (body.splitOn "]").headD ""
+
+/--
+書いてはいけない属性があれば、違反に出す名前を返す。
+`init` は、モジュールを取り込んだときに処理を動かす（`initialize` と同じ働きをする）。
+`builtin_` で始まる属性は、Leanの本体の表に、命令や項の処理を足す。
+-/
+def forbiddenAttrs (code : String) : List String :=
+  let lists := attrLists code
+  (if lists.any (hasWord · "init") then ["@[init]"] else [])
+    ++ (if lists.any (Str.hasSub · "builtin_") then ["@[builtin_…]"] else [])
 
 /--
 名前の直後に `%` を付けた書き方（`type_of%`、`value_of%` など）があるかどうか。
@@ -174,7 +193,7 @@ def violations (path : String) (text : String) : List String :=
       [s!"{path}: 名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"] else []
   let imported := if !challenge && importsChallenge code then [s!"{path}: `Challenge` を取り込んではいけない"] else []
   let shape := if challenge then (challengeShape code).map (s!"{path}: " ++ ·) else []
-  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ marks ++ imported ++ shape
+  (found ++ parts ++ forbiddenAttrs code).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ marks ++ imported ++ shape
 
 /-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
 partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do

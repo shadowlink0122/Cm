@@ -140,7 +140,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 
 `make verify-proofs` が `cmverify meta` で確かめる。
 
-- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`
+- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`、属性の `init` と `builtin_…`
   - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理と、実装の差し替えも、ビルドした結果から調べる（問題があれば、`make verify-proofs` が失敗にする）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
 - 命令や項の処理を足す書き方（`elab`、`macro`、`initialize`、`run_cmd` など）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
