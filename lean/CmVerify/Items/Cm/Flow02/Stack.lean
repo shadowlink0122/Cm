@@ -4,7 +4,8 @@ import CmVerify.Item
 # CM-FLOW-02 のうち、反復の回数でスタックの使用量が増えないことの検査
 
 本体で一時的な値を作るループを300万回まわしても、最後まで動くことを確かめる。
-反復ごとに一時的な領域が解放されずに残ると、8バイトずつでも24MBになり、スタックの既定の大きさ（8MB）を越えて、異常終了する。
+反復ごとに一時的な領域が解放されずに残ると、8バイトずつでも24MBになり、スタックの上限（`boundedStack` が決める8MB）を越えて、異常終了する。
+どのループも、実行するまで結果の決まらない関数（`rand`）を呼ぶので、最適化が、CPUの種類によって、反復をまとめたり消したりすることは無い。
 
 `docs/tutorials/ja/basics/control-flow.md` のループの説明に、反復の回数の上限は無い。
 -/
@@ -14,10 +15,11 @@ namespace CmVerify.Items.Cm.Flow02
 /-- 反復の回数 -/
 def stackRounds : Nat := 3000000
 
-/-- `for (int i = 0; i < 3000000; i++)` の本体だけを変えるループ -/
+/-- `for (int i = 0; i < 3000000; i++)` の本体だけを変えるループ（`rand` は負の値を返さないので、途中では終わらない） -/
 def stackLoop (name : String) (decls before body : List String) (shown : String) (value : Nat) : ExecCase :=
-  { name := s!"stack_{name}", decls
-    body := before ++ [s!"for (int i = 0; i < {stackRounds}; i++) \{"] ++ body.map ("    " ++ ·) ++ ["}", s!"println(\"\{{shown}}\");"]
+  { name := s!"stack_{name}", decls := "use libc { int rand(); }" :: decls
+    body := before ++ [s!"for (int i = 0; i < {stackRounds}; i++) \{"] ++ (body ++ ["if (rand() < 0) { break; }"]).map ("    " ++ ·) ++
+      ["}", s!"println(\"\{{shown}}\");"]
     expect := [.exact (toString value)] }
 
 /-- 0から `stackRounds - 1` までの奇数の個数 -/

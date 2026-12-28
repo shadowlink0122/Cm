@@ -45,10 +45,15 @@ def mathConstCases : List ExecCase :=
   (realNames.map fun n => entryCase { name := n, kind := .math, sig := .real } s!"const_{n}" [[2]] []) ++
   (realsNames.map fun n => entryCase { name := n, kind := .math, sig := .reals } s!"const_{n}" [[8, 16]] [])
 
-/-- 数学の関数と同じシグネチャの関数を、実行時に決まる実引数で呼ぶ検査（`0.5` と `0.25`、`2.0` と `4.0` の組と `4.0` と `2.0` の組） -/
+/--
+数学の関数と同じシグネチャの関数を、実行時に決まる実引数で呼ぶ検査（`0.5`、`0.25`、整数の `3` から変換した値と、`2.0` と `4.0` の組、`4.0` と `2.0` の組）。
+
+`floor` などの丸めの関数の、`0.5` と `0.25` の呼び出しは、丸めの命令が無いCPU（x86-64の `generic`）では、呼び出しのまま残る。
+整数から変換した値を丸める呼び出しは、Cライブラリの関数とみなすと、どのCPUでも最適化が消すので、取り違えると必ず値が変わる。
+-/
 def mathRuntimeCases : List ExecCase :=
   ((realNames ++ ["trunc", "log10"]).map fun n =>
-    entryCase { name := n, kind := .math, sig := .real } s!"runtime_{n}" [] [[2], [1]]) ++
+    entryCase { name := n, kind := .math, sig := .real } s!"runtime_{n}" [] [[2], [1]] [3]) ++
   ((realsNames ++ ["fmin", "fmax", "atan2"]).map fun n =>
     entryCase { name := n, kind := .math, sig := .reals } s!"runtime_{n}" [] [[8, 16], [16, 8]])
 
@@ -116,18 +121,25 @@ def sameCases : List ExecCase :=
 /-- 引数2つの整数の関数の定義（1回も呼ばれない関数は出力されないので、検査の本体で1回呼ぶ） -/
 def plainInts (name : String) : String := s!"int {name}(int a, int b) \{ return a * 7 + b * 3 + 1000; }"
 
-/-- 構造体の代入の検査（`memcpy` を定義しても、4000バイトの構造体が複製される） -/
+/--
+構造体の代入の検査（`memcpy` を定義しても、4000バイトの構造体が複製される）。
+
+読む位置が前もって決まると、`-O3` では、OSとCPUの種類によって、複製が消えて正しい値になる（配列を埋めるループの変換のしかたが違うため）。
+どの機械でも複製が残るように、実行するまで決まらない位置（`rand` は負の値を返さないので、`k` は `0` のままになる）を使う。
+-/
 def compilerCopy : ExecCase :=
-  featured "compiler_memcpy" "" [plainInts "memcpy", "struct Block { int[1000] v; }", r#"int copy_block(int n) {
+  featured "compiler_memcpy" "" ["use libc { int rand(); }", plainInts "memcpy", "struct Block { int[1000] v; }", r#"int copy_block(int n) {
     Block a;
     Block b;
+    int k = 0;
     for (int i = 0; i < 1000; i++) {
+        if (rand() < 0) { k = i; }
         a.v[i] = n;
         b.v[i] = 1;
     }
     b = a;
-    a.v[0] = 9;
-    return b.v[0] * 10 + b.v[999];
+    a.v[k] = 9;
+    return b.v[k] * 10 + b.v[999 - k];
 }"#]
     ["int own = memcpy(2, 5);", "int r = copy_block(3);", "println(\"{own} {r}\");"] ["1029 33"]
 

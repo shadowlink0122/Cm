@@ -6,8 +6,8 @@ import CmVerify.Items.Cm.Mem05.Script
 検査ごとに別のプログラムにして、他の検査を巻き込まないようにする。
 
 - 関数ポインタと `cstring` のスライス（要素の値を使うと異常終了する）
-  - 取り出した値の上位の32ビットは、`-O0` では、取り出す関数のスタックに前から残っていた値になる
-  - 残っていた値で結果が変わらないように、取り出す直前に、スタックを決まった値（`0x1111111111111111`）で埋める関数（`scrub`）を呼ぶ
+  - 取り出した値の上位の32ビットは、取り出す関数のスタック（`-O0`）かレジスタ（`-O3`）に、前から残っていた値になる
+  - 残っていた値で結果が変わらないように、取り出す直前に、スタックとレジスタを決まった値（`filler`）で埋める
 - 構造体、インターフェース値、ペイロード付きenum、ユニオン、整数のリテラル型のスライスの `first()` と `last()`（コンパイルできない）
 - 別名の要素の `first()` と `last()`（`long` の別名は誤った値になり、ポインタの別名は異常終了する）
 - インターフェース値の固定長配列と配列リテラルから、スライスへの変換（先頭の要素だけが写される）
@@ -23,11 +23,29 @@ def scrub : String :=
   "long scrub(long v) {\n" ++ String.join ((List.range 40).map fun i => s!"    long a{i} = v;\n") ++
     "    return " ++ " | ".intercalate ((List.range 40).map fun i => s!"a{i}") ++ ";\n}"
 
+/-- スタックとレジスタを埋める値（アドレスの上位の32ビットに入ると、指す先が必ず無くなる値にする） -/
+def filler : Nat := 0x1111111111111111
+
 /-- スタックを埋める文 -/
-def scrubCall : String := "long z = scrub(1229782938247303441);"
+def scrubCall : String := s!"long z = scrub({filler});"
+
+/-- 呼び出しをまたいで使う変数の数（呼び出し先が元に戻す約束のレジスタは、arm64で10個、x86-64で6個なので、それより多くする） -/
+def heldCount : Nat := 16
+
+/-- レジスタを埋める文（`rand` は負の値を返さないので値は変わらないが、最適化はそれを知らないので、変数を定数に置き換えない） -/
+def hold : List String :=
+  (List.range heldCount).flatMap fun i => [s!"long h{i} = {filler};", s!"if (rand() < 0) \{ h{i} = {i}; }"]
+
+/-- レジスタを埋めた変数を、呼び出しの後で使う文（同じ値が偶数個なので、`^` の結果は0になる） -/
+def heldUse : List String :=
+  [s!"long h = {" ^ ".intercalate ((List.range heldCount).map fun i => s!"h{i}")};", "if (h != 0) { println(\"held\"); }"]
 
 /-- 取り出した値を使う前後の文（`use` は、取り出して文字列にする関数の呼び出し） -/
-def careful (use : String) : List String := [scrubCall, s!"string r = {use};", "println(r);", "if (z == 0) { println(\"zero\"); }"]
+def careful (use : String) : List String :=
+  hold ++ [scrubCall, s!"string r = {use};"] ++ heldUse ++ ["println(r);", "if (z == 0) { println(\"zero\"); }"]
+
+/-- `careful` の文が使う宣言 -/
+def carefulDecls : List String := ["use libc { int rand(); }", scrub]
 
 /-- 番号 `k` の関数の、引数 `5` での値 -/
 def applied (k : Nat) : Int := match k % 3 with
@@ -51,7 +69,7 @@ def cstr : Kind :=
     lit := fun k => ["ca", "cb", "cc"].getD (k % 3) "", shown := fun k => ["alpha", "beta", "gamma"].getD (k % 3) "" }
 
 /-- 要素を取り出して使う関数 -/
-def pointerDecls (k : Kind) : List String := k.uses ++ [scrub,
+def pointerDecls (k : Kind) : List String := k.uses ++ carefulDecls ++ [
   s!"string at_{k.tag}({k.ty}[] xs, int i) \{ {k.ty} e = xs[i]; return use_{k.tag}(e); }",
   s!"string take_{k.tag}({k.ty}[] xs) \{ {k.ty} e = xs.pop(); return use_{k.tag}(e); }",
   s!"string each_{k.tag}({k.ty}[] xs) \{ string s = \"\"; for ({k.globalTy} e in xs) \{ s = s + use_{k.tag}(e) + \";\"; } return s; }",
@@ -81,10 +99,10 @@ where
 def endCase (k : Kind) (act : Act) (name : String) (vs : List Nat := [0, 1, 2]) : ExecCase :=
   { localCase name k vs [act] with name := s!"{name}_{k.tag}" }
 
-/-- ポインタの別名の `first()` と `last()`（取り出す直前にスタックを埋めて、取り出す関数の中で、指す先の値を読む） -/
+/-- ポインタの別名の `first()` と `last()`（取り出す直前にスタックとレジスタを埋めて、取り出す関数の中で、指す先の値を読む） -/
 def pointerEnd (k : Kind) (act : Act) (name : String) : ExecCase :=
   { name := s!"{name}_{k.tag}"
-    decls := k.base ++ [scrub, s!"string end_{k.tag}({k.ty}[] xs) \{ {k.ty} e = xs.{name}(); return show_{k.tag}(e); }"]
+    decls := k.base ++ carefulDecls ++ [s!"string end_{k.tag}({k.ty}[] xs) \{ {k.ty} e = xs.{name}(); return show_{k.tag}(e); }"]
     body := [s!"{k.ty}[] xs = {k.arr [0, 1, 2]};", "println(\"{xs.len()}\");"] ++ careful s!"end_{k.tag}(xs)"
     expect := exacts (linesOf k [0, 1, 2] [.len, act]) }
 
