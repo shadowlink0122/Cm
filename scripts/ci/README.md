@@ -12,7 +12,7 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | install_clang_format.sh [ver] | clang-formatインストール（既にあれば何もしない） | ci (lint) |
 | check_cpp_format.sh [ver] | C++フォーマット検査（make format-checkと同一対象） | ci (lint) |
 | build_compiler.sh <type> <arch> [--testing] | CMake configure+ビルド | platform / release |
-| verify_build.sh | 成果物検証（`cm` が動き、実行時ライブラリがあること） | platform / release |
+| verify_build.sh | 成果物検証（`cm` が動き、実行時ライブラリがあり、HTTPSが有効なこと） | platform / release |
 | check_cm_format.sh | Cmのソースのフォーマット検査（make format-checkと同一対象） | platform (test) |
 | install_wasmtime.sh | 固定したバージョンのwasmtimeのインストール+検証（macOSで取得に失敗したときはbrew。どちらも失敗したときは、警告を出してnodeで代わりをする） | platform (test) |
 | install_sv_tools.sh | iverilogインストール（入れられなければ失敗） | platform (test) |

@@ -318,7 +318,9 @@ try:
         except subprocess.TimeoutExpired:
             proc.kill()
         sys.exit(124)
-    sys.exit(proc.returncode if proc.returncode is not None else 1)
+    code = proc.returncode if proc.returncode is not None else 1
+    # シグナルで終わったときは、timeoutやシェルと同じ値（128にシグナルの番号を足した値）を返す
+    sys.exit(128 - code if code < 0 else code)
 except FileNotFoundError:
     sys.exit(127)
 PY
@@ -561,7 +563,11 @@ PY
         fi
     # エラーファイルに期待される出力がある場合（コンパイルエラーテスト等）
     elif grep -q "error\|Error\|エラー" "$expect_file" 2>/dev/null; then
-        if [ $exit_code -ne 0 ]; then
+        # 期待した出力の後で異常終了したものは、失敗にする
+        if crashed_by_signal "$exit_code" "$output_file"; then
+            echo "FAIL:Expected error but crashed (exit code: $exit_code)" > "$result_file"
+            cat "$output_file" > "${result_file}.error" 2>/dev/null || true
+        elif [ $exit_code -ne 0 ]; then
             if diff -q "$expect_file" "$output_file" > /dev/null 2>&1; then
                 echo "PASS" > "$result_file"
             else
