@@ -140,13 +140,11 @@ theorem armHits_eq (t : IntTy) (x : BitVec t.width) (ps : List Pat) (h : ps.all 
     rw [ih h.2]
     rfl
 
-/-- `result` は、`select` が選んだ `case` の値を返す -/
+/-- `result` は、`select` が選んだ `case` の値を返す（選ばれなければ `other`） -/
 theorem result_eq_select (t : IntTy) (x : BitVec t.width) (other : α) (cs : List (List Pat × α))
     (h : cs.all fun c => c.1.all (·.fits t)) :
     result t.signed x other (cs.map fun c => (c.1.map (·.arm t), c.2)) =
-      match select (Pat.hits (toInt t x)) (cs.map (·.1)) with
-      | some i => (cs[i]?.map (·.2)).getD other
-      | none => other := by
+      ((select (Pat.hits (toInt t x)) (cs.map (·.1))).bind fun i => cs[i]?.map (·.2)).getD other := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>

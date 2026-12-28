@@ -29,6 +29,7 @@ make verify-native
 ```
 
 - `make verify-proofs`: 検証項目の一覧（`CmVerify/Items/All.lean`）を作ってからLeanのソースをビルドし、Cmの意味論が仕様書の例を再現すること（`CmVerify/Proof/SpecExamples.lean`）と、検証の仕組みの規則を確かめる
+  - 定理の命題が `Challenge/` に書いた命題と同じことも確かめる（Linuxでは、`lake comparator` と `lake check` でも確かめる。下の「証明の規則」）
 - `make verify-native`: nativeバックエンドを検証する
 - `make verify-native-run`: ビルドをせずに、nativeバックエンドの検証だけを動かす（Leanのソースを変えた後は、`make verify-native` を使う）
 - `make verify`: 検証できる全てのバックエンドを検証する
@@ -99,6 +100,8 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 | `CmVerify/Proof/` | 定理の生成と確認、仕様書の例の証明 | AIが書いてよい |
 | `CmVerify/Backend/` | コマンドの実行、nativeの実行と照合 | AIが書いてよい |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み、結果の集計と報告 | AIが書いてよい |
+| `Challenge/` | 定理の命題（証明は書かない） | 定理と同じ命題を書く。既にある命題の変更は、人が確かめる |
+| `Solution.lean`、`Solution/` | 命題の照合のために、証明した定理を宣言し直す仕組み | AIが書いてよい |
 | `known-failures/` | 既知の失敗 | issueと対応づける |
 | `mutants/` | わざと壊した出力 | 全て検出できること |
 
@@ -140,6 +143,12 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 - 生成した定理が依存してよい公理は、`propext`、`Classical.choice`、`Quot.sound` と、`bv_decide` が定理ごとに足す公理（`<定理>._native.bv_decide.ax_<番号>`）だけである
   - 後者は、SATソルバの出したLRATの証明を、Leanで証明済みの検査器をコンパイルして動かして確かめた結果であり、Leanのコンパイラを信頼することにあたる
   - 報告の根拠の欄に、その公理の数を出す
+
+定理の命題は、`Challenge/` にも書く（[証明の外部の検査](../docs/design/v0.18.0/lean-native/gates.md)）。
+
+- `CmVerify/<パス>.lean` に定理 `foo` を足したら、`Challenge/<パス>.lean` に、同じ命題を `theorem foo.stmt … := sorry` の形で書く
+- `make verify-proofs` が、定理と命題を突き合わせ、Linuxでは `lake comparator`（命題の照合）と `lake check`（別に動くカーネルでの確認と、公理の検査）も動かす
+- 既にある命題を変えるときは、その変更だけのPRにする
 
 ## 既知の失敗の登録
 

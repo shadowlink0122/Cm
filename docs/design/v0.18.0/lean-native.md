@@ -10,6 +10,7 @@
 | [LLVM IRの扱いと証明](lean-native/proofs.html) | Cmの意味論、LLVM IRの変換、ポインタの値、全ての入力についての証明、公理 |
 | [実行の照合](lean-native/exec.html) | 検査の書き方、検査の終わり方、Cのソースとのリンク、生成するプログラムと値 |
 | [わざと壊した出力](lean-native/mutants.html) | 検証が誤りを見逃さないことの確認 |
+| [証明の外部の検査](lean-native/gates.html) | `lake check`、`lake comparator` による確認と、命題の変更の警告 |
 | [検証項目の一覧](lean-verification-items.html) | 検証項目の番号と内容 |
 
 ## 対象

@@ -131,7 +131,7 @@ help:
 	@echo "  make test-sv-o0/o1/o2/o3 - SystemVerilog最適化レベル別テスト"
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
-	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査"
+	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
 	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
 	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
 	@echo "  make verify           - 検証できる全てのバックエンド"
@@ -643,12 +643,15 @@ VERIFY_LIMIT ?=
 verify-require-lake:
 	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
 
-# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査
+# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査、証明の外部の検査
 # 検証項目のモジュールの一覧（lean/CmVerify/Items/All.lean）は、ビルドの前に毎回作る
+# 外部の検査（lake comparator と lake check）はLinuxでしか動かないので、他のOSでは、実行しなかったことを表示する（LEAN_GATE=require なら失敗にする）
 .PHONY: verify-proofs
 verify-proofs: verify-require-lake
 	@scripts/lean/registry.sh
 	@cd lean && lake build && ./.lake/build/bin/cmverify meta
+	@scripts/lean/gate/compare.sh
+	@scripts/lean/gate/check.sh
 
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
 .PHONY: verify-native

@@ -10,3 +10,11 @@ name = "CmVerify"
 [[lean_exe]]
 name = "cmverify"
 root = "Main"
+
+# 命題の照合（lake comparator）に使うライブラリ（既定のビルドには含めない）
+# Challenge は人が確かめる命題（証明は sorry）、Solution は証明した定理を同じ名前で宣言し直したもの
+[[lean_lib]]
+name = "Challenge"
+
+[[lean_lib]]
+name = "Solution"

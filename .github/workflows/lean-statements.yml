@@ -1,0 +1,34 @@
+name: Lean statements
+
+# Leanの定理の命題（lean/Challenge/）を書き換えたか消したPRに、人の確認を求める警告を出す
+# 命題を足すだけのPRには、警告を出さない（証明した定理と命題が合うことは、CIの「Leanの証明の外部の検査」が確かめる）
+
+on:
+  pull_request:
+    paths:
+      - "lean/Challenge/**"
+      - "scripts/lean/gate/changed.sh"
+      - ".github/workflows/lean-statements.yml"
+
+# GITHUB_TOKENは読み取り専用で十分（最小権限の原則）
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    name: Leanの命題の変更の確認
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      # PRのマージの結果のコミットは、1つ目の親がマージ先なので、親も取得する
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Warn about changed statements
+        run: scripts/lean/gate/changed.sh HEAD^1 HEAD

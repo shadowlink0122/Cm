@@ -36,5 +36,6 @@ import CmVerify.Report.Catalog.Test
 import CmVerify.Report.Markdown
 import CmVerify.Report.Markdown.Test
 import CmVerify.Meta
+import CmVerify.Meta.Test
 import CmVerify.Proof.SpecExamples
 import CmVerify.Items.All
