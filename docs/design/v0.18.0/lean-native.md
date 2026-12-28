@@ -164,7 +164,8 @@ def item : Item :=
 
 ## CI
 
-`ci.yml` の2種類のジョブが、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件で動く。
+`platform.yml` の2種類のジョブが、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件で動く。
+`platform.yml` は1つのOSのビルドとテストをまとめたもので、`ci.yml` がOSごとに1回ずつ呼ぶ（呼び出しどうしは待ち合わせない）。
 
 - `lean-build`（OSごとに1つ）: `make verify-proofs` でビルドし、実行に要るファイルだけをまとめる（`scripts/ci/lean/pack.sh`）
 - `lean-verify`（OSごとに4つ）: まとめたファイルを広げ（`scripts/ci/lean/unpack.sh`）、`make verify-native-run` で1つの組を検証する
@@ -173,7 +174,7 @@ def item : Item :=
 |---|---|
 | 起動 | `main` 向けのPR、`main` と `develop` へのpush、手動実行（`workflow_dispatch`） |
 | 変更の検出 | `changes` の `code` に、`lean/**` と検証項目の一覧の文書を含める |
-| 前のジョブ | `lean-build` は `changes` だけ（`lint` と `build` を待たない）、`lean-verify` は `build`（他のテストと同じ `cm` を使う）と `lean-build`（片方のOSのビルドが失敗しても、もう片方のOSの検証は動かす） |
+| 前のジョブ | `lean-build` は `changes` だけ（`lint` と `build` を待たない）、`lean-verify` は、同じOSの `build`（他のテストと同じ `cm` を使う）と `lean-build`（もう片方のOSは待たない） |
 | OS | `ubuntu-24.04`（x86_64）と `macos-15`（arm64） |
 | 最適化と量 | `-O0` と `-O3`（統合テストと同じ）、`LEVEL=quick` |
 | 同時に動かす数 | Linuxは4、macOSは3（証明は1件で1GB余りのメモリを使うので、ランナーのCPUの数に合わせた） |

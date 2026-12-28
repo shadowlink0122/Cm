@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# ci.yml の lean-verify の shard が、1 から組の数（shards）まで順にそろっていることを確かめる（CI/ローカル共用）
+# platform.yml の lean-verify の shard が、1 から組の数（shards）まで順にそろっていることを確かめる（CI/ローカル共用）
 #
 # 使い方: scripts/ci/lean/shards.sh [ワークフローのファイル]
 #
 # shard の並びが組の数に足りないと、残りの組の項目を検証するジョブが無いまま、CIの全てのジョブが成功してしまう。
 set -euo pipefail
 
-workflow="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/.github/workflows/ci.yml}"
+workflow="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/.github/workflows/platform.yml}"
 shard="$(sed -n 's/^ *shard: *\[\([^]]*\)\].*/\1/p' "$workflow" | tr -d ' ')"
 count="$(sed -n 's/^ *shards: *\[\([^]]*\)\].*/\1/p' "$workflow" | tr -d ' ')"
 

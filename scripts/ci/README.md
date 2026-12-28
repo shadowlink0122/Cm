@@ -2,24 +2,25 @@
 
 GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの実処理。
 ワークフローYAMLは手順の宣言に徹し、ロジックは全てここの実行可能シェルスクリプトに分割されている。
+ビルドとテストのジョブは `platform.yml` にあり、`ci.yml` がOSごとに1回ずつ呼ぶ。
 `GITHUB_PATH`/`GITHUB_ENV`/`GITHUB_OUTPUT` はローカル実行時は `/dev/null` にフォールバックするため、CIと同じ処理をローカルで再現できる。
 
 | スクリプト | 用途 | 使用ワークフロー |
 |---|---|---|
-| install_llvm.sh [ver] [--minimal] | LLVMインストール（Linux=apt / macOS=brew。--minimalはllvm-devのみ） | ci / release |
+| install_llvm.sh [ver] [--minimal] | LLVMインストール（Linux=apt / macOS=brew。--minimalはllvm-devのみ） | platform / release |
 | install_clang_format.sh [ver] | clang-formatインストール | ci (lint) |
 | check_cpp_format.sh [ver] | C++フォーマット検査（make format-checkと同一対象） | ci (lint) |
-| build_compiler.sh <type> <arch> [--testing] | CMake configure+ビルド | ci / release |
-| verify_build.sh [--strict] | 成果物検証（--strictは欠落を即エラー） | ci / release |
-| install_wasmtime.sh | wasmtimeインストール+検証（macOS=brew。失敗時はnodeフォールバックを警告付きで許可） | ci (wasm) |
-| install_sv_tools.sh | iverilogインストール | ci (sv) |
-| install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | ci (lean-build / lean-verify) |
-| lean/shards.sh [yml] | `lean-verify` の `shard` の並びが、1から組の数までそろっていることの確認（検証されない組を防ぐ） | ci (lean-build) |
-| lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run` に要るファイルを1つの `.tar.gz` にまとめる | ci (lean-build) |
-| lean/unpack.sh <in> | `lean/pack.sh` でまとめたファイルを、Leanのビルドの場所に広げる | ci (lean-verify) |
-| run_gtests.sh [dir] | ビルド済みの全てのgtest（`*_test`、既定は `build/bin`）を実行し、失敗したテストをAnnotationに出す（1件も無ければ失敗） | ci (cpp-test) |
-| run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行のAnnotation出力 | ci (integration) |
-| run_benchmarks.sh | JITベンチマーク実行 | ci (benchmark) |
+| build_compiler.sh <type> <arch> [--testing] | CMake configure+ビルド | platform / release |
+| verify_build.sh [--strict] | 成果物検証（--strictは欠落を即エラー） | platform / release |
+| install_wasmtime.sh | wasmtimeインストール+検証（macOS=brew。失敗時はnodeフォールバックを警告付きで許可） | platform (integration-test / tooling-test) |
+| install_sv_tools.sh | iverilogインストール | platform (integration-test) |
+| install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | platform (lean-build / lean-verify) |
+| lean/shards.sh [yml] | `lean-verify` の `shard` の並びが、1から組の数までそろっていることの確認（検証されない組を防ぐ） | platform (lean-build) |
+| lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run` に要るファイルを1つの `.tar.gz` にまとめる | platform (lean-build) |
+| lean/unpack.sh <in> | `lean/pack.sh` でまとめたファイルを、Leanのビルドの場所に広げる | platform (lean-verify) |
+| run_gtests.sh [dir] | ビルド済みの全てのgtest（`*_test`、既定は `build/bin`）を実行し、失敗したテストをAnnotationに出す（1件も無ければ失敗） | platform (cpp-test) |
+| run_backend_tests.sh <target> | バックエンドスイート実行+FAIL行のAnnotation出力 | platform (integration-test) |
+| run_benchmarks.sh | JITベンチマーク実行 | platform (benchmark) |
 | check_version_branch.sh | VERSIONとブランチ名の整合 | version-check |
 | check_release_note.sh | リリースノート存在確認 | version-check |
 | check_tutorial_version.sh | チュートリアルのバージョン表記確認 | version-check |
