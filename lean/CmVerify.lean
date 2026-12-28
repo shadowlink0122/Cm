@@ -1,5 +1,6 @@
 import CmVerify.Attr
 import CmVerify.Str
+import CmVerify.Bnf
 import CmVerify.Item
 import CmVerify.Spec.Int
 import CmVerify.Target.Llvm.Ast

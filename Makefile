@@ -132,9 +132,10 @@ help:
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
+	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、字句の文法で .cm を字句に分けられることの確認"
 	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
 	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
-	@echo "  make verify           - 検証できる全てのバックエンド"
+	@echo "  make verify           - BNFの検査と、検証できる全てのバックエンド"
 	@echo ""
 	@echo "  make test-all         - すべてのテストを実行"
 	@echo ""
@@ -654,6 +655,12 @@ verify-proofs: verify-require-lake
 	@scripts/lean/gate/compare.sh
 	@scripts/lean/gate/check.sh
 
+# docs/bnf/ の文法の検査（書式と規則の参照、実装の予約語との照合、tests、libs、examples の .cm を字句に分けられること）
+# 検証項目のモジュールを取り込まない実行ファイル（cmbnf）で動かすので、verify-proofs を待たずに動かせる
+.PHONY: verify-bnf
+verify-bnf: verify-require-lake
+	@cd lean && lake build cmbnf +CmVerify.Bnf && ./.lake/build/bin/cmbnf check --root ../docs/bnf --src ../src --corpus ../tests --corpus ../libs --corpus ../examples
+
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
 .PHONY: verify-native
 verify-native: verify-proofs
@@ -668,9 +675,9 @@ verify-native-run: verify-require-lake
 		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) \
 		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(if $(VERIFY_LIMIT),--limit $(VERIFY_LIMIT),) $(VERIFY_FLAGS)
 
-# 検証できる全てのバックエンド（今はnativeだけ）
+# BNFの検査と、検証できる全てのバックエンド（今はnativeだけ）
 .PHONY: verify
-verify: verify-native
+verify: verify-bnf verify-native
 
 # ========================================
 # Test Suite Commands

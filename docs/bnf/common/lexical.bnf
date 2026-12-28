@@ -1,0 +1,98 @@
+# Cmの字句（全てのバックエンドで共通）
+# 字句解析の実装（src/internal/syntax/lexer/lexer.cpp）が誤りなく読む字句を表す
+@grammar common.lexical
+
+# ---- 読み飛ばす字句 ----
+
+@skip whitespace ::= [ \t\n\r]+
+
+@skip line_comment ::= '//' [^\n]*
+
+# ブロックの注釈は入れ子にならない（初めの */ で終わる）
+@skip block_comment ::= '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+# ---- 予約語と識別子 ----
+
+# 予約語は識別子より前に書く（同じ長さで一致したときに、先に書いた規則が選ばれる）
+# 一覧は lexer.cpp の init_keywords の表と同じにする（cmbnf check が照合する）
+@token keyword ::= 'as' | 'async' | 'auto' | 'var' | 'await' | 'break' | 'case' | 'const' | 'constexpr'
+                 | 'continue' | 'default' | 'defer' | 'else' | 'enum' | 'export' | 'extern' | 'false'
+                 | 'for' | 'from' | 'if' | 'impl' | 'import' | 'in' | 'inline' | 'interface' | 'is'
+                 | 'macro' | 'match' | 'module' | 'move' | 'must' | 'mutable' | 'namespace' | 'null'
+                 | 'operator' | 'overload' | 'private' | 'pub' | 'return' | 'sizeof' | 'static' | 'struct'
+                 | 'switch' | 'template' | 'self' | 'true' | 'typedef' | 'typename' | 'typeof' | 'use'
+                 | 'void' | 'volatile' | 'where' | 'while' | 'with'
+                 | '__sizeof__' | '__typeof__' | '__typename__' | '__alignof__'
+                 | 'int' | 'uint' | 'tiny' | 'utiny' | 'short' | 'ushort' | 'long' | 'ulong'
+                 | 'isize' | 'usize' | 'float' | 'double' | 'ufloat' | 'udouble' | 'bool' | 'char'
+                 | 'string' | 'cstring'
+
+@token identifier ::= [a-zA-Z_] [a-zA-Z0-9_]*
+
+# ---- 数値 ----
+
+@fragment digit ::= [0-9]
+
+@fragment hex_digit ::= [0-9a-fA-F]
+
+# 桁の区切りの _ は、数字の直前にだけ書ける（1_000 は書けて、1_ と 1__0 は書けない）
+@fragment decimal ::= digit ( '_'? digit )*
+
+# 16進は、数字が無い 0x も字句になる（実装が 0 として読む）
+# 幅の付いた形（8'd170、4'b1010、16'hFFFF）の値には、_ を書けない
+@token integer_literal ::= '0' [xX] ( '_'? hex_digit )*
+                         | '0' [oO] ( '_'? [0-7] )+
+                         | '0' [bB] ( '_'? [01] )+
+                         | decimal '\'' ( [dD] digit+ | [bB] [01]+ | [hH] hex_digit+ )
+                         | decimal
+
+# ? を含む2進（match のパターンだけに書ける）。? が無いものは、先に書いた integer_literal になる
+@token masked_binary_literal ::= '0' [bB] ( '_'? [01?] )+
+
+# 指数は、数字が無くても字句になる（実装が 1e を 1.0 として読む）。指数には _ を書けない
+@token float_literal ::= decimal '.' decimal ( [eE] [+\-]? digit* )?
+                       | decimal [eE] [+\-]? digit*
+
+# ---- 文字と文字列 ----
+
+# \u と \U は、サロゲート（D800〜DFFF）と 10FFFF を超える値を書けない
+@fragment unicode4 ::= [0-9a-cA-CeEfF] hex_digit hex_digit hex_digit
+                     | [dD] [0-7] hex_digit hex_digit
+
+@fragment unicode8 ::= '0000' unicode4
+                     | '000' [1-9a-fA-F] hex_digit hex_digit hex_digit hex_digit
+                     | '0010' hex_digit hex_digit hex_digit hex_digit
+
+# 文字のエスケープは、1バイトになるものだけを書ける
+@fragment char_escape ::= '\\' ( [ntrbfva\\"'0{}$] | 'x' hex_digit hex_digit
+                               | 'u00' [0-7] hex_digit | 'U000000' [0-7] hex_digit )
+
+# 文字は1バイトで、' と改行もそのまま書ける（''' は ' の1文字）
+@token char_literal ::= '\'' ( [^\\] | char_escape ) '\''
+
+@fragment string_escape ::= '\\' ( [ntrbfva\\"'0{}] | 'x' hex_digit hex_digit | 'u' unicode4 | 'U' unicode8 )
+
+# \$ の直後の { から、対応する } までは、" と \ もそのままの文字として読む（入れ子は2段まで表す）
+@fragment brace_inner ::= '{' [^{}\n]* '}'
+
+@fragment brace_group ::= '{' ( [^{}\n] | brace_inner )* '}'
+
+@fragment string_unit ::= [^"\\\n{] | string_escape | '\\$' brace_group
+
+# \$ の直後に { が続くときは、必ず上の形として読む
+@fragment quoted_string ::= '"' ( string_unit | '{' | '\\$'+ string_unit )* '\\$'* '"'
+
+# バッククォートの文字列は、改行を含められる
+# \ は、直後が ` のときだけエスケープになる（\ が続くときは、最後の \ が ` に付く）
+# ${ から } までは、` もそのままの文字として読む
+@fragment raw_string ::= '`' ( [^`\\$] | [\\$]* '\\' [^\\$] | [\\$]* '$' [^`\\${] | [\\$]* '${' [^}]* '}' )*
+                         ( [\\$]* '$' )? '`'
+
+# { } の補間を含む文字列も、1つの字句になる（補間の中身は、字句解析の後で読む）
+@token string_literal ::= quoted_string | raw_string
+
+# ---- 記号 ----
+
+# 演算子と区切りは、1文字ずつの字句にする（>> や <<= は、構文の規則のリテラルで表す）
+@token punct ::= '(' | ')' | '{' | '}' | '[' | ']' | ',' | ';' | '.' | '@' | '#' | '~' | '?'
+               | '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '=' | '!' | '<' | '>' | ':'
