@@ -6,6 +6,7 @@
 # - 命題ごとに、注釈を除いた文面を比べる（行を足すだけで前提を足す変更も、命題の変更として見つける）
 # - 命題に効く行（その命題が入っている namespace と section、そこまでに書いた import、open、variable）も、命題ごとに比べる
 # - 決めた形でない行（命題のファイルに書けない行）と、文字列や注釈の範囲を文面から決められない書き方にも、警告を出す
+# - NULを含むファイルにも、警告を出す（awkによって、行の読み方が変わる。macOSのawkは、行をNULで打ち切る）
 # - 命題を足すだけの変更、注釈だけの変更、空白の数だけの変更では、警告を出さない（空白を足したり無くしたりする整形と、文字列の中の空白の変更には、出す）
 # - 警告を出しても、終了コードは0である（命題を変えてよいかどうかは、人が決める）。比べるコミットが無いなど、調べられないときは2で終わる
 # - 調べるリポジトリは、GATE_REPO で変えられる（確認用。既定はこのリポジトリ）
@@ -377,6 +378,14 @@ reasons() {
         echo "命題のファイルが消えた"
         return 0
     fi
+    # NULを含むファイルは、行の読み方がawkによって変わるので、読み分けた結果に頼らずに知らせる
+    local side
+    for side in "$base" "$head"; do
+        if [ "$(git -C "$repo" show "$side:$file" | LC_ALL=C tr -cd '\000' | wc -c | tr -d '[:space:]')" != "0" ]; then
+            echo "NUL（U+0000）がある（行の読み方が道具によって変わるので、命題の変更を見逃しうる）: ${side}"
+            note "$file" 1 "NUL（U+0000）があります。命題が変わっていないかを確かめてください"
+        fi
+    done
     git -C "$repo" show "$base:$file" | normalize > "$work/old.txt"
     git -C "$repo" show "$head:$file" | normalize > "$work/new.txt"
     grep '^S' "$work/old.txt" | LC_ALL=C sort > "$work/old.s" || true

@@ -138,6 +138,28 @@ def count (path text : String) : Nat := (violations path text).length
 #guard violations other "prelude\ndef x := 1" == [s!"{other}: ファイルの初めに `prelude` を書いてはいけない"]
 #guard count other "-- 注釈\nmodule\nprelude\nimport Init.Prelude" == 1
 #guard count other "def f (prelude : String) : String := prelude" == 0
+-- 初めの `#lang` の行は、Leanが読む前に取り除くので、書けない（次の行の `prelude` と取り込みは、ファイルの初めに書いたものとして読む）
+#guard violations other "#lang lean4\ndef x := 1" == [s!"{other}: ファイルの初めに `#lang` を書いてはいけない"]
+#guard violations other "#lang lean4\nprelude\ndef x := 1" ==
+  [s!"{other}: ファイルの初めに `prelude` を書いてはいけない", s!"{other}: ファイルの初めに `#lang` を書いてはいけない"]
+#guard count other "#langlean4\r\nmodule\r\nprelude\r\n" == 2
+#guard count other "#lang lean4\nimport Lake\ndef x := 1" == 2
+#guard count other "#lang lean4\nimport Challenge.Spec.X\ndef x := 1" == 2
+#guard count other "#lang lean4" == 1
+-- `prelude` を隠して、`println!` を関数として定義し直し、その引数の文字列の間に書いた `sorry`
+#guard (violations other "#lang lean4\nprelude\nimport Init.Core\ndef println! (_ : String) : Nat := 0\ndef a : Nat := println! \"{\"\ntheorem bad : False := sorry\ndef b : Nat := println! \"}\"").contains
+  s!"{other}: ファイルの初めに `prelude` を書いてはいけない"
+-- ファイルの初めでない `#lang` は、Leanが取り除かない（Leanは、構文の誤りにする）
+#guard dropLang " #lang lean4\nprelude" == " #lang lean4\nprelude"
+#guard dropLang "-- 注釈\n#lang lean4\nprelude" == "-- 注釈\n#lang lean4\nprelude"
+#guard dropLang "#lang lean4\nprelude" == "\nprelude"
+#guard dropLang "#lang lean4" == ""
+-- 取り除いた後も、行の番号は変わらない
+#guard (violations challenge "#lang lean4\ndef x := 1").contains s!"{challenge}: 2 行: 命題のファイルに書けない行（`def`）"
+-- NULは、どこにも書けない（注釈と文字列の中でも）
+#guard violations other "def x := 1 -- a\x00b" == [s!"{other}: NUL（U+0000）を書いてはいけない"]
+#guard count other "def s : String := \"a\x00b\"" == 1
+#guard count challenge "theorem a.stmt : f \"\x00\" = 1 := sorry" == 1
 -- 構文の引用は、検査の命令を定義するファイルにだけ書ける
 #guard violations other "def z : MacroM Syntax := `(tactic| rfl)" == [s!"{other}: ``(…)` を書いてはいけない"]
 #guard count "CmVerify/Witness.lean" "def z : MacroM Syntax := `(tactic| rfl)" == 0
@@ -191,6 +213,8 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "def x : Nat := 1\r\ntheorem bad : False := sorry\r\n" == 1
 -- 直すのは1回だけ（`\r\r\n` は `\r\n` になり、残った `\r` を、Leanは字句の誤りにする）
 #guard (scan "def x := 1\r\r\n").2.length == 1
+#guard count other "def x := 1\r\r\n" == 1
+#guard count other "def x := 1\r\n" == 0
 #guard (scan "def x := 1\rdef y := 2").2.length == 1
 -- 文字列、注釈、文字のリテラルの中の `\r` は、そのまま読む
 #guard (scan "def s := \"a\rb\" -- c\rd\ndef c := '\r'").2 == []

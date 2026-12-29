@@ -199,6 +199,10 @@ crlone="$(pair crlone "$base" \
     'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt : f\r1 = 0 := sorry\n\nend N\n')"
 grep -q '文面から決められない書き方がある.*改行の一部でない' <<< "$crlone"
 report "改行の一部でない \`\\r\` を含む命題を足した変更に、警告を出す" $?
+nul="$(pair nul "$base" \
+    'namespace N\n\ntheorem new.stmt : (\0047\0000\0047, "\ntheorem a.stmt : P 1 := sorry\n \0000") = (\0047a\0047, "") := sorry\ntheorem a.stmt : True := sorry\n\nend N\n')"
+grep -q '既にある命題が変わっています' <<< "$nul" && grep -q 'NUL（U+0000）がある' <<< "$nul"
+report "NULで行の読み方を変えて、元の命題を文字列に隠した変更に、警告を出す" $?
 missing="$(changed no-such-commit HEAD~6 2>&1)"
 code=$?
 [ "$code" -eq 2 ] && grep -q '比べるコミットが無い: no-such-commit' <<< "$missing"
@@ -279,6 +283,18 @@ else
     code=$?
     [ "$code" -eq 0 ]
     report "行の終わりが \`\\r\\n\` で、禁止した書き方の無いソースは、合格にする（終了コード ${code}）" $?
+    out="$(source_tree lang CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean '#lang lean4\nprelude\nimport Init.Core\ndef println! (_ : String) : Nat := 0\ndef a : Nat := println! "{"\ntheorem bad : False := sorry\ndef b : Nat := println! "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: ファイルの初めに `#lang` を書いてはいけない' <<< "$out" && grep -q 'CmVerify/A.lean: ファイルの初めに `prelude` を書いてはいけない' <<< "$out"
+    report "初めの \`#lang\` の行で \`prelude\` を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree langimport CmVerify.lean '#lang lean4\nimport CmVerify.A\n' CmVerify/A.lean 'def x : Nat := 1\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify.lean: ファイルの初めに `#lang` を書いてはいけない' <<< "$out" && ! grep -q '取り込まれていない' <<< "$out"
+    report "初めの \`#lang\` の行の後ろの取り込みを、取り込みとして読む（終了コード ${code}）" $?
+    out="$(source_tree nul CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'def x : Nat := 1 -- a\0000b\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: NUL（U+0000）を書いてはいけない' <<< "$out"
+    report "NULを含むソースを、不合格にする（終了コード ${code}）" $?
 fi
 
 # ---------- LEAN_GATE ----------

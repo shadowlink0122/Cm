@@ -94,7 +94,7 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 - どのOSでも動く検査（禁止した書き方、公理、具体例、突き合わせ）は、ライブラリが検査を妨げないことを前提にする
   - 処理を足す書き方（`elab`、`macro`、`notation`、`simproc_decl` など）は、決めたファイルの外では禁止し、属性は、書けるものの一覧にあるものだけにしている
   - `#eval` は `Test.lean` にだけ書けるが、その中で処理を組み立てる書き方までは、文面の検査では見つけられない
-  - 文面の検査は、Leanの字句の規則に合わせて、単語、注釈、文字列を読み分け、読み分けられない書き方（生の文面を読む構文、数や `#` の直後の `'` など）は禁止している（行の終わりの `\r\n` は、Leanと同じに、`\n` に直してから読む）
+  - 文面の検査は、Leanの字句の規則に合わせて、単語、注釈、文字列を読み分け、読み分けられない書き方（生の文面を読む構文、数や `#` の直後の `'` など）は禁止している（行の終わりの `\r\n` と、初めの `#lang` の行は、Leanと同じに直してから読む。`#lang` の行と、NULは、違反にする）
   - 読み分けが頼っている字句の表と構文は `lean/CmVerify/Meta/Test.lean` が、読み分けの結果がLeanの字句解析と合うことは `lean/CmVerify/Meta/Lexer/Test.lean` が、ビルドのときに確かめる
   - Linuxの `lake check` と `lake comparator` は、ライブラリの外のカーネルで、宣言と命題を確かめ直す
 
@@ -104,7 +104,7 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 
 | 検査 | 入力 | 確かめる場所 |
 |---|---|---|
-| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき）。ファイルを読む所（検証項目の一覧が無い状態、`\r\n` で隠した書き方）は `scripts/lean/gate/selftest.sh` |
+| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき）。ファイルを読む所（検証項目の一覧が無い状態と、`\r\n`、`#lang`、NULで隠した書き方）は `scripts/lean/gate/selftest.sh` |
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-05` の公理の検査 | 証明の無い値（`sorryAx`）で証明した定理と、それを使う定理、実装を差し替えた定義 | `lean/CmVerify/Axioms/Test.lean`（ビルドのとき） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |

@@ -328,11 +328,18 @@ def step (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
   | .quoted => ({ st.put c with mode := if c == '»' then .code else .quoted }, rest)
 
 /--
+ファイルの初めの `#lang` の行を除く。
+Leanは、ファイルの中身が `#lang` で始まるときに、初めの改行の手前までを取り除いてから読む（`Lean/Shell.lean`。言語の名前が `lean4` でなければ、読まずに失敗する）。
+-/
+def dropLang (s : String) : String :=
+  if s.startsWith "#lang" then String.ofList (s.toList.dropWhile (· != '\n')) else s
+
+/--
 ファイルの中身を、Leanが読むときの文面に直す。
-Leanは、ソースを読む前に、`\r\n` を `\n` に置き換える（`Lean.Parser.mkInputContext`）。
+Leanは、ソースを読む前に、初めの `#lang` の行を取り除き（`dropLang`）、`\r\n` を `\n` に置き換える（`Lean.Parser.mkInputContext`）。
 置き換えは前から1回だけ行われ、`\r\r\n` は `\r\n` になる。
 -/
-def normalize (s : String) : String := s.crlfToLf
+def normalize (s : String) : String := (dropLang s).crlfToLf
 
 /--
 注釈と文字列の中身を空白に置き換えたものと、読み分けを決められない書き方の説明を返す（`s` は、`normalize` で直した後の文面）。
@@ -747,9 +754,14 @@ def violations (path : String) (raw : String) : List String :=
   let foreign := ((imports code).filter fun m => !allowedImportRoots.contains ((m.splitOn ".").headD "")).map fun m =>
     s!"{path}: `{m}` を取り込んではいけない（取り込めるのは、`Init`、`Std`、`Lean` と、このライブラリのモジュールだけ）"
   let foreign := foreign ++ (if hasPrelude code then [s!"{path}: ファイルの初めに `prelude` を書いてはいけない"] else [])
+  -- `#lang` の行は、Leanが読む前に取り除くので、次の行の `prelude` と取り込みが、ファイルの初めに書いたものとして効く
+  let lang := if raw.startsWith "#lang" then [s!"{path}: ファイルの初めに `#lang` を書いてはいけない"] else []
+  -- NULは、道具によって行の読み方が変わる（macOSのawkは、行をNULで打ち切る）
+  let nul := if raw.any (· == '\x00') then [s!"{path}: NUL（U+0000）を書いてはいけない"] else []
   let shape := if challenge then (challengeShape text code).map (s!"{path}: " ++ ·) else []
   let glued := odd.map fun o => s!"{path}: {o}（文字列や注釈の範囲を、文面から決められない）"
-  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ attrs ++ procs ++ evals ++ marks ++ imported ++ foreign ++ shape ++ glued
+  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ attrs ++ procs ++ evals ++ marks ++ imported ++ foreign ++ lang ++ nul
+    ++ shape ++ glued
 
 /-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
 partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do
