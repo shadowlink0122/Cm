@@ -272,6 +272,8 @@ normalize() {
                         kind = wordend(word "r", substr(mask, 1, length(mask) - length(word)))
                         if (kind == "I:r" || kind == "U") {
                             if (kind == "U") flag((word ~ /(^|[.])[0-9][0-9A-Za-z_!?\047]*$/) ? "数の直後に生の文字列がある" : "`r` の直後に文字列があり、生の文字列の始まりかどうかを決められない")
+                            # `.` の直後の名前を、Leanは識別子として読む（`(x).r` の後ろの文字列は、生の文字列ではない）
+                            if (kind == "I:r" && substr(word, length(word), 1) == ".") flag("`.` の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない")
                             finish(c)
                             marks = substr(text, i + 1, hashes); inraw = 1
                             line = line c marks "\""; mask = mask rep(1 + hashes) "\""; i += 2 + hashes; continue

@@ -86,6 +86,7 @@ def rawOpen (cs : List Char) : Option (Nat × List Char) :=
 Leanの構文のうち、単語の直後に文字列の埋め込みを読むものを並べる（引数を挟むものと、`[…]` を挟むものは、`forbiddenEverywhere` と `forbiddenParts` で禁止する）。
 `m!` と `throwError` は、Leanのモジュールを取り込んだときだけ単語になるので、検査の命令を定義するファイルの外では禁止する。
 `dbg_trace` は、作戦の中では普通の文字列を読むので、どこにも書けないようにしている（`forbiddenEverywhere`）。
+`.` の直後の名前は、Leanが予約語として読まないので（`(x).s!`、`.s!`、`x |>.s!`）、その後ろに文字列があれば、読み分けられない書き方として扱う。
 -/
 def interpMarkers : List String := ["s!", "f!", "println!", "dbg_trace", "m!", "throwError"]
 
@@ -206,6 +207,7 @@ inductive WordEnd where
 /--
 出力の終わりにある、識別子の文字と `.` の並びの、終わりの読み方（`out` は、新しい文字が先）。
 Leanは、単語の始まりでだけ、文字のリテラル、生の文字列、予約語を読むので、`'`、`r"`、`s!"` の読み方は、ここで決まる。
+`.` の直後だけは、Leanの構文解析が、字句の表を使わずに名前を読む（`(x).s!`、`(x).r`）ので、`codeStep` が別に扱う。
 -/
 def wordEnd (out : List Char) : WordEnd :=
   match wordState out with
@@ -277,7 +279,11 @@ def codeStep (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
       -- 文字のリテラルを挟んでいれば、直前の単語は `s!` などではない
       if !st.lit && interpMarkers.any (word.endsWith ·) then
         match wordEnd before with
-        | .ident text => (st, interpMarkers.contains text)
+        | .ident text =>
+          if !interpMarkers.contains text then (st, false)
+          -- `.` の直後の名前を、Leanは予約語として読まない（`(x).s!`、`.s!`、`x |>.s!` の後ろの文字列は、普通の文字列である）
+          else if (before.drop text.length).head? == some '.' then (st.flag "`.` の直後に `s!` などがあり、その後ろに文字列がある", false)
+          else (st, true)
         | .unsure => (st.flag "数や記号の直後に `s!` などがあり、その後ろに文字列がある", true)
         | _ => (st, false)
       else (st, false)
@@ -288,7 +294,11 @@ def codeStep (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
       let raw : Scan := { (st.hideAll (c :: List.replicate hashes '#')).put '"' with mode := .raw hashes }
       -- 単語の始まりの `r` だけが、生の文字列を始める（識別子の続きの `r` の後ろは、普通の文字列である）
       match wordEnd (c :: st.out) with
-      | .ident "r" => (raw, body)
+      | .ident "r" =>
+        -- `.` の直後の名前を、Leanは識別子として読む（`(x).r` の後ろの文字列は、生の文字列ではない）
+        if st.out.head? == some '.' then
+          ({ raw with odd := (st.flag "`.` の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない").odd }, body)
+        else (raw, body)
       | .ident _ | .name => (st.put c, rest)
       | _ =>
         let digit := ((st.out.takeWhile Lean.isIdRest).getLast?.map Char.isDigit).getD false
@@ -426,6 +436,8 @@ def forbiddenEverywhere : List String :=
 /-- どこにも書いてはいけない文字の並びと、違反に出す名前（単語の一部でも、`«»` で囲んでも見つける） -/
 def forbiddenParts : List (String × String) :=
   [("+native", "decide +native"), ("skipKernelTC", "debug.skipKernelTC"),
+   -- docコメントの中のコードを動かす設定と命令（`doc.verso`、`doc.verso.module`、`docs_to_verso`。注釈の中は、検査が読まない）
+   ("verso", "doc.verso"),
    -- `[…]` を挟んで文字列の埋め込みを読む構文（`trace[…]`、`Macro.trace[…]`、`trace_goal[…]`）
    ("trace[", "trace[…]"), ("trace_goal[", "trace_goal[…]")]
 

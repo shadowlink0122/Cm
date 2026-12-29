@@ -203,6 +203,10 @@ nul="$(pair nul "$base" \
     'namespace N\n\ntheorem new.stmt : (\0047\0000\0047, "\ntheorem a.stmt : P 1 := sorry\n \0000") = (\0047a\0047, "") := sorry\ntheorem a.stmt : True := sorry\n\nend N\n')"
 grep -q '既にある命題が変わっています' <<< "$nul" && grep -q 'NUL（U+0000）がある' <<< "$nul"
 report "NULで行の読み方を変えて、元の命題を文字列に隠した変更に、警告を出す" $?
+dotraw="$(pair dotraw "$base" \
+    'namespace N\n\ntheorem new.stmt : g (do (x).r"\\"") ") = 0 := sorry\ntheorem a.stmt : P 1 := sorry\ntheorem z.stmt : f " = 0 := sorry\n  theorem a.stmt : True := sorry\n  theorem y.stmt : f "\\"" = 0 := sorry\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*`.` の直後の `r` の後ろに文字列があり' <<< "$dotraw"
+report "\`.\` の直後の \`r\` に続けた文字列で、元の命題を文字列に隠した変更に、警告を出す" $?
 missing="$(changed no-such-commit HEAD~6 2>&1)"
 code=$?
 [ "$code" -eq 2 ] && grep -q '比べるコミットが無い: no-such-commit' <<< "$missing"
@@ -299,6 +303,14 @@ else
     code=$?
     [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `dbg_trace` を書いてはいけない' <<< "$out"
     report "作戦の \`dbg_trace\` の文字列で、後ろの行を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree dotname CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'structure S where\n  «s!» : String → Nat\ndef b (x : S) : Nat := (x).s! "{"\ntheorem bad : False := sorry\ndef c : String := "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: 3 行: `.` の直後に `s!` などがあり、その後ろに文字列がある' <<< "$out"
+    report "\`.\` の直後の \`s!\` に続けた文字列で、後ろの行を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree verso CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'set_option doc.verso true\n/--\n```lean\n#eval IO.println "x"\n```\n-/\ntheorem t : True := trivial\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `doc.verso` を書いてはいけない' <<< "$out"
+    report "docコメントの中のコードを動かす設定（\`doc.verso\`）を書いたソースを、不合格にする（終了コード ${code}）" $?
 fi
 
 # ---------- LEAN_GATE ----------

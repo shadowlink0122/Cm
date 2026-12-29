@@ -90,9 +90,12 @@ def count (path text : String) : Nat := (violations path text).length
 -- 識別子の中の `.` の直後の `r` も、識別子の続きである（Leanは、`x.r"…"` を、識別子 `x.r` と普通の文字列に分ける）
 #guard count other "def g : String := x.r\"\\\" sorry \"" == 0
 #guard count other "def g : String := «x».r\"\\\" sorry \"" == 0
--- 識別子の続きでない `.` の直後の `r"` は、生の文字列を始める（`\` で終わる生の文字列の後ろは、コードである）
-#guard count other "def g : String := (x).r\"\\\" ++ sorry" == 1
-#guard count other "def g : List String := [a..r\"\\\", sorry]" == 1
+-- 識別子の続きでない `.` の直後の名前を、Leanは識別子として読む（`(x).r` の後ろに、空白を挟まずに文字列を書くと、Leanは構文エラーにする）
+#guard ["def g : String := (x).r\"\\\" ++ sorry", "def g : List String := [a..r\"\\\", sorry]"].all fun text => violations other text ==
+  [s!"{other}: `sorry` を書いてはいけない", s!"{other}: 1 行: `.` の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない（文字列や注釈の範囲を、文面から決められない）"]
+-- `do` の中では、`(x).r` と、空白を挟まない文字列を、Leanは2つの文として読む（文字列の範囲が1つずれて、後ろの行が隠れる）
+#guard violations other "def a (x : Foo) : Id String := do\n  (x).r\"\\\"\"\ntheorem bad : False := sorry\ndef b : String := \"\"\n-- \"" ==
+  [s!"{other}: 2 行: `.` の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない（文字列や注釈の範囲を、文面から決められない）"]
 #guard count other "def g (b : Bool) : String := if b then \"a\" else if b then\"for\"else\"sorry\"" == 0
 -- 記号の単語（`!`、`?`）の直後の `r"` は、生の文字列を始める
 #guard count other "def g : Bool := !r\"\\\".isEmpty && sorry" == 1
@@ -109,6 +112,12 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "def p : IO Unit := println! \"v={f \"b\" (by_elab pure x)}\"" == 1
 #guard violations other "def q (n : Nat) : Nat := dbg_trace \"n={f \"c\" (unsafe n)}\"; n" ==
   [s!"{other}: `unsafe` を書いてはいけない", s!"{other}: `dbg_trace` を書いてはいけない"]
+/-- `.` の直後の名前の後ろに、文字列を書いた形（Leanは、どれも普通の文字列として読む） -/
+def dotForms : List String :=
+  ["def b (x : S) : Nat := (x).s! \"{\"", "def b : T := .f! \"{\"", "def b (x : Nat) : Nat := x |>.println! \"{\"",
+   "def b := \"a\".s! \"{\"", "def b := f (·.s! \"{\")", "def b (x : S) : Nat := (x).s! /- -/ \"{\"",
+   "#check_failure x |>..s! \"{\"", "def b := x[0].s! \"{\"", "def b := ⟨1, 2⟩.s! \"{\""]
+
 -- `dbg_trace` は、どこにも書けない（作戦の中では、直後の文字列を普通の文字列として読むので、`{` から先の読み方が、Leanと変わる）
 #guard violations other "theorem t : True := by\n  dbg_trace \"{\"\n  trivial\ntheorem bad : False := sorry\ndef b : String := \"}\"" ==
   [s!"{other}: `dbg_trace` を書いてはいけない"]
@@ -315,6 +324,18 @@ def shape (text : String) : List String := (violations challenge text).map fun v
 -- 文字列の埋め込みは、命題のファイルに書けない
 #guard shape "theorem t.stmt : s!\"{1}\" = \"1\" := sorry" == ["`s!` を書いてはいけない"]
 #guard shape "theorem t.stmt : (dbg_trace \"x\"; 1) = 1 := sorry" == ["`dbg_trace` を書いてはいけない"]
+-- `.` の直後の名前を、Leanは予約語として読まない（`(x).s! "{"` の文字列は、普通の文字列である）
+#guard dotForms.all fun head => violations other (head ++ "\ntheorem bad : False := sorry\ndef c : String := \"}\"") ==
+  [s!"{other}: `sorry` を書いてはいけない", s!"{other}: 1 行: `.` の直後に `s!` などがあり、その後ろに文字列がある（文字列や注釈の範囲を、文面から決められない）"]
+-- `.` の直後でも、名前が続いていれば、1つの識別子である（`x.s!`、`(x).a.s!`）。空白を挟めば、`s!` は予約語である
+#guard ["def b := x.s! \"{\"", "def b := (x).a.s! \"{\"", "def b := (x).s!.a \"{\""].all fun head =>
+  violations other (head ++ "\ntheorem bad : False := sorry\ndef c : String := \"}\"") == [s!"{other}: `sorry` を書いてはいけない"]
+#guard count other "def b := f (. s! \"{1}\")\ndef c := !s! \"{1}\"\ndef d (x : S) : Nat := (x).s! + (x).r" == 0
+-- docコメントの中のコードを動かす設定と命令は、どこにも書けない（注釈の中は、検査が読まない）
+#guard ["set_option doc.verso true", "set_option «doc».«verso» true in\ntheorem t : True := trivial", "set_option doc.verso.module true",
+    "docs_to_verso x"].all fun text => violations other text == [s!"{other}: `doc.verso` を書いてはいけない"]
+#guard violations "CmVerify/Witness.lean" "set_option doc.verso true" == ["CmVerify/Witness.lean: `doc.verso` を書いてはいけない"]
+#guard count other "def s : String := \"doc.verso\" -- docs_to_verso" == 0
 -- 剰余は、`%` の前に空白を入れれば書ける
 #guard shape "theorem t.stmt (n : Nat) : n % 2 = n % 2 := sorry" == []
 -- 命題のほかの宣言（字下げした行から始める書き方を含む）
@@ -456,6 +477,12 @@ def lowLevel : List Name :=
    ``Lean.Parser.rawStrLitFnAux, ``Lean.Parser.interpolatedStrFn]
 
 open Lean in
+/-- 定義の名前（`partial def` の中身は、名前の終わりに `_unsafe_rec` の付いた定義にあるので、元の名前に直す） -/
+def ownerName : Name → Name
+  | .str owner "_unsafe_rec" => owner
+  | name => name
+
+open Lean in
 /-- 文字列の埋め込みを読む構文の名前、生の文面を読む関数を使うモジュールの名前、`interpMarkers` の単語を文字列として持つ定義の名前 -/
 def rawSyntax : CoreM (List String × List String × List String) := do
   let env ← getEnv
@@ -471,15 +498,16 @@ def rawSyntax : CoreM (List String × List String × List String) := do
     if used.any (lowLevel.contains ·) then
       let m := env.header.moduleNames[idx.toNat]!
       unless mods.contains m do mods := m :: mods
-    if !name.isInternal && (used.contains ``Lean.Parser.interpolatedStr
+    let owner := ownerName name
+    if !owner.isInternal && !interp.contains (toString owner) && (used.contains ``Lean.Parser.interpolatedStr
         || (value.find? (· == .lit (.strVal "interpolatedStr"))).isSome) then
-      interp := toString name :: interp
+      interp := toString owner :: interp
     -- 構文の中の単語は、前後に空白を付けて書いてあることがある（`"dbg_trace "`）
     let marker (e : Expr) : Bool := match e with
       | .lit (.strVal text) => interpMarkers.contains (Str.trim text)
       | _ => false
-    if !name.isInternal && !(`CmVerify).isPrefixOf name && (value.find? marker).isSome then
-      users := toString name :: users
+    if !owner.isInternal && !(`CmVerify).isPrefixOf owner && !users.contains (toString owner) && (value.find? marker).isSome then
+      users := toString owner :: users
   return (interp.mergeSort (· < ·), (mods.map toString).mergeSort (· < ·), users.mergeSort (· < ·))
 
 /--
@@ -524,20 +552,73 @@ partial def countKind (kind : SyntaxNodeKind) : Syntax → Nat
 
 open Lean in
 /--
-`interpMarkers` の単語の直後に文字列を書いた命令を、項、`do`、作戦の中に置いて、Leanの構文解析で読む。
-返すのは、直後の文字列を、普通の文字列として読んだ場所と、埋め込みのある文字列として読んだ場所（命令として読めない場所は、どちらにも入らない）。
+`interpMarkers` の単語の直後に文字列を書いた命令を、項、`do`、作戦の中と、予約語を無視して名前を読む場所に置いて、Leanの構文解析で読む。
+返すのは、直後の文字列を、普通の文字列として読んだ場所とその文面、埋め込みのある文字列として読んだ場所（命令として読めない場所は、どちらにも入らない）。
 -/
-def markerReads (env : Environment) : List String × List String :=
+def markerReads (env : Environment) : List (String × String) × List String :=
   let places : List (String × (String → String)) :=
     [("項", fun m => s!"example := {m} \"\{ 1 }\""),
      ("続きのある項", fun m => s!"example := {m} \"\{ 1 }\"; 2"),
      ("do", fun m => s!"example : IO Unit := do\n  {m} \"\{ 1 }\"\n  pure ()"),
-     ("作戦", fun m => s!"example : True := by\n  {m} \"\{ 1 }\"\n  trivial")]
+     ("作戦", fun m => s!"example : True := by\n  {m} \"\{ 1 }\"\n  trivial"),
+     -- 予約語を無視して名前を読む場所（`expectedRawIdentUsers`）
+     ("射影", fun m => s!"example := (x).{m} \"\{ 1 }\""),
+     ("`.` で始まる名前", fun m => s!"example : T := .{m} \"\{ 1 }\""),
+     ("`|>.`", fun m => s!"example := x |>.{m} \"\{ 1 }\""),
+     ("コンストラクタ", fun m => s!"inductive T where\n  | {m} \"\{ 1 }\""),
+     ("属性の取り消し", fun m => s!"attribute [-{m} \"\{ 1 }\"] x")]
   let read := interpMarkers.flatMap fun m => places.filterMap fun (place, text) =>
     match Parser.runParserCategory env `command (text m) with
-    | .ok stx => some (s!"{m}（{place}）", countKind strLitKind stx != 0, countKind interpolatedStrKind stx != 0)
+    | .ok stx => some (s!"{m}（{place}）", text m, countKind strLitKind stx != 0, countKind interpolatedStrKind stx != 0)
     | .error _ => none
-  ((read.filter (·.2.1)).map (·.1), (read.filter (·.2.2)).map (·.1))
+  ((read.filter (·.2.2.1)).map (fun r => (r.1, r.2.1)), (read.filter (·.2.2.2)).map (·.1))
+
+/-- 直後の文字列を、Leanが普通の文字列として読む場所（作戦の `dbg_trace` と、`.` の直後の名前） -/
+def expectedPlainReads : List String :=
+  interpMarkers.flatMap fun m =>
+    (if m == "dbg_trace" then [s!"{m}（作戦）"] else []) ++ ["射影", "`.` で始まる名前", "`|>.`"].map fun place => s!"{m}（{place}）"
+
+open Lean in
+/-- `targets` の定数を使う定義と、`literals` の文字列を持つ定義の名前（このライブラリの定義と、内部の名前は除く） -/
+def usersOf (targets : List Name) (literals : List String) : CoreM (List String) := do
+  let env ← getEnv
+  let mut users : List String := []
+  for (name, info) in env.constants.toList do
+    if info matches .thmInfo _ then continue
+    let some value := info.value? | continue
+    let owner := ownerName name
+    if owner.isInternal || (`CmVerify).isPrefixOf owner || users.contains (toString owner) then continue
+    let hit (e : Expr) : Bool := match e with
+      | .lit (.strVal text) => literals.contains text
+      | _ => false
+    if targets.any (value.getUsedConstants.contains ·) || (value.find? hit).isSome then
+      users := toString owner :: users
+  return users.mergeSort (· < ·)
+
+/--
+予約語を無視して名前を読む構文解析器（`rawIdent`）を使う定義。
+
+- `.` の直後の名前: `Lean.Parser.Term.proj`、`dotIdent`、`pipeProj`（`scan` は、その後ろに文字列があれば、読み分けられない書き方として扱う）
+- 直後に文字列を書けない場所: `Lean.Parser.Command.ctor`（コンストラクタの名前）、`eraseAttr`（`attribute [-名前]`）
+- docコメントの中身をコードとして読む処理: `Lean.Doc` で始まるもの（`doc.verso` を禁止している）
+- 残りは、構文解析器そのもの
+-/
+def expectedRawIdentUsers : List String :=
+  ["Lean.Doc.Parser.nameAndArgsFn", "Lean.Doc.Parser.valFn", "Lean.Doc.suggestOption", "Lean.Doc.syntaxCat",
+   "Lean.Parser.Command.ctor", "Lean.Parser.Command.eraseAttr", "Lean.Parser.Term.dotIdent", "Lean.Parser.Term.pipeProj",
+   "Lean.Parser.Term.proj", "Lean.Parser.rawIdent", "Lean.Parser.rawIdentFn", "Lean.Parser.rawIdentNoAntiquot"]
+
+/--
+構文解析の途中で設定（`set_option`）を読む定義と、docコメントをコードとして読み直す命令。
+
+- docコメントの中身の読み方を変えるもの: `Lean.Doc.Parser` で始まるもの（`doc.verso`、`doc.verso.module`）と、`Lean.Elab.Command.elabDocsToVerso`（`docs_to_verso`）。どちらも、`forbiddenParts` で禁止している
+- 残りは、構文の引用の中の読み方（引用は、検査の命令を定義するファイルの外に書けない）
+-/
+def expectedOptionReaders : List String :=
+  ["Lean.Doc.Parser.ifVersoFn", "Lean.Doc.Parser.ifVersoModuleDocsFn", "Lean.Doc.Parser.withoutVersoSyntax",
+   "Lean.Elab.Command.elabDocsToVerso", "Lean.Parser.ParserContext.resolveParserName", "Lean.Parser.evalInsideQuot",
+   "Lean.Parser.evalInsideQuot.formatter", "Lean.Parser.evalInsideQuot.parenthesizer", "Lean.Parser.evalParserConst",
+   "Lean.Parser.parserOfStackFn"]
 
 /--
 生の文面を読む関数を使うモジュール。
@@ -573,13 +654,85 @@ def missingCommandWords : CoreM (List String) := do
   let words := keys.map fun k => if k.endsWith "%" then (k.dropEnd 1).toString else k
   return (words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)).mergeSort (· < ·)
 
+open Lean in
+/-- 型の結果が、構文解析器（`Parser`、`TrailingParser`）か -/
+def isParserType : Expr → Bool
+  | .forallE _ _ body _ => isParserType body
+  | .mdata _ e => isParserType e
+  | .const n _ => n == ``Lean.Parser.Parser || n == ``Lean.Parser.TrailingParser
+  | _ => false
+
+open Lean in
+/--
+文字を1つずつ読む関数（`lowLevel`）を、構文解析器でない定義だけを通って使う、構文解析器の名前。
+`partial def` の中身は、名前の終わりに `_unsafe_rec` の付いた定義にあるので、そこから元の名前へもたどる。
+-/
+def charReaders : CoreM (List String) := do
+  let env ← getEnv
+  let mut users : Std.HashMap Name (Array Name) := {}
+  for (name, info) in env.constants.toList do
+    if info matches .thmInfo _ then continue
+    let some value := info.value? | continue
+    if (`CmVerify).isPrefixOf name then continue
+    for used in value.getUsedConstants do
+      users := users.insert used ((users.getD used #[]).push name)
+  let isParser (n : Name) : Bool := (env.find? n).any fun info => isParserType info.type
+  let mut seen : Std.HashSet Name := {}
+  let mut todo : List Name := lowLevel
+  let mut found : List String := []
+  repeat
+    let cur :: rest := todo | break
+    todo := rest
+    if seen.contains cur then continue
+    seen := seen.insert cur
+    let inner := if ownerName cur == cur then #[] else #[ownerName cur]
+    for user in users.getD cur #[] ++ inner do
+      if isParser user then
+        unless found.contains (toString user) do found := toString user :: found
+      else unless seen.contains user do todo := user :: todo
+  return found.mergeSort (· < ·)
+
+/--
+文字を1つずつ読む関数を使う構文解析器（`charReaders`）。
+
+- 字句解析で読んだ単語を確かめるもの: `identNoAntiquot`、`symbolNoAntiquot`、`strLitNoAntiquot` など、`NoAntiquot` で終わるものの多くと、`identEq`、`errorAtSavedPos`
+- 予約語を無視して名前を読むもの: `rawIdentNoAntiquot`（使う場所は、`expectedRawIdentUsers`）
+- 文字列の埋め込みを読むもの: `interpolatedStrNoAntiquot`（使う構文は、`expectedInterp`）
+- `.` の直後の数と、`#` の直後の16進の数: `fieldIdx`、`hexnumNoAntiquot`（数や `#` の直後の単語は、`scan` が読み分けられないとして扱う）
+- バッククォートを2つ重ねた名前: `rawCh`、`Lean.Parser.Term.doubleQuotedName`
+- 注釈: `Lean.Parser.Command.commentBody`、`docCommentOpen`、`versoCommentBody` と、構文エラーの後を読み飛ばす `skipUntil`
+- 禁止した構文の中身: `Lean.Html`（`html%`）と `Lean.Doc`（`doc.verso`）で始まるもの
+-/
+def expectedCharReaders : List String :=
+  ["Lean.Doc.Parser.Block.blockquote", "Lean.Doc.Parser.Block.directive", "Lean.Doc.Parser.Block.dl",
+   "Lean.Doc.Parser.Block.footnote_ref", "Lean.Doc.Parser.Block.header", "Lean.Doc.Parser.Block.ol", "Lean.Doc.Parser.Block.para",
+   "Lean.Doc.Parser.Block.ul", "Lean.Doc.Parser.DescItem.item", "Lean.Doc.Parser.Inline.bold", "Lean.Doc.Parser.Inline.emph",
+   "Lean.Doc.Parser.Inline.link", "Lean.Doc.Parser.Inline.role", "Lean.Doc.Parser.ListItem.item", "Lean.Doc.Parser.block",
+   "Lean.Doc.Parser.inline", "Lean.Html.Syntax.comment", "Lean.Html.Syntax.rawSymbol", "Lean.Html.Syntax.text",
+   "Lean.Parser.Command.commentBody", "Lean.Parser.Command.docCommentOpen", "Lean.Parser.Command.versoCommentBody",
+   "Lean.Parser.Term.doubleQuotedName", "Lean.Parser.charLitNoAntiquot", "Lean.Parser.errorAtSavedPos", "Lean.Parser.fieldIdx",
+   "Lean.Parser.hexnumNoAntiquot", "Lean.Parser.identEq", "Lean.Parser.identNoAntiquot", "Lean.Parser.interpolatedStrNoAntiquot",
+   "Lean.Parser.nameLitNoAntiquot", "Lean.Parser.nonReservedSymbolNoAntiquot", "Lean.Parser.numLitNoAntiquot", "Lean.Parser.rawCh",
+   "Lean.Parser.rawIdentNoAntiquot", "Lean.Parser.scientificLitNoAntiquot", "Lean.Parser.strLitNoAntiquot",
+   "Lean.Parser.symbolNoAntiquot", "Lean.Parser.unicodeSymbolNoAntiquot",
+   "_private.Lean.Data.Html.Syntax.0.Lean.Html.Syntax.parseFirstMany", "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.atomOf",
+   "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.bulletAtom", "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.charRun",
+   "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.descItemMarker",
+   "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.inlineCode", "_private.Lean.DocString.Syntax.0.Lean.Doc.Parser.numberAtom",
+   "_private.Lean.Parser.Command.0.Lean.Parser.Command.skipUntil"]
+
 -- Leanの版を上げてここが失敗したら、足された単語や構文を `scan` と禁止する単語へ反映してから、一覧を直す
 #eval show Lean.CoreM Unit from do
   let (interp, mods, users) ← rawSyntax
   let missing ← missingCommandWords
   -- `scan` は、`interpMarkers` の単語の直後の文字列を、いつも埋め込みのある文字列として読む
   let (plainReads, interpReads) := markerReads (← Lean.getEnv)
-  let unguarded := plainReads.filter fun place => !forbiddenEverywhere.any fun w => place.startsWith s!"{w}（"
+  -- Leanが普通の文字列として読む場所は、検査の命令を定義するファイルでも、違反にしていなければならない
+  let unguarded := (plainReads.filter fun (_, text) => (violations "CmVerify/Witness.lean" text).isEmpty).map (·.1)
+  let rawIdents ← usersOf [``Lean.Parser.rawIdent, ``Lean.Parser.rawIdentNoAntiquot, ``Lean.Parser.rawIdentFn, ``Lean.Parser.identFnAux]
+    ["rawIdent", "rawIdentNoAntiquot"]
+  let optionReaders ← usersOf [``Lean.Parser.ParserModuleContext.options, ``Lean.makeDocStringVerso] []
+  let readers ← charReaders
   -- `]'` などは、名前空間を開かなくても単語である（`primeStep` は、その直後の `'` を、いつも単語の一部として読む）
   let plain := (Lean.Parser.getTokenTable (← Lean.getEnv)).values.toList
   let closedOnly := (primeGlue.filter fun c => !primeUnsure [c]).map (s!"{·}'") |>.filter (!plain.contains ·)
@@ -589,8 +742,11 @@ def missingCommandWords : CoreM (List String) := do
     ++ (if interp == expectedInterp.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む構文が、一覧と違う: {interp}"])
     ++ (if mods == expectedRawModules.mergeSort (· < ·) then [] else [s!"生の文面を読む関数を使うモジュールが、一覧と違う: {mods}"])
     ++ (if users == expectedMarkerUsers.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む単語を使う定義が、一覧と違う: {users}"])
-    ++ (if unguarded.isEmpty then [] else [s!"直後の文字列を、普通の文字列として読む場所があるのに、禁止していない: {unguarded}"])
-    ++ (if plainReads == ["dbg_trace（作戦）"] then [] else [s!"直後の文字列を、普通の文字列として読む場所が、一覧と違う: {plainReads}"])
+    ++ (if unguarded.isEmpty then [] else [s!"直後の文字列を、普通の文字列として読む場所があるのに、違反にしていない: {unguarded}"])
+    ++ (if plainReads.map (·.1) == expectedPlainReads then [] else [s!"直後の文字列を、普通の文字列として読む場所が、一覧と違う: {plainReads.map (·.1)}"])
+    ++ (if rawIdents == expectedRawIdentUsers.mergeSort (· < ·) then [] else [s!"予約語を無視して名前を読む定義が、一覧と違う: {rawIdents}"])
+    ++ (if optionReaders == expectedOptionReaders.mergeSort (· < ·) then [] else [s!"構文解析の途中で設定を読む定義が、一覧と違う: {optionReaders}"])
+    ++ (if readers == expectedCharReaders.mergeSort (· < ·) then [] else [s!"文字を1つずつ読む関数を使う構文解析器が、一覧と違う: {readers}"])
     -- 6つの単語を、項（`dbg_trace` は、続きのある項）と `do` の中で読めていること（構文解析が動いていないと、上の確認が空回りする）
     ++ (if interpReads.length == 12 then [] else [s!"文字列の埋め込みを読む場所の数が、12 でない: {interpReads}"])
   unless problems.isEmpty do
