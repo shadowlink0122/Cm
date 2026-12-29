@@ -18,7 +18,7 @@ GitHub Actionsワークフロー（`.github/workflows/`）の各ステップの�
 | install_sv_tools.sh | iverilogインストール（入れられなければ失敗） | platform (test) |
 | install_lean.sh | elan（固定したバージョン）と `lean/lean-toolchain` の版のLeanのインストール+検証（既にelanがあればLeanの版だけをそろえる） | platform (lean-build / lean-check / lean-verify) |
 | lean/shards.sh [yml] | `lean-verify` の `shard` の並びが、1から組の数までそろっていることの確認（検証されない組を防ぐ） | platform (lean-build) |
-| lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run` と `make verify-bnf-programs` に要るファイルを1つの `.tar.gz` にまとめる | platform (lean-build) |
+| lean/pack.sh <out> | Leanのビルドの結果のうち、`make verify-native-run`、`make verify-bnf-programs`、`make verify-bnf-output` に要るファイルを1つの `.tar.gz` にまとめる | platform (lean-build) |
 | lean/unpack.sh <in> | `lean/pack.sh` でまとめたファイルを、Leanのビルドの場所に広げる | platform (lean-verify) |
 | lean/sandbox.sh | `lake check` と `lake comparator` が使う隔離の仕組み（`bwrap`）を入れ、名前空間の制限を外す+検証 | platform (lean-check) |
 | tests/run.sh <名前>... | `tests/list.txt` のテストを、渡した順に全て動かし、結果と件数を一覧にする（1つでも失敗すれば失敗。道具が無くて検査を飛ばしたテストと、15分で終わらないテストも失敗にする） | platform (test) |
