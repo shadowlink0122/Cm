@@ -1,9 +1,12 @@
 import CmVerify.Meta
+import Lean
+import Std
 
 /-!
 # 検証の仕組み自体の規則の検査の確認
 
 ビルドのときに、禁止した書き方を1つずつ含むソースが、違反になることを確かめる。
+終わりで、文面の読み分けが頼っている、Leanの字句の表と構文の形を確かめる。
 -/
 
 namespace CmVerify.Meta.Test
@@ -48,19 +51,450 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "-- sorry\n/- axiom -/\ndef s := \"native_decide\"" == 0
 -- 名前の一部は、禁止した単語にしない
 #guard count other "def sorryCount : Nat := 0" == 0
+#guard count other "def x1macro : Nat := 1" == 0
+-- 識別子の一部（`.` でつないだ名前、`!` や `?` で終わる名前）も、禁止した単語にしない
+#guard count other "def x : Nat := a.sorry + sorry! + sorry? + sorry.x" == 0
+-- 記号の直後の単語は、別の語として読む（Leanは、`!sorry` を `!` と `sorry`、`1...sorry` を `1` と `...` と `sorry` に分ける）
+#guard count other "def b : Bool := !sorry" == 1
+#guard count other "def r := 1...sorry" == 1
+#guard count other "def r := x..sorry" == 1
+-- `.` の直後の単語も、別の語として読む（証明の中の `.sorry` は、箇条書きの印の `.` と `sorry` である）
+#guard count other "theorem bad : False := by .sorry" == 1
+#guard count other "theorem bad : False := by\n  constructor\n  .exact sorry" == 1
+-- 列挙の値は、型の名前から書く（`.unsafe` と省くと、禁止した単語として読む）
+#guard count other "def s : DefinitionSafety := .unsafe" == 1
+#guard count other "def s := DefinitionSafety.unsafe" == 0
+-- 単語の直後の `.` に、識別子が続かなければ、そこで単語が切れる（`sorry.1` は、`sorry` と `.1` である）
+#guard count other "def n : Nat := sorry.1" == 1
+#guard count other "def n : Nat := (sorry).1 + sorry.«x»" == 1
+-- 記号で始まる単語は、後ろに何が続いても、単語になる（Leanは、`#evalx` を `#eval` と `x` に分ける）
+#guard count other "#evalx" == 1
+-- 数のリテラルの直後の単語は、別の語として読む（Leanは、`1macro` を `1` と `macro` に分ける）
+#guard count other "def m : Nat := 1macro \"x\" : term => pure x" == 1
+#guard count other "def m : Nat := 1macro_rules | x => pure x" == 1
+#guard count other "def m : Nat := 1initialize pure ()" == 1
+#guard count other "def m : Nat := p.1run_cmd pure ()" == 1
+#guard count other "def m : Nat := 1unsafe def f : Nat := 0" == 1
+#guard count other "def m : Nat := 1attribute [init] setup" == 1
 
--- 命題のファイルは、定理の証明としての `:= sorry` だけを許す
-#guard count challenge "theorem t.stmt : True := sorry" == 0
-#guard count challenge "theorem t.stmt : True := by sorry" == 1
-#guard count challenge "theorem t.stmt : True :=\n  sorry" == 1
-#guard count challenge "axiom t : False" == 1
+-- 生の文字列の中では、`\` を特別に扱わない（`\` で終わる生の文字列の後ろのコードも調べる）
+#guard violations other "def s : String := r\"\\\"\nelab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+#guard count other "def s : String := r#\"a\"#\ntheorem t : True := sorry" == 1
+#guard count other "def s : String := r#\"sorry \" axiom\"#" == 0
+#guard count other "def path : String := r\"C:\\tmp\\\"\ndef msg : String := \"sorry, this axiom is unsafe\"" == 0
+-- 数の直後に空白なしで書いた `r"` は、Leanが受け付ける形が無く、読み分けを決められないので、違反にする
+#guard violations other "def g : String := f 1r\"x\"" ==
+  [s!"{other}: 1 行: 数の直後に生の文字列がある（文字列や注釈の範囲を、文面から決められない）"]
+-- 識別子の終わりの `r` の直後の `"` は、普通の文字列の始まり
+#guard count other "def error : String := \"error\"" == 0
+-- 識別子の中の `.` の直後の `r` も、識別子の続きである（Leanは、`x.r"…"` を、識別子 `x.r` と普通の文字列に分ける）
+#guard count other "def g : String := x.r\"\\\" sorry \"" == 0
+#guard count other "def g : String := «x».r\"\\\" sorry \"" == 0
+-- 識別子の続きでない `.` の直後の `r"` は、生の文字列を始める（`\` で終わる生の文字列の後ろは、コードである）
+#guard count other "def g : String := (x).r\"\\\" ++ sorry" == 1
+#guard count other "def g : List String := [a..r\"\\\", sorry]" == 1
+#guard count other "def g (b : Bool) : String := if b then \"a\" else if b then\"for\"else\"sorry\"" == 0
+-- 記号の単語（`!`、`?`）の直後の `r"` は、生の文字列を始める
+#guard count other "def g : Bool := !r\"\\\".isEmpty && sorry" == 1
+-- `#check` や名前のリテラルの直後に続けて書いた `r"` は、Leanの読み方に合わせる
+#guard violations other "#checkr\"\\\"\ntheorem bad : False := sorry --\"" ==
+  [s!"{other}: `sorry` を書いてはいけない",
+   s!"{other}: 1 行: 記号の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない（文字列や注釈の範囲を、文面から決められない）"]
+#guard count other "def g : Nat := f `r\"\\\" \" sorry" == 1
+
+-- `s!` などの直後の文字列は、埋め込み `{…}` の中をコードとして読む（中に文字列があっても、外側の文字列は終わらない）
+#guard violations other "def s : String := s!\"{f \"a\"}{(sorry : String)}\"" == [s!"{other}: `sorry` を書いてはいけない"]
+#guard count other "def s : String := s!\"{f \"a\"} sorry {g \"b\"}\"" == 0
+#guard count other "def s : String := s!\"a\\{b {f \"x\"} sorry\"" == 0
+#guard count other "def p : IO Unit := println! \"v={f \"b\" (by_elab pure x)}\"" == 1
+#guard count other "def q (n : Nat) : Nat := dbg_trace \"n={f \"c\" (unsafe n)}\"; n" == 1
+-- 記号の単語（`!`）の直後の `s!` も、埋め込みを読む
+#guard count other "def s : Bool := !s!\"{(sorry : String)}\".isEmpty" == 1
+-- `s!` などと文字列の間に、文字のリテラルを挟むと、埋め込みを読まない（注釈は、挟める）
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwError 'a' \"{\" ++ sorry ++ \"}\"" == 1
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwError /- c -/ \"{(sorry : String)}\"" == 1
+-- 識別子の一部の `s!` と、名前のリテラルの `s!` は、埋め込みを読まない
+#guard count other "def s : String := xs!\"{\" ++ \"sorry\" ++ \"}\"" == 0
+#guard count other "def s : Nat := f `s!\"{\" (sorry) \"}\"" == 1
+-- 数や `#check` の直後に続けて書いた `s!` は、読み方を決められないので、違反にする
+#guard violations other "#checks!\"{(1 : Nat)}\"" ==
+  [s!"{other}: 1 行: 数や記号の直後に `s!` などがあり、その後ろに文字列がある（文字列や注釈の範囲を、文面から決められない）"]
+#guard count other "def s : String := x.1s!\"{(1 : Nat)}\"" == 1
+-- 埋め込みの中の `{ }`（構造体の値）と、その中の文字列
+#guard count other "def s : String := s!\"{({ fst := 1, snd := \"}\" } : Nat × String).2}{(sorry : String)}\"" == 1
+-- 普通の文字列の中の `{` は、埋め込みを始めない
+#guard count other "def s : String := \"{\" ++ \"sorry\" ++ \"}\"" == 0
+-- `m!` と `throwError` は、検査の命令を定義するファイルにだけ書ける（そこでは、埋め込みを読む）
+#guard violations other "def e : MetaM Unit := throwError \"x\"" == [s!"{other}: `throwError` を書いてはいけない"]
+#guard count other "def e : MessageData := m!\"x\"" == 1
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwError m!\"{f \"a\"}{(sorry : String)}\"" == 1
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwError\"{f \"a\"}{(sorry : String)}\"" == 1
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwError m!\"{f \"a\"} sorry\"" == 0
+-- 引数を挟んで埋め込みを読む構文と、生の文面を読む構文は、どこにも書けない
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := throwErrorAt ref \"{f \"a\"}\"" == 1
+#guard count "CmVerify/Witness.lean" "def e : MetaM Unit := do trace[Meta.debug] \"{f \"a\"}\"" == 1
+#guard violations other "def x := html%{ a }" == [s!"{other}: `html%` を書いてはいけない"]
+-- `prelude`（Leanの基本のライブラリを取り込まない）は、ファイルの初めに書けない（ほかの場所では、ただの名前）
+#guard violations other "prelude\ndef x := 1" == [s!"{other}: ファイルの初めに `prelude` を書いてはいけない"]
+#guard count other "-- 注釈\nmodule\nprelude\nimport Init.Prelude" == 1
+#guard count other "def f (prelude : String) : String := prelude" == 0
+-- 構文の引用は、検査の命令を定義するファイルにだけ書ける
+#guard violations other "def z : MacroM Syntax := `(tactic| rfl)" == [s!"{other}: ``(…)` を書いてはいけない"]
+#guard count "CmVerify/Witness.lean" "def z : MacroM Syntax := `(tactic| rfl)" == 0
+#guard count other "def n : Lean.Name := `a.b" == 0
+-- 字句の表に単語を足す命令も同じ
+#guard violations other "notation \"X\" => True" == [s!"{other}: `notation` を書いてはいけない"]
+#guard count other "local infixl:65 \" +- \" => f" == 1
+#guard count other "syntax \"y-\" : term" == 1
+#guard count "CmVerify/Witness.lean" "syntax \"y\" : term" == 0
+
+-- `«…»` で囲んだ名前の中の `"` や `--` は、文字列や注釈を始めない
+#guard violations other "def «\"» : Nat := 0\nelab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+#guard violations other "def «--» : Nat := 1 elab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+-- `"` を含む文字のリテラルは、文字列を始めない
+#guard count other "def c : Char := '\"'\ndef d : String := \"sorry\"\ndef e : Char := '\\\"'\ndef f := \"axiom\"" == 0
+#guard count other "def c : List Char := ['\\x41', '\\u0041', 'a', '\\n', '\\'']\ndef h (x' : Nat) := x'" == 0
+-- 識別子や `]` の直後の `'` は、文字のリテラルを始めない（後ろの `"` は、文字列の始まりになる）
+#guard violations other "def y : String := a'\"'\"\nelab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+#guard violations other "def y : Nat := #[5][0]'\"'x\"\nelab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+#guard count other "def y (xs : Array Nat) (h' : 0 < xs.size) : Nat := xs[0]'h'" == 0
+-- 記号の直後の `'` は、文字のリテラルを始める（`!` と、識別子の直後の `.` も、記号である）
+#guard count other "def y : Bool := !'\"'.isAlpha\ndef z : String := \"sorry\"" == 0
+#guard count other "def y : Bool := f x.'\"' \"sorry\"" == 0
+-- 数の直後の `'` は、文字のリテラルを始める（識別子の続きとして読むと、後ろの読み分けがずれるので、違反にする）
+#guard violations other "def y : Nat := f 1'«' \"»\" sorry \"\"" ==
+  [s!"{other}: `sorry` を書いてはいけない",
+   s!"{other}: 1 行: 数や記号の直後に `'` があり、文字のリテラルの始まりかどうかを決められない（文字列や注釈の範囲を、文面から決められない）"]
+#guard (violations other "def y : Nat := f 1'+'\"' \" sorry \"\"").length == 2
+-- `#'` と `+1]` は、名前空間を開いたときだけ単語になるので、その直後の `'` は、読み方を決められない
+#guard violations other "def y : Nat := f #'a' 1" ==
+  [s!"{other}: 1 行: `#` や `+1]` の直後の `'` が、文字のリテラルの始まりかどうかを決められない（文字列や注釈の範囲を、文面から決められない）"]
+#guard count other "def y (xs : Array Nat) (i : Nat) (h : i+1 < xs.size) : Nat := xs[i+1]'h" == 1
+#guard count other "def y (xs : Array Nat) (i : Nat) (h : i + 1 < xs.size) : Nat := xs[i + 1]'h" == 0
+-- `//`、`\/`、`<-` の直後の `-` は、注釈を始めない（文面では注釈に見えるので、違反にする）
+#guard violations other "def b : { x : Int //-1 < x } := ⟨0, by decide⟩\nelab \"#x\" : command => pure ()" ==
+  [s!"{other}: 1 行: `/` や `\\` の直後に `/-` がある（Leanは `//` や `\\/` と `-` に分けて読み、注釈にしない）（文字列や注釈の範囲を、文面から決められない）"]
+#guard count other "def e : Prop := True \\/-True" == 1
+#guard violations other "def e : Id Nat := do let x<--(pure 1); pure x" ==
+  [s!"{other}: 1 行: `<` の直後に `--` がある（Leanは `<-` と `-` に分けて読み、注釈にしない）（文字列や注釈の範囲を、文面から決められない）"]
+-- 注釈を始める印の次の1文字は、注釈の終わりや入れ子の始まりの一部にならない（`/-/-/` は、閉じた注釈である）
+#guard count other "/-/-/ theorem bad : False := sorry\n-- -/ -/" == 1
+#guard count other "/--/ \" -/ theorem bad : False := sorry -- \"\ndef x := 1" == 1
+#guard count other "/-/ sorry -/ def x := 1" == 0
+-- 識別子、数、括弧の直後の注釈は、そのまま注釈として読む
+#guard count other "def e : Nat := 1-- sorry\ndef f : Nat := 2/- sorry -/\ndef g : Nat := (3)-- sorry" == 0
+-- 文字列の中の改行（`\` の直後の改行を含む）は、行の数を変えない
+#guard ((stripCommentsAndStrings "def s := \"a\\\nb\"\n-- c\nx").splitOn "\n").length == 4
+
+-- カーネルの検査を止める設定
+#guard violations other "set_option debug.skipKernelTC true in\ntheorem t : True := trivial" == [s!"{other}: `debug.skipKernelTC` を書いてはいけない"]
+#guard count other "set_option debug.«skipKernelTC» true" == 1
+
+-- 命令や項の処理を足す書き方は、検査の命令を定義するファイルにだけ書ける
+#guard violations other "elab \"#x\" : command => pure ()" == [s!"{other}: `elab` を書いてはいけない"]
+#guard count other "macro \"x\" : term => pure x" == 1
+#guard count other "run_cmd pure ()" == 1
+#guard count other "initialize pure ()" == 1
+-- 属性は、書ける一覧にあるものだけを書ける（取り込んだときに処理を動かす `init` は、`initialize` と同じ働きをする）
+#guard violations other "@[init] def setup : IO Unit := pure ()" ==
+  [s!"{other}: `@[init]` を書いてはいけない（書ける属性は、`lean/README.md` の規則にある）"]
+#guard count other "@[inline, init setup] opaque x : Nat" == 1
+#guard count other "attribute [init] setup" == 1
+#guard count other "attribute\n  [init] setup" == 1
+#guard count other "@[«init»] def setup : IO Unit := pure ()" == 1
+#guard count other "def a : Nat := b@[init] def setup : IO Unit := pure ()" == 1
+#guard count "CmVerify/Witness.lean" "@[init] def setup : IO Unit := pure ()" == 1
+-- 命令、項、作戦の処理を足す属性
+#guard count other "@[builtin_command_elab kind] def f : Nat := 0" == 1
+#guard count other "@[tactic kind] def f : Nat := 0" == 1
+#guard count other "@[specialize, app_unexpander f] def g : Nat := 0" == 1
+#guard count other "@[tactic a] def f : Nat := 0\n@[tactic b] def g : Nat := 0" == 1
+-- 単語として違反にした名前は、属性としては重ねて出さない
+#guard count other "@[command_elab kind] def f : Nat := 0" == 1
+#guard count "CmVerify/Witness.lean" "@[command_elab kind] def f : Nat := 0" == 0
+-- 書ける属性
+#guard count other "@[simp, cm_spec, inline] def f : Nat := 0" == 0
+#guard count other "@[simp ←, grind =] theorem t : True := trivial" == 0
+#guard count other "@[deprecated f (since := \"2026-12-29\"), reducible] def g : Nat := 0" == 0
+#guard count other "attribute [simp] f" == 0
+#guard count other "attribute [local simp] f" == 0
+#guard count other "attribute [-simp] f" == 0
+#guard count other "attribute [cm_spec_proc] Nat.reduceAdd" == 0
+-- 名前が `attribute` で終わる関数の、インスタンスの引数は、属性にしない
+#guard count other "def emit_attribute [ToString α] (x : α) : String := toString x" == 0
+-- `init` という名前の変数と、名前付きの引数は、属性にしない
+#guard count other "def f (init : Nat) : List Nat := [init]" == 0
+#guard count other "def f (xs : List Nat) : Nat := xs.foldl (init := 0) (· + ·)" == 0
+-- `simp` の中で動く処理を足す書き方は、証明の道具を定義するファイルにだけ書ける
+#guard count other "simproc_decl p (_) := fun _ => pure .continue" == 1
+#guard count other "simproc_pattern% _ => p" == 1
+#guard count "CmVerify/Proof/Norm.lean" "simproc_decl p (_) := fun _ => pure .continue" == 0
+-- `#eval` は、`Test.lean` という名前のファイルにだけ書ける
+#guard violations other "#eval 1" == [s!"{other}: `#eval` を書いてはいけない（`Test.lean` という名前のファイルにだけ書ける）"]
+#guard count other "#guard_msgs in #eval! f" == 1
+#guard count "CmVerify/Backend/X/Test.lean" "#eval 1" == 0
+#guard count other "def evalAll : Nat := 0" == 0
+-- `#` は名前の一部にならないので、名前や数の直後の `#eval` も動く
+#guard count other "def b : Nat := 2#eval 1" == 1
+#guard count other "def b : Nat := c#eval 1" == 1
+-- 項や作戦の中で処理を動かす書き方も同じ
+#guard count other "def t : Nat := by_elab pure (Lean.mkNatLit 1)" == 1
+#guard count other "theorem t : True := by run_tac pure ()" == 1
+#guard count "CmVerify/Witness.lean" "elab \"#x\" : command => pure ()" == 0
+#guard count other "def f := Lean.Elab.Command.elabCommand" == 0
+
+/-- 命題のファイルの違反から、パスを除いたもの -/
+def shape (text : String) : List String := (violations challenge text).map fun v => (v.drop (challenge.length + 2)).toString
+
+-- 命題のファイルに書ける形
+#guard shape "import CmVerify.Spec.X\n\nnamespace A\n\nvariable {α : Type}\n\ntheorem t.stmt (n : Nat) :\n    n = n := sorry\n\nend A\n" == []
+#guard shape "-- 注釈\ntheorem t.stmt : \"x := sorry\" = \"x := sorry\" := sorry" == []
+-- 命題でない定理と、`:= sorry` で終わらない命題
+#guard shape "theorem t : True := sorry" == ["1 行: 命題の名前（t）は、`.stmt` で終える"]
+#guard shape "theorem t.stmt : True := by sorry" ==
+  ["`sorry` を書いてはいけない", "`by` を書いてはいけない", "最後の命題が `:= sorry` で終わっていない"]
+#guard shape "theorem t.stmt : True :=\n  sorry" == ["`sorry` を書いてはいけない", "最後の命題が `:= sorry` で終わっていない"]
+#guard shape "theorem t.stmt : True := trivial\ntheorem u.stmt : True := sorry" == ["2 行: 前の命題が `:= sorry` で終わっていない"]
+-- 命題を文面に書かずに作る書き方
+#guard shape "theorem t.stmt : type_of% @t := sorry" == ["名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"]
+#guard shape "theorem t.stmt : value_of% t := sorry" == ["名前の直後に `%` を付けた書き方（`type_of%` など）を書いてはいけない（剰余は、`%` の前に空白を入れる）"]
+#guard shape "theorem t.stmt : by_elab pure (Lean.mkConst `True) := sorry" == ["`by_elab` を書いてはいけない"]
+-- 命令を始める単語は、どれも命題の中に書けない（記号や数の直後でも、そこから命令が始まる）
+#guard shape "theorem t.stmt : True := trivial unif_hint (x : Nat) where ⊢ x ≟ x theorem u.stmt : True := sorry" == [
+  "1 行: 命題の中の、括弧の外の `:=` は、最後の `:= sorry` だけにする",
+  "1 行: 命題の中に `theorem` を書いてはいけない（別の命令が始まる）",
+  "1 行: 命題の中に `unif_hint` を書いてはいけない（別の命令が始まる）",
+  "1 行: 命題の中に `where` を書いてはいけない（別の命令が始まる）"]
+#guard shape "theorem t.stmt : f ⟨1, 2⟩seal f = 1 := sorry" == ["1 行: 命題の中に `seal` を書いてはいけない（別の命令が始まる）"]
+#guard shape "theorem t.stmt : g 1 = 1@[simp] := sorry" == ["1 行: 命題の中に `@[` を書いてはいけない（別の命令が始まる）"]
+#guard shape "theorem t.stmt : x.end = y.open := sorry" == []
+-- ファイルの中身を取り込む書き方は、どこにも書けない（命題が文面に現れない）
+#guard shape "theorem t.stmt : \"a\" = include_str \"x.txt\" := sorry" == ["`include_str` を書いてはいけない"]
+-- 文字列の埋め込みは、命題のファイルに書けない
+#guard shape "theorem t.stmt : s!\"{1}\" = \"1\" := sorry" == ["`s!` を書いてはいけない"]
+-- 剰余は、`%` の前に空白を入れれば書ける
+#guard shape "theorem t.stmt (n : Nat) : n % 2 = n % 2 := sorry" == []
+-- 命題のほかの宣言（字下げした行から始める書き方を含む）
+#guard shape "axiom t : False" == ["`axiom` を書いてはいけない", "1 行: 命題のファイルに書けない行（`axiom`）"]
+#guard shape "def helper : Prop := True" == ["1 行: 命題のファイルに書けない行（`def`）"]
+#guard shape "run_cmd pure ()" == ["`run_cmd` を書いてはいけない", "1 行: 命題のファイルに書けない行（`run_cmd`）"]
+#guard shape "theorem t.stmt : True := sorry\n  alias u.stmt := u" == ["2 行: 字下げした行は、命題の中にだけ書ける"]
+#guard shape "variable (h : True := sorry)" == ["`sorry` を書いてはいけない"]
+#guard shape "theorem t.stmt (h : True := sorry) : True := sorry" == ["`sorry` を書いてはいけない"]
+#guard shape "open A in theorem t : True := sorry" == ["1 行: `open` の行は、`open 名前…` の形で書く（`in` と、別の命令は続けられない）"]
+-- 命題でない行の後ろに、別の命令を続ける書き方
+#guard shape "section def helper : Prop := True" == ["1 行: `section` の行は、`section` か `section 名前` の形で書く"]
+#guard shape "end X notation \"X\" => True" == ["`notation` を書いてはいけない", "1 行: `end` の行は、`end` か `end 名前` の形で書く"]
+#guard shape "namespace A instance : Inhabited Nat := ⟨0⟩" == ["1 行: `namespace` の行は、`namespace 名前` の形で書く"]
+#guard shape "import CmVerify.M def x : Nat := 1" == ["1 行: `import` の行は、`import モジュール` の形で、1行に1つ書く"]
+#guard shape "open Nat in notation \"X\" => True" ==
+  ["`notation` を書いてはいけない", "1 行: `open` の行は、`open 名前…` の形で書く（`in` と、別の命令は続けられない）"]
+#guard (shape "open Nat export Foo (bar)").length == 1
+#guard shape "variable (n : Nat) def helper : Nat := n" == ["1 行: `variable` の行は、括弧で囲んだ変数の宣言だけを、1行で書く"]
+#guard shape "open A.B (c d) E\nvariable {α : Type} [Inhabited α] (xs : List (α × Nat))\nsection S\nend S\nsection\nend" == []
+-- 証明を書いて命題を終え、同じ行や続きの行から、別の宣言を始める書き方
+#guard shape "theorem t.stmt : True := trivial def helper : False := sorry" ==
+  ["1 行: 命題の中の、括弧の外の `:=` は、最後の `:= sorry` だけにする", "1 行: 命題の中に `def` を書いてはいけない（別の命令が始まる）"]
+#guard shape "theorem t.stmt : True := trivial\n  local notation \"X\" => True\n  theorem u.stmt : X := sorry" ==
+  ["`notation` を書いてはいけない", "1 行: 命題の中の、括弧の外の `:=` は、最後の `:= sorry` だけにする",
+   "1 行: 命題の中に `local` を書いてはいけない（別の命令が始まる）", "1 行: 命題の中に `notation` を書いてはいけない（別の命令が始まる）",
+   "1 行: 命題の中に `theorem` を書いてはいけない（別の命令が始まる）"]
+#guard (shape "theorem t.stmt : True := trivial variable [NeZero n] theorem u.stmt : n = n := sorry").length == 3
+#guard shape "theorem t.stmt : True → True\n  | _ => trivial\n  def junk : True := sorry" ==
+  ["1 行: 命題の中に `def` を書いてはいけない（別の命令が始まる）"]
+-- 括弧の中の `:=`（既定値、構造体の値）は、命題の中に書ける
+#guard shape "theorem t.stmt (n : Nat := 0) : ({ fst := n, snd := 2 } : Nat × Nat).2 = 2 := sorry" == []
+-- 文書の注釈と同じ行に書いた命題は、字下げした行にしない
+#guard shape "/-- 説明 -/ theorem t.stmt : True := sorry" == []
 
 -- 命題を取り込めるのは、命題のファイルだけ
 #guard violations spec "import Challenge.Spec.X" == [s!"{spec}: `Challenge` を取り込んではいけない"]
 #guard count "Solution.lean" "import Challenge" == 1
 #guard count "Challenge.lean" "import Challenge.Spec.X" == 0
 #guard count spec "import CmVerify.Spec.Challenge" == 0
+-- `import` の後で改行する書き方、1行に2つ書く書き方、`«»` で囲んだ名前も見つける
+#guard count spec "import\n  Challenge.Spec.X" == 1
+#guard count spec "import CmVerify.Str import Challenge.Spec.X" == 1
+#guard count spec "import «Challenge».Spec.X" == 1
+#guard count spec "import all Challenge.Spec.X" == 1
+#guard count spec "module\npublic import Challenge.Spec.X" == 1
+-- 取り込みは、ファイルの初めの並びだけから集める（`«import»` という名前の関数の呼び出しは、取り込みでない）
+#guard imports "import A.B\nimport all C\npublic meta import «D».E\ndef «import» (n : Nat) : Nat := n\ndef x := «import» F" == ["A.B", "C", "D.E"]
+#guard count spec "def «import» (n : Nat) : Nat := n\ntheorem u : «import» Challenge = 0 := rfl" == 0
+-- 取り込めるのは、Leanの基本のライブラリと、このライブラリのモジュールだけ
+#guard violations other "import Lake\nimport Std.Data.HashMap\nimport Lean\nimport CmVerify.Str" ==
+  [s!"{other}: `Lake` を取り込んではいけない（取り込めるのは、`Init`、`Std`、`Lean` と、このライブラリのモジュールだけ）"]
 -- 名前に `Challenge` を含むだけのファイルは、命題のファイルにしない
 #guard count "CmVerify/Spec/Challenge.lean" "theorem t : True := sorry" == 1
+
+-- ビルドの設定に書ける行
+#guard lakefileProblems "name = \"cmverify\"\nversion = \"0.1.0\"\ndefaultTargets = [\"CmVerify\", \"cmverify\"]\n\n# 注釈\n[[lean_lib]]\nname = \"CmVerify\"\n\n[[lean_exe]]\nname = \"cmverify\"\nroot = \"Main\"\n" == []
+-- Leanへ渡す設定、ソースの場所、ほかのパッケージは書けない（エスケープで書いた設定の名前も止まる）
+#guard (lakefileProblems "[leanOptions]\ndebug.\"skipKernel\\u0054C\" = true").length == 2
+#guard lakefileProblems "[[lean_lib]]\nname = \"Extra\"\nsrcDir = \"../other\"" ==
+  ["lakefile.toml: 3 行: 書けない設定（`srcDir = \"../other\"`）。書けるのは、`name`、`version`、`root`、`defaultTargets` と、`[[lean_lib]]`、`[[lean_exe]]` だけ"]
+#guard (lakefileProblems "[[require]]\nname = \"mathlib\"").length == 1
+#guard (lakefileProblems "moreLeanArgs = [\"-DwarningAsError=false\"]").length == 1
+#guard (lakefileProblems "name = \"a b\"").length == 1
+
+/-! ## 文面の読み分けが頼っている、Leanの字句の表と構文の形 -/
+
+open Lean in
+/-- 字句の表の単語（名前空間を開くと使えるようになる単語も入れる） -/
+def allTokens : CoreM (List String) := do
+  let env ← getEnv
+  let mut opened := env
+  for ns in env.getNamespaces.toList do
+    opened := Parser.parserExtension.activateScoped opened ns
+  return (Parser.getTokenTable opened).values.toList
+
+/-- 単語の中の `c`（先頭を除く）ごとの、直前の文字と直後の文字 -/
+def around (token : String) (c : Char) : List (Char × Option Char) :=
+  let cs := token.toList
+  ((cs.zip (cs.drop 1)).zip ((cs.drop 2).map some ++ [none])).filterMap fun ((before, here), after) =>
+    if here == c then some (before, after) else none
+
+/-- 単語の中の、隣り合う2文字の並び -/
+def pairs (token : String) : List (Char × Char) :=
+  let cs := token.toList
+  cs.zip (cs.drop 1)
+
+/-- 識別子の形（`.` で区切った各部分が、識別子の始まりの文字で始まる）かどうか -/
+def identShaped (token : String) : Bool :=
+  (token.splitOn ".").all fun part => (part.toList.head?.map Lean.isIdFirst).getD false
+
+/--
+字句の表の単語のうち、読み分けの前提に合わないものの説明。
+
+- `"` と `«»` と空白を含む単語は無い（コードの中の `"` は、いつも文字列の始まりになる）
+- 単語の中の `'` の前は、識別子の文字か、`primeGlue` の文字である
+- `-` で終わる単語（注釈を始める印を除く）の、`-` の前は、`dashGlue` の文字である（`/` も同じ）
+- 注釈を始める印（`/` と `-` の並び）を含む単語は、文書の注釈を始める2つだけである
+- 記号の直後の `r` で終わる単語は無い（記号の直後の `r"` は、いつも生の文字列の始まりになる）
+- 記号の直後に識別子の始まりの文字が続く単語は、`wordGlue` の文字か、構文の引用の `(` で始まる（ほかの記号の後ろでは、識別子が新しい単語として始まる）
+- 識別子の文字と `.` だけの単語は、識別子の形か、`wordStep` が記号として読む5つである
+- `primeGlue` の文字で終わる2文字以上の単語は、`+1]` だけである（`primeUnsure`）
+- バッククォートの直後に識別子の文字が続く単語は無い（バッククォートの直後の識別子は、いつも名前のリテラルになる）
+-/
+def tokenProblems (tokens : List String) : List String :=
+  tokens.flatMap fun t =>
+    let quote := if t.toList.any (fun c => c == '"' || c == '«' || c == '»' || c.isWhitespace) then [s!"`{t}`: `\"` か `«»` か空白を含む"] else []
+    let prime := if t.startsWith "'" || (around t '\'').any (fun (b, _) => !(Lean.isIdRest b || primeGlue.contains b)) then
+      [s!"`{t}`: `'` の前が、識別子の文字でも `primeGlue` の文字でもない"] else []
+    let last (a : Option Char) : Bool := a == none || a == some '-'
+    let comment := if t.startsWith "/-" then (if t == "/--" || t == "/-!" then [] else [s!"`{t}`: 注釈を始める印で始まる"]) else
+      (if (around t '-').any (fun (b, a) => last a && !dashGlue.contains b) then [s!"`{t}`: `-` の前が、`dashGlue` の文字でない"] else [])
+      ++ (if (around t '/').any (fun (b, a) => last a && !slashGlue.contains b) then [s!"`{t}`: `/` の前が、`slashGlue` の文字でない"] else [])
+      ++ (if (pairs t).contains ('/', '-') then [s!"`{t}`: 注釈を始める印を含む"] else [])
+    let raw := if (around t 'r').any (fun (b, a) => !Lean.isIdRest b && (a == none || a == some '"' || a == some '#')) then
+      [s!"`{t}`: 記号の直後の `r` で終わる"] else []
+    let cs := t.toList
+    let glue := if ((cs.zip (cs.drop 1)).zip ('\x00' :: cs)).any (fun ((a, b), before) =>
+        !wordChar a && Lean.isIdFirst b && !(wordGlue.contains a || (a == '(' && before == '`'))) then
+      [s!"`{t}`: 記号の直後に、識別子の始まりの文字が続く"] else []
+    let word := if cs.all wordChar && !(identShaped t || ["?", "!", ".", "..", "..."].contains t) then
+      [s!"`{t}`: 識別子の文字と `.` だけでできているが、識別子の形でない"] else []
+    let tail := if t.length ≥ 2 && t != "+1]" && (cs.getLast?.map primeGlue.contains).getD false then
+      [s!"`{t}`: `primeGlue` の文字で終わる"] else []
+    let tick := if (pairs t).any (fun (a, b) => a == '`' && Lean.isIdRest b) then [s!"`{t}`: バッククォートの直後に、識別子の文字が続く"] else []
+    quote ++ prime ++ comment ++ raw ++ glue ++ word ++ tail ++ tick
+
+#guard tokenProblems ["<-", "//", "\\/", "/--", "]'", "for_in'%", "#reduce", "->", "<->", "-", "/", "s!"] == []
+#guard ["a\"b", "|'", "|-", "+/", "(r", "simp-"].all fun t => !(tokenProblems [t]).isEmpty
+#guard tokenProblems ["#check", "~m", "`(tactic|", "+1]", "x.y", "?", "...", "trace[", "=ₐ", ",*,?"] == []
+#guard ["a b", "x/-y", "/-?", "@foo", "(tactic|", "x..y", "1st", "]]", "`x"].all fun t => !(tokenProblems [t]).isEmpty
+
+open Lean in
+/-- 文字を1つずつ読む、構文解析の関数（これを使う定義は、字句の規則と違う読み方で、生の文面を読める） -/
+def lowLevel : List Name :=
+  [``Lean.Parser.takeWhileFn, ``Lean.Parser.takeWhile1Fn, ``Lean.Parser.takeUntilFn, ``Lean.Parser.satisfyFn,
+   ``Lean.Parser.rawFn, ``Lean.Parser.chFn, ``Lean.Parser.rawCh, ``Lean.Parser.ParserState.next,
+   ``Lean.Parser.ParserState.next', ``Lean.Parser.ParserState.setPos, ``Lean.Parser.finishCommentBlock,
+   ``Lean.Parser.rawStrLitFnAux, ``Lean.Parser.interpolatedStrFn]
+
+open Lean in
+/-- 文字列の埋め込みを読む構文の名前と、生の文面を読む関数を使うモジュールの名前 -/
+def rawSyntax : CoreM (List String × List String) := do
+  let env ← getEnv
+  let mut interp : List String := []
+  let mut mods : List Name := []
+  for (name, info) in env.constants.toList do
+    if info matches .thmInfo _ then continue
+    let some value := info.value? | continue
+    -- このファイルの定義（一覧を作る関数そのもの）は、数えない
+    let some idx := env.getModuleIdxFor? name | continue
+    let used := value.getUsedConstants
+    if used.any (lowLevel.contains ·) then
+      let m := env.header.moduleNames[idx.toNat]!
+      unless mods.contains m do mods := m :: mods
+    if !name.isInternal && (used.contains ``Lean.Parser.interpolatedStr
+        || (value.find? (· == .lit (.strVal "interpolatedStr"))).isSome) then
+      interp := toString name :: interp
+  return (interp.mergeSort (· < ·), (mods.map toString).mergeSort (· < ·))
+
+/--
+文字列の埋め込みを読む構文（初めの2つは、埋め込みを読む構文解析器そのもの）。
+`scan` は、`s!`、`f!`、`println!`、`dbg_trace`、`m!`、`throwError` の直後の文字列で、埋め込みを読む（`interpMarkers`）。
+残り（引数や `[…]` を挟むものと、`report…Issue!`）は、`forbiddenEverywhere` と `forbiddenParts` で禁止している。
+-/
+def expectedInterp : List String :=
+  ["Lean.Parser.interpolatedStr", "Lean.Parser.interpolatedStrNoAntiquot",
+   "termS!_", "Std.termF!_", "termPrintln!__", "Lean.Parser.Term.dbgTrace", "Lean.Parser.Term.doDbgTrace",
+   "Lean.termM!_", "Lean.termThrowError__",
+   "Lean.termThrowErrorAt____", "Lean.Parser.Term.throwNamedErrorMacro", "Lean.Parser.Term.throwNamedErrorAtMacro",
+   "Lean.Parser.Term.logNamedErrorMacro", "Lean.Parser.Term.logNamedErrorAtMacro",
+   "Lean.Parser.Term.logNamedWarningMacro", "Lean.Parser.Term.logNamedWarningAtMacro",
+   "Lean.«doElemTrace[_]__»", "Lean.«termMacro.trace[_]_»", "Lean.Meta.Grind.«doElemTrace_goal[_]__»",
+   "Lean.Meta.Sym.doElemReportIssue!__", "Lean.Meta.Sym.doElemReportDbgIssue!__",
+   "Lean.Meta.Grind.EMatch.doElemReportEMatchIssue!__"]
+
+/--
+生の文面を読む関数を使うモジュール。
+字句の規則そのもの（`Lean.Parser.Basic`、`Types`、`StrInterpolation`）と、文書の注釈の中身（`Lean.Parser.Term`、`Command`、`DocString`）は、`scan` の読み方と合う。
+`Lean.Data.Html.Syntax`（`html%{…}`）は、`forbiddenEverywhere` で禁止している。
+-/
+def expectedRawModules : List String :=
+  ["Lean.Parser.Basic", "Lean.Parser.Types", "Lean.Parser.StrInterpolation", "Lean.Parser.Term", "Lean.Parser.Command",
+   "Lean.DocString.Add", "Lean.DocString.Parser", "Lean.DocString.Syntax", "Lean.Elab.DocString.Builtin.Parsing",
+   "Lean.Data.Html.Syntax"]
+
+open Lean in
+/--
+命令の初めに置ける単語のうち、`commandWords` に無いもの（名前空間を開くと使えるようになる命令も入れる）。
+
+次の記号は、単語として調べないので、除く。
+
+- 文書の注釈を始める印（`/` に `--` か `-!` を続けたもの）: 注釈として除いてから調べる
+- `@[`: 命題の中に書けない（`statementProblems`）
+- `$`: 構文の引用の中にしか書けない（引用は、検査の命令を定義するファイルの外に書けない）
+- `?`: `binder_predicate` の前にしか書けない
+-/
+def missingCommandWords : CoreM (List String) := do
+  let env ← getEnv
+  let mut opened := env
+  for ns in env.getNamespaces.toList do
+    opened := Parser.parserExtension.activateScoped opened ns
+  let some category := (Parser.parserExtension.getState opened).categories.find? `command
+    | return ["命令の構文の表が無い"]
+  unless category.tables.leadingParsers.isEmpty do
+    return ["初めの単語が決まっていない命令がある"]
+  let keys := category.tables.leadingTable.foldl (init := []) fun acc key _ => key.toString (escape := false) :: acc
+  let words := keys.map fun k => if k.endsWith "%" then (k.dropEnd 1).toString else k
+  return (words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)).mergeSort (· < ·)
+
+-- Leanの版を上げてここが失敗したら、足された単語や構文を `scan` と禁止する単語へ反映してから、一覧を直す
+#eval show Lean.CoreM Unit from do
+  let (interp, mods) ← rawSyntax
+  let missing ← missingCommandWords
+  -- `]'` などは、名前空間を開かなくても単語である（`primeStep` は、その直後の `'` を、いつも単語の一部として読む）
+  let plain := (Lean.Parser.getTokenTable (← Lean.getEnv)).values.toList
+  let closedOnly := (primeGlue.filter fun c => !primeUnsure [c]).map (s!"{·}'") |>.filter (!plain.contains ·)
+  let problems := tokenProblems (← allTokens)
+    ++ (if closedOnly.isEmpty then [] else [s!"名前空間を開かないと単語にならない: {closedOnly}"])
+    ++ (if missing.isEmpty then [] else [s!"命令を始める単語が、`commandWords` に無い: {missing}"])
+    ++ (if interp == expectedInterp.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む構文が、一覧と違う: {interp}"])
+    ++ (if mods == expectedRawModules.mergeSort (· < ·) then [] else [s!"生の文面を読む関数を使うモジュールが、一覧と違う: {mods}"])
+  unless problems.isEmpty do
+    Lean.logError s!"文面の読み分け（`Meta.lean` の `scan`）の前提が、Leanの字句の表や構文と合わない: {problems}"
 
 end CmVerify.Meta.Test

@@ -319,7 +319,8 @@ def dispatch (args : List String) : IO UInt32 := do
     let v ← Meta.check "."
     for x in v do IO.eprintln x
     if v.isEmpty then
-      IO.println "✅ 検証の仕組みのソースに禁止した書き方は無い"
+      let counts := (← Meta.inventory ".").map fun (dir, n) => s!"{dir}/ の {n} 個"
+      IO.println s!"✅ 検証の仕組みのソースに禁止した書き方は無い（調べたファイル: {"、".intercalate counts}）"
       pure 0
     else pure 1
   | "native" :: rest =>

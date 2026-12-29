@@ -25,7 +25,8 @@ case "$code" in
         ;;
     2)
         gate_log "$log"
-        gate_skip "lake check" "$GATE_BLOCKED"
+        echo "❌ lake check: ${GATE_BLOCKED}"
+        exit 1
         ;;
     *)
         gate_log "$log"

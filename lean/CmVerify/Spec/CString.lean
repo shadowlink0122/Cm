@@ -44,6 +44,8 @@ theorem plain_content (s : String) : Plain (content s) := by
   rw [String.toList_ofList] at hc
   exact List.all_eq_true.1 List.all_takeWhile c hc
 
+witness plain_content "ab" 'a' (by simp [content])
+
 /-- 見える内容を、もう一度渡しても変わらない -/
 theorem content_content (s : String) : content (content s) = content s := content_plain _ (plain_content s)
 
