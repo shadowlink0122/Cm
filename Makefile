@@ -691,10 +691,12 @@ verify-native: verify-proofs
 	@$(MAKE) --no-print-directory verify-native-run
 
 # ビルドをせずに、nativeバックエンドの検証だけを動かす（CIは、別のジョブでビルドしたものを使う）
+# 検証項目の一覧（lean/CmVerify/Items/All.lean）は、gitで管理していないので、ここでも作る（検証の仕組みのソースの検査が、取り込みをたどるのに使う）
 .PHONY: verify-native-run
 verify-native-run: verify-require-lake
 	@test -x lean/.lake/build/bin/cmverify || (echo "❌ Leanのビルドの結果がありません。先に make verify-proofs を実行するか、ビルドもする make verify-native を使ってください" && exit 1)
 	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@scripts/lean/registry.sh
 	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
 		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) \
 		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(if $(VERIFY_LIMIT),--limit $(VERIFY_LIMIT),) $(VERIFY_FLAGS)

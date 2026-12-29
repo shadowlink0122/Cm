@@ -183,6 +183,17 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "/-/ sorry -/ def x := 1" == 0
 -- 識別子、数、括弧の直後の注釈は、そのまま注釈として読む
 #guard count other "def e : Nat := 1-- sorry\ndef f : Nat := 2/- sorry -/\ndef g : Nat := (3)-- sorry" == 0
+-- Leanは、読む前に `\r\n` を `\n` に直すので、`'\r\n'` は、改行の文字のリテラルである（その後ろの `"` は、文字列を始める）
+#guard count other "def p : Prop := '\r\n'='\"'\ntheorem bad : False := sorry\n-- \"" == 1
+#guard count other "def c : Char := '\r\n'\ndef s := \"sorry\"" == 0
+-- 行の終わりが `\r\n` のファイルは、`\n` のファイルと同じに読む
+#guard count other "def x : Nat := 1\r\n-- sorry\r\ndef y : Nat := 2\r\n" == 0
+#guard count other "def x : Nat := 1\r\ntheorem bad : False := sorry\r\n" == 1
+-- 直すのは1回だけ（`\r\r\n` は `\r\n` になり、残った `\r` を、Leanは字句の誤りにする）
+#guard (scan "def x := 1\r\r\n").2.length == 1
+#guard (scan "def x := 1\rdef y := 2").2.length == 1
+-- 文字列、注釈、文字のリテラルの中の `\r` は、そのまま読む
+#guard (scan "def s := \"a\rb\" -- c\rd\ndef c := '\r'").2 == []
 -- 文字列の中の改行（`\` の直後の改行を含む）は、行の数を変えない
 #guard ((stripCommentsAndStrings "def s := \"a\\\nb\"\n-- c\nx").splitOn "\n").length == 4
 
