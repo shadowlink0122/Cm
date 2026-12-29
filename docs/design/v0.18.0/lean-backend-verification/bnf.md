@@ -12,6 +12,7 @@ docs/bnf/
   parse-exclude.txt      構文解析できないことが分かっている .cm の一覧
   programs-exclude.txt   最小のプログラムを実装が受け付けないことが分かっている選択肢の一覧
   output-unused.txt      出力に現れないことが分かっている形の一覧
+  support-matrix.txt     バックエンドの対応表の行と、文法の選択肢の対応づけ
   common/                Cmの構文（全バックエンドで共通）
     README.md            文法の分け方、選択肢の名前、導出が2通りある所
     limits.md            実装との違い（文法で表せないものと、文法に入れていない形）
@@ -34,12 +35,11 @@ docs/bnf/
   uefi/
 ```
 
-- `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く
+- `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く（`@reject` の選択肢の例は、同じディレクトリの `reject/規則/名前.cm` に置く）
 - `docs/design/cm_grammar.md` のBNFは `docs/bnf/common/` から生成し、同じ文法を2か所で管理しない
 - `scripts/validate_bnf.py` は使われていないので削除し、検査をLean側の1つの実装にまとめる
-- 今あるのは、説明の文書、4つの一覧、`common/` の5つの文法、`llvm/output.bnf`、`native/output.bnf` で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) に、出力の文法の説明は [`docs/bnf/llvm/README.md`](../../../bnf/llvm/README.html) にある
-  - `native/source.bnf` と、ほかのバックエンドのディレクトリは、まだ無い
-  - `cm_grammar.md` のBNFは、まだ生成していない（`scripts/validate_bnf.py` も、まだ消していない）
+- 今あるのは、説明の文書、4つの一覧、対応表との対応づけ、`common/` の5つの文法、`llvm/output.bnf`、`native/source.bnf`、`native/output.bnf` で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) に、出力の文法の説明は [`docs/bnf/llvm/README.md`](../../../bnf/llvm/README.html) に、nativeが受け付ける構文の文法の説明は [`docs/bnf/native/README.md`](../../../bnf/native/README.html) にある
+  - native以外のバックエンドのディレクトリは、まだ無く、`cm_grammar.md` のBNFも、まだ生成していない（`scripts/validate_bnf.py` も、まだ消していない）
 
 ## 記法
 
@@ -86,7 +86,7 @@ svの受け付ける構文は、共通の文法との差分だけを書く。
 - 規則と指示は行の先頭から書き、続きの行は字下げする
 - 字句の規則の右辺は正規表現で、`@fragment` の規則だけを参照でき、`[ ]` は字句の規則の中だけで使える
 - `@reject` の診断には、エラーコード（`SV004` など）か、コードの無い診断ではメッセージの識別子（`NostdForbiddenCall` など）を書く
-- `@reject` からは、コンパイルが失敗して診断が一致することを確かめるテストを生成する
+- `@reject` ごとに、その選択肢を使うプログラム（手で書いた例か、文法から作る最小のプログラム）のコンパイルが失敗して、診断が一致することを確かめる
 - 出力する構文は、先読みで選択肢を1つに決められる形に書き、決められない箇所は検査でエラーにする
 
 ## 字句への分け方
@@ -113,8 +113,8 @@ svの受け付ける構文は、共通の文法との差分だけを書く。
 - Cmの構文の文法の選択肢ごとに作った最小のプログラムを、`cm check` が構文エラーにしないこと（文法が、実装より広くないこと）
 - 出力する構文の、先読みで決められない選択肢
 - nativeが最適化なしで出力するLLVM IRを、出力の文法で全て読めることと、文法の形が全て出力に現れること（文法が、出力より狭くも広くもないこと）
+- `@reject` が、実装（その選択肢を使うプログラムを、書いた診断を出して拒否し、ほかの選択肢の最小のプログラムを、同じ診断で拒否しない）と、`docs/design/backend_support_matrix.md` の対応の有無の、どちらとも食い違わないこと
 - `docs/bnf/` から生成したファイル（Leanの規則の一覧、`cm_grammar.md` のBNF）が最新であること
-- `docs/design/backend_support_matrix.md` の対応の有無と、`@reject` の有無が食い違わないこと
 
-今あるのは初めの7つで、残りの2つは、まだ無い。
-最小のプログラムの検査と、出力の検査は、`cm` が要るので、`make verify-bnf-programs` と `make verify-bnf-output` に分けてある。
+今あるのは初めの8つで、最後の1つは、まだ無い（`@reject` は、nativeの文法の分だけを確かめる）。
+最小のプログラムの検査、`@reject` を実装と比べる検査、出力の検査は、`cm` が要るので、`make verify-bnf-programs` と `make verify-bnf-output` に分けてある。

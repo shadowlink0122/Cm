@@ -31,9 +31,10 @@ namespace_name ::= identifier
                  | namespace_primitive
 
 # static、inline、async は、この順に書く
-modifiers ::= @Static 'static' 'inline'? 'async'?
-            | @Inline 'inline' 'async'?
-            | @Async 'async'
+# async を書いた形は、選択肢1つ（Async）にまとめる（async を使えないバックエンドの文法が、@reject で指せるようにするため）
+modifiers ::= @Static 'static' 'inline'?
+            | @Inline 'inline'
+            | @Async ( 'static' 'inline'? | 'inline' )? 'async'
 
 definition ::= exportable
              | @HashMacro '#' macro_decl

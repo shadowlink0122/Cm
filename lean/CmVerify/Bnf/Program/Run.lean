@@ -101,14 +101,15 @@ def Outcome.line (o : Outcome) : String :=
 入力は、全ての識別子が同じ名前（識別子の例）になるので、`import` の入力が取り込めるように、同じ名前のモジュールを、
 入力と同じディレクトリ、その下の同じ名前のディレクトリ、上のディレクトリ（`work` まで）に置く。
 前の実行の入力が残っていると、今の入力と区別できないので、入力を置くディレクトリの `.cm` は、先に消す。
+`table` は、入力を作るのに使った、字句の種類ごとの例である。
 返すのは、入力を置くディレクトリである。
 -/
-def prepare (work : System.FilePath) : IO System.FilePath := do
+def prepare (work : System.FilePath) (table : List (String × String) := examples) : IO System.FilePath := do
   let dir := work / "outer" / "inner" / "programs"
   if ← dir.isDir then
     for entry in ← dir.readDir do
       if entry.fileName.endsWith ".cm" && !(← entry.path.isDir) then IO.FS.removeFile entry.path
-  if let some name := examples.lookup "identifier" then
+  if let some name := table.lookup "identifier" then
     IO.FS.createDirAll (dir / name)
     for d in [dir, dir / name, work / "outer" / "inner", work / "outer", work] do
       IO.FS.writeFile (d / s!"{name}.cm") ("export int " ++ name ++ "() { return 0; }\n")

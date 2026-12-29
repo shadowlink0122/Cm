@@ -65,6 +65,8 @@ jobs:
               - 'docs/design/v0.18.0/lean-verification-items.md'
               # Leanによる検証が、文法としてこのディレクトリのファイルを読む
               - 'docs/bnf/**'
+              # Leanによる検証が、文法と比べる対応表としてこの文書を読む
+              - 'docs/design/backend_support_matrix.md'
               - '.github/workflows/ci.yml'
               - '.github/workflows/platform.yml'
             extension:

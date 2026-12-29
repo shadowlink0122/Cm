@@ -6,12 +6,14 @@ import CmVerify.Bnf.Broken
 import CmVerify.Bnf.Parse.Corpus
 import CmVerify.Bnf.Parse.Sample
 import CmVerify.Bnf.Output.Sample
+import CmVerify.Bnf.Source
+import CmVerify.Bnf.Matrix
 import CmVerify.Str
 
 /-!
 # `cmbnf check`
 
-次の8つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
+次の9つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
 
 1. `docs/bnf/` の文法の読み込みと検査
 2. 字句解析の実装の予約語の表と、字句の文法の `keyword` の照合
@@ -21,6 +23,7 @@ import CmVerify.Str
 6. リポジトリの `.cm` を、構文の文法で全て構文解析できること（`Bnf/Parse/Corpus.lean`）
 7. 出力の文法の例（`Bnf/Output/Sample.lean`）が、決めた通りに、読めるか、決めた位置で止まること
 8. 誤りを含む小さい文法（`Bnf/Broken.lean`）の誤りを、検査が報告すること
+9. バックエンドの対応表の欄と、バックエンドの文法の `@reject` が、食い違わないこと（`Bnf/Matrix.lean`）
 -/
 
 namespace CmVerify.Bnf.Run
@@ -41,6 +44,10 @@ structure Config where
   skips : List String := []
   /-- 構文のコーパスでの確認の、除外の一覧（無ければ、文法のディレクトリの `parseExcludeName`） -/
   parseExclude : Option System.FilePath := none
+  /-- バックエンドの対応表 -/
+  matrix : System.FilePath := "../docs/design/backend_support_matrix.md"
+  /-- 対応表の行と、文法の選択肢の対応づけ（無ければ、文法のディレクトリの `Matrix.mapName`） -/
+  matrixMap : Option System.FilePath := none
 
 /-- `--corpus` を渡さないときに `.cm` を集めるディレクトリ -/
 def defaultCorpus : List System.FilePath := ["../tests", "../libs", "../examples"]
@@ -53,7 +60,8 @@ def parseExcludeName : String := "parse-exclude.txt"
 
 def usage : String :=
   "  cmbnf check [--root 文法のディレクトリ] [--src コンパイラのソースのディレクトリ] [--corpus .cm を集めるディレクトリ]... [--exclude 字句の除外の一覧]\n" ++
-  "              [--grammar 構文解析に使う文法の名前] [--syntax-skip 構文解析の対象から外す名前の先頭]... [--parse-exclude 構文の除外の一覧]"
+  "              [--grammar 構文解析に使う文法の名前] [--syntax-skip 構文解析の対象から外す名前の先頭]... [--parse-exclude 構文の除外の一覧]\n" ++
+  "              [--matrix バックエンドの対応表] [--matrix-map 対応表との対応づけ]"
 
 /-- 末尾の `/` を除く（ファイルの名前を、ディレクトリからのパスにするため） -/
 def clean (path : String) : System.FilePath :=
@@ -71,6 +79,8 @@ def parseArgs : List String → Config → Except String Config
   | "--syntax-skip" :: v :: r, c =>
     if v.isEmpty then .error "`--syntax-skip` には、空でない名前を渡す" else parseArgs r { c with skips := c.skips ++ [v] }
   | "--parse-exclude" :: v :: r, c => parseArgs r { c with parseExclude := some v }
+  | "--matrix" :: v :: r, c => parseArgs r { c with matrix := v }
+  | "--matrix-map" :: v :: r, c => parseArgs r { c with matrixMap := some v }
   | x :: _, _ => .error s!"知らない引数か、値の無い引数: {x}"
 
 /-- 文法のディレクトリの下の `.bnf` を、パスの順に読む（返すのは、ディレクトリからのパスと中身） -/
@@ -312,6 +322,35 @@ def checkBroken : IO Nat := do
   IO.println s!"- 誤りの種類 {Kind.all.length} 個のうち {Kind.all.length - uncovered.length} 個に、それを報告させる文法がある"
   pure (missed.length + uncovered.length)
 
+/-- 合成した文法の、名前のある選択肢（`規則.名前`） -/
+def namedAlts (v : View) : List String :=
+  (v.rules.filter (·.kind == .rule)).flatMap fun r => r.alts.filterMap fun a => a.name.map fun n => s!"{r.name}.{n}"
+
+/-- 対応表との照合（返すのは、問題の数） -/
+def checkMatrix (c : Config) (checked : Checked) : IO Nat := do
+  let mapPath := c.matrixMap.getD (c.root / Matrix.mapName)
+  IO.println s!"対応表との照合（{c.matrix} の欄と、バックエンドの文法の `@reject` を、{mapPath} の対応づけで比べる）"
+  for path in [c.matrix, mapPath] do
+    if !(← path.pathExists) then
+      report s!"ファイルが無い: {path}"
+      return 1
+  let sheet := Matrix.parse (← IO.FS.readFile c.matrix)
+  for e in sheet.errors do report s!"{c.matrix}: {e}"
+  let (entries, mapErrors) := Matrix.parseMap (← IO.FS.readFile mapPath)
+  for e in mapErrors do report s!"{mapPath}: {e}"
+  -- 比べるのは、バックエンドが受け付ける構文の文法（選択肢の名前は、それらの文法と、構文解析に使う文法のもの）
+  let sources := checked.views.filterMap fun v => (Source.backendOf v.grammar).map fun backend => (v, backend)
+  let known := ((checked.views.filter (·.grammar.name == c.grammar)) ++ sources.map (·.1)).flatMap namedAlts
+  let backends := sources.map fun (v, backend) =>
+    ({ name := backend, grammar := v.grammar.name, rejected := (Source.refusals v).map (·.label) } : Matrix.Backend)
+  let outcome := Matrix.compare sheet entries known.eraseDups backends
+  for line in outcome.lines do IO.println line
+  for e in outcome.errors do report e
+  if sheet.rows.isEmpty then
+    report s!"{c.matrix}: バックエンドの列がある表の行が、1つも無い"
+    return sheet.errors.length + mapErrors.length + outcome.errors.length + 1
+  pure (sheet.errors.length + mapErrors.length + outcome.errors.length)
+
 /-- 全ての確認を動かし、終了コードを返す -/
 def run (c : Config) : IO UInt32 := do
   let (checked, grammar) ← checkGrammars c
@@ -322,7 +361,8 @@ def run (c : Config) : IO UInt32 := do
   let parsed ← checkSyntax c checked
   let output ← checkOutputSamples c checked
   let broken ← checkBroken
-  let problems := grammar + keywords + examples + corpus + samples + parsed + output + broken
+  let matrix ← checkMatrix c checked
+  let problems := grammar + keywords + examples + corpus + samples + parsed + output + broken + matrix
   if problems == 0 then
     IO.println "✅ BNFの検査に成功した"
     pure 0

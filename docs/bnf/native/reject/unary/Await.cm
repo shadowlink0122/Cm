@@ -1,0 +1,8 @@
+// unary.Await の例: 関数の呼び出しを await する（呼び出しでない式の await は、検査に掛からない）
+int answer() {
+    return 42;
+}
+
+int main() {
+    return await answer();
+}

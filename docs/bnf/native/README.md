@@ -1,0 +1,95 @@
+# nativeバックエンドが受け付ける構文
+
+`source.bnf`（文法の名前は `native.source`）は、nativeバックエンド（`cm compile --target=native`）が受け付けるCmの構文の文法である。
+共通の文法（[`common/README.md`](../common/README.html)）を取り込み、nativeが受け付けない選択肢を `@reject` で書く（記法は [`notation.md`](../notation.html)）。
+同じディレクトリの `output.bnf` は、出力するLLVM IRの文法である（[`llvm/README.md`](../llvm/README.html)）。
+
+## 受け付けない選択肢
+
+| 選択肢 | 構文 | 診断 | 例 |
+|---|---|---|---|
+| `modifiers.Async` | `async` を書いた修飾子 | `CliAsyncAwaitIsOnlySupported` | `reject/modifiers/Async.cm` |
+| `unary.Await` | `await` の式 | `CliAsyncAwaitIsOnlySupported` | `reject/unary/Await.cm` |
+
+- 実装（`src/cmd/cm/build.cpp`）は、JavaScriptとSystemVerilogのほかへの出力で、`async` の関数と、関数の呼び出しの `await` を、`error: async/await is only supported on the JS target` で拒否する
+- 共通の文法のほかの選択肢は、全て受け付ける（nativeだけが受け付ける構文は無いので、`@extend` は書いていない）
+- 実装は、最適化の後に残った関数と呼び出しだけを調べるので、次の形を拒否しない（文法は、選択肢の全体を受け付けないことにしてあり、実装より狭い）
+  - どこからも使われない `async` の関数（`main` と、`export` した関数は、使われなくても残るので、拒否する。#1392）
+  - 関数でない宣言の前の `async`（`async struct`、`async enum`。#1395）
+  - 関数の呼び出しでない式の `await`（`await x`。#1395）
+
+## `@reject` の書き方
+
+- `@reject 規則.名前 診断` と書く（`規則.名前` は、取り込んだ文法の選択肢）
+- 書くのは、実装が、出力先を理由に拒否する構文だけである（構文としては受け付けて、型や意味の誤りで失敗する形は、書かない）
+- 診断は、エラーコード（`error[SV004]` の `SV004`）があればそれを、無ければ、メッセージの識別子（`src/internal/base/messages/ids.hpp` の `MsgId` の名前）を書く
+- 拒否する構文が、共通の文法で1つの選択肢になっていなければ、共通の文法を、読める入力を変えずに分け直す（`async` を書いた修飾子は、`modifiers.Async` にまとめてある）
+
+## `@reject` の確認
+
+`cmbnf source`（`lean/CmVerify/Bnf/Source/`）が、`@reject` が実装と合うことを確かめる（`make verify-bnf-programs` が、`cmbnf programs` の後に動かす。`cm` が無ければ、失敗にする）。
+
+1. 診断が、実装にある（メッセージの識別子は、`ids.hpp` の一覧と、同じ順に並んだ `messages.cpp` の本文の表から探す）
+2. `@reject` ごとに、その選択肢を使うプログラムを、`cm compile --lang=en --target=native -O0` が、診断を出して拒否する
+   - `reject/規則/名前.cm` に手で書いた例があれば、それを使う（無ければ、その選択肢を使う最小のプログラムを作る）
+   - 例は、`@reject` を全て外した文法と、その `@reject` だけを外した文法で読めて、`native.source` では読めないものにする
+   - 終了コードが1以上127以下で、出力に診断の行があれば、拒否したとする
+   - メッセージの識別子は、英語の本文の初めの行を `{0}` などの所で分け、分けたものが出力の1行にこの順に現れることで、エラーコードは、出力の `error[コード]` で見分ける
+3. `@reject` の無い選択肢ごとの最小のプログラムに、`@reject` に書いた診断と同じ種類の診断（同じ本文か、先頭の英字が同じエラーコード）が出ない
+   - 識別子を `main` にして作る（実装は、使われない関数を診断の前に取り除くので、関数をプログラムの入口の名前にして残す）
+   - `main` という名前のために構文エラーになる形（`export` した関数など）は、`cmbnf programs` と同じ識別子で作り直す
+   - 型の誤りなどの、ほかの診断での失敗と、コンパイラの異常終了は、失敗にしない（数を出す）。時間切れ（60秒）は、失敗にする
+   - 異常終了するのは、`void` 型のグローバル変数を宣言した最小のプログラムである（型検査が、`void` 型の変数を通す。#1394）
+4. `reject/` の例に、当たる `@reject` がある（`@reject` を消したのに、例が残っていれば、失敗にする）
+
+`@reject` の数、選択肢、診断、使ったプログラム、出力の中の診断の行を、合格したものも出す（作ったプログラムと結果の一覧は、`.tmp/verify/bnf-source/` に残る）。
+
+## 対応表との照合
+
+`cmbnf check`（`make verify-bnf`）が、[バックエンドの対応表](../../design/backend_support_matrix.html)のNativeの列と、`@reject` を比べる（`lean/CmVerify/Bnf/Matrix.lean`。`cm` は使わない）。
+対応表の行と、文法の選択肢の対応づけは、`docs/bnf/support-matrix.txt` に書く（1行に、初めの語と、中身を書く。全てのバックエンドの文法で共通）。
+
+- `行 名前`: 対応表の行の名前（初めの欄）を、そのまま書く
+  - 次の行に、その機能だけが使う選択肢を `選択肢 規則.名前 …` で書くか、選択肢で決まらない理由を `構文で決まらない 理由` で書く
+- `表に無い機能 名前`: 対応表に行が無い機能を書き、続けて、`選択肢 …`、`受け付けない バックエンド …`、`理由 …` を書く（`async` と `await` は、対応表に行が無い）
+- 対応表からは、見出しにバックエンドの列がある表（言語コア構文、型、標準ライブラリ）だけを読む（欄の状態は、先頭の記号で決める）
+
+次のどれかに当たれば、失敗にする（比べた行は、食い違いの無いものも出す）。
+
+- 対応表の行が、対応づけに無い（対応づけの名前が、対応表の行に無いときと、選択肢が、文法に無いときも）
+- ✅ の行の選択肢を、`@reject` している
+- ❌ の行の選択肢に、`@reject` の無いものがある
+- 表に無い機能の選択肢を、受け付けないと書いたバックエンドの文法が `@reject` していないか、ほかのバックエンドの文法が `@reject` している
+- `@reject` した選択肢が、対応づけのどこにも無い
+
+⚠️ と ― の行の選択肢は、`@reject` があっても、無くてもよい（― は、対応表が「エラーになるとは限らない」としていて、`@reject` に書く診断が決まらない）。
+
+## 文法を変えるときの手順
+
+1. 実装が、出力先を理由に拒否することを、コンパイルして確かめる（`./cm compile --lang=en --target=native -O0 <ファイル>`）
+2. `source.bnf` の `@reject` を、足すか、消す
+   - 拒否する構文が選択肢になっていなければ、先に共通の文法を分け直し、`make verify-bnf` で、構文解析できるファイルの数が変わらないことを確かめる
+3. 最小のプログラムが、その診断で失敗しない選択肢には、`main` から使う形の例を `reject/規則/名前.cm` に書く（消した `@reject` の例は、消す）
+4. `docs/bnf/support-matrix.txt` と、この文書の「受け付けない選択肢」の表を直す
+5. `make verify-bnf` と `make verify-bnf-programs` を動かす
+   - 対応表の行を足したときと、行の名前を変えたときも、`support-matrix.txt` を直して、`make verify-bnf` を動かす
+   - 実装のメッセージの一覧の書き方が変わって、診断を読めなくなったときは、`lean/CmVerify/Bnf/Diagnostic.lean` の読み方を直す
+
+## 文法に書けないもの
+
+nativeが、出力先を理由に拒否するが、選択肢では決まらないので、`@reject` で書けないものである。
+
+| 拒否するもの | 診断 | 決まり方 |
+|---|---|---|
+| macOSでの `--sanitize=memory` | `CliSanitizeMemoryLinuxOnly` | コマンドの引数と、動かすOSで決まる（ほかのサニタイザは使える） |
+| `//! platform:` の指示に、nativeが無いファイル | `CliThisFileTargetsPlatformCurrent` | 注釈の中の指示で決まる（注釈は、字句に分けるときに読み飛ばす） |
+| 式が作る関数ポインタの呼び出し（`fs[0](1)`、`getf()(1)`） | `TcIndirectCallExprUnsupported` | 呼び出す式の形（かっこを外した後の、添字、呼び出し、メソッドの呼び出し）と、その型の両方で決まる |
+| 型の名前が `posedge` などのローカル変数 | `TcSvConstructRequiresSvTarget` | 宣言されていない型の、名前の文字列で決まる |
+
+## 確かめていないもの
+
+- `@reject` の無い選択肢の確認が検出できるのは、最小のプログラムを実装が拒否する選択肢だけである（最小のプログラムの多くは、型の誤りで止まり、実装が出力先を調べる所まで進まない）
+  - `modifiers.Async` と `unary.Await` の最小のプログラム（`async enum main { }`、`void main = await 0 ;`）は、実装が拒否しないので、`@reject` を例と一緒に消すと、`cmbnf source` は検出できない（対応表との照合が検出する）
+- SystemVerilog向けの構文（ポートの属性、`#[sv::priority]`、`+:` と `-:` の切り出しなど）は、nativeが診断を出さずに受け付けるので、`@reject` にしていない
+- 対応表の ⚠️ と ― の行と、バックエンドの列が無い表（プラットフォーム固有機能など）は、`@reject` と比べない
+- native以外のバックエンドの文法は、まだ無いので、対応表のほかの列は比べない
