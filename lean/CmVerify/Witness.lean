@@ -1,3 +1,4 @@
+import CmVerify.Axioms
 import CmVerify.Theorems
 
 /-!
@@ -17,9 +18,6 @@ namespace CmVerify.Witness
 
 /-- 具体例の名前（定理の名前の後ろに `witness` を付ける） -/
 def witnessName (name : Name) : Name := .str name "witness"
-
-/-- 具体例が使ってよい公理 -/
-def permitted : List Name := [``propext, ``Quot.sound, ``Classical.choice]
 
 /-- 定理の型の先頭に並ぶ仮引数の数と、そのうちの前提（命題の仮引数）の数 -/
 def binders (type : Expr) : MetaM (Nat × Nat) :=
@@ -68,7 +66,7 @@ elab "witness " t:term : command => do
   -- 公理は、宣言を残す前に調べる（エラーにした具体例が、環境に残らないようにする）
   let bad ← withoutModifyingEnv do
     liftCoreM <| addDecl decl
-    return (← liftCoreM <| collectAxioms wname).filter (!permitted.contains ·)
+    return (← liftCoreM <| collectAxioms wname).filter (!Axioms.permitted.contains ·)
   unless bad.isEmpty do
     throwError "{wname}: 使ってはいけない公理を使っている: {bad}"
   liftCoreM <| addDecl decl

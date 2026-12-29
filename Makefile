@@ -652,6 +652,7 @@ verify-require-lake:
 verify-proofs: verify-require-lake
 	@scripts/lean/registry.sh
 	@cd lean && lake build && ./.lake/build/bin/cmverify meta
+	@scripts/lean/gate/axioms.sh
 	@scripts/lean/gate/witness.sh
 	@scripts/lean/gate/compare.sh
 	@scripts/lean/gate/check.sh
