@@ -73,7 +73,7 @@ def item : Item :=
 
 ### 項目の一覧の生成
 
-項目のモジュールを取り込む一覧（`lean/CmVerify/Items/All.lean`）は、`scripts/lean/registry.sh` がビルドの前に作り、gitでは管理しない。
+項目のモジュールを取り込む一覧（`lean/CmVerify/Items/All.lean`）は、`scripts/lean/registry.sh` がビルドの前に作り、gitでは管理しない（ビルドをしない `make verify-native-run` も、検証の仕組みのソースの検査が取り込みをたどれるように、初めに作る）。
 
 - 一覧をgitで管理すると、項目を足すPRの全てが同じファイルを変えることになり、マージのたびに衝突する
 - 一覧に入るのは `Items/<グループ>/<項目>.lean` で、補助のモジュールは `Items/<グループ>/<項目>/` の下に置く

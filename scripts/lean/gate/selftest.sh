@@ -5,6 +5,7 @@
 #
 # - GATE-09: 一時的なリポジトリで、既にある命題を変えた変更（行の書き換え、前提の行の追加、注釈にしての置き換え、命題の外の行の追加、削除）に警告が出て、足しただけの変更には出ないこと（どのOSでも動く）
 # - GATE-06 の突き合わせ: 小さいLeanのプロジェクトで、命題のファイルが取り込まないモジュールの定理と、命題のディレクトリが無い状態が不合格になること（どのOSでも動く）
+# - 検証の仕組みのソースの検査: 小さいソースの木で、検証項目の一覧が無い状態と、`\r\n` で隠した禁止した書き方が不合格になること（どのOSでも動く。ビルドした cmverify を使う）
 # - LEAN_GATE: auto と require 以外の値がエラーになること（どのOSでも動く）
 # - GATE-05 と GATE-06: 小さいLeanのプロジェクトで、許可していない公理と、弱めた命題が不合格になること（Linuxでしか動かない）
 set -uo pipefail
@@ -234,6 +235,51 @@ compare() {
 compare "命題のファイルが取り込まないモジュールの定理を、命題が無いとして不合格にする" '1 個が合わない' 'CmVerify.B.missing: 命題（CmVerify.B.missing.stmt）が無い'
 rm -rf "$match/Challenge"
 compare "命題のディレクトリが無いときは、不合格にする" '命題のディレクトリ（Challenge/）がありません'
+
+# ---------- 検証の仕組みのソースの検査 ----------
+echo "検証の仕組みのソースの検査（cmverify meta）"
+cmverify="$root/lean/.lake/build/bin/cmverify"
+# source_tree <名前> <パス> <中身>...: 小さいソースの木を作って、検査を動かす（パスと中身の組を、いくつでも渡せる）
+source_tree() {
+    local dir="$work/source-$1"
+    shift
+    mkdir -p "$dir/CmVerify"
+    printf 'def main : IO Unit := pure ()\n' > "$dir/Main.lean"
+    while [ $# -ge 2 ]; do
+        mkdir -p "$(dirname "$dir/$1")"
+        printf '%b' "$2" > "$dir/$1"
+        shift 2
+    done
+    (cd "$dir" && "$cmverify" meta 2>&1)
+}
+if [ ! -x "$cmverify" ]; then
+    report "cmverify がある（無ければ、先に make verify-proofs を動かす）" 1
+else
+    out="$(source_tree nolist CmVerify.lean 'import CmVerify.Items.All\n' CmVerify/Items/G/X.lean 'def x : Nat := 1\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/Items/All.lean: 無い' <<< "$out" && ! grep -q '取り込まれていない' <<< "$out"
+    report "検証項目の一覧が無いときは、届かないファイルを並べずに、一覧が無いことを知らせる（終了コード ${code}）" $?
+    out="$(source_tree listed CmVerify.lean 'import CmVerify.Items.All\n' CmVerify/Items/All.lean 'import CmVerify.Items.G.X\n' CmVerify/Items/G/X.lean 'def x : Nat := 1\n')"
+    code=$?
+    [ "$code" -eq 0 ]
+    report "検証項目の一覧があり、全てのファイルに届くときは、合格にする（終了コード ${code}）" $?
+    out="$(source_tree stray CmVerify.lean 'import CmVerify.Items.All\n' CmVerify/Items/All.lean '\n' CmVerify/Items/G/X.lean 'def x : Nat := 1\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/Items/G/X.lean: `CmVerify.lean` から取り込まれていない' <<< "$out"
+    report "一覧から取り込まれていない検証項目のファイルを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree crword CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'def p : Prop := \0047\r\n\0047=\0047"\0047\ntheorem bad : False := sorry\n-- "\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `sorry` を書いてはいけない' <<< "$out"
+    report "\`\\r\\n\` を挟んだ文字のリテラルの後ろの \`sorry\` を、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree crmacro CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'def p : Prop := \0047\r\n\0047=\0047"\0047\nmacro_rules | `(#check Nat) => `(#check Int)\n-- "\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `macro_rules` を書いてはいけない' <<< "$out"
+    report "\`\\r\\n\` を挟んだ文字のリテラルの後ろの \`macro_rules\` を、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree crlf CmVerify.lean 'import CmVerify.A\r\n' CmVerify/A.lean 'def x : Nat := 1\r\n-- sorry\r\ndef s : String := "macro_rules"\r\n')"
+    code=$?
+    [ "$code" -eq 0 ]
+    report "行の終わりが \`\\r\\n\` で、禁止した書き方の無いソースは、合格にする（終了コード ${code}）" $?
+fi
 
 # ---------- LEAN_GATE ----------
 echo "LEAN_GATE: 動かせない検査の扱い"

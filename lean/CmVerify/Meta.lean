@@ -815,10 +815,17 @@ def required : List String := ["CmVerify", "CmVerify.lean", "Main.lean"]
 /-- モジュールの名前から、`lean/` から見たパスを作る -/
 def modulePath (name : String) : String := name.replace "." "/" ++ ".lean"
 
+/-- 検証項目のディレクトリ -/
+def itemsDir : String := "CmVerify/Items"
+
+/-- 検証項目の一覧のファイル（`scripts/lean/registry.sh` が作り、gitでは管理しない） -/
+def itemsList : String := "CmVerify/Items/All.lean"
+
 /--
 ソースの全体を見て分かる違反を返す（`files` は調べるファイルで、`lean/` から見たパス）。
 
 - 無ければ検査にならないファイルが無い
+- 検証項目のディレクトリがあるのに、その一覧のファイルが無い（取得した直後には無く、検証項目のどのファイルにも届かない）
 - `CmVerify/` のファイルのうち、`CmVerify.lean` から取り込みをたどっても届かないもの
 - ビルドの設定（`lakefile.toml`）の、カーネルの検査を止める設定と、決めた形でない行（`lakefileLineOk`）
 - 設定をLeanで書いたファイル（`lakefile.lean`。任意の処理を書けるので、置かない）
@@ -828,6 +835,10 @@ def overall (root : System.FilePath) (files : List String) : IO (List String) :=
   for f in required do
     unless ← (root / f).pathExists do
       out := out ++ [s!"{f}: 無い（`lean/` で動かす）"]
+  -- 一覧が無いときは、届かないファイルを全て並べずに、一覧の作り方だけを知らせる
+  let listed ← if ← (root / itemsDir).isDir then (root / itemsList).pathExists else pure true
+  unless listed do
+    out := out ++ [s!"{itemsList}: 無い（`scripts/lean/registry.sh` で作る。gitで管理していないので、取得した直後には無い）"]
   let mut table : List (String × List String) := []
   for f in files do
     if ← (root / f).pathExists then
@@ -844,7 +855,7 @@ def overall (root : System.FilePath) (files : List String) : IO (List String) :=
         seen := f :: seen
         todo := ((table.lookup f).getD []).filter (!seen.contains ·) ++ todo
   for f in files do
-    if f.startsWith "CmVerify/" && !seen.contains f then
+    if listed && f.startsWith "CmVerify/" && !seen.contains f then
       out := out ++ [s!"{f}: `CmVerify.lean` から取り込まれていない（ビルドも検査もされない）"]
   if ← (root / "lakefile.toml").pathExists then
     let text ← IO.FS.readFile (root / "lakefile.toml")

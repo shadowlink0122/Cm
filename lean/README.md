@@ -35,7 +35,7 @@ make verify-native
 - `make verify-bnf`: `docs/bnf/` の文法を検査し、Cmの字句の文法が、実装の予約語の表と一致することと、リポジトリの `.cm` を全て字句に分け、構文解析できることを確かめる（検査は [docs/bnf/README.md](../docs/bnf/README.md) にある。BNFのモジュールだけをビルドするので、`make verify-proofs` を待たない）
 - `make verify-bnf-programs`: ビルドをせずに、文法の選択肢ごとの最小のプログラムを作り、`./cm check` が構文エラーにしないことを確かめる（先に `make verify-bnf` が要る）
 - `make verify-native`: nativeバックエンドを検証する
-- `make verify-native-run`: ビルドをせずに、nativeバックエンドの検証だけを動かす（Leanのソースを変えた後は、`make verify-native` を使う）
+- `make verify-native-run`: ビルドをせずに、nativeバックエンドの検証だけを動かす（Leanのソースを変えた後は、`make verify-native` を使う。検証項目の一覧は、ここでも作る）
 - `make verify`: BNFを検査し、検証できる全てのバックエンドを検証する
 
 CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で検証する。
