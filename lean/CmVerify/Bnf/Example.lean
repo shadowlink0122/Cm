@@ -7,7 +7,7 @@ import CmVerify.Bnf.Lex
 コーパスに現れない形（ブロックの注釈など）と、字句の境目が紛らわしい形を、`cmbnf check` が毎回確かめる。
 
 結果は、実装の字句解析が出す字句と比べて決めた。
-実装と違うものには、その旨を書いてある（`docs/bnf/README.md` の「表せないもの」に挙げたものだけである）。
+実装と違うものには、その旨を書いてある（`docs/bnf/common/limits.md` の「表せないもの（字句）」に挙げたものだけである）。
 -/
 
 namespace CmVerify.Bnf

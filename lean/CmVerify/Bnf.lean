@@ -13,11 +13,22 @@ import CmVerify.Bnf.Keyword.Test
 import CmVerify.Bnf.Corpus
 import CmVerify.Bnf.Corpus.Test
 import CmVerify.Bnf.Example
+import CmVerify.Bnf.Parse.Table
+import CmVerify.Bnf.Parse.Earley
+import CmVerify.Bnf.Parse.Test
+import CmVerify.Bnf.Parse.Sample
+import CmVerify.Bnf.Prepare
+import CmVerify.Bnf.Prepare.Test
+import CmVerify.Bnf.Parse.Corpus
+import CmVerify.Bnf.Parse.Corpus.Test
+import CmVerify.Bnf.Program
+import CmVerify.Bnf.Program.Test
+import CmVerify.Bnf.Program.Run
 import CmVerify.Bnf.Run
 import CmVerify.Bnf.Cli
 
 /-!
-# `docs/bnf/` の文法の読み込みと検査
+# `docs/bnf/` の文法の読み込み、検査、構文解析
 
 BNFのモジュールと、その確認（`…/Test.lean` の `#guard`）の一覧である。
 検証項目のモジュールを取り込まないので、`lake build +CmVerify.Bnf` で、これだけをビルドできる（`make verify-bnf`）。

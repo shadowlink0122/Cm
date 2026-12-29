@@ -3,7 +3,7 @@
 #
 # 使い方: scripts/ci/lean/unpack.sh <まとめた .tar.gz>
 #
-# 検証: 広げた後に cmverify を実行できる形で置けていなければ失敗する。
+# 検証: 広げた後に cmverify と cmbnf を実行できる形で置けていなければ失敗する。
 set -euo pipefail
 
 if [ $# -ne 1 ]; then
@@ -14,8 +14,10 @@ build="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/lean/.lake/build"
 
 mkdir -p "$build"
 tar -xzf "$1" -C "$build"
-if [ ! -x "$build/bin/cmverify" ]; then
-    echo "::error::$1 に、実行できる cmverify がありません" >&2
-    exit 1
-fi
+for name in cmverify cmbnf; do
+    if [ ! -x "$build/bin/$name" ]; then
+        echo "::error::$1 に、実行できる $name がありません" >&2
+        exit 1
+    fi
+done
 echo "広げた: ${build}"

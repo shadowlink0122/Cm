@@ -25,17 +25,18 @@ structure Excluded where
 /--
 除外の一覧を読む。
 1行に、パスと理由を空白で区切って書く（`#` で始まる行と空行は読み飛ばす）。
+`noun` は、行の先頭に書くものの呼び方で、書式の誤りの文に使う（パスでないものを書く一覧のため）。
 返すのは、読めた件と、書式の誤りである。
 -/
-def parseExcludes (text : String) : List Excluded × List String :=
+def parseExcludes (text : String) (noun : String := "パス") : List Excluded × List String :=
   (text.splitOn "\n").zipIdx.foldl (init := (([] : List Excluded), ([] : List String))) fun (out, errors) (raw, i) =>
     let line := Str.trim raw
     if line.isEmpty || line.startsWith "#" then (out, errors)
     else
       let path := String.ofList (line.toList.takeWhile (!·.isWhitespace))
       let reason := Str.trim (Str.dropFirst line path.length)
-      if reason.isEmpty then (out, errors ++ [s!"{i + 1} 行: 理由が無い（パスの後ろに、空白で区切って書く）: {path}"])
-      else if out.any (·.path == path) then (out, errors ++ [s!"{i + 1} 行: 同じパスが2回ある: {path}"])
+      if reason.isEmpty then (out, errors ++ [s!"{i + 1} 行: 理由が無い（{noun}の後ろに、空白で区切って書く）: {path}"])
+      else if out.any (·.path == path) then (out, errors ++ [s!"{i + 1} 行: 同じ{noun}が2回ある: {path}"])
       else (out ++ [{ path, reason, line := i + 1 }], errors)
 
 /-- 調べるファイル -/

@@ -26,18 +26,20 @@ scripts/ci/install_lean.sh
 make build
 make verify-proofs
 make verify-bnf
+make verify-bnf-programs
 make verify-native
 ```
 
 - `make verify-proofs`: 検証項目の一覧（`CmVerify/Items/All.lean`）を作ってからLeanのソースをビルドし、Cmの意味論が仕様書の例を再現すること（`CmVerify/Proof/SpecExamples.lean`）と、検証の仕組みの規則を確かめる
   - 定理の命題が `Challenge/` に書いた命題と同じことも確かめる（Linuxでは、`lake comparator` と `lake check` でも確かめる。下の「証明の規則」）
-- `make verify-bnf`: `docs/bnf/` の文法を検査し、Cmの字句の文法が、実装の予約語の表と一致することと、リポジトリの `.cm` を全て字句に分けられることを確かめる（記法と検査は [docs/bnf/README.md](../docs/bnf/README.md) にある。BNFのモジュールだけをビルドするので、`make verify-proofs` を待たない）
+- `make verify-bnf`: `docs/bnf/` の文法を検査し、Cmの字句の文法が、実装の予約語の表と一致することと、リポジトリの `.cm` を全て字句に分け、構文解析できることを確かめる（検査は [docs/bnf/README.md](../docs/bnf/README.md) にある。BNFのモジュールだけをビルドするので、`make verify-proofs` を待たない）
+- `make verify-bnf-programs`: ビルドをせずに、文法の選択肢ごとの最小のプログラムを作り、`./cm check` が構文エラーにしないことを確かめる（先に `make verify-bnf` が要る）
 - `make verify-native`: nativeバックエンドを検証する
 - `make verify-native-run`: ビルドをせずに、nativeバックエンドの検証だけを動かす（Leanのソースを変えた後は、`make verify-native` を使う）
 - `make verify`: BNFを検査し、検証できる全てのバックエンドを検証する
 
 CIでは、他のテストと同じ条件（`main` 向けのPRなど）で、LinuxとmacOSの両方で検証する。
-OSごとに1回だけビルドし、検証項目を4つの組に分けて、組ごとのジョブで `make verify-native-run` を動かす。
+OSごとに1回だけビルドし、検証項目を4つの組に分けて、組ごとのジョブで `make verify-native-run` を動かす（1番目の組のジョブは、`make verify-bnf-programs` も動かす）。
 件数にまとめた概要（`summary.md`）はジョブのサマリーに、組み合わせごとの報告（`report.md`）はアーティファクト（`lean-verify-native-<OS>-<組の番号>`）に出る。
 
 `make verify-native` と `make verify-native-run` には次の変数を渡せる。
@@ -105,7 +107,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 | `CmVerify/Witness.lean`、`CmVerify/Theorems.lean` | 前提の付いた定理の具体例を書く命令と、その検査 | AIが書いてよい |
 | `Challenge/` | 定理の命題（証明は書かない） | 定理と同じ命題を書く。既にある命題の変更は、人が確かめる |
 | `Solution.lean`、`Solution/` | 命題の照合のために、証明した定理を宣言し直す仕組み | AIが書いてよい |
-| `CmVerify/Bnf/`、`BnfMain.lean` | `docs/bnf/` の文法の読み込み、検査、字句への分け方と、それを動かす `cmbnf` コマンド | AIが書いてよい |
+| `CmVerify/Bnf/`、`BnfMain.lean` | `docs/bnf/` の文法の読み込み、検査、字句への分け方、構文解析、最小のプログラムの確認と、それを動かす `cmbnf` コマンド | AIが書いてよい |
 | `known-failures/` | 既知の失敗 | issueと対応づける |
 | `mutants/` | わざと壊した出力 | 全て検出できること |
 
