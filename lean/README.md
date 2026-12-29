@@ -152,6 +152,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
   - 生の文面や、引数を挟んだ文字列の埋め込みを読む構文（`html%`、`trace[…]`、`throwErrorAt` など。一覧は `CmVerify/Meta.lean` の `forbiddenEverywhere`）
   - 数や `#` の直後の `'`（`1'a'`、`#'a'`）、数や `#check` などの直後に続けて書いた文字列（`1r"…"`、`#checks!"…"`）、`<--`、`//-`
   - 文書の注釈の中には、`/` と `-` を続けて書かない（入れ子の注釈が始まる）
+  - 行の終わりは `\n` か `\r\n` にする（検査は、Leanと同じに `\r\n` を `\n` に直してから読む。コードの中に残る `\r` は、Leanが字句の誤りにするので、違反にする）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
 - 命令や項の処理を足す書き方（`elab`、`macro`、`notation`、`syntax`、`initialize`、`run_cmd`、構文の引用など）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
   - `m!` と `throwError` も、同じファイルにだけ書ける（Leanのモジュールを取り込むと、文字列の埋め込みを読むようになる）

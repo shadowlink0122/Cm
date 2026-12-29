@@ -89,6 +89,8 @@ pair() {
     local dir="$work/pair-$1"
     mkdir -p "$dir/lean/Challenge"
     git -C "$dir" init -q
+    # 行の終わりを、gitに書き換えさせない（`\r` を含む入力を、そのまま比べる）
+    git -C "$dir" config core.autocrlf false
     printf '%b' "$2" > "$dir/lean/Challenge/A.lean"
     git -C "$dir" add -A
     git -C "$dir" -c user.name=gate-selftest -c user.email=gate-selftest@example.invalid -c commit.gpgsign=false commit -q --no-verify -m "元"
@@ -184,6 +186,18 @@ primes="$(pair primes "$base" \
     'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt (xs : Array Nat) (h\0047 : 0 < xs.size) (σ\0047 σ\0047\0047 : Nat) : xs[0]\0047h\0047 = σ\0047 + σ\0047\0047 ∧ f \0047a\0047 "s" r"t" = \0047\\n\0047 := sorry\n\nend N\n')"
 grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$primes"
 report "\`'\` で終わる名前と \`xs[0]'h'\` の形を使う命題を足しただけの変更には、警告を出さない" $?
+crlf="$(pair crlf "$base" \
+    'namespace N\r\n\r\ntheorem a.stmt : P 1 := sorry\r\n\r\nend N\r\n')"
+grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$crlf"
+report "行の終わりを \`\\r\\n\` に変えただけの変更には、警告を出さない" $?
+crhide="$(pair crhide "$base" \
+    'namespace N\n\ntheorem new.stmt : f \0047\r\n\0047"\0047\ntheorem a.stmt : P 1 := sorry\n" = 0 := sorry\ntheorem a.stmt : True := sorry\n-- "\n\nend N\n')"
+grep -q '既にある命題が変わっています' <<< "$crhide" && grep -q '文字のリテラルの中に改行がある' <<< "$crhide"
+report "\`\\r\\n\` を挟んだ文字のリテラルの後ろの文字列に、元の命題を隠した変更に、警告を出す" $?
+crlone="$(pair crlone "$base" \
+    'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt : f\r1 = 0 := sorry\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*改行の一部でない' <<< "$crlone"
+report "改行の一部でない \`\\r\` を含む命題を足した変更に、警告を出す" $?
 missing="$(changed no-such-commit HEAD~6 2>&1)"
 code=$?
 [ "$code" -eq 2 ] && grep -q '比べるコミットが無い: no-such-commit' <<< "$missing"

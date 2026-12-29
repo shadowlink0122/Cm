@@ -10,6 +10,8 @@ import Lean
 - Leanが予約語や記号として読んだ単語を、`hasWord` が見つける
 - Leanが文字列の埋め込みを読む文字列を、読み分けが隠さず、読まない文字列を、読み分けが隠す
 
+文面には、`\r\n` と、単独の `\r` も入れる（Leanは、読む前に `\r\n` を `\n` に直す）。
+
 読み分けが「決められない」とした文面は、違反になるので、比べない。
 Leanの版を上げてここが失敗したら、字句の規則の変更を、`Meta.lean` の `scan` と `hasWord` に反映する。
 -/
@@ -29,7 +31,9 @@ structure Lexed where
 
 /-- 文面を、Leanの字句解析で終わりまで読む（字句として読めない文面と、文書の注釈を含む文面は `none`） -/
 def lex (env : Environment) (table : TokenTable) (src : String) (tail : Nat) : Option Lexed := Id.run do
+  -- Leanは、読む前に `\r\n` を `\n` に直すので、位置は、直した後の文面で数える
   let ictx := mkInputContext src "<突き合わせ>"
+  let src := ictx.inputString
   let pmctx := { env, options := {} }
   let mut s := (whitespace : ParserFn).run ictx pmctx table (mkParserState src)
   let mut out : Lexed := { kept := "", atoms := [], interp := none }
@@ -61,12 +65,12 @@ def lex (env : Environment) (table : TokenTable) (src : String) (tail : Nat) : O
 def pieces : Array String :=
   #["\"", "\"", "'", "'", "r", "#", "\\", "-", "/", "«", "»", " ", " ", "\n", "x", "1", ".", "..", "<", "]", "[", "α", "⟩", "(", ")", "sorry",
     "--", "/-", "-/", "r\"", "r#\"", "\"#", "'\"'", "\\\"", "x'", "''", "0x1", "1e5", "1.5", "e", "!", "?", "⊕", "×", "Σ", "then", "_", "2",
-    "#check", "#eval", "s!", "f!", "`", "`(", "~", "m", "+1]", "₁", "@", "$", "%", ":=", "=", ",", "<-", "//", "\\/", "+", "*", "|", "|>.", "λ", "end", "h"]
+    "#check", "#eval", "s!", "f!", "`", "`(", "~", "m", "+1]", "₁", "@", "$", "%", ":=", "=", ",", "<-", "//", "\\/", "+", "*", "|", "|>.", "λ", "end", "h", "\r\n", "\r", "'\r\n'"]
 
 /-- 文字列の埋め込みを読む単語の前後を作る、文面のかけら -/
 def markerPieces : Array String :=
   #["s!", "s!", "f!", "m!", "throwError", "dbg_trace", "println!", " ", " ", "\n", "x", ".", "1", "!", "?", "#check", "#", "`", "~", "m",
-    "«a»", "'", "'a'", "\"a\"", "-- c\n", "/- c -/", "(", ")", "@", "]", "+1]", "α", "_", "e", "0x", "..", "%", "$", "r", "×", "Σ", "⊕", "⟩", ",", ":=", "=", "+", "-", "<"]
+    "«a»", "'", "'a'", "\"a\"", "-- c\n", "/- c -/", "(", ")", "@", "]", "+1]", "α", "_", "e", "0x", "..", "%", "$", "r", "×", "Σ", "⊕", "⟩", ",", ":=", "=", "+", "-", "<", "\r\n", "\r", "'\r\n'"]
 
 /-- 種から、次の種と、かけらを `most` 個まで並べた文面を作る -/
 def draw (from_ : Array String) (most seed : Nat) : Nat × String := Id.run do

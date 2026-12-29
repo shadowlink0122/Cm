@@ -254,6 +254,8 @@ def codeStep (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
   let prev := st.out.head?
   match c, rest with
   | '«', _ => ({ st.put c with mode := .quoted }, rest)
+  -- Leanは、空白の位置の `\r` を、字句の誤りにする（`\r\n` は、読む前に `\n` に直してある）
+  | '\r', _ => ((st.flag "改行の一部でない `\\r` がある（Leanは、字句の誤りにする）").put c, rest)
   | '-', '-' :: r =>
     let st := if (prev.map dashGlue.contains).getD false then
       st.flag "`<` の直後に `--` がある（Leanは `<-` と `-` に分けて読み、注釈にしない）" else st
@@ -326,7 +328,14 @@ def step (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
   | .quoted => ({ st.put c with mode := if c == '»' then .code else .quoted }, rest)
 
 /--
-注釈と文字列の中身を空白に置き換えたものと、読み分けを決められない書き方の説明を返す。
+ファイルの中身を、Leanが読むときの文面に直す。
+Leanは、ソースを読む前に、`\r\n` を `\n` に置き換える（`Lean.Parser.mkInputContext`）。
+置き換えは前から1回だけ行われ、`\r\r\n` は `\r\n` になる。
+-/
+def normalize (s : String) : String := s.crlfToLf
+
+/--
+注釈と文字列の中身を空白に置き換えたものと、読み分けを決められない書き方の説明を返す（`s` は、`normalize` で直した後の文面）。
 Leanの字句の規則（`Lean.Parser.tokenFn` と `whitespace`）に合わせて、次のように読む。
 
 - 生の文字列（`r"…"`、`r#"…"#`）の中では、`\` を特別に扱わない
@@ -334,10 +343,11 @@ Leanの字句の規則（`Lean.Parser.tokenFn` と `whitespace`）に合わせ�
 - `«…»` で囲んだ名前の中は、`"` や `--` があっても、名前として読む
 - `'` は、識別子や `]` の直後では、文字のリテラルを始めない
 - `<-`、`//`、`\/` の直後の `-` は、注釈を始めない（文面では注釈に見えるので、決められない書き方として知らせる）
+- コードの中に残った `\r`（`\r\n` でないもの）は、Leanが字句の誤りにするので、決められない書き方として知らせる
 
 この読み方が合うのは、Leanの字句の表が、`Meta/Test.lean` で確かめた形のときである（単語を足す命令は、検査の命令を定義するファイルの外では禁止する）。
 -/
-def scan (s : String) : String × List String :=
+def scanText (s : String) : String × List String :=
   let rec go : Nat → List Char → Scan → Scan
     | 0, _, st => st
     | _, [], st => st
@@ -347,6 +357,9 @@ def scan (s : String) : String × List String :=
   let cs := s.toList
   let st := go (cs.length + 1) cs {}
   (String.ofList st.out.reverse, st.odd.reverse)
+
+/-- ファイルの中身を、Leanが読むときの文面に直してから、読み分ける -/
+def scan (s : String) : String × List String := scanText (normalize s)
 
 /-- 注釈と文字列の中身を空白に置き換える -/
 def stripCommentsAndStrings (s : String) : String := (scan s).1
@@ -703,8 +716,10 @@ def challengeShape (raw code : String) : List String :=
   if last.isSome then found ++ ["最後の命題が `:= sorry` で終わっていない"] else found
 
 /-- 1つのファイルの違反（`path` は `lean/` から見たパス） -/
-def violations (path : String) (text : String) : List String :=
-  let (code, odd) := scan text
+def violations (path : String) (raw : String) : List String :=
+  -- 直すのは1回だけにする（2回直すと、`\r\r\n` が `\n` になり、Leanの読む文面と変わる）
+  let text := normalize raw
+  let (code, odd) := scanText text
   let challenge := isChallenge path
   let gate := gateFiles.contains path
   let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
