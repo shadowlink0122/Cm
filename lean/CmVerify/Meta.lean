@@ -638,6 +638,22 @@ def commandWords : List String :=
 -/
 def forbiddenInStatement : List String := commandWords ++ ["where"]
 
+/--
+検査の命令を定義するファイルの外に書ける命令（宣言、名前空間、取り込みなど）。
+命令を始める単語（`commandWords`）のうち、ここに無いものは、書けない。
+`#html` と `postprocess_traces` は、`#eval` と同じに、書いた項を処理として動かし、`set_library_suggestions` は、作戦が呼ぶ処理を登録するので、禁止するほうを並べると漏れる。
+
+- `#eval` は、`Test.lean` という名前のファイルにだけ書ける（`violations` で調べる）
+- `simproc` を含む命令は、証明の道具を定義するファイルにだけ書ける（同じ）
+- `register_simp_attr` は、属性を足す（足した属性も、`allowedAttrs` に無ければ書けない）
+- `witness` と `restate_all` は、検査の命令である
+-/
+def allowedCommands : List String :=
+  ["import", "namespace", "end", "section", "open", "export", "universe", "variable", "include", "omit", "def", "theorem",
+   "abbrev", "example", "instance", "structure", "class", "inductive", "opaque", "mutual", "deriving", "attribute",
+   "set_option", "private", "protected", "public", "meta", "noncomputable", "nonrec", "partial", "local", "scoped",
+   "#check", "#print", "#guard", "#guard_msgs", "register_simp_attr", "witness", "restate_all"]
+
 /-- 名前として読める語かどうか（英数字、`_`、`.`、`'` だけでできている） -/
 def isPlainName (t : String) : Bool := !t.isEmpty && t.toList.all isIdentChar
 
@@ -745,9 +761,12 @@ def violations (path : String) (raw : String) : List String :=
   let challenge := isChallenge path
   let gate := gateFiles.contains path
   let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
-  let words := forbiddenEverywhere ++ (if semantic then ["partial"] else [])
+  -- 書ける命令の一覧に無い命令（`#eval` と、`simproc` を含む命令は、下で別に調べる。命題のファイルは、行の形で調べる）
+  let commands := if gate || challenge then [] else
+    commandWords.filter fun w => !(allowedCommands.contains w || w == "#eval" || Str.hasSub w "simproc")
+  let words := (forbiddenEverywhere ++ (if semantic then ["partial"] else [])
     ++ (if gate then [] else forbiddenOutsideGate)
-    ++ (if challenge then forbiddenInChallenge else [])
+    ++ (if challenge then forbiddenInChallenge else []) ++ commands).eraseDups
   -- 命題のファイルでは、命題の証明としての、行の終わりの `:= sorry` を除いてから調べる
   let scanned := if challenge then dropProofs code else code
   let found := words.filter (hasWord scanned ·)

@@ -311,6 +311,10 @@ else
     code=$?
     [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `doc.verso` を書いてはいけない' <<< "$out"
     report "docコメントの中のコードを動かす設定（\`doc.verso\`）を書いたソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree html CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'import Lean\nopen Lean Elab Command in\n#html (do match Parser.runParserCategory (← getEnv) `command "axiom hidden : False" with | .ok stx => elabCommand stx | .error _ => pure (); pure Html.empty : CommandElabM Html)\ntheorem bad : False := hidden\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `#html` を書いてはいけない' <<< "$out"
+    report "\`#eval\` と同じに処理を動かす命令（\`#html\`）を書いたソースを、不合格にする（終了コード ${code}）" $?
 fi
 
 # ---------- LEAN_GATE ----------
