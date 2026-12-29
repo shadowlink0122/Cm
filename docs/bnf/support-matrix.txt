@@ -66,8 +66,9 @@
 行 bool / char
 選択肢 basic_primitive.Bool basic_primitive.Char atom.True atom.False atom.Char
 
+# 小数のリテラル（atom.Float）は、SystemVerilogも定数の式の中で受け付けるので、入れない
 行 float / double
-選択肢 basic_primitive.Float basic_primitive.Double atom.Float
+選択肢 basic_primitive.Float basic_primitive.Double
 
 行 string
 選択肢 basic_primitive.String atom.String
@@ -78,8 +79,9 @@
 行 固定長配列 `T[N]`
 選択肢 type_suffix.Array bracket_type.Array
 
+# 式の切り出し（called.Slice）は、SystemVerilogのビットの切り出し（`din[15:8]`）も読むので、入れない
 行 動的配列 / スライス
-選択肢 type_suffix.Slice bracket_type.Slice called.Slice
+選択肢 type_suffix.Slice bracket_type.Slice
 
 行 `bit[N]` / ビットスライス
 選択肢 called.PartSelectUp called.PartSelectDown

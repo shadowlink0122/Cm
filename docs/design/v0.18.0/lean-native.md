@@ -24,7 +24,7 @@
   - 作ったもの: BNFの読み込みと検査、字句への分け方、構文解析、Cmの字句と構文の文法（`docs/bnf/common/`）、nativeが受け付ける構文の文法（`docs/bnf/native/source.bnf`）、最適化なしのLLVM IRの出力の文法（`docs/bnf/llvm/` と `docs/bnf/native/`）
   - 文法がリポジトリの `.cm` を全て読めることと、文法の選択肢ごとの最小のプログラムを `cm check` が構文エラーにしないことを、毎回確かめる
   - `tests/common` の `.cm` を `cm` が出力したLLVM IRを、出力の文法で全て読めることと、文法の形が全て出力に現れることも、毎回確かめる
-  - nativeの文法が `@reject` で受け付けないとした選択肢だけを、`cm compile` が決めた診断で拒否することと、`@reject` がバックエンドの対応表と食い違わないことも、毎回確かめる（[`docs/bnf/native/README.md`](../../bnf/native/README.html)）
+  - nativeの文法が `@reject` で受け付けないとした選択肢だけを、`cm compile` が決めた診断で拒否することと、`@reject` がバックエンドの対応表と食い違わないこと、nativeで動かすテストを `@reject` を付けたままの文法で全て読めることも、毎回確かめる（[`docs/bnf/native/README.md`](../../bnf/native/README.html)）
   - まだ作っていないもの: native以外のバックエンドの文法、文法から生成するファイル
 
 ## 構成
@@ -142,7 +142,7 @@ def item : Item :=
 | ターゲット | 内容 |
 |---|---|
 | `make verify-proofs` | 検証項目の一覧の生成、Leanのビルド（仕様書の例の証明を含む）、検証の仕組みの規則の検査 |
-| `make verify-bnf` | `docs/bnf/` の文法の検査、実装の予約語との照合、リポジトリの `.cm` を字句に分け、構文解析できることの確認、バックエンドの対応表と `@reject` の照合（[`docs/bnf/README.md`](../../bnf/README.html)） |
+| `make verify-bnf` | `docs/bnf/` の文法の検査、実装の予約語との照合、リポジトリの `.cm` を字句に分け、構文解析できることの確認、バックエンドの対応表と `@reject` の照合、nativeで動かすテストをnativeの文法で読めることの確認（[`docs/bnf/README.md`](../../bnf/README.html)） |
 | `make verify-bnf-programs` | ビルドをせずに、文法の選択肢ごとの最小のプログラムを作り、`./cm check` が構文エラーにしないことを確かめ、続けて、nativeの文法の `@reject` の選択肢だけを `./cm compile` が拒否することを確かめる（先に `make build` と `make verify-bnf` が要る。CIは、`lean-build` が `make verify-bnf` でビルドした `cmbnf` を、`lean-verify` の1番目の組のジョブで使う） |
 | `make verify-bnf-output` | ビルドをせずに、`tests/common` の `.cm` を `./cm` が最適化なしで出力したLLVM IRを、出力の文法で全て読めることと、文法の形が全て出力に現れることを確かめる（先に `make build` と `make verify-bnf` が要る。CIは、`lean-verify` の1番目の組のジョブで動かす。[`docs/bnf/llvm/README.md`](../../bnf/llvm/README.html)） |
 | `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`、`SHARD`、`VERIFY_LIMIT`） |

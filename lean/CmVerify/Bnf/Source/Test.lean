@@ -53,6 +53,10 @@ def go : Refusal := { rule := "item", alt := "Go", diag := "DiagGo" }
 #guard backendOf { name := "t.source", file := "t/source.bnf" } == none
 #guard backendOf { name := ".source", file := ".source.bnf", start := some ("program", 1) } == none
 
+-- コンパイルの引数を決めたバックエンドには、動かすテストのディレクトリも決めてある（名前の先頭として比べるので、`/` で終わる）
+#guard targets.all fun (backend, _) => (tests.lookup backend).any (!·.isEmpty)
+#guard tests.all fun (_, dirs) => dirs.all (·.endsWith "/")
+
 -- `@reject` の選択肢を、規則の順に並べる
 #guard view.map refusals == some [wait, go]
 -- 外した後に残る `@reject`
@@ -107,6 +111,9 @@ def onlyJs : Diagnostic.Pattern := .message "CliOnlyJs" ["error: only supported 
 
 def sv : Diagnostic.Pattern := .code "SV004"
 
+/-- 本文に `error:` を含まない診断（実装が、行の初めに `error:` か `warning:` を付けて出す） -/
+def regular : Diagnostic.Pattern := .message "TcRegular" ["", " is treated as a regular function"]
+
 /-- 判定を、比べられる形にする（決めた通りなら、`true` と診断の行。違えば、`false` と理由） -/
 def verdict (r : Except String String) : Bool × String :=
   match r with
@@ -114,8 +121,15 @@ def verdict (r : Except String String) : Bool × String :=
   | .error why => (false, why)
 
 -- `@reject` の例は、診断を出して失敗したときだけ、決めた通りである
-#guard verdict (judge onlyJs (.failed 1 "x") "a.cm: error: only supported on the JS target\nhint\n") ==
-  (true, "a.cm: error: only supported on the JS target")
+#guard verdict (judge onlyJs (.failed 1 "x") "x\nerror: only supported on the JS target\nhint: use js\n") ==
+  (true, "error: only supported on the JS target")
+-- 警告、ヒント、字下げした続きの行に本文が現れても、拒否したことにしない
+#guard verdict (judge regular (.failed 1 "x") "error: f is treated as a regular function\n") ==
+  (true, "error: f is treated as a regular function")
+#guard verdict (judge regular (.failed 1 "ld: x") "warning: f is treated as a regular function\nld: x\n") ==
+  (false, "終了コード 1 で失敗したが、診断 TcRegular が出力に無い（出力の初めの行: ld: x）")
+#guard verdict (judge regular (.failed 1 "error: other") "error: other\n  f is treated as a regular function\nhint: f is treated as a regular function\n") ==
+  (false, "終了コード 1 で失敗したが、診断 TcRegular が出力に無い（出力の初めの行: error: other）")
 #guard verdict (judge onlyJs (.failed 1 "error: other") "error: other\n") ==
   (false, "終了コード 1 で失敗したが、診断 CliOnlyJs が出力に無い（出力の初めの行: error: other）")
 #guard verdict (judge onlyJs .compiled "") == (false, "コンパイルできた（診断 CliOnlyJs を出して失敗するはず）")

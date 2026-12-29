@@ -8,8 +8,9 @@ import CmVerify.Str
 
 - メッセージの識別子は、実装のメッセージの一覧（`src/internal/base/messages/ids.hpp` の `MsgId`）の名前である
   - 本文は、同じ順に並んだ表（`messages.cpp` の `kMessages`）の、英語の列から取る（`cm` には `--lang=en` を渡す）
-  - 本文の初めの行を、`{0}` などの埋め込みの所で分け、分けたものが、出力の1行に、この順に現れれば、その診断が出たとする
-- エラーコード（`SV004` など）は、出力の `error[SV004]` で見分ける
+  - 本文の初めの行を、`{0}` などの埋め込みの所で分け、分けたものが、出力のエラーの行に、この順に現れれば、その診断が出たとする
+- エラーコード（`SV004` など）は、出力の `error[SV004]` で始まる行で見分ける
+- エラーの行は、`error:` か `error[` で始まる行である（警告の行、ヒントの行、字下げした続きの行に本文が現れても、拒否した理由にはならないので、数えない）
 
 一覧と表は、読み方に合わない書き方があれば、読まずに失敗にする（別の本文と照合して、合ったことにしないため）。
 -/
@@ -288,6 +289,9 @@ def hasFamily (line name : String) : Bool :=
     | some c => c.isDigit || c == ']'
     | none => false
 
+/-- エラーの行（実装が、コンパイルを止める診断を出す行。行の初めが `error:` か `error[`）かどうか -/
+def isError (line : String) : Bool := line.startsWith "error:" || line.startsWith "error["
+
 /-- 出力の中から診断を探すときの形 -/
 inductive Pattern where
   /-- メッセージの識別子（`parts` は、英語の本文の初めの行を、埋め込みの所で分けたもの） -/
@@ -320,10 +324,10 @@ def name : Pattern → String
   | .message id _ => id
   | .code value => value
 
-/-- 行に、この診断があるかどうか -/
+/-- 行に、この診断があるかどうか（エラーの行だけを見る） -/
 def fits : Pattern → String → Bool
-  | .message _ parts, line => inOrder parts line
-  | .code value, line => Str.hasSub line s!"error[{value}]"
+  | .message _ parts, line => isError line && inOrder parts line
+  | .code value, line => line.startsWith s!"error[{value}]"
 
 /-- 行に、この診断と同じ種類の診断があるかどうか（メッセージは同じ本文、エラーコードは同じ系列のコード） -/
 def alike : Pattern → String → Bool

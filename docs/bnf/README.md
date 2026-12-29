@@ -32,7 +32,7 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 
 ## 検査
 
-`cmbnf check`（`lean/CmVerify/Bnf/`）が、次の9つを確かめる（`cm` は使わない）。
+`cmbnf check`（`lean/CmVerify/Bnf/`）が、次の10個を確かめる（`cm` は使わない）。
 
 1. 文法の検査: 書式、規則の参照、開始の規則から届かない規則、選択肢の名前、`@extend` と `@reject`、字句の規則、構文の規則のリテラル、出力の文法の先読み
 2. 予約語の照合: `src/internal/syntax/lexer/lexer.cpp` の予約語の表と、`common.lexical` の `keyword` が一致する
@@ -43,6 +43,7 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 7. 出力の例の確認: 結果を決めてあるIR（`lean/CmVerify/Bnf/Output/Sample.lean`）を `native.output` で読み、読めるかどうか、止まる位置、使う選択肢が、決めた通りになる
 8. 誤りを検出できることの確認: 誤りを含む小さい文法（`lean/CmVerify/Bnf/Broken.lean`）の誤りを、1の検査が、決めたファイルと行に報告する
 9. 対応表との照合: バックエンドの対応表（`docs/design/backend_support_matrix.md`）の欄と、バックエンドの文法の `@reject` が、`support-matrix.txt` の対応づけで食い違わない（[`native/README.md`](native/README.html)）
+10. バックエンドのテストの確認: nativeで動かすテスト（4で集めた `.cm` のうち、`tests/common/` と `tests/llvm/` のもの）を、`native.source` で全て構文解析できる（`@reject` が、実装が受け付ける構文に掛かっていないこと）
 
 `cmbnf programs` が、最小のプログラムを確かめる（文法が、実装より広くないこと。`cm` を使う）。
 `cmbnf source` が、バックエンドの文法の `@reject` を確かめる（`@reject` の選択肢を使うプログラムを、実装が診断を出して拒否し、ほかの選択肢のプログラムを、同じ診断で拒否しないこと。`cm` を使う。[`native/README.md`](native/README.html)）。

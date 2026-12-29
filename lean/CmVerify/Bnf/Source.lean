@@ -14,6 +14,7 @@ import CmVerify.Bnf.Diagnostic
 - 逆に、`@reject` を付けたままの文法（受け付ける構文）の、選択肢ごとの最小のプログラムに、`@reject` に書いた診断と同じ種類の診断が出ないことを確かめる
   - 識別子の例を `main` にして作る（使われない関数は、実装が診断の前に取り除くので、関数をプログラムの入口の名前にして残す）
   - `main` という名前のために実装が構文エラーにするプログラム（`export` した関数など）は、識別子の例を元に戻して作り直す
+- バックエンドで動かすテスト（`tests`）は、`@reject` を付けたままの文法で全て読めるはずである（`cmbnf check` が確かめる。受け付ける構文に `@reject` を足すと、ここで分かる）
 -/
 
 namespace CmVerify.Bnf.Source
@@ -28,6 +29,12 @@ def backendOf (g : Grammar) : Option String :=
 
 /-- バックエンドの名前と、そのバックエンドでコンパイルするときに `cm compile` に足す引数 -/
 def targets : List (String × List String) := [("native", ["--target=native"])]
+
+/--
+バックエンドの名前と、そのバックエンドで動かすテストのディレクトリ（コーパスの中の、名前の先頭）。
+テストを動かす手順（`tests/runner/platform.sh` の `get_platform_dirs`）が、バックエンド `llvm` に `common` と `llvm` を選ぶのに合わせてある。
+-/
+def tests : List (String × List String) := [("native", ["tests/common/", "tests/llvm/"])]
 
 /-- `@reject` で受け付けないことにした選択肢 -/
 structure Refusal where

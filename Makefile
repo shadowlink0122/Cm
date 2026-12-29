@@ -132,7 +132,7 @@ help:
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
-	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、文法で .cm を字句に分け、構文解析できることの確認、バックエンドの対応表との照合"
+	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、文法で .cm を字句に分け、構文解析できることの確認、バックエンドの対応表との照合、nativeのテストをnativeの文法で読めることの確認"
 	@echo "  make verify-bnf-programs - ビルドせずに、文法の選択肢ごとの最小のプログラムを、./cm が構文エラーにしないことと、nativeの文法の @reject の選択肢だけを ./cm が拒否することを確かめる"
 	@echo "  make verify-bnf-output - ビルドせずに、./cm が最適化なしで出力するLLVM IRが出力の文法に合い、文法の形が全て現れることを確かめる"
 	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
@@ -664,6 +664,7 @@ BNF_SYNTAX_SKIP ?= tests/sv/ tests/regression/cases/sv/
 
 # docs/bnf/ の文法の検査（書式と規則の参照、実装の予約語との照合、tests、libs、examples の .cm を字句に分け、構文解析できること）
 # バックエンドの対応表（docs/design/backend_support_matrix.md）と、バックエンドの文法の @reject の照合も、ここで行う
+# nativeで動かすテスト（tests/common と tests/llvm）を、nativeの文法（docs/bnf/native/source.bnf）で構文解析できることも、ここで確かめる
 # 検証項目のモジュールを取り込まない実行ファイル（cmbnf）で動かすので、verify-proofs を待たずに動かせる（cm は使わない）
 .PHONY: verify-bnf
 verify-bnf: verify-require-lake

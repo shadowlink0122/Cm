@@ -74,14 +74,24 @@ def pattern (diag : String) : Option Pattern := catalog.bind fun c => (Pattern.o
 
 -- メッセージの識別子は、本文の初めの行で探す
 #guard pattern "CliOnlyJs" == some (.message "CliOnlyJs" ["error: async/await is only supported on the JS target"])
-#guard (pattern "CliOnlyJs").map (·.fits "a.cm:1:1: error: async/await is only supported on the JS target") == some true
+#guard (pattern "CliOnlyJs").map (·.fits "error: async/await is only supported on the JS target") == some true
 #guard (pattern "CliOnlyJs").map (·.fits "error: async/await is only supported") == some false
-#guard (pattern "CliDetected").map (·.fits "  function f detected (in \"g\")") == some true
-#guard (pattern "CliDetected").map (·.fits "  function f detected") == some false
--- エラーコードは、`error[コード]` で探す
+#guard (pattern "CliDetected").map (·.fits "error: 1:2:  function f detected (in \"g\")") == some true
+#guard (pattern "CliDetected").map (·.fits "error[E1]:  function f detected (in \"g\")") == some true
+#guard (pattern "CliDetected").map (·.fits "error:  function f detected") == some false
+-- エラーの行でなければ、本文が現れても合わない（警告、ヒント、字下げした続きの行、行の途中の `error:`）
+#guard (pattern "CliDetected").map (·.fits "  function f detected (in \"g\")") == some false
+#guard (pattern "CliDetected").map (·.fits "warning:  function f detected (in \"g\")") == some false
+#guard (pattern "CliDetected").map (·.fits "hint:  function f detected (in \"g\")") == some false
+#guard (pattern "CliOnlyJs").map (·.fits "  error: async/await is only supported on the JS target") == some false
+#guard (pattern "CliOnlyJs").map (·.fits "a.cm:1:1: error: async/await is only supported on the JS target") == some false
+#guard isError "error: x" && isError "error[SV004]: x"
+#guard !isError "errors: 0" && !isError "syntax error: x" && !isError " error: x" && !isError ""
+-- エラーコードは、行の初めの `error[コード]` で探す
 #guard pattern "SV004" == some (.code "SV004")
 #guard (pattern "SV004").map (·.fits "error[SV004]: floating-point types") == some true
 #guard (pattern "SV004").map (·.fits "error[SV006]: dynamic arrays") == some false
+#guard (pattern "SV004").map (·.fits "note: see error[SV004]: floating-point types") == some false
 -- 同じ種類の診断は、メッセージなら同じ本文、エラーコードなら同じ系列のコード
 #guard (pattern "SV004").map (·.alike "error[SV006]: dynamic arrays") == some true
 #guard (pattern "SV004").map (·.alike "error[SVX]: other") == some false
@@ -89,6 +99,9 @@ def pattern (diag : String) : Option Pattern := catalog.bind fun c => (Pattern.o
 #guard (pattern "JS").map (·.alike "error[JS]: other") == some true
 #guard (pattern "CliOnlyJs").map (·.alike "error: async/await is only supported on the JS target") == some true
 #guard (pattern "CliOnlyJs").map (·.alike "  function f detected (in \"g\")") == some false
+-- 同じ種類の診断は、エラーの行でなくても数える（`@reject` の無い選択肢に、少しでも出れば気づくため）
+#guard (pattern "CliDetected").map (·.alike "  function f detected (in \"g\")") == some true
+#guard (pattern "SV004").map (·.alike "note: see error[SV006]: dynamic arrays") == some true
 
 -- 実装に無い診断と、本文が短くて見分けられない診断は、理由を返す
 #guard catalog.map (fun c => reason (Pattern.of c "CliMissing")) ==
