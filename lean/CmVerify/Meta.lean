@@ -101,7 +101,7 @@ partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String)
 
 /-- `lean/` のソースを検査し、違反の一覧を返す -/
 def check (root : System.FilePath) : IO (List String) := do
-  let mut files := ["Main.lean", "CmVerify.lean", "Solution.lean", "Challenge.lean"]
+  let mut files := ["Main.lean", "BnfMain.lean", "CmVerify.lean", "Solution.lean", "Challenge.lean"]
   for dir in ["CmVerify", "Solution", "Challenge"] do
     if ← (root / dir).isDir then
       files := files ++ (← leanFiles root dir)

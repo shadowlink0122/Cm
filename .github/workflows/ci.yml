@@ -63,6 +63,8 @@ jobs:
               - 'lean/**'
               # Leanによる検証が、検証項目の一覧としてこの文書の表を読む
               - 'docs/design/v0.18.0/lean-verification-items.md'
+              # Leanによる検証が、文法としてこのディレクトリのファイルを読む
+              - 'docs/bnf/**'
               - '.github/workflows/ci.yml'
               - '.github/workflows/platform.yml'
             extension:
