@@ -6,9 +6,14 @@
 
 ```text
 docs/bnf/
-  README.md              形式の説明と更新の手順
+  README.md              検査の説明と更新の手順
+  notation.md            記法の説明
   corpus-exclude.txt     字句に分けられないことが分かっている .cm の一覧
+  parse-exclude.txt      構文解析できないことが分かっている .cm の一覧
+  programs-exclude.txt   最小のプログラムを実装が受け付けないことが分かっている選択肢の一覧
   common/                Cmの構文（全バックエンドで共通）
+    README.md            文法の分け方、選択肢の名前、導出が2通りある所
+    limits.md            実装との違い（文法で表せないものと、文法に入れていない形）
     lexical.bnf
     type.bnf
     expr.bnf
@@ -30,7 +35,9 @@ docs/bnf/
 - `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く
 - `docs/design/cm_grammar.md` のBNFは `docs/bnf/common/` から生成し、同じ文法を2か所で管理しない
 - `scripts/validate_bnf.py` は使われていないので削除し、検査をLean側の1つの実装にまとめる
-- 今あるのは、`README.md`、`corpus-exclude.txt`、`common/lexical.bnf` で、記法と検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) にある（`scripts/validate_bnf.py` は、まだ消していない）
+- 今あるのは、説明の文書、3つの除外の一覧、`common/` の5つの文法で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) にある
+  - `llvm/` と、バックエンドごとのディレクトリは、まだ無い
+  - `cm_grammar.md` のBNFは、まだ生成していない（`scripts/validate_bnf.py` も、まだ消していない）
 
 ## 記法
 
@@ -100,8 +107,11 @@ svの受け付ける構文は、共通の文法との差分だけを書く。
 - 書式の誤り、未定義の規則、開始の規則から届かない規則、名前の重複
 - 字句の規則の誤り（再帰、空の文字列との一致）と、構文の規則のリテラルを字句に分けられること
 - Cmの字句の文法が、実装の予約語の表と一致し、リポジトリの `.cm` を全て字句に分けられること
+- Cmの構文の文法で、リポジトリの `.cm` を全て構文解析できること（文法が、実装より狭くないこと）
+- Cmの構文の文法の選択肢ごとに作った最小のプログラムを、`cm check` が構文エラーにしないこと（文法が、実装より広くないこと）
 - 出力する構文の、先読みで決められない選択肢
 - `docs/bnf/` から生成したファイル（Leanの規則の一覧、`cm_grammar.md` のBNF）が最新であること
 - `docs/design/backend_support_matrix.md` の対応の有無と、`@reject` の有無が食い違わないこと
 
-今あるのは初めの3つで、残りの3つは、まだ無い。
+今あるのは初めの5つで、残りの3つは、まだ無い。
+最小のプログラムの検査は、`cm` が要るので、`make verify-bnf-programs` に分けてある。

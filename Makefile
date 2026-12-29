@@ -132,7 +132,8 @@ help:
 	@echo ""
 	@echo "Verification Commands (Lean, make test には含めない):"
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
-	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、字句の文法で .cm を字句に分けられることの確認"
+	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、文法で .cm を字句に分け、構文解析できることの確認"
+	@echo "  make verify-bnf-programs - ビルドせずに、文法の選択肢ごとの最小のプログラムを、./cm が構文エラーにしないことを確かめる"
 	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
 	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
 	@echo "  make verify           - BNFの検査と、検証できる全てのバックエンド"
@@ -656,11 +657,24 @@ verify-proofs: verify-require-lake
 	@scripts/lean/gate/compare.sh
 	@scripts/lean/gate/check.sh
 
-# docs/bnf/ の文法の検査（書式と規則の参照、実装の予約語との照合、tests、libs、examples の .cm を字句に分けられること）
-# 検証項目のモジュールを取り込まない実行ファイル（cmbnf）で動かすので、verify-proofs を待たずに動かせる
+# 構文解析の確認の対象から外すディレクトリ（リポジトリの直下からのパスの先頭。後ろに / を付ける）
+# SystemVerilogのときだけの構文を使うソースがあり、共通の文法（docs/bnf/common/）では読めない（理由は docs/bnf/README.md）
+BNF_SYNTAX_SKIP ?= tests/sv/ tests/regression/cases/sv/
+
+# docs/bnf/ の文法の検査（書式と規則の参照、実装の予約語との照合、tests、libs、examples の .cm を字句に分け、構文解析できること）
+# 検証項目のモジュールを取り込まない実行ファイル（cmbnf）で動かすので、verify-proofs を待たずに動かせる（cm は使わない）
 .PHONY: verify-bnf
 verify-bnf: verify-require-lake
-	@cd lean && lake build cmbnf +CmVerify.Bnf && ./.lake/build/bin/cmbnf check --root ../docs/bnf --src ../src --corpus ../tests --corpus ../libs --corpus ../examples
+	@cd lean && lake build cmbnf +CmVerify.Bnf && ./.lake/build/bin/cmbnf check --root ../docs/bnf --src ../src \
+		--corpus ../tests --corpus ../libs --corpus ../examples $(foreach p,$(BNF_SYNTAX_SKIP),--syntax-skip $(p))
+
+# 文法の選択肢ごとの最小のプログラムを、cm が構文エラーにしないことの確認（文法が、実装より広くないこと）
+# ビルドはしない（cmbnf は make verify-bnf がビルドする。CIは、別のジョブでビルドしたものを使う）
+.PHONY: verify-bnf-programs
+verify-bnf-programs:
+	@test -x lean/.lake/build/bin/cmbnf || (echo "❌ cmbnf がありません。先に make verify-bnf を実行してください" && exit 1)
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@cd lean && ./.lake/build/bin/cmbnf programs --root ../docs/bnf --cm ../cm --work ../$(VERIFY_WORK)/bnf-programs --jobs $(VERIFY_JOBS)
 
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
 .PHONY: verify-native
@@ -677,8 +691,12 @@ verify-native-run: verify-require-lake
 		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(if $(VERIFY_LIMIT),--limit $(VERIFY_LIMIT),) $(VERIFY_FLAGS)
 
 # BNFの検査と、検証できる全てのバックエンド（今はnativeだけ）
+# verify-bnf-programs は、verify-bnf がビルドした cmbnf を使うので、make -j でも順に動くように、依存ではなくレシピで順に呼ぶ
 .PHONY: verify
-verify: verify-bnf verify-native
+verify:
+	@$(MAKE) --no-print-directory verify-bnf
+	@$(MAKE) --no-print-directory verify-bnf-programs
+	@$(MAKE) --no-print-directory verify-native
 
 # ========================================
 # Test Suite Commands

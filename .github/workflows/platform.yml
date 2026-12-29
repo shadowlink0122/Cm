@@ -267,6 +267,13 @@ jobs:
       - name: Unpack Lean build
         run: scripts/ci/lean/unpack.sh lean-build.tar.gz
 
+      # 文法の選択肢ごとの最小のプログラムを、cm が構文エラーにしないことを確かめる（組に分けないので、1番目の組でだけ動かす）
+      - name: Check minimal programs of BNF grammars
+        if: matrix.shard == 1
+        env:
+          VERIFY_JOBS: ${{ inputs.verify-jobs }}
+        run: make verify-bnf-programs
+
       - name: Run Lean verification (native)
         env:
           GH_TOKEN: ${{ github.token }}

@@ -3,18 +3,22 @@ import CmVerify.Bnf.Keyword
 import CmVerify.Bnf.Corpus
 import CmVerify.Bnf.Example
 import CmVerify.Bnf.Broken
+import CmVerify.Bnf.Parse.Corpus
+import CmVerify.Bnf.Parse.Sample
 import CmVerify.Str
 
 /-!
 # `cmbnf check`
 
-次の5つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
+次の7つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
 
 1. `docs/bnf/` の文法の読み込みと検査
 2. 字句解析の実装の予約語の表と、字句の文法の `keyword` の照合
 3. 字句の文法の例（`Bnf/Example.lean`）が、決めた通りの字句に分かれること
 4. リポジトリの `.cm` を、字句の文法で全て字句に分けられること
-5. 誤りを含む小さい文法（`Bnf/Broken.lean`）の誤りを、検査が報告すること
+5. 構文の文法の例（`Bnf/Parse/Sample.lean`）が、決めた通りに、読めるか、決めた位置で止まること
+6. リポジトリの `.cm` を、構文の文法で全て構文解析できること（`Bnf/Parse/Corpus.lean`）
+7. 誤りを含む小さい文法（`Bnf/Broken.lean`）の誤りを、検査が報告すること
 -/
 
 namespace CmVerify.Bnf.Run
@@ -29,6 +33,12 @@ structure Config where
   corpus : List System.FilePath := []
   /-- 除外の一覧（無ければ、文法のディレクトリの `excludeName`） -/
   exclude : Option System.FilePath := none
+  /-- 構文解析に使う文法の名前 -/
+  grammar : String := "common.decl"
+  /-- 構文のコーパスでの確認で、対象から外す、名前の先頭（除外の一覧のパスと同じ形で書く。ディレクトリは、後ろに `/` を付ける） -/
+  skips : List String := []
+  /-- 構文のコーパスでの確認の、除外の一覧（無ければ、文法のディレクトリの `parseExcludeName`） -/
+  parseExclude : Option System.FilePath := none
 
 /-- `--corpus` を渡さないときに `.cm` を集めるディレクトリ -/
 def defaultCorpus : List System.FilePath := ["../tests", "../libs", "../examples"]
@@ -36,8 +46,12 @@ def defaultCorpus : List System.FilePath := ["../tests", "../libs", "../examples
 /-- 除外の一覧のファイル名（文法のディレクトリに置く） -/
 def excludeName : String := "corpus-exclude.txt"
 
+/-- 構文のコーパスでの確認の、除外の一覧のファイル名（文法のディレクトリに置く） -/
+def parseExcludeName : String := "parse-exclude.txt"
+
 def usage : String :=
-  "  cmbnf check [--root 文法のディレクトリ] [--src コンパイラのソースのディレクトリ] [--corpus .cm を集めるディレクトリ]... [--exclude 除外の一覧]"
+  "  cmbnf check [--root 文法のディレクトリ] [--src コンパイラのソースのディレクトリ] [--corpus .cm を集めるディレクトリ]... [--exclude 字句の除外の一覧]\n" ++
+  "              [--grammar 構文解析に使う文法の名前] [--syntax-skip 構文解析の対象から外す名前の先頭]... [--parse-exclude 構文の除外の一覧]"
 
 /-- 末尾の `/` を除く（ファイルの名前を、ディレクトリからのパスにするため） -/
 def clean (path : String) : System.FilePath :=
@@ -51,6 +65,10 @@ def parseArgs : List String → Config → Except String Config
   | "--src" :: v :: r, c => parseArgs r { c with src := clean v }
   | "--corpus" :: v :: r, c => parseArgs r { c with corpus := c.corpus ++ [clean v] }
   | "--exclude" :: v :: r, c => parseArgs r { c with exclude := some v }
+  | "--grammar" :: v :: r, c => parseArgs r { c with grammar := v }
+  | "--syntax-skip" :: v :: r, c =>
+    if v.isEmpty then .error "`--syntax-skip` には、空でない名前を渡す" else parseArgs r { c with skips := c.skips ++ [v] }
+  | "--parse-exclude" :: v :: r, c => parseArgs r { c with parseExclude := some v }
   | x :: _, _ => .error s!"知らない引数か、値の無い引数: {x}"
 
 /-- 文法のディレクトリの下の `.bnf` を、パスの順に読む（返すのは、ディレクトリからのパスと中身） -/
@@ -165,6 +183,84 @@ def checkCorpus (c : Config) (checked : Checked) : IO Nat := do
     IO.println s!"  - {label}（{place}で止まる）: {reason}"
   pure problems
 
+/-- 除外の一覧を読む（返すのは、読めた件と、問題の数。引数で場所を渡したときは、無ければ誤りにする。`noun` は、行の先頭に書くものの呼び方） -/
+def loadExcludes (required : Bool) (path : System.FilePath) (noun : String := "パス") : IO (List Corpus.Excluded × Nat) := do
+  if ← path.pathExists then
+    let (entries, errors) := Corpus.parseExcludes (← IO.FS.readFile path) noun
+    for e in errors do report s!"{path}: {e}"
+    pure (entries, errors.length)
+  else if required then
+    report s!"除外の一覧が無い: {path}"
+    pure ([], 1)
+  else pure ([], 0)
+
+/-- 文法 `name` の、構文解析の表と字句解析器（作れなければ、理由を報告する） -/
+def parserOf (c : Config) (checked : Checked) (name : String) : IO (Option (Parse.Table × Lexer)) := do
+  let some view := checked.views.find? (·.grammar.name == name)
+    | do
+      report s!"文法 {name} が、{c.root} に無いか、誤りがあって読めない"
+      return none
+  let some lx := checked.lexers.lookup name
+    | do
+      report s!"文法 {name} の字句解析器を作れないので、確かめられない（文法の誤りを直す）"
+      return none
+  match Parse.Table.make view lx with
+  | .ok table => pure (some (table, lx))
+  | .error es =>
+    for e in es do report s!"文法 {name} から、構文解析の表を作れない: {e}"
+    pure none
+
+/-- ミリ秒を、秒の小数1桁にする -/
+def seconds (ms : Nat) : String := s!"{ms / 1000}.{ms % 1000 / 100}"
+
+/-- 構文の文法の例の確認（返すのは、問題の数） -/
+def checkSamples (c : Config) (checked : Checked) : IO Nat := do
+  IO.println s!"構文の例の確認（{Parse.Sample.grammarName} で、結果を決めてある入力を構文解析する）"
+  let started ← IO.monoMsNow
+  let some (table, lx) ← parserOf c checked Parse.Sample.grammarName | return 1
+  let mismatches := Parse.Sample.all.filterMap (Parse.Sample.mismatch table lx)
+  for m in mismatches do report m
+  let total := Parse.Sample.all.length
+  let stops := (Parse.Sample.all.filter (·.stop.isSome)).length
+  IO.println s!"- 例 {total} 個のうち {total - mismatches.length} 個が、決めた通りになった（読める入力 {total - stops} 個、読めない入力 {stops} 個）"
+  IO.println s!"- かかった時間 {seconds ((← IO.monoMsNow) - started)} 秒"
+  if total == 0 then
+    report "構文の例が1つも無い"
+    return 1
+  pure mismatches.length
+
+/-- 構文のコーパスでの確認（返すのは、問題の数） -/
+def checkSyntax (c : Config) (checked : Checked) : IO Nat := do
+  IO.println s!"構文のコーパスでの確認（{c.grammar} で、`.cm` を構文解析する）"
+  let started ← IO.monoMsNow
+  let some (table, lx) ← parserOf c checked c.grammar | return 1
+  let listPath := c.parseExclude.getD (c.root / parseExcludeName)
+  let (excludes, listErrors) ← loadExcludes c.parseExclude.isSome listPath
+  -- ファイルを集める（ディレクトリが無いことは、字句のコーパスでの確認が報告する）
+  let mut sources : List Corpus.Source := []
+  for dir in (if c.corpus.isEmpty then defaultCorpus else c.corpus) do
+    if ← dir.isDir then
+      for (label, path) in (← Corpus.collect dir).1 do
+        sources := { label, bytes := ← IO.FS.readBinFile path } :: sources
+  let r := Parse.Corpus.run table lx excludes c.skips sources.reverse (parallel := true)
+  for (name, files, parses, tokens) in r.groups do
+    IO.println s!"- {name}: ファイル {files} 個、構文解析 {parses} 回、字句 {tokens} 個"
+  for e in r.errors do report e
+  for (name, files) in r.skipped do
+    IO.println s!"- 対象から外したもの（`--syntax-skip`）: {name}（ファイル {files} 個）"
+  IO.println s!"- 構文解析できたファイル {r.files} 個、構文解析 {r.parses} 回、字句 {r.tokens} 個（条件付きコンパイルの名前を含むファイル {r.conditional} 個は、名前の組み合わせごとに構文解析する）"
+  IO.println s!"- 除外したファイル {r.excluded.length} 個（{listPath}）"
+  for (label, place, reason) in r.excluded do
+    IO.println s!"  - {label}（{place}で止まる）: {reason}"
+  let unused := Parse.Corpus.unused table r
+  IO.println s!"- 文法の選択肢 {table.alts.size} 個のうち、1回も使われなかったもの {unused.length} 個{if unused.isEmpty then "" else "（失敗にはしない）: " ++ "、".intercalate unused}"
+  let twice := Parse.Corpus.ambiguous table r
+  IO.println s!"- 入力に2通りの導出があったときに、取り出さなかった方の導出が使った選択肢 {twice.length} 個{if twice.isEmpty then "" else "（文法が曖昧な所。失敗にはしない）"}"
+  for (name, n, first) in twice do
+    IO.println s!"  - {name}: 構文解析 {n} 回（初めは {first}）"
+  IO.println s!"- かかった時間 {seconds ((← IO.monoMsNow) - started)} 秒"
+  pure (listErrors + r.errors.length)
+
 /-- 誤りを検出できることの確認（返すのは、問題の数） -/
 def checkBroken : IO Nat := do
   IO.println "誤りを検出できることの確認（誤りを含む小さい文法を、検査に通す）"
@@ -189,8 +285,10 @@ def run (c : Config) : IO UInt32 := do
   let keywords ← checkKeywords c checked
   let examples ← checkExamples checked
   let corpus ← checkCorpus c checked
+  let samples ← checkSamples c checked
+  let parsed ← checkSyntax c checked
   let broken ← checkBroken
-  let problems := grammar + keywords + examples + corpus + broken
+  let problems := grammar + keywords + examples + corpus + samples + parsed + broken
   if problems == 0 then
     IO.println "✅ BNFの検査に成功した"
     pure 0
