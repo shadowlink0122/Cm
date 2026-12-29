@@ -594,6 +594,7 @@ def dropProofs (code : String) : String :=
 /--
 命令を始める単語（Leanの構文の表で、命令の初めに置ける単語の全てと、検査の命令）。
 
+- 文書の注釈や修飾の後ろにしか書けない命令の名前（`add_decl_doc`、`aux_def`）も並べる（初めに置ける単語ではない）
 - 名前の直後に `%` を付ける単語（`gen_injective_theorems%` など）は、`%` を除いて並べる
 - `scripts/lean/gate/changed.sh` も、この一覧を読む（定義は、1つの `[` から `]` までに、単語を引用符で囲んで並べる）
 - Leanの版を上げて単語が増えたら、`Meta/Test.lean` の確認が失敗するので、ここに足す
@@ -628,8 +629,8 @@ def commandWords : List String :=
    "test_extern", "theorem", "unif_hint", "universe", "unlock_limits", "unsafe", "unseal", "variable",
    "wait_for_cancel_once_command", "with_weak_namespace", "without_check_deprecated", "builtin_cbv_simproc_pattern",
    "builtin_simproc_pattern", "cbv_simproc_pattern", "gen_injective_theorems", "reset_grind_attrs",
-   "simproc_pattern", "witness", "restate_all", "#axiom_check", "#witness_check", "#stmt_check",
-   "#expect_axiom_problems", "#expect_witness_problems", "#expect_witness_error", "#expect_strays",
+   "simproc_pattern", "add_decl_doc", "aux_def", "witness", "restate_all", "#axiom_check", "#witness_check",
+   "#stmt_check", "#expect_axiom_problems", "#expect_witness_problems", "#expect_witness_error", "#expect_strays",
    "#expect_stmt_problems"]
 
 /--

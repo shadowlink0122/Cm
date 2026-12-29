@@ -301,6 +301,11 @@ def dotForms : List String :=
 -- 一覧に無い命令は、どれも違反になる（検査の命令を定義するファイルには書ける）
 #guard (commandWords.filter fun w => !allowedCommands.contains w).all fun w => count other s!"{w} x" != 0
 #guard count "CmVerify/Witness.lean" "#html x" == 0
+-- 文書の注釈や修飾の後ろにしか書けない命令も、違反になる
+#guard violations other "/-- 説明 -/\nadd_decl_doc x" == [s!"{other}: `add_decl_doc` を書いてはいけない"]
+#guard violations other "private aux_def foo : Nat := 42" == [s!"{other}: `aux_def` を書いてはいけない"]
+-- 一覧に無い命令の単語は、コンストラクタの名前や、`.` の直後の名前としても書けない（Leanは名前として読むが、検査は単語で調べる）
+#guard violations other "inductive Op where\n  | seal\ndef a : Op := .seal" == [s!"{other}: `seal` を書いてはいけない"]
 -- 命令でない単語は、一覧に無くても書ける
 #guard count other "def f (x : Nat) : Nat := by\n  show x = x\n  exact rfl" == 0
 #guard count "CmVerify/Backend/X/Test.lean" "#eval 1" == 0
@@ -538,7 +543,7 @@ def rawSyntax : CoreM (List String × List String × List String) := do
     let marker (e : Expr) : Bool := match e with
       | .lit (.strVal text) => interpMarkers.contains (Str.trim text)
       | _ => false
-    if !(`CmVerify).isPrefixOf owner && !users.contains (toString owner) && (value.find? marker).isSome then
+    if !(`CmVerify).isPrefixOf (privateToUserName owner) && !users.contains (toString owner) && (value.find? marker).isSome then
       users := toString owner :: users
   return (interp.mergeSort (· < ·), (mods.map toString).mergeSort (· < ·), users.mergeSort (· < ·))
 
@@ -619,7 +624,7 @@ def expectedPlainReads : List String :=
     (if m == "dbg_trace" then [s!"{m}（作戦）"] else []) ++ ["射影", "`.` で始まる名前", "`|>.`"].map fun place => s!"{m}（{place}）"
 
 open Lean in
-/-- `targets` の定数を使う定義と、`literals` の文字列を持つ定義の名前（このライブラリの定義は除く。`private` な定義も数える） -/
+/-- `targets` の定数を使う定義と、`literals` の文字列を持つ定義の名前（このライブラリの定義は、`private` なものも除く。Leanの `private` な定義は数える） -/
 def usersOf (targets : List Name) (literals : List String) : CoreM (List String) := do
   let env ← getEnv
   let mut users : List String := []
@@ -627,7 +632,7 @@ def usersOf (targets : List Name) (literals : List String) : CoreM (List String)
     if info matches .thmInfo _ then continue
     let some value := info.value? | continue
     let owner := ownerName name
-    if (`CmVerify).isPrefixOf owner || users.contains (toString owner) then continue
+    if (`CmVerify).isPrefixOf (privateToUserName owner) || users.contains (toString owner) then continue
     let hit (e : Expr) : Bool := match e with
       | .lit (.strVal text) => literals.contains text
       | _ => false
@@ -700,6 +705,37 @@ def missingCommandWords : CoreM (List String) := do
   let keys := category.tables.leadingTable.foldl (init := []) fun acc key _ => key.toString (escape := false) :: acc
   let words := keys.map fun k => if k.endsWith "%" then (k.dropEnd 1).toString else k
   return (words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)).mergeSort (· < ·)
+
+/--
+命令の構文に出てくる単語のうち、命令の名前にならないもの（宣言の中の `where`、`extends`、`termination_by`、取り込みの `hiding` など）。
+命令の構文に、`commandWords` にもここにも無い単語が増えたら、命令の名前なら `commandWords` に足す（書ける命令は、`allowedCommands` が決める）。
+-/
+def innerCommandWords : List String :=
+  ["_", "by", "cbv_eval", "coinductive_fixpoint", "decreasing_by", "extends", "finally", "for", "hiding", "in",
+   "inductive_fixpoint", "monotonicity_by", "partial_fixpoint", "renaming", "termination_by", "termination_by?",
+   "unicode(", "where", "with"]
+
+open Lean in
+/--
+命令の構文に出てくる単語の全て（初めに置けない単語も入れる。名前空間を開くと使えるようになる命令も入れる）。
+`missingCommandWords` は、初めに置ける単語だけを見るので、文書の注釈や修飾の後ろにしか書けない命令の名前は、ここで見つける。
+単語は、英字、`_`、`#` で始まるものだけを数える（項や作戦の構文の中の単語は、入らない）。
+-/
+def commandSyntaxWords : CoreM (List String) := do
+  let env ← getEnv
+  let mut opened := env
+  for ns in env.getNamespaces.toList do
+    opened := Parser.parserExtension.activateScoped opened ns
+  let some category := (Parser.parserExtension.getState opened).categories.find? `command
+    | return []
+  let tables := category.tables
+  let parsers := (tables.leadingParsers ++ tables.trailingParsers).map (·.1)
+  let parsers := tables.leadingTable.foldl (init := parsers) fun acc _ found => found.map (·.1) ++ acc
+  let parsers := tables.trailingTable.foldl (init := parsers) fun acc _ found => found.map (·.1) ++ acc
+  let tokens := (parsers.foldl (init := []) fun acc parser => parser.info.collectTokens acc).map Str.trim
+  let wordLike (token : String) : Bool := token.toList.head?.any fun c => c.isAlpha || c == '_' || c == '#'
+  let words := (tokens.filter wordLike).map fun t => if t.endsWith "%" then (t.dropEnd 1).toString else t
+  return words.eraseDups.mergeSort (· < ·)
 
 -- 取り込めるモジュールの名前の初めのうち、Leanの基本のライブラリのもの（`unloadedModules` が、この3つを数える）
 #guard allowedImportRoots == ["Init", "Std", "Lean", "CmVerify", "Challenge", "Solution"]
@@ -802,6 +838,9 @@ def expectedCharReaders : List String :=
   let (interp, mods, users) ← rawSyntax
   let missing ← missingCommandWords
   let unloaded ← unloadedModules
+  let vocabulary ← commandSyntaxWords
+  let unknownWords := vocabulary.filter fun w => !(commandWords.contains w || innerCommandWords.contains w)
+  let staleWords := innerCommandWords.filter (!vocabulary.contains ·)
   -- `scan` は、`interpMarkers` の単語の直後の文字列を、いつも埋め込みのある文字列として読む
   let (plainReads, interpReads) := markerReads (← Lean.getEnv)
   -- Leanが普通の文字列として読む場所は、検査の命令を定義するファイルでも、違反にしていなければならない
@@ -817,6 +856,8 @@ def expectedCharReaders : List String :=
     ++ (if closedOnly.isEmpty then [] else [s!"名前空間を開かないと単語にならない: {closedOnly}"])
     ++ (if missing.isEmpty then [] else [s!"命令を始める単語が、`commandWords` に無い: {missing}"])
     ++ (if unloaded.isEmpty then [] else [s!"取り込めるのに、この確認が読み込んでいないモジュールがある: {unloaded}"])
+    ++ (if unknownWords.isEmpty then [] else [s!"命令の構文に出てくる単語が、`commandWords` にも `innerCommandWords` にも無い: {unknownWords}"])
+    ++ (if staleWords.isEmpty then [] else [s!"`innerCommandWords` の単語が、命令の構文に出てこない: {staleWords}"])
     ++ (if interp == expectedInterp.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む構文が、一覧と違う: {interp}"])
     ++ (if mods == expectedRawModules.mergeSort (· < ·) then [] else [s!"生の文面を読む関数を使うモジュールが、一覧と違う: {mods}"])
     ++ (if users == expectedMarkerUsers.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む単語を使う定義が、一覧と違う: {users}"])
