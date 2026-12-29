@@ -104,7 +104,7 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 
 | 検査 | 入力 | 確かめる場所 |
 |---|---|---|
-| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき） |
+| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき）。ファイルを読む所（検証項目の一覧が無い状態、`\r\n` で隠した書き方）は `scripts/lean/gate/selftest.sh` |
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-05` の公理の検査 | 証明の無い値（`sorryAx`）で証明した定理と、それを使う定理、実装を差し替えた定義 | `lean/CmVerify/Axioms/Test.lean`（ビルドのとき） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
