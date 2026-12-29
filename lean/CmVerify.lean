@@ -40,6 +40,8 @@ import CmVerify.Report.Coverage
 import CmVerify.Report.Coverage.Test
 import CmVerify.Meta
 import CmVerify.Meta.Test
+import CmVerify.Axioms
+import CmVerify.Axioms.Test
 import CmVerify.Witness
 import CmVerify.Witness.Test
 import CmVerify.Proof.SpecExamples

@@ -101,6 +101,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 | `CmVerify/Backend/` | コマンドの実行、nativeの実行と照合 | AIが書いてよい |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み、結果の集計と報告 | AIが書いてよい |
 | `CmVerify/Witness.lean`、`CmVerify/Theorems.lean` | 前提の付いた定理の具体例を書く命令と、その検査 | AIが書いてよい |
+| `CmVerify/Axioms.lean` | 全ての宣言が使う公理の検査 | AIが書いてよい |
 | `Challenge/` | 定理の命題（証明は書かない） | 定理と同じ命題を書く。既にある命題の変更は、人が確かめる |
 | `Solution.lean`、`Solution/` | 命題の照合のために、証明した定理を宣言し直す仕組み | AIが書いてよい |
 | `known-failures/` | 既知の失敗 | issueと対応づける |
@@ -140,6 +141,7 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 `make verify-proofs` が `cmverify meta` で確かめる。
 
 - 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`
+  - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理も調べる（Leanの標準の3つの公理以外があれば、`make verify-proofs` が失敗にする）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
 - 生成した定理が依存してよい公理は、`propext`、`Classical.choice`、`Quot.sound` と、`bv_decide` が定理ごとに足す公理（`<定理>._native.bv_decide.ax_<番号>`）だけである
   - 後者は、SATソルバの出したLRATの証明を、Leanで証明済みの検査器をコンパイルして動かして確かめた結果であり、Leanのコンパイラを信頼することにあたる

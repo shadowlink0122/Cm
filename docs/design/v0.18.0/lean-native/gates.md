@@ -14,6 +14,7 @@
 - `lake check` と `lake comparator` は、確かめるコードを隔離する仕組み（`bwrap`）がLinuxにしか無いので、Linuxでしか動かない
   - 他のOSと、`bwrap` を入れていないLinuxの `make verify-proofs` は、実行しなかったことを表示する
   - CIは、Linuxのジョブ「Leanの証明の外部の検査」で `LEAN_GATE=require` を指定し、動かせなければ失敗にする
+  - 公理の検査だけは、どのOSでも `scripts/lean/gate/axioms.sh` が確かめる（`sorry` と書かずに公理に頼る証明を、`lake check` の無い環境でも見つける）
 - 命題の変更の警告は、`lean/Challenge/` を変えたPRで動くワークフロー（`.github/workflows/lean-statements.yml`）が出す
   - 変わった行に注釈を付ける（命題を足すだけのPRには出さない）
 - 全入力の証明（`bv_decide` が専用の公理を作る）は、既定のビルドに入らないので、ここでは確かめない（使った公理は、検証のときに一覧と照合する）
@@ -83,6 +84,7 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 |---|---|---|
 | `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース | `lean/CmVerify/Meta/Test.lean`（ビルドのとき） |
 | `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
+| `GATE-05` の公理の検査 | 証明の無い値（`sorryAx`）で証明した定理と、それを使う定理 | `lean/CmVerify/Axioms/Test.lean`（ビルドのとき） |
 | `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題 | `lean/Solution/Test.lean`（ビルドのとき） |
 | `GATE-07` | 許していない公理を使った証明、公理の一覧の無い出力 | `lean/CmVerify/Proof/Run/Test.lean`（ビルドのとき） |
