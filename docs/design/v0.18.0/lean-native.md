@@ -155,6 +155,7 @@ def item : Item :=
   - どの機械でも同じ分け方になり、4つの組を合わせると、全ての項目を1回ずつ検証する
 - `VERIFY_LIMIT=30` のように渡すと、30分を過ぎた後は新しい仕事を始めず、残りを未実施として報告を書き、失敗で終わる
 - Leanが無い環境では、`scripts/ci/install_lean.sh` で入れる
+- `make verify-proofs` は、ビルドと規則の検査の後に、証明の検査（公理、前提を満たす具体例、命題との突き合わせ、Linuxでは `lake comparator` と `lake check`）も動かす（[証明の外部の検査](lean-native/gates.html)）
 
 `cm` は、動かしている機械のCPUに合わせたコードを作るので、同じOSでも、CPUの種類によって結果が変わることがある。
 
@@ -174,11 +175,12 @@ def item : Item :=
 
 ## CI
 
-`platform.yml` の2種類のジョブが、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件で動く。
+`platform.yml` の3種類のジョブが、他のテスト（C++テスト、統合テスト、Tooling）と同じ条件で動く。
 `platform.yml` は1つのOSのビルドとテストをまとめたもので、`ci.yml` がOSごとに1回ずつ呼ぶ（呼び出しどうしは待ち合わせない）。
 
 - `lean-build`（OSごとに1つ）: `make verify-proofs` でビルドし、実行に要るファイルだけをまとめる（`scripts/ci/lean/pack.sh`）
 - `lean-verify`（OSごとに4つ）: まとめたファイルを広げ（`scripts/ci/lean/unpack.sh`）、`make verify-native-run` で1つの組を検証する
+- `lean-check`（Linuxだけ）: `bwrap` を使えるようにしてから（`scripts/ci/lean/sandbox.sh`）、`LEAN_GATE=require` で `make verify-proofs` と `scripts/lean/gate/selftest.sh` を動かす（他のジョブは、このジョブを待たない）
 
 | 項目 | 内容 |
 |---|---|
