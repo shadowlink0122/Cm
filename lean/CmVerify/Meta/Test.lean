@@ -683,8 +683,28 @@ def expectedRawModules : List String :=
    "Lean.Data.Html.Syntax"]
 
 open Lean in
+/-- 名前空間を全て開いたときの、命令の構文（名前空間を開くと使えるようになる命令も入る。単語と種類の確認は、どれもここから読む） -/
+def openedCommands : CoreM (Option Parser.ParserCategory) := do
+  let env ← getEnv
+  let mut opened := env
+  for ns in env.getNamespaces.toList do
+    opened := Parser.parserExtension.activateScoped opened ns
+  return (Parser.parserExtension.getState opened).categories.find? `command
+
+/-- 検査の命令（このライブラリが定義する。この確認が読み込む環境には無いので、Leanの構文の表に出てこない） -/
+def gateCommandWords : List String :=
+  ["witness", "restate_all", "#axiom_check", "#witness_check", "#stmt_check", "#expect_axiom_problems",
+   "#expect_witness_problems", "#expect_witness_error", "#expect_strays", "#expect_stmt_problems"]
+
+/-- 命令の名前のうち、命令の初めに置けないもの（文書の注釈や修飾の後ろにしか書けない） -/
+def nonLeadingCommandWords : List String := ["add_decl_doc", "aux_def"]
+
+#guard (gateCommandWords ++ nonLeadingCommandWords).all commandWords.contains
+
+open Lean in
 /--
-命令の初めに置ける単語のうち、`commandWords` に無いもの（名前空間を開くと使えるようになる命令も入れる）。
+命令の初めに置ける単語と `commandWords` の食い違い（名前空間を開くと使えるようになる命令も入れる）。
+初めに置ける単語のうち `commandWords` に無いものと、`commandWords` のうち初めに置けないもの（検査の命令と `nonLeadingCommandWords` は除く）を返す。
 
 次の記号は、単語として調べないので、除く。
 
@@ -694,17 +714,17 @@ open Lean in
 - `?`: `binder_predicate` の前にしか書けない
 -/
 def missingCommandWords : CoreM (List String) := do
-  let env ← getEnv
-  let mut opened := env
-  for ns in env.getNamespaces.toList do
-    opened := Parser.parserExtension.activateScoped opened ns
-  let some category := (Parser.parserExtension.getState opened).categories.find? `command
+  let some category ← openedCommands
     | return ["命令の構文の表が無い"]
   unless category.tables.leadingParsers.isEmpty do
     return ["初めの単語が決まっていない命令がある"]
   let keys := category.tables.leadingTable.foldl (init := []) fun acc key _ => key.toString (escape := false) :: acc
   let words := keys.map fun k => if k.endsWith "%" then (k.dropEnd 1).toString else k
-  return (words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)).mergeSort (· < ·)
+  let missing := words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)
+  let stale := commandWords.filter fun w =>
+    !(words.contains w || gateCommandWords.contains w || nonLeadingCommandWords.contains w)
+  return (missing.mergeSort (· < ·)).map (s!"{·}（`commandWords` に無い）")
+    ++ stale.map (s!"{·}（`commandWords` にあるが、初めに置けない）")
 
 /--
 命令の構文に出てくる、予約語になる単語のうち、命令の名前にならないもの（宣言の中の `where`、`extends`、`termination_by`、名前空間を開くときの `hiding` など）。
@@ -721,23 +741,85 @@ open Lean in
 `missingCommandWords` は、初めに置ける単語だけを見るので、文書の注釈や修飾の後ろにしか書けない命令の名前は、ここで見つける。
 単語は、英字、`_`、`#` で始まるものだけを数える（項や作戦の構文の中の単語は、入らない）。
 予約語にならない単語（`#print axioms` の `axioms`、`def` の `requires` など）は、構文の表に出てこないので、集まらない。
-Leanの版を上げるときは、そういう単語を名前にする命令が増えていないかを、Leanのソース（`nonReservedSymbol` と、`syntax` の `&` を付けた単語）で確かめる。
+そういう単語や、既にある単語だけを名前にする命令が増えたことは、命令の種類の一覧（`expectedCommandKinds`）で見つける。
+初めに書く構文の単語と、命令の後ろに続く構文（`in`）の単語を、分けて返す。
 -/
-def commandSyntaxWords : CoreM (List String) := do
-  let env ← getEnv
-  let mut opened := env
-  for ns in env.getNamespaces.toList do
-    opened := Parser.parserExtension.activateScoped opened ns
-  let some category := (Parser.parserExtension.getState opened).categories.find? `command
-    | return []
+def commandSyntaxWords : CoreM (List String × List String) := do
+  let some category ← openedCommands
+    | return ([], [])
   let tables := category.tables
-  let parsers := (tables.leadingParsers ++ tables.trailingParsers).map (·.1)
-  let parsers := tables.leadingTable.foldl (init := parsers) fun acc _ found => found.map (·.1) ++ acc
-  let parsers := tables.trailingTable.foldl (init := parsers) fun acc _ found => found.map (·.1) ++ acc
-  let tokens := (parsers.foldl (init := []) fun acc parser => parser.info.collectTokens acc).map Str.trim
   let wordLike (token : String) : Bool := token.toList.head?.any fun c => c.isAlpha || c == '_' || c == '#'
-  let words := (tokens.filter wordLike).map fun t => if t.endsWith "%" then (t.dropEnd 1).toString else t
-  return words.eraseDups.mergeSort (· < ·)
+  let wordsOf (parsers : List Parser.Parser) : List String :=
+    let tokens := (parsers.foldl (init := []) fun acc parser => parser.info.collectTokens acc).map Str.trim
+    let words := (tokens.filter wordLike).map fun t => if t.endsWith "%" then (t.dropEnd 1).toString else t
+    words.eraseDups.mergeSort (· < ·)
+  let leading := tables.leadingTable.foldl (init := tables.leadingParsers.map (·.1)) fun acc _ found => found.map (·.1) ++ acc
+  let trailing := tables.trailingTable.foldl (init := tables.trailingParsers.map (·.1)) fun acc _ found => found.map (·.1) ++ acc
+  return (wordsOf leading, wordsOf trailing)
+
+/--
+命令の種類（名前空間を全て開いたときの、命令の構文の名前）。名前の前の部分ごとに並べる。
+命令が増えるか減るかすると、ビルドが失敗する。
+増えた命令は、`allowedCommands` に無い予約語を必ず書くことを確かめてから、ここに足す（単語の確認は、既にある単語や、予約語にならない単語だけを名前にする命令を、見つけられない）。
+書ける単語だけで書けるなら、書いた項を処理として動かさないこと、検査を止めないことを確かめる（そうでなければ、`violations` に規則を足す）。
+既にある命令の中に、既にある単語や、予約語にならない単語だけでできた書き方が増えても、この一覧は変わらない。
+-/
+def expectedCommandKinds : List (String × List String) :=
+  [("", ["commandDeclare_bitwise_int_theorems__", "commandDeclare_bitwise_uint_theorems__",
+     "commandDeclare_decidable_int_quantifiers__", "commandDeclare_decidable_uint_quantifiers__",
+     "commandDeclare_int_theorems__", "commandDeclare_uint_theorems__"]),
+   ("Lean", ["commandDeclare_sint_simprocs_", "commandDeclare_uint_simprocs_", "guardMsgsCmd", "guardPanicCmd",
+     "infoTreesCmd", "reduceCmd", "runCmd", "runElab", "runMeta", "setLibrarySuggestionsCmd", "testExternCmd",
+     "«command__Unif_hint____Where_|_-⊢__»"]),
+   ("Lean.Elab.Command", ["aux_def", "reprove"]),
+   ("Lean.Elab.ConfigEval", ["declareCommandConfig", "declareCoreConfigElab", "declareTacticConfig",
+     "declareTermConfigElab", "defEvalConfigItemCmd", "deriveEvalExprUsingMeta", "ensureEvalExprInstance",
+     "ensureEvalTermExprInstances", "ensureEvalTermInstance"]),
+   ("Lean.Elab.Html", ["htmlCmd"]),
+   ("Lean.Elab.Tactic", ["commandConfigElab", "configElab"]),
+   ("Lean.Elab.Term.Quotation", ["commandElab_stx_quot_"]),
+   ("Lean.Grind", ["grindLintCheck", "grindLintInspect", "grindLintMute", "grindLintSkip"]),
+   ("Lean.Linter", ["«command_Register_linter_set_:=_»"]),
+   ("Lean.Meta.Sym.DSimp", ["commandDeclare_eval_bin__", "commandDeclare_eval_bin_bitwise__",
+     "commandDeclare_eval_bin_bool_pred__"]),
+   ("Lean.Meta.Sym.Simp", ["commandDeclare_eval_bin__", "commandDeclare_eval_bin_bitwise__",
+     "commandDeclare_eval_bin_bool_pred__"]),
+   ("Lean.Option", ["registerBuiltinOption", "registerOption"]),
+   ("Lean.Parser", ["cbvSimprocPattern", "cbvSimprocPatternBuiltin", "checkSimp", "checkSimpFailure", "checkTactic",
+     "checkTacticFailure", "commandSeal__", "commandUnseal__", "discrTreeKeyCmd", "discrTreeSimpKeyCmd",
+     "resetGrindAttrs", "simprocPattern", "simprocPatternBuiltin", "timeCmd",
+     "«command_Builtin_cbv_simproc_decl_(_):=_»", "«command_Builtin_dsimproc_decl_(_):=_»",
+     "«command_Builtin_grind_propagator____:=_»", "«command_Builtin_simproc_decl_(_):=_»",
+     "«command_Cbv_simproc_decl_(_):=_»", "«command_Dsimproc_decl_(_):=_»", "«command_Grind_propagator___(_):=_»",
+     "«command_Simproc_decl_(_):=_»", "«command__Builtin_cbv_simproc____(_):=_»",
+     "«command__Builtin_dsimproc__[_]_(_):=_»", "«command__Builtin_simproc__[_]_(_):=_»",
+     "«command__Cbv_simproc____(_):=_»", "«command__Dsimproc__[_]_(_):=_»", "«command__Simproc__[_]_(_):=_»"]),
+   ("Lean.Parser.Command", ["addDocString", "assertNotExists", "assertNotImported", "attribute", "binderPredicate",
+     "check", "checkAssertions", "check_failure", "classAbbrev", "declaration", "deprecatedSyntax", "deprecated_module",
+     "deriving", "docs_to_verso", "dumpAsyncEnvState", "elab", "elab_rules", "end", "eval", "evalBang", "exit",
+     "export", "genInjectiveTheorems", "grindAnnotated", "grindPattern", "guardCmd", "guardExprCmd", "import",
+     "importPath", "in", "include", "initGrindNorm", "init_quot", "initialize", "macro", "macro_rules", "mixfix",
+     "moduleDoc", "mutual", "namespace", "notation", "omit", "open", "print", "printAxioms", "printEqns", "printSig",
+     "printTacTags", "recallCmd", "recallQuestionCmd", "recommended_spelling", "registerErrorExplanationStx",
+     "registerGrindAttr", "registerLabelAttr", "registerSimpAttr", "registerSymDSimp", "registerSymSimp",
+     "registerSymSimpAttr", "registerTryTactic", "register_tactic_tag", "section", "set_option",
+     "showDeprecatedModules", "syntax", "syntaxAbbrev", "syntaxCat", "synth", "tactic_extension", "universe",
+     "unlock_limits", "variable", "version", "where", "withExporting", "withWeakNamespace"]),
+   ("Lean.Parser.Command.InternalSyntax", ["end_local_scope", "without_check_deprecated"]),
+   ("Lean.Parser.Tactic", ["declareSimpLikeTactic", "normCastAddElim"]),
+   ("Lean.PostprocessTraces", ["postprocessStoredTracesCmd", "postprocessTracesCmd", "storeTracesAsCmd"]),
+   ("Lean.Server.Test.Cancel", ["commandWait_for_cancel_once_command_"]),
+   ("Lean.Widget", ["showPanelWidgetsCmd", "widgetCmd"])]
+
+open Lean in
+/-- 命令の種類のうち、`expectedCommandKinds` に無いものと、`expectedCommandKinds` にあるのに無くなったもの -/
+def commandKindChanges : CoreM (List String × List String) := do
+  let some category ← openedCommands
+    | return ([], [])
+  let kinds := (category.kinds.toList.map fun (kind, _) => toString kind).mergeSort (· < ·)
+  let expected := expectedCommandKinds.flatMap fun (front, names) =>
+    names.map fun name => if front.isEmpty then name else s!"{front}.{name}"
+  return (kinds.filter (!expected.contains ·), expected.filter (!kinds.contains ·))
 
 -- 取り込めるモジュールの名前の初めのうち、Leanの基本のライブラリのもの（`unloadedModules` が、この3つを数える）
 #guard allowedImportRoots == ["Init", "Std", "Lean", "CmVerify", "Challenge", "Solution"]
@@ -840,9 +922,12 @@ def expectedCharReaders : List String :=
   let (interp, mods, users) ← rawSyntax
   let missing ← missingCommandWords
   let unloaded ← unloadedModules
-  let vocabulary ← commandSyntaxWords
+  let (leadingWords, trailingWords) ← commandSyntaxWords
+  let vocabulary := (leadingWords ++ trailingWords).eraseDups
   let unknownWords := vocabulary.filter fun w => !(commandWords.contains w || innerCommandWords.contains w)
   let staleWords := innerCommandWords.filter (!vocabulary.contains ·)
+  let lostWords := commandWords.filter fun w => !(vocabulary.contains w || gateCommandWords.contains w)
+  let (addedKinds, removedKinds) ← commandKindChanges
   -- `scan` は、`interpMarkers` の単語の直後の文字列を、いつも埋め込みのある文字列として読む
   let (plainReads, interpReads) := markerReads (← Lean.getEnv)
   -- Leanが普通の文字列として読む場所は、検査の命令を定義するファイルでも、違反にしていなければならない
@@ -856,10 +941,14 @@ def expectedCharReaders : List String :=
   let closedOnly := (primeGlue.filter fun c => !primeUnsure [c]).map (s!"{·}'") |>.filter (!plain.contains ·)
   let problems := tokenProblems (← allTokens)
     ++ (if closedOnly.isEmpty then [] else [s!"名前空間を開かないと単語にならない: {closedOnly}"])
-    ++ (if missing.isEmpty then [] else [s!"命令を始める単語が、`commandWords` に無い: {missing}"])
+    ++ (if missing.isEmpty then [] else [s!"命令の初めに置ける単語と、`commandWords` が食い違う: {missing}"])
     ++ (if unloaded.isEmpty then [] else [s!"取り込めるのに、この確認が読み込んでいないモジュールがある: {unloaded}"])
     ++ (if unknownWords.isEmpty then [] else [s!"命令の構文に出てくる単語が、`commandWords` にも `innerCommandWords` にも無い: {unknownWords}"])
     ++ (if staleWords.isEmpty then [] else [s!"`innerCommandWords` の単語が、命令の構文に出てこない: {staleWords}"])
+    ++ (if lostWords.isEmpty then [] else [s!"`commandWords` の単語が、命令の構文に出てこない: {lostWords}"])
+    ++ (if trailingWords == ["in"] then [] else [s!"命令の後ろに続く構文の単語が、`in` だけでない: {trailingWords}"])
+    ++ (if addedKinds.isEmpty then [] else [s!"命令の種類が増えた（`expectedCommandKinds` に無い）: {addedKinds}"])
+    ++ (if removedKinds.isEmpty then [] else [s!"`expectedCommandKinds` の命令の種類が、無くなった: {removedKinds}"])
     ++ (if interp == expectedInterp.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む構文が、一覧と違う: {interp}"])
     ++ (if mods == expectedRawModules.mergeSort (· < ·) then [] else [s!"生の文面を読む関数を使うモジュールが、一覧と違う: {mods}"])
     ++ (if users == expectedMarkerUsers.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む単語を使う定義が、一覧と違う: {users}"])
