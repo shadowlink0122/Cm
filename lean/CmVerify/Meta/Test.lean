@@ -707,7 +707,7 @@ def missingCommandWords : CoreM (List String) := do
   return (words.filter fun w => !(commandWords.contains w || ["/--", "/-!", "@[", "$", "?"].contains w)).mergeSort (· < ·)
 
 /--
-命令の構文に出てくる単語のうち、命令の名前にならないもの（宣言の中の `where`、`extends`、`termination_by`、取り込みの `hiding` など）。
+命令の構文に出てくる、予約語になる単語のうち、命令の名前にならないもの（宣言の中の `where`、`extends`、`termination_by`、名前空間を開くときの `hiding` など）。
 命令の構文に、`commandWords` にもここにも無い単語が増えたら、命令の名前なら `commandWords` に足す（書ける命令は、`allowedCommands` が決める）。
 -/
 def innerCommandWords : List String :=
@@ -717,9 +717,11 @@ def innerCommandWords : List String :=
 
 open Lean in
 /--
-命令の構文に出てくる単語の全て（初めに置けない単語も入れる。名前空間を開くと使えるようになる命令も入れる）。
+命令の構文に出てくる単語のうち、予約語になるものの全て（初めに置けない単語も入れる。名前空間を開くと使えるようになる命令も入れる）。
 `missingCommandWords` は、初めに置ける単語だけを見るので、文書の注釈や修飾の後ろにしか書けない命令の名前は、ここで見つける。
 単語は、英字、`_`、`#` で始まるものだけを数える（項や作戦の構文の中の単語は、入らない）。
+予約語にならない単語（`#print axioms` の `axioms`、`def` の `requires` など）は、構文の表に出てこないので、集まらない。
+Leanの版を上げるときは、そういう単語を名前にする命令が増えていないかを、Leanのソース（`nonReservedSymbol` と、`syntax` の `&` を付けた単語）で確かめる。
 -/
 def commandSyntaxWords : CoreM (List String) := do
   let env ← getEnv
