@@ -1,0 +1,33 @@
+import CmVerify.Bnf.Run
+
+/-!
+# `cmbnf` コマンドのサブコマンド
+
+`docs/bnf/` の文法の検査を動かす。
+`cmverify` と分けてあるのは、検証項目のモジュールを取り込まずに、すぐ始められるようにするためである（`cmverify` は、始まるまでに十数秒かかる）。
+
+- `cmbnf check [オプション]`: 文法を検査し、字句の文法でリポジトリの `.cm` を字句に分けられることを確かめる
+
+`lean/` を作業ディレクトリにして `./.lake/build/bin/cmbnf ...` で動かす（`make verify-bnf` から呼ぶ）。
+終了コードは、成功が0、検査の失敗が1、使い方の誤りが2である。
+
+実行ファイルの入口（`lean/BnfMain.lean`）には `main` だけを置き、中身はここに書く（ライブラリの中にあれば、証明の検査の対象になる）。
+-/
+
+namespace CmVerify.Bnf.Cli
+
+def usage : String := "使い方:\n" ++ Run.usage
+
+/-- サブコマンドを選んで動かす -/
+def dispatch : List String → IO UInt32
+  | "check" :: rest =>
+    match Run.parseArgs rest {} with
+    | .ok c => Run.run c
+    | .error e => do
+      IO.eprintln s!"{e}\n{usage}"
+      pure 2
+  | _ => do
+    IO.eprintln usage
+    pure 2
+
+end CmVerify.Bnf.Cli

@@ -176,6 +176,9 @@ jobs:
       - name: Build Lean verification
         run: make verify-proofs
 
+      - name: Check BNF grammars
+        run: make verify-bnf
+
       - name: Pack Lean build
         run: scripts/ci/lean/pack.sh lean-build.tar.gz
 

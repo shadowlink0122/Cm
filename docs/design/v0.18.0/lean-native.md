@@ -20,7 +20,9 @@
   - `make verify-native` の報告には、一覧の項目が全て出る（モジュールの無い項目は「未実装」になる）
 - `feature/v0.18.0` に実装し、v0.18.0 に含める
   - 他のバックエンド（jit、wasm、js、sv、baremetal、uefi）の検証は、v0.18.1 で進める
-- `docs/bnf/` と構文の検査（#902）は、まだ作っていない
+- `docs/bnf/` と構文の検査（#902）は、土台だけを作った
+  - 作ったもの: BNFの読み込みと検査、字句への分け方、Cmの字句の文法（`docs/bnf/common/lexical.bnf`）
+  - まだ作っていないもの: Cmの構文（式、文、宣言）、LLVM IRの出力、nativeの文法、構文の規則で入力を読む処理
 
 ## 構成
 
@@ -36,8 +38,10 @@
 | `CmVerify/Proof/` | 定理の生成（`Emit`）と確認（`Run`）、証明の前の書き換え（`Norm`）、仕様書の例の証明（`SpecExamples`） |
 | `CmVerify/Backend/` | コマンドの実行（`Process`）、nativeの実行と照合（`Native/Exec`）、証明（`Native/Proof`） |
 | `CmVerify/Report/` | 検証項目の一覧の読み込み（`Catalog`）、結果、既知の失敗、報告 |
+| `CmVerify/Bnf/` | `docs/bnf/` の文法の読み込み（`Read`）、取り込みと合成（`Load`）、検査（`Check`）、字句への分け方（`Lex`）、予約語の照合（`Keyword`）、コーパスでの確認（`Corpus`） |
 | `CmVerify/Meta.lean` | 検証の仕組みのソースの規則の検査 |
 | `Main.lean` | `cmverify` コマンド |
+| `BnfMain.lean` | `cmbnf` コマンドの入口（`docs/bnf/` の文法の検査。検証項目を取り込まないので、すぐ始まる。中身は `CmVerify/Bnf/Cli.lean`） |
 | `known-failures/native/` | 既知の失敗（`<検証項目>.json`。原因ごとに分けるときは `<検証項目>.<名前>.json`） |
 | `mutants/native/` | わざと壊した出力（ファイル名の付け方は同じ） |
 
@@ -135,9 +139,10 @@ def item : Item :=
 | ターゲット | 内容 |
 |---|---|
 | `make verify-proofs` | 検証項目の一覧の生成、Leanのビルド（仕様書の例の証明を含む）、検証の仕組みの規則の検査 |
+| `make verify-bnf` | `docs/bnf/` の文法の検査、実装の予約語との照合、リポジトリの `.cm` を字句に分けられることの確認（[`docs/bnf/README.md`](../../bnf/README.html)） |
 | `make verify-native` | nativeの証明と実行の照合（`LEVEL`、`SEED`、`VERIFY_OPT`、`VERIFY_JOBS`、`VERIFY_FLAGS`、`ITEM`、`SHARD`、`VERIFY_LIMIT`） |
 | `make verify-native-run` | ビルドをせずに、`make verify-native` の検証だけを動かす（変数は同じ） |
-| `make verify` | 検証できる全てのバックエンド（今はnativeだけ） |
+| `make verify` | BNFの検査と、検証できる全てのバックエンド（今はnativeだけ） |
 
 - `VERIFY_FLAGS` は `cmverify native` へそのまま渡す（CIは `--check-issues` を渡す）
 - `ITEM=CM-OP-01,CM-OP-02` のように番号を渡すと、その項目だけを検証する
