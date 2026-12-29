@@ -85,6 +85,7 @@ def rawOpen (cs : List Char) : Option (Nat × List Char) :=
 直後の文字列が埋め込み `{…}` を読む単語。
 Leanの構文のうち、単語の直後に文字列の埋め込みを読むものを並べる（引数を挟むものと、`[…]` を挟むものは、`forbiddenEverywhere` と `forbiddenParts` で禁止する）。
 `m!` と `throwError` は、Leanのモジュールを取り込んだときだけ単語になるので、検査の命令を定義するファイルの外では禁止する。
+`dbg_trace` は、作戦の中では普通の文字列を読むので、どこにも書けないようにしている（`forbiddenEverywhere`）。
 -/
 def interpMarkers : List String := ["s!", "f!", "println!", "dbg_trace", "m!", "throwError"]
 
@@ -414,11 +415,13 @@ def tokens (code : String) : List String :=
 
 - `include_str` は、ファイルの中身を項に取り込むので、命題や定義が文面に現れない
 - 2行目からは、文面の読み分けがLeanとずれる構文である（生の文面を読む `html%` と、引数を挟んで文字列の埋め込みを読むもの）
+- `dbg_trace` は、項と `do` の中では直後の文字列の埋め込みを読み、作戦（`by`）の中では普通の文字列を読むので、文面からは読み方を決められない
 -/
 def forbiddenEverywhere : List String :=
   ["sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern", "include_str",
    "html%", "throwErrorAt", "throwNamedError", "throwNamedErrorAt", "logNamedError", "logNamedErrorAt",
-   "logNamedWarning", "logNamedWarningAt", "reportIssue!", "reportDbgIssue!", "reportEMatchIssue!"]
+   "logNamedWarning", "logNamedWarningAt", "reportIssue!", "reportDbgIssue!", "reportEMatchIssue!",
+   "dbg_trace"]
 
 /-- どこにも書いてはいけない文字の並びと、違反に出す名前（単語の一部でも、`«»` で囲んでも見つける） -/
 def forbiddenParts : List (String × String) :=
@@ -459,7 +462,7 @@ def gateFiles : List String :=
 - 作戦（`by`）は、命題を文面に書かずに作れる
 - 文字列の埋め込みを読む単語は、命題の変更の警告（`scripts/lean/gate/changed.sh`）が、埋め込みの中の文字列を読み分けないので、書けないようにする
 -/
-def forbiddenInChallenge : List String := ["by", "s!", "f!", "println!", "dbg_trace"]
+def forbiddenInChallenge : List String := ["by", "s!", "f!", "println!"]
 
 /-- 証明の道具（`simp` の中で動く書き換えの処理）を定義するファイル（`lean/` から見たパス） -/
 def toolFiles : List String := ["CmVerify/Proof/Norm.lean"]

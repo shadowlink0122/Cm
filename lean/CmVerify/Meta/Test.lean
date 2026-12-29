@@ -107,7 +107,14 @@ def count (path text : String) : Nat := (violations path text).length
 #guard count other "def s : String := s!\"{f \"a\"} sorry {g \"b\"}\"" == 0
 #guard count other "def s : String := s!\"a\\{b {f \"x\"} sorry\"" == 0
 #guard count other "def p : IO Unit := println! \"v={f \"b\" (by_elab pure x)}\"" == 1
-#guard count other "def q (n : Nat) : Nat := dbg_trace \"n={f \"c\" (unsafe n)}\"; n" == 1
+#guard violations other "def q (n : Nat) : Nat := dbg_trace \"n={f \"c\" (unsafe n)}\"; n" ==
+  [s!"{other}: `unsafe` を書いてはいけない", s!"{other}: `dbg_trace` を書いてはいけない"]
+-- `dbg_trace` は、どこにも書けない（作戦の中では、直後の文字列を普通の文字列として読むので、`{` から先の読み方が、Leanと変わる）
+#guard violations other "theorem t : True := by\n  dbg_trace \"{\"\n  trivial\ntheorem bad : False := sorry\ndef b : String := \"}\"" ==
+  [s!"{other}: `dbg_trace` を書いてはいけない"]
+#guard violations other "theorem t : True := by\n  dbg_trace \"x\"\n  trivial" == [s!"{other}: `dbg_trace` を書いてはいけない"]
+#guard violations "CmVerify/Witness.lean" "def q (n : Nat) : Nat := dbg_trace \"n\"; n" == ["CmVerify/Witness.lean: `dbg_trace` を書いてはいけない"]
+#guard count other "def f (x : Nat) : Nat := x.dbg_trace" == 0
 -- 記号の単語（`!`）の直後の `s!` も、埋め込みを読む
 #guard count other "def s : Bool := !s!\"{(sorry : String)}\".isEmpty" == 1
 -- `s!` などと文字列の間に、文字のリテラルを挟むと、埋め込みを読まない（注釈は、挟める）
@@ -307,6 +314,7 @@ def shape (text : String) : List String := (violations challenge text).map fun v
 #guard shape "theorem t.stmt : \"a\" = include_str \"x.txt\" := sorry" == ["`include_str` を書いてはいけない"]
 -- 文字列の埋め込みは、命題のファイルに書けない
 #guard shape "theorem t.stmt : s!\"{1}\" = \"1\" := sorry" == ["`s!` を書いてはいけない"]
+#guard shape "theorem t.stmt : (dbg_trace \"x\"; 1) = 1 := sorry" == ["`dbg_trace` を書いてはいけない"]
 -- 剰余は、`%` の前に空白を入れれば書ける
 #guard shape "theorem t.stmt (n : Nat) : n % 2 = n % 2 := sorry" == []
 -- 命題のほかの宣言（字下げした行から始める書き方を含む）
@@ -448,11 +456,12 @@ def lowLevel : List Name :=
    ``Lean.Parser.rawStrLitFnAux, ``Lean.Parser.interpolatedStrFn]
 
 open Lean in
-/-- 文字列の埋め込みを読む構文の名前と、生の文面を読む関数を使うモジュールの名前 -/
-def rawSyntax : CoreM (List String × List String) := do
+/-- 文字列の埋め込みを読む構文の名前、生の文面を読む関数を使うモジュールの名前、`interpMarkers` の単語を文字列として持つ定義の名前 -/
+def rawSyntax : CoreM (List String × List String × List String) := do
   let env ← getEnv
   let mut interp : List String := []
   let mut mods : List Name := []
+  let mut users : List String := []
   for (name, info) in env.constants.toList do
     if info matches .thmInfo _ then continue
     let some value := info.value? | continue
@@ -465,7 +474,13 @@ def rawSyntax : CoreM (List String × List String) := do
     if !name.isInternal && (used.contains ``Lean.Parser.interpolatedStr
         || (value.find? (· == .lit (.strVal "interpolatedStr"))).isSome) then
       interp := toString name :: interp
-  return (interp.mergeSort (· < ·), (mods.map toString).mergeSort (· < ·))
+    -- 構文の中の単語は、前後に空白を付けて書いてあることがある（`"dbg_trace "`）
+    let marker (e : Expr) : Bool := match e with
+      | .lit (.strVal text) => interpMarkers.contains (Str.trim text)
+      | _ => false
+    if !name.isInternal && !(`CmVerify).isPrefixOf name && (value.find? marker).isSome then
+      users := toString name :: users
+  return (interp.mergeSort (· < ·), (mods.map toString).mergeSort (· < ·), users.mergeSort (· < ·))
 
 /--
 文字列の埋め込みを読む構文（初めの2つは、埋め込みを読む構文解析器そのもの）。
@@ -482,6 +497,47 @@ def expectedInterp : List String :=
    "Lean.«doElemTrace[_]__»", "Lean.«termMacro.trace[_]_»", "Lean.Meta.Grind.«doElemTrace_goal[_]__»",
    "Lean.Meta.Sym.doElemReportIssue!__", "Lean.Meta.Sym.doElemReportDbgIssue!__",
    "Lean.Meta.Grind.EMatch.doElemReportEMatchIssue!__"]
+
+/--
+`interpMarkers` の単語を、文字列として持つ定義（Leanの基本のライブラリの全体から集める）。
+
+- 文字列の埋め込みを読む構文: `termS!_`、`Std.termF!_`、`termPrintln!__`、`Lean.termM!_`、`Lean.termThrowError__`、`Lean.Parser.Term.dbgTrace`、`Lean.Parser.Term.doDbgTrace`
+- 普通の文字列を読む構文: `Lean.Parser.Tactic.dbgTrace`（作戦の `dbg_trace`。このために、`dbg_trace` を `forbiddenEverywhere` で禁止している）
+- 残りは、文字列を読まない（構文を表示する処理、展開する処理、`do` の中で項の始まりにできない単語の一覧）
+
+ここに無い定義が増えたら、その単語の直後の文字列を、普通の文字列として読む構文でないことを確かめる。
+-/
+def expectedMarkerUsers : List String :=
+  ["Lean.Elab.Do.elabDoDbgTrace", "Lean.Elab.ErrorExplanation.expandNamedErrorMacro", "Lean.Elab.Term.Do.ToTerm.seqToTerm",
+   "Lean.Elab.Term.expandDbgTrace", "Lean.Meta.Sym.expandReportDbgIssueMacro", "Lean.Parser.Tactic.dbgTrace",
+   "Lean.Parser.Term.dbgTrace", "Lean.Parser.Term.dbgTrace.formatter", "Lean.Parser.Term.dbgTrace.parenthesizer",
+   "Lean.Parser.Term.doDbgTrace", "Lean.Parser.Term.doDbgTrace.formatter", "Lean.Parser.Term.doDbgTrace.parenthesizer",
+   "Lean.Parser.Term.notFollowedByRedefinedTermToken", "Lean.Parser.Term.notFollowedByRedefinedTermToken.formatter",
+   "Lean.Parser.Term.notFollowedByRedefinedTermToken.parenthesizer",
+   "Lean.termM!_", "Lean.termThrowError__", "Std.termF!_", "termPrintln!__", "termS!_"]
+
+open Lean in
+/-- 構文木の中の、種類が `kind` の節の数 -/
+partial def countKind (kind : SyntaxNodeKind) : Syntax → Nat
+  | .node _ k args => (if k == kind then 1 else 0) + (args.map (countKind kind)).foldl (· + ·) 0
+  | _ => 0
+
+open Lean in
+/--
+`interpMarkers` の単語の直後に文字列を書いた命令を、項、`do`、作戦の中に置いて、Leanの構文解析で読む。
+返すのは、直後の文字列を、普通の文字列として読んだ場所と、埋め込みのある文字列として読んだ場所（命令として読めない場所は、どちらにも入らない）。
+-/
+def markerReads (env : Environment) : List String × List String :=
+  let places : List (String × (String → String)) :=
+    [("項", fun m => s!"example := {m} \"\{ 1 }\""),
+     ("続きのある項", fun m => s!"example := {m} \"\{ 1 }\"; 2"),
+     ("do", fun m => s!"example : IO Unit := do\n  {m} \"\{ 1 }\"\n  pure ()"),
+     ("作戦", fun m => s!"example : True := by\n  {m} \"\{ 1 }\"\n  trivial")]
+  let read := interpMarkers.flatMap fun m => places.filterMap fun (place, text) =>
+    match Parser.runParserCategory env `command (text m) with
+    | .ok stx => some (s!"{m}（{place}）", countKind strLitKind stx != 0, countKind interpolatedStrKind stx != 0)
+    | .error _ => none
+  ((read.filter (·.2.1)).map (·.1), (read.filter (·.2.2)).map (·.1))
 
 /--
 生の文面を読む関数を使うモジュール。
@@ -519,8 +575,11 @@ def missingCommandWords : CoreM (List String) := do
 
 -- Leanの版を上げてここが失敗したら、足された単語や構文を `scan` と禁止する単語へ反映してから、一覧を直す
 #eval show Lean.CoreM Unit from do
-  let (interp, mods) ← rawSyntax
+  let (interp, mods, users) ← rawSyntax
   let missing ← missingCommandWords
+  -- `scan` は、`interpMarkers` の単語の直後の文字列を、いつも埋め込みのある文字列として読む
+  let (plainReads, interpReads) := markerReads (← Lean.getEnv)
+  let unguarded := plainReads.filter fun place => !forbiddenEverywhere.any fun w => place.startsWith s!"{w}（"
   -- `]'` などは、名前空間を開かなくても単語である（`primeStep` は、その直後の `'` を、いつも単語の一部として読む）
   let plain := (Lean.Parser.getTokenTable (← Lean.getEnv)).values.toList
   let closedOnly := (primeGlue.filter fun c => !primeUnsure [c]).map (s!"{·}'") |>.filter (!plain.contains ·)
@@ -529,6 +588,11 @@ def missingCommandWords : CoreM (List String) := do
     ++ (if missing.isEmpty then [] else [s!"命令を始める単語が、`commandWords` に無い: {missing}"])
     ++ (if interp == expectedInterp.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む構文が、一覧と違う: {interp}"])
     ++ (if mods == expectedRawModules.mergeSort (· < ·) then [] else [s!"生の文面を読む関数を使うモジュールが、一覧と違う: {mods}"])
+    ++ (if users == expectedMarkerUsers.mergeSort (· < ·) then [] else [s!"文字列の埋め込みを読む単語を使う定義が、一覧と違う: {users}"])
+    ++ (if unguarded.isEmpty then [] else [s!"直後の文字列を、普通の文字列として読む場所があるのに、禁止していない: {unguarded}"])
+    ++ (if plainReads == ["dbg_trace（作戦）"] then [] else [s!"直後の文字列を、普通の文字列として読む場所が、一覧と違う: {plainReads}"])
+    -- 6つの単語を、項（`dbg_trace` は、続きのある項）と `do` の中で読めていること（構文解析が動いていないと、上の確認が空回りする）
+    ++ (if interpReads.length == 12 then [] else [s!"文字列の埋め込みを読む場所の数が、12 でない: {interpReads}"])
   unless problems.isEmpty do
     Lean.logError s!"文面の読み分け（`Meta.lean` の `scan`）の前提が、Leanの字句の表や構文と合わない: {problems}"
 

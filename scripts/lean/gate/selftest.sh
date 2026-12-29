@@ -295,6 +295,10 @@ else
     code=$?
     [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: NUL（U+0000）を書いてはいけない' <<< "$out"
     report "NULを含むソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree dbgtrace CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'theorem t : True := by\n  dbg_trace "{"\n  trivial\ntheorem bad : False := sorry\ndef b : String := "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `dbg_trace` を書いてはいけない' <<< "$out"
+    report "作戦の \`dbg_trace\` の文字列で、後ろの行を隠したソースを、不合格にする（終了コード ${code}）" $?
 fi
 
 # ---------- LEAN_GATE ----------
@@ -335,6 +339,10 @@ project accepted 'theorem comm (a b : Nat) : a + b = b + a := Nat.add_comm a b'
 project axiom 'axiom cheat : False
 theorem comm (a b : Nat) : a + b = b + a := cheat.elim'
 project weakened 'theorem comm (a b : Nat) : a + b = b + a ∨ True := Or.inr trivial'
+# カーネルの検査を止めると、成り立たない命題の証明を、公理を使わない定理として作れる（文面の検査は、この設定を禁止している）
+project unchecked 'set_option debug.skipKernelTC true in
+theorem bad : False := by decide +kernel
+theorem comm (a b : Nat) : a + b = b + a := bad.elim'
 
 # expect <説明> <期待する終了コード> <プロジェクト> <コマンド...>: 小さいプロジェクトでコマンドを動かし、終了コードを期待と比べる
 expect() {
@@ -356,10 +364,12 @@ expect() {
 echo "GATE-05: lake check"
 expect "正しい証明を、合格にする" 0 accepted lake check
 expect "許可していない公理を使った証明を、不合格にする" 1 axiom lake check
+expect "カーネルの検査を止めて作った証明を、不合格にする" 1 unchecked lake check
 echo "GATE-06: lake comparator"
 expect "命題どおりの証明を、合格にする" 0 accepted lake comparator
 expect "弱めた命題の証明を、不合格にする" 1 weakened lake comparator
 expect "許可していない公理を使った証明を、不合格にする" 1 axiom lake comparator
+expect "カーネルの検査を止めて作った証明を、不合格にする" 1 unchecked lake comparator
 
 if [ "$failed" -ne 0 ]; then
     echo "❌ 失敗するはずの入力の確認: ${failed} 件が期待と違う"

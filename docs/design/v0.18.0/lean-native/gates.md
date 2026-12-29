@@ -95,7 +95,7 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
   - 処理を足す書き方（`elab`、`macro`、`notation`、`simproc_decl` など）は、決めたファイルの外では禁止し、属性は、書けるものの一覧にあるものだけにしている
   - `#eval` は `Test.lean` にだけ書けるが、その中で処理を組み立てる書き方までは、文面の検査では見つけられない
   - 文面の検査は、Leanの字句の規則に合わせて、単語、注釈、文字列を読み分け、読み分けられない書き方（生の文面を読む構文、数や `#` の直後の `'` など）は禁止している（行の終わりの `\r\n` と、初めの `#lang` の行は、Leanと同じに直してから読む。`#lang` の行と、NULは、違反にする）
-  - 読み分けが頼っている字句の表と構文は `lean/CmVerify/Meta/Test.lean` が、読み分けの結果がLeanの字句解析と合うことは `lean/CmVerify/Meta/Lexer/Test.lean` が、ビルドのときに確かめる
+  - 読み分けが頼っている字句の表と構文（文字列の埋め込みを読む単語の直後を、普通の文字列として読む構文が、禁止した `dbg_trace` のほかに無いことを含む）は `lean/CmVerify/Meta/Test.lean` が、読み分けの結果がLeanの字句解析と合うことは `lean/CmVerify/Meta/Lexer/Test.lean` が、ビルドのときに確かめる
   - Linuxの `lake check` と `lake comparator` は、ライブラリの外のカーネルで、宣言と命題を確かめ直す
 
 ## 失敗するはずの入力
@@ -104,10 +104,10 @@ witness load_eq_read [.ref 1, .value (7 : Nat)] 0 1 rfl (by decide)
 
 | 検査 | 入力 | 確かめる場所 |
 |---|---|---|
-| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき）。ファイルを読む所（検証項目の一覧が無い状態と、`\r\n`、`#lang`、NULで隠した書き方）は `scripts/lean/gate/selftest.sh` |
-| `GATE-05` | 許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
+| `GATE-01` から `GATE-04` | 禁止した書き方を1つずつ含むソース、命題のファイルに書けない行、読み分けられない書き方、字句の表と合わない前提 | `lean/CmVerify/Meta/Test.lean`（ビルドのとき）。ファイルを読む所（検証項目の一覧が無い状態と、`\r\n`、`#lang`、NUL、作戦の `dbg_trace` で隠した書き方）は `scripts/lean/gate/selftest.sh` |
+| `GATE-05` | 許可していない公理を使った証明、カーネルの検査を止めて作った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-05` の公理の検査 | 証明の無い値（`sorryAx`）で証明した定理と、それを使う定理、実装を差し替えた定義 | `lean/CmVerify/Axioms/Test.lean`（ビルドのとき） |
-| `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
+| `GATE-06` | 弱めた命題の証明、許可していない公理を使った証明、カーネルの検査を止めて作った証明 | `scripts/lean/gate/selftest.sh`（Linuxだけ） |
 | `GATE-06` の前の突き合わせ | 弱めた命題、命題の無い定理、定理の無い命題、命題でない宣言、定理が1個も見えない環境 | `lean/Solution/Test.lean`（ビルドのとき） |
 | `GATE-06` の前の突き合わせ | 命題のファイルが取り込まないモジュールの定理、命題のディレクトリが無い状態 | `scripts/lean/gate/selftest.sh` |
 | `GATE-07` | 許していない公理を使った証明、公理の一覧の無い出力 | `lean/CmVerify/Proof/Run/Test.lean`（ビルドのとき） |
