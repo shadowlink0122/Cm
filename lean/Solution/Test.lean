@@ -42,6 +42,32 @@ elab "#expect_stmt_problems " ns:ident " [" expected:str,* "]" : command => do
   unless problems.size == want.size && (problems.zip want).all (fun (got, w) => got.startsWith w) do
     throwError "期待と違う: {problems}"
 
+open Lean in
+/-- 確認用の定理の情報（環境には足さない） -/
+def fakeTheorem (name : Name) (value : Expr) : ConstantInfo :=
+  .thmInfo { name, levelParams := [], type := mkConst ``True, value }
+
+open Lean in
+/-- `sorry` だけの証明と同じ形の式 -/
+def sorryProof : Expr := mkApp2 (mkConst ``sorryAx [Level.zero]) (mkConst ``True) (mkConst ``false)
+
+open Lean in
+/-- 仮引数を1つ取る `sorry` だけの証明と同じ形の式 -/
+def sorryFun : Expr := .lam `n (mkConst ``Nat) sorryProof .default
+
+-- 命題のモジュールに置ける宣言は、名前空間の中の、証明が `sorry` だけの `.stmt` の定理だけ
+#guard Solution.declProblem `CmVerify `CmVerify.A.t.stmt (fakeTheorem `CmVerify.A.t.stmt sorryProof) == none
+#guard Solution.declProblem `CmVerify `CmVerify.A.t.stmt (fakeTheorem `CmVerify.A.t.stmt sorryFun) == none
+#guard Solution.declProblem `CmVerify `CmVerify.A.t.stmt (fakeTheorem `CmVerify.A.t.stmt (Lean.mkConst ``True.intro)) ==
+  some "CmVerify.A.t.stmt: 命題の証明は、`sorry` だけにする"
+#guard Solution.declProblem `CmVerify `Compiler.correct.stmt (fakeTheorem `Compiler.correct.stmt sorryProof) ==
+  some "Compiler.correct.stmt: 命題が、名前空間 `CmVerify` の外にある（合う定理を探せない）"
+#guard Solution.declProblem `CmVerify `CmVerify.A.helper (fakeTheorem `CmVerify.A.helper sorryProof) ==
+  some "CmVerify.A.helper: 命題の名前は、`.stmt` で終える"
+#guard (Solution.declProblem `CmVerify `CmVerify.A.t.stmt
+    (.opaqueInfo { name := `CmVerify.A.t.stmt, levelParams := [], type := Lean.mkConst ``True, value := sorryProof,
+                   isUnsafe := false, all := [] })).isSome
+
 -- このファイルは `CmVerify` の定理を取り込んでいないので、突き合わせは、合格にせずにエラーにする（設定のファイルは書かない）
 /-- error: 命題と定理の突き合わせ: 定理が1個も無い（`CmVerify` の全体を取り込んで使う） -/
 #guard_msgs in

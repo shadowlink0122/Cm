@@ -30,7 +30,7 @@ elab "#expect_axiom_problems " "[" expected:str,* "]" : command => do
     let user := mkApp2 (mkConst ``False.elim [Level.zero]) (mkConst ``True) (mkConst `AxiomsTest.cheat)
     liftCoreM <| addDecl (.thmDecl { name := `AxiomsTest.user, levelParams := [], type := mkConst ``True, value := user })
     let nat := mkConst ``Nat
-    for (name, value, safety) in [(`AxiomsTest.swapped, 1, DefinitionSafety.safe), (`AxiomsTest.other, 2, .safe), (`AxiomsTest.risky, 3, .unsafe)] do
+    for (name, value, safety) in [(`AxiomsTest.swapped, 1, DefinitionSafety.safe), (`AxiomsTest.other, 2, DefinitionSafety.safe), (`AxiomsTest.risky, 3, DefinitionSafety.unsafe)] do
       liftCoreM <| addDecl (.defnDecl { name, levelParams := [], type := nat, value := mkNatLit value, hints := .abbrev, safety })
     match Compiler.implementedByAttr.setParam (← getEnv) `AxiomsTest.swapped `AxiomsTest.other with
     | .ok env => setEnv env

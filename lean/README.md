@@ -143,15 +143,24 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 
 `make verify-proofs` が `cmverify meta` で確かめる。
 
-- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`
+- 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`、ファイルの初めの `prelude`
   - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理と、実装の差し替えも、ビルドした結果から調べる（問題があれば、`make verify-proofs` が失敗にする）
+  - 単語は、Leanの字句の規則で分けて調べる（`.` や `!` の直後の単語も違反になるので、列挙の値の `.unsafe` は `DefinitionSafety.unsafe` と書く）
+- 注釈と文字列の範囲を、文面から決められない書き方も、書いてはいけない（検査は、注釈と文字列の中身を除いて調べる）
+  - 生の文面や、引数を挟んだ文字列の埋め込みを読む構文（`html%`、`trace[…]`、`throwErrorAt` など。一覧は `CmVerify/Meta.lean` の `forbiddenEverywhere`）
+  - 数や `#` の直後の `'`（`1'a'`、`#'a'`）、数や `#check` などの直後に続けて書いた文字列（`1r"…"`、`#checks!"…"`）、`<--`、`//-`
+  - 文書の注釈の中には、`/` と `-` を続けて書かない（入れ子の注釈が始まる）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
-- 命令や項の処理を足す書き方（`elab`、`macro`、`initialize`、`run_cmd` など）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
+- 命令や項の処理を足す書き方（`elab`、`macro`、`notation`、`syntax`、`initialize`、`run_cmd`、構文の引用など）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
+  - `m!` と `throwError` も、同じファイルにだけ書ける（Leanのモジュールを取り込むと、文字列の埋め込みを読むようになる）
 - 属性は、`simp`、`cm_spec`、`llvm_sem`、`cm_spec_proc`、`inline`、`noinline`、`always_inline`、`specialize`、`reducible`、`irreducible`、`ext`、`grind`、`instance`、`match_pattern`、`inherit_doc`、`deprecated` だけを書ける
   - 処理を足す属性（`init`、`tactic`、`builtin_…` など）が多くあるので、書けるほうを並べている（足すときは、`CmVerify/Meta.lean` の `allowedAttrs` を変える）
 - `simp` の中で動く処理を足す書き方（`simproc_decl` など）は、証明の道具を定義するファイル（`CmVerify/Proof/Norm.lean`）にだけ書ける
 - `#eval` は、`Test.lean` という名前のファイルにだけ書ける
 - `CmVerify/` のファイルは、全て `CmVerify.lean` から取り込みをたどって届くようにする（届かないファイルは、ビルドも検査もされない）
+  - `.lean` のファイルは、`CmVerify/`、`Solution/`、`Challenge/` と、決めた名前のファイルにだけ置ける
+  - 取り込めるのは、`Init`、`Std`、`Lean` と、このパッケージのモジュールだけである
+  - `lakefile.toml` には、ライブラリと実行ファイルの、名前と場所だけを書ける
 - 生成した定理が依存してよい公理は、`propext`、`Classical.choice`、`Quot.sound` と、`bv_decide` が定理ごとに足す公理（`<定理>._native.bv_decide.ax_<番号>`）だけである
   - 後者は、SATソルバの出したLRATの証明を、Leanで証明済みの検査器をコンパイルして動かして確かめた結果であり、Leanのコンパイラを信頼することにあたる
   - 報告の根拠の欄に、その公理の数を出す
@@ -166,7 +175,10 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 定理の命題は、`Challenge/` にも書く。
 
 - `CmVerify/<パス>.lean` に定理 `foo` を足したら、`Challenge/<パス>.lean` に、同じ命題を `theorem foo.stmt … := sorry` の形で書く
-  - `Challenge/` のファイルに書けるのは、取り込み、名前空間、変数の宣言と、この形の命題だけである
+  - `Challenge/` のファイルに書けるのは、取り込み、名前空間、変数の宣言（1行で書く）と、この形の命題だけである
+  - 命題は、行の初めから書き、続きの行は字下げして、`:= sorry` で終わる行で閉じる
+  - `universe` は書けない（宇宙の変数は、現れる順に自動で束縛されるので、証明した定理の側も、現れる順に宣言する）
+  - 命題の中には、作戦（`by`）、文字列の埋め込み（`s!` など）、命令を始める単語（`variable`、`instance` など。一覧は `CmVerify/Meta.lean` の `commandWords`）を書けない
 - `make verify-proofs` が、定理と命題を突き合わせ、Linuxでは `lake comparator`（命題の照合）と `lake check`（別に動くカーネルでの確認と、公理の検査）も動かす
 - 既にある命題を変えるときは、その変更だけのPRにする
 

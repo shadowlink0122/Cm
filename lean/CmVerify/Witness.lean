@@ -11,7 +11,9 @@ import CmVerify.Theorems
 前提は、命題の仮引数だけでなく、次のものも数える（`binders`）。
 
 - 値のあることが型の形から分からない仮引数（`{n : Nat // n < 0}`、証明を持つ構造体、`Fin 0` など。値が無ければ、命題の前提が矛盾しているのと同じになる）
-- 結論が、このパッケージの定義（`def P : Prop := ∀ x, 前提 → …` など）であるときの、その中の仮引数
+- 結論が、このパッケージの定義（`def P : Prop := ∀ x, 前提 → …` など）や、このパッケージのインスタンスで決まる関係であるときの、その中の仮引数
+
+結論の中の入れ子（`∧` の中、構造体の命題の中身、`id` で包んだ命題など）にある前提は、数えない。
 
 - `witness 定理 値… 前提の証明…` は、当てはめた結果を、定理の名前の後ろに `.witness` を付けた名前で宣言する
 - `#witness_check 名前空間` は、前提の付いた全ての定理に、具体例があることを確かめる（検査の対象から外れる書き方が無いことも確かめる）
@@ -27,63 +29,104 @@ def witnessName (name : Name) : Name := .str name "witness"
 /--
 値のあることが、型の形から分かるかどうか（`fuel` は、型をたどる深さの上限）。
 
-- 型そのもの（`Type` など）と、型の変数
+- 型そのもの（`Type` など）と、定理の型の変数
 - 値のあることを示すインスタンス（`Nonempty`）が見つかる型
-- 結果の型に値のある関数
+- 結果の型に値のある関数（`inner` は、関数の型の中で束縛した引数。引数と同じ型の結果は、引数をそのまま返せるので、値がある）
+  - 関数の型の中で束縛した型の変数（`(α : Type) → α` の `α`）は、値の無い型にも当てはまるので、値があるとはしない
 - 構成子のどれかが、命題の引数を取らず、値のあると分かる引数だけを取る型（`visited` は、たどっている途中の型）
+  - 引数は、それより前の引数だけがある状態で調べる（引数自身を、インスタンスとして使えないようにする）
   - 添字を持つ型（`Vector α n` の `n` のように、構成子ごとに決まる引数を持つ型）は、その添字の値を作る構成子があるとは限らないので、分からないものとする
 -/
-def inhabited : Nat → List Name → Expr → MetaM Bool
-  | 0, _, _ => pure false
-  | fuel + 1, visited, type => do
+def inhabited : Nat → List Name → List FVarId → Expr → MetaM Bool
+  | 0, _, _, _ => pure false
+  | fuel + 1, visited, inner, type => do
     let type ← whnf type
     if type.isSort then return true
     if type.isForall then
-      return ← forallTelescope type fun _ body => inhabited fuel visited body
+      return ← forallTelescope type fun xs body =>
+        inhabited fuel visited (inner ++ (xs.map (·.fvarId!)).toList) body
+    for id in inner do
+      if ← isDefEq (← id.getType) type then return true
     let found ← try
         pure (← synthInstance? (mkApp (mkConst ``Nonempty [← getLevel type]) type)).isSome
       catch _ => pure false
     if found then return true
     match type.getAppFn with
-    | .fvar _ => return true
+    | .fvar id => return !inner.contains id
     | .const name us =>
       if visited.contains name then return false
       let some (.inductInfo info) := (← getEnv).find? name | return false
       if info.numIndices > 0 then return false
       let params := type.getAppArgs.extract 0 info.numParams
       for ctor in info.ctors do
-        let usable ← forallTelescope (← inferType (mkAppN (mkConst ctor us) params)) fun fields _ => do
-          for field in fields do
-            let fieldType ← inferType field
-            if (← isProp fieldType) || !(← inhabited fuel (name :: visited) fieldType) then return false
-          return true
+        let ctorType ← inferType (mkAppN (mkConst ctor us) params)
+        let count ← forallTelescope ctorType fun fields _ => pure fields.size
+        let mut usable := true
+        for i in [0:count] do
+          let ok ← forallBoundedTelescope ctorType (some i) fun _ rest => do
+            let .forallE _ fieldType _ _ := rest.consumeMData | pure false
+            return !(← isProp fieldType) && (← inhabited fuel (name :: visited) inner fieldType)
+          unless ok do
+            usable := false
+            break
         if usable then return true
       return false
     | _ => return false
 
-/-- 式の先頭が、このパッケージの定義なら、展開する（`∀` か `→` が現れるか、展開できなくなるまで。`fuel` は展開の回数の上限） -/
-def expose : Nat → Expr → MetaM Expr
-  | 0, type => pure type
-  | fuel + 1, type => do
+/-- 式の先頭が、このパッケージのインスタンスかどうか -/
+def ownInstance (env : Environment) (e : Expr) : Bool :=
+  match e.getAppFn with
+  | .const name _ => (Theorems.ownModule? env name).isSome && isInstanceCore env name
+  | _ => false
+
+/--
+式の先頭が、このパッケージの定義か、このパッケージのインスタンスで決まる関係なら、1回だけ展開する（展開できなければ `none`）。
+
+- `irreducible` を付けた定義も展開する
+- インスタンスで決まる関係（`instance : LE Box` を書いたときの `a ≤ b` など）は、インスタンスの中身まで展開する
+-/
+def unfoldOwn? (type : Expr) : MetaM (Option Expr) := do
+  let .const name _ := type.getAppFn | return none
+  let env ← getEnv
+  if (Theorems.ownModule? env name).isSome && (env.find? name matches some (.defnInfo _)) then
+    withTransparency .all (unfoldDefinition? type)
+  else if (env.getProjectionFnInfo? name).isSome && type.getAppArgs.any (ownInstance env) then
+    let some unfolded ← withTransparency .all (unfoldDefinition? type) | return none
+    let reduced ← whnfR (← withTransparency .instances (whnfCore unfolded))
+    return if reduced == type then none else some reduced
+  else return none
+
+/--
+式を、`∀` か `→` が現れるか、展開できなくなるまで展開する（`fuel` は、展開の回数の上限）。
+上限を超えたら `none` を返す（前提が無いとは答えない）。
+-/
+def expose : Nat → Expr → MetaM (Option Expr)
+  | fuel, type => do
     let type ← whnfCore type
-    if type.isForall then return type
-    let .const name _ := type.getAppFn | return type
-    let env ← getEnv
-    unless (Theorems.ownModule? env name).isSome && (env.find? name matches some (.defnInfo _)) do return type
-    match ← unfoldDefinition? type with
-    | some unfolded => expose fuel unfolded
-    | none => return type
+    if type.isForall then return some type
+    let some next ← unfoldOwn? type | return some type
+    match fuel with
+    | 0 => return none
+    | fuel + 1 => expose fuel next
+
+/-- 結論を展開する回数の上限を超えたときのエラー（前提が無いとは答えない） -/
+def tooDeep (type : Expr) : MetaM (Nat × Nat) :=
+  throwError "結論を展開する回数の上限を超えたので、前提を数えられない: {type}"
 
 /-- `binders` の本体（`fuel` は、結論を展開して数え直す回数の上限） -/
 def bindersCore : Nat → Expr → MetaM (Nat × Nat)
-  | 0, _ => pure (0, 0)
-  | fuel + 1, type =>
+  | 0, type => tooDeep type
+  | fuel + 1, type => do
+    let count ← forallTelescope type fun xs _ => pure xs.size
+    let mut premises := 0
+    for i in [0:count] do
+      -- 仮引数の型は、それより前の仮引数だけがある状態で調べる（仮引数自身と後ろの仮引数を、インスタンスとして使えないようにする）
+      let premise ← forallBoundedTelescope type (some i) fun _ rest => do
+        let .forallE _ t _ _ := rest.consumeMData | pure true
+        return (← isProp t) || !(← inhabited 8 [] [] t)
+      if premise then premises := premises + 1
     forallTelescope type fun xs body => do
-      let mut premises := 0
-      for x in xs do
-        let t ← inferType x
-        if (← isProp t) || !(← inhabited 8 [] t) then premises := premises + 1
-      let body ← expose 16 body
+      let some body ← expose 16 body | tooDeep type
       if body.isForall then
         let (arity, inner) ← bindersCore fuel body
         return (xs.size + arity, premises + inner)

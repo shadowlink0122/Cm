@@ -72,7 +72,7 @@ commented="$(changed HEAD~3 HEAD~2)"
 grep -q '命題が変わった: N.b.stmt' <<< "$commented"
 report "命題を注釈にして、弱めた命題を足した変更に、警告を出す" $?
 outside="$(changed HEAD~2 HEAD~1)"
-grep -q '命題の外の行が変わった' <<< "$outside" && grep -q '先: include h' <<< "$outside"
+grep -q '命題に効く行が変わった.*: N.a.stmt' <<< "$outside" && grep -q '先: namespace N ; variable (h : False) ／ 決めた形でない行: include h' <<< "$outside"
 report "命題の外に変数の行を足した変更に、警告を出す" $?
 removed="$(changed HEAD~1 HEAD)"
 grep -q '既にある命題が変わっています' <<< "$removed" && grep -q '命題のファイルが消えた' <<< "$removed"
@@ -83,6 +83,111 @@ report "GitHubでは、変わった命題の行に注釈を付ける" $?
 annotated="$(changed HEAD~3 HEAD~2 true)"
 grep -q '^::warning file=lean/Challenge/A.lean,line=12,' <<< "$annotated" && ! grep -q '^::warning file=lean/Challenge/A.lean,line=9,' <<< "$annotated"
 report "GitHubでは、足しただけの行でなく、変わった命題の行に注釈を付ける" $?
+
+# pair <名前> <元の内容> <先の内容>: 2つのコミットを持つ一時的なリポジトリを作り、比べた結果を出す
+pair() {
+    local dir="$work/pair-$1"
+    mkdir -p "$dir/lean/Challenge"
+    git -C "$dir" init -q
+    printf '%b' "$2" > "$dir/lean/Challenge/A.lean"
+    git -C "$dir" add -A
+    git -C "$dir" -c user.name=gate-selftest -c user.email=gate-selftest@example.invalid -c commit.gpgsign=false commit -q --no-verify -m "元"
+    printf '%b' "$3" > "$dir/lean/Challenge/A.lean"
+    git -C "$dir" add -A
+    git -C "$dir" -c user.name=gate-selftest -c user.email=gate-selftest@example.invalid -c commit.gpgsign=false commit -q --no-verify -m "先"
+    GATE_REPO="$dir" GITHUB_ACTIONS='' GITHUB_STEP_SUMMARY='' "$root/scripts/lean/gate/changed.sh" HEAD~1 HEAD
+}
+moved="$(pair moved \
+    'namespace N\n\nsection\nvariable (n : Nat)\n\ntheorem a.stmt : n + 0 = n := sorry\n\nend\n\nsection\nvariable (n : Nat) [NeZero n]\n\ntheorem b.stmt : n ≠ 0 := sorry\n\nend\n\nend N\n' \
+    'namespace N\n\nsection\nvariable (n : Nat)\n\nend\n\nsection\nvariable (n : Nat) [NeZero n]\n\ntheorem a.stmt : n + 0 = n := sorry\n\ntheorem b.stmt : n ≠ 0 := sorry\n\nend\n\nend N\n')"
+grep -q '命題に効く行が変わった.*: N.a.stmt' <<< "$moved" && ! grep -q 'N.b.stmt' <<< "$moved"
+report "命題を、別の変数の宣言が効く場所へ動かした変更に、警告を出す" $?
+trailing="$(pair trailing \
+    'namespace N\n\nvariable {n : Nat}\n\ntheorem old.stmt : n + 0 = n := sorry\n\nend N\n' \
+    'namespace N\n\nvariable {n : Nat}\n\ntheorem new.stmt : True := sorry\n  variable [NeZero n]\n\ntheorem old.stmt : n + 0 = n := sorry\n\nend N\n')"
+grep -q '命題に効く行が変わった.*: N.old.stmt' <<< "$trailing" && grep -q 'variable \[NeZero n\]' <<< "$trailing"
+report "足した命題の後ろの字下げした行に、変数の宣言を足した変更に、警告を出す" $?
+block="$(pair block \
+    'namespace N\n\ntheorem a.stmt : 1 = 1 := sorry\n\nend N\n' \
+    'import CmVerify.A\n\nnamespace N\n\ntheorem a.stmt : 1 = 1 := sorry\n\nend N\n')"
+grep -q '命題に効く行が変わった.*: N.a.stmt' <<< "$block" && grep -q 'import CmVerify.A' <<< "$block"
+report "取り込むモジュールを足した変更に、警告を出す" $?
+added="$(pair added \
+    'namespace N\n\ntheorem a.stmt : 1 = 1 := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem a.stmt : 1 = 1 := sorry\n\nend N\n\nnamespace M\n\nopen N\n\ntheorem b.stmt : 2 = 2 := sorry\n\nend M\n')"
+grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$added"
+report "名前空間と、その中の命題を足しただけの変更には、警告を出さない" $?
+spaces="$(pair spaces \
+    'namespace N\n\ntheorem fmt.stmt : render 1 = "x  =  1" := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem fmt.stmt : render 1 = "x = 1" := sorry\n\nend N\n')"
+grep -q '命題が変わった: N.fmt.stmt' <<< "$spaces" && grep -q '元: theorem fmt.stmt : render 1 = "x  =  1" := sorry' <<< "$spaces"
+report "文字列の中の空白を変えた変更に、警告を出す" $?
+raw="$(pair raw \
+    'namespace N\n\ntheorem raw.stmt : f r"a\\" = "-- x" := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem raw.stmt : f r"a\\" = "-- y" := sorry\n\nend N\n')"
+grep -q '命題が変わった: N.raw.stmt' <<< "$raw"
+report "生の文字列の後ろの文字列を変えた変更に、警告を出す" $?
+base='namespace N\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n'
+quoted="$(pair quoted "$base" \
+    'namespace N\n\ntheorem new.stmt (x\0047 : String → Nat) : x\0047"\0047\ntheorem a.stmt : P 1 := sorry\n" = 0 := sorry\ntheorem a.stmt : True := sorry\n-- "\n\nend N\n')"
+grep -q '命題が変わった: N.a.stmt' <<< "$quoted" && grep -q '先: theorem a.stmt : True := sorry' <<< "$quoted"
+report "識別子の終わりの \`'\` の直後の文字列に、元の命題を隠した変更に、警告を出す" $?
+nested="$(pair nested "$base" \
+    'namespace N\n\n/-/-/ theorem a.stmt : True := sorry -- -/ -/\n/--/ theorem a.stmt : P 1 := sorry\n-- -/\ntheorem b.stmt : True := sorry\n\nend N\n')"
+grep -q '命題が変わった: N.a.stmt' <<< "$nested" && grep -q '先: theorem a.stmt : True := sorry' <<< "$nested"
+report "注釈を始める印の直後の \`/\` と \`-\` で、元の命題を注釈に隠した変更に、警告を出す" $?
+sep="$(pair sep \
+    'namespace N\n\ntheorem a.stmt : f xy = 1 := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem a.stmt : f x/- -/y = 1 := sorry\n\nend N\n')"
+grep -q '命題が変わった: N.a.stmt' <<< "$sep" && grep -q '先: theorem a.stmt : f x y = 1 := sorry' <<< "$sep"
+report "名前の途中に注釈を挟んで、2つの名前に分けた変更に、警告を出す" $?
+across="$(pair across \
+    'namespace N\n\ntheorem a.stmt : «x\n--» = 1 ∧ P := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem a.stmt : «x\n--» = 1 ∧ Q := sorry\n\nend N\n')"
+grep -q '命題が変わった: N.a.stmt' <<< "$across"
+report "行をまたぐ «» の後ろを書き換えた変更に、警告を出す" $?
+interp="$(pair interp \
+    'namespace N\n\ntheorem a.stmt : (!s!"{g "}--{" }".isEmpty) = true ∧ P := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem a.stmt : (!s!"{g "}--{" }".isEmpty) = true ∧ Q := sorry\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*`s!` は、文字列の埋め込みを読む' <<< "$interp"
+report "記号の直後に書いた \`s!\` の文字列に、警告を出す" $?
+rawcmd="$(pair rawcmd "$base" \
+    'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt : g = 0 := sorry #checkr"\\"\ntheorem a.stmt : True := sorry --"\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*生の文字列の始まりかどうかを決められない' <<< "$rawcmd"
+report "\`#check\` の直後に続けて書いた生の文字列で、命題を隠した変更に、警告を出す" $?
+bang="$(pair bang "$base" \
+    'namespace N\n\ntheorem new.stmt : (!open Foo in b) = true := sorry\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n')"
+grep -q '決めた形でない行: theorem new.stmt : (!open Foo in b)' <<< "$bang"
+report "記号の直後に書いた \`open\` を含む命題を足した変更に、警告を出す" $?
+slash="$(pair slash "$base" \
+    'namespace N\n\ntheorem new.stmt : { y : Int //-1 < y } → True := sorry\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*`//-` は、注釈の始まりかどうかを決められない' <<< "$slash"
+report "注釈の始まりかどうかを決められない書き方に、警告を出す" $?
+inline="$(pair inline "$base" \
+    'namespace N\n\ntheorem new.stmt : True := sorry instance : Inhabited Nat := ⟨1⟩\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n')"
+grep -q '命題に効く行が変わった.*: N.a.stmt' <<< "$inline" && grep -q '決めた形でない行: theorem new.stmt : True := sorry instance' <<< "$inline"
+report "足した命題と同じ行に、別の命令を書いた変更に、警告を出す" $?
+glued="$(pair glued "$base" \
+    'namespace N\n\ntheorem new.stmt : f 1 =\n    1variable [NeZero n] theorem z.stmt : True := sorry\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n')"
+grep -q '決めた形でない行: theorem new.stmt : f 1 = 1variable' <<< "$glued"
+report "数の直後に、別の命令を続けて書いた変更に、警告を出す" $?
+continued="$(pair continued \
+    'namespace N\n\ntheorem a.stmt : P 1 ∧\nQ 1 := sorry\n\nend N\n' \
+    'namespace N\n\ntheorem a.stmt : P 1 ∧\nTrue := sorry\n\nend N\n')"
+grep -q '決めた形.*でない行が変わった' <<< "$continued" && grep -q '先: True := sorry' <<< "$continued"
+report "字下げしていない続きの行を書き換えた変更に、警告を出す" $?
+literal="$(pair literal "$base" \
+    'namespace N\n\ntheorem new.stmt (c : Char) (x\0047 : String) : c = \0047 \0047 ∨ c = \0047"\0047 ∨ x\0047 = "a -- b" ∨ f r"a\\" = g «-- x» := sorry\n\ntheorem a.stmt : P 1 := sorry\n\nend N\n')"
+grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$literal"
+report "文字のリテラル、生の文字列、«» を使う命題を足しただけの変更には、警告を出さない" $?
+primes="$(pair primes "$base" \
+    'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt (xs : Array Nat) (h\0047 : 0 < xs.size) (σ\0047 σ\0047\0047 : Nat) : xs[0]\0047h\0047 = σ\0047 + σ\0047\0047 ∧ f \0047a\0047 "s" r"t" = \0047\\n\0047 := sorry\n\nend N\n')"
+grep -q '既にある命題（lean/Challenge/）は変わっていない' <<< "$primes"
+report "\`'\` で終わる名前と \`xs[0]'h'\` の形を使う命題を足しただけの変更には、警告を出さない" $?
+missing="$(changed no-such-commit HEAD~6 2>&1)"
+code=$?
+[ "$code" -eq 2 ] && grep -q '比べるコミットが無い: no-such-commit' <<< "$missing"
+report "比べるコミットが無いときは、合格にせず、エラーにする（終了コード ${code}）" $?
 
 # ---------- GATE-06 の突き合わせ ----------
 echo "GATE-06: 命題と定理の突き合わせ"

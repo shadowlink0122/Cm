@@ -81,18 +81,52 @@ def stmtProblems (ns : Name) (theoremRoot : Name := `CmVerify) (stmtRoot : Name 
         problems := problems.push s!"{name}: 命題に合う定理（{base}）が無い"
   return (theorems, problems.qsort (· < ·))
 
+/-- 証明が `sorry` だけかどうか（`fun 仮引数… => sorry` の形） -/
+def isSorryProof : Expr → Bool
+  | .lam _ _ body _ => isSorryProof body
+  | .mdata _ e => isSorryProof e
+  | e => e.getAppFn.isConstOf ``sorryAx
+
+/--
+命題のモジュールにある宣言が、命題（名前空間 `ns` の、証明が `sorry` だけの `名前.stmt` の定理）でなければ、説明を返す。
+記法、定義、インスタンスは、命題の文面を別の意味に読み替えられるので、命題のモジュールに置けないようにする。
+-/
+def declProblem (ns : Name) (name : Name) (info : ConstantInfo) : Option String :=
+  match info with
+  | .thmInfo thm =>
+    if !isStmtName name then some s!"{name}: 命題の名前は、`.stmt` で終える"
+    else if !ns.isPrefixOf name then some s!"{name}: 命題が、名前空間 `{ns}` の外にある（合う定理を探せない）"
+    else if !isSorryProof thm.value then some s!"{name}: 命題の証明は、`sorry` だけにする"
+    else none
+  | _ => some s!"{name}: 命題でない宣言である（命題のモジュールには、定義、記法、インスタンスを置けない）"
+
+/--
+命題のモジュール（名前が `stmtRoot` で始まるモジュール）にある宣言のうち、命題でないものの説明を返す。
+文面の形は `cmverify meta` が調べるが、ここでは、ビルドした結果で確かめる（文面の検査をすり抜けた宣言も、環境には残る）。
+-/
+def challengeProblems (ns : Name) (stmtRoot : Name := `Challenge) : CommandElabM (Array String) := do
+  let env ← getEnv
+  let mut problems : Array String := #[]
+  for (name, info) in env.constants.toList do
+    let some m := moduleOf env name | continue
+    unless stmtRoot.isPrefixOf m do continue
+    if let some problem := declProblem ns name info then
+      problems := problems.push s!"{problem}（{m}）"
+  return problems.qsort (· < ·)
+
 /--
 `#stmt_check "ファイル"`: 名前空間 `CmVerify` の定理と、`Challenge/` に書いた命題を突き合わせる。
 `CmVerify` の全体と `Challenge` を取り込んだ環境で使う（`scripts/lean/gate/compare.sh`。命題のファイルが取り込むモジュールだけだと、命題のファイルの無いモジュールの定理を見逃す）。
 
-- 合わないものがあれば、エラーにする
+- 合わないものと、命題のモジュールにある命題でない宣言があれば、エラーにする
 - 無ければ、`lake comparator` の設定（照合するモジュール、定理の名前、使ってよい公理）をファイルに書く
 
 `lake comparator` はLinuxでしか動かないので、どのOSでも食い違いが分かるように、ここでも型を比べる。
 型が違う原因で多いのは、命題の中の `match` と、組を分解する `fun (a, b) => …` である（定理ごとに別の名前の補助の定義が作られるので、同じ書き方でも型が一致しない。射影などで書き換える）。
 -/
 elab "#stmt_check " path:str : command => do
-  let (theorems, problems) ← stmtProblems `CmVerify
+  let (theorems, mismatched) ← stmtProblems `CmVerify
+  let problems := mismatched ++ (← challengeProblems `CmVerify)
   -- 定理が1個も見えないのは、取り込みの誤りである（照合する定理が無いまま、合格にしない）
   if theorems.isEmpty then
     throwError "命題と定理の突き合わせ: 定理が1個も無い（`CmVerify` の全体を取り込んで使う）"
