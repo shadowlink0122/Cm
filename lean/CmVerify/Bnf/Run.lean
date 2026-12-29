@@ -5,12 +5,13 @@ import CmVerify.Bnf.Example
 import CmVerify.Bnf.Broken
 import CmVerify.Bnf.Parse.Corpus
 import CmVerify.Bnf.Parse.Sample
+import CmVerify.Bnf.Output.Sample
 import CmVerify.Str
 
 /-!
 # `cmbnf check`
 
-次の7つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
+次の8つを順に確かめ、問題を全て出してから、1件でもあれば失敗で終わる。
 
 1. `docs/bnf/` の文法の読み込みと検査
 2. 字句解析の実装の予約語の表と、字句の文法の `keyword` の照合
@@ -18,7 +19,8 @@ import CmVerify.Str
 4. リポジトリの `.cm` を、字句の文法で全て字句に分けられること
 5. 構文の文法の例（`Bnf/Parse/Sample.lean`）が、決めた通りに、読めるか、決めた位置で止まること
 6. リポジトリの `.cm` を、構文の文法で全て構文解析できること（`Bnf/Parse/Corpus.lean`）
-7. 誤りを含む小さい文法（`Bnf/Broken.lean`）の誤りを、検査が報告すること
+7. 出力の文法の例（`Bnf/Output/Sample.lean`）が、決めた通りに、読めるか、決めた位置で止まること
+8. 誤りを含む小さい文法（`Bnf/Broken.lean`）の誤りを、検査が報告すること
 -/
 
 namespace CmVerify.Bnf.Run
@@ -261,6 +263,37 @@ def checkSyntax (c : Config) (checked : Checked) : IO Nat := do
   IO.println s!"- かかった時間 {seconds ((← IO.monoMsNow) - started)} 秒"
   pure (listErrors + r.errors.length)
 
+/-- 出力の文法の例の確認（返すのは、問題の数） -/
+def checkOutputSamples (c : Config) (checked : Checked) : IO Nat := do
+  let name := Output.Sample.grammarName
+  IO.println s!"出力の例の確認（{name} で、結果を決めてあるIRを読む）"
+  let some view := checked.views.find? (·.grammar.name == name)
+    | do
+      report s!"文法 {name} が、{c.root} に無いか、誤りがあって読めない"
+      return 1
+  let some lx := checked.lexers.lookup name
+    | do
+      report s!"文法 {name} の字句解析器を作れないので、確かめられない（文法の誤りを直す）"
+      return 1
+  match Output.Table.make view lx with
+  | .error es =>
+    for e in es do report s!"文法 {name} から、出力の構文解析の表を作れない: {e}"
+    pure es.length
+  | .ok table =>
+    -- 先読みで決められない所は、文法の検査が報告している（表が引けないので、例は読めない）
+    if !table.conflicts.isEmpty || !table.cycles.isEmpty then
+      report s!"文法 {name} に、先読みで決められない所があるので、出力の例を確かめられない（文法の検査が報告した誤りを直す）"
+      return 1
+    let mismatches := Output.Sample.all.filterMap (Output.Sample.mismatch table lx)
+    for m in mismatches do report m
+    let total := Output.Sample.all.length
+    let stops := (Output.Sample.all.filter (·.stop.isSome)).length
+    IO.println s!"- 例 {total} 個のうち {total - mismatches.length} 個が、決めた通りになった（読めるIR {total - stops} 個、読めないIR {stops} 個）"
+    if total == stops || stops == 0 then
+      report "出力の例に、読めるIRか、読めないIRが、1つも無い"
+      return mismatches.length + 1
+    pure mismatches.length
+
 /-- 誤りを検出できることの確認（返すのは、問題の数） -/
 def checkBroken : IO Nat := do
   IO.println "誤りを検出できることの確認（誤りを含む小さい文法を、検査に通す）"
@@ -287,8 +320,9 @@ def run (c : Config) : IO UInt32 := do
   let corpus ← checkCorpus c checked
   let samples ← checkSamples c checked
   let parsed ← checkSyntax c checked
+  let output ← checkOutputSamples c checked
   let broken ← checkBroken
-  let problems := grammar + keywords + examples + corpus + samples + parsed + broken
+  let problems := grammar + keywords + examples + corpus + samples + parsed + output + broken
   if problems == 0 then
     IO.println "✅ BNFの検査に成功した"
     pure 0

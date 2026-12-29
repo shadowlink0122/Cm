@@ -1,0 +1,328 @@
+# 共通の生成処理が出力するLLVM IR（最適化なし）
+# 生成処理の実装（src/internal/codegen/llvm/core/）が作ったモジュールを、LLVMが文字にした形を表す
+@grammar llvm.output
+
+# ---- 読み飛ばす字句 ----
+
+@skip space ::= [ \t\r\n]+
+
+# ; から行末までの注釈（基本ブロックに入る元の一覧と、関数の属性の一覧。どちらも、後ろの字句と同じことを表す）
+@skip comment ::= ';' [^\n]*
+
+# ---- 名前と文字列 ----
+
+@fragment name_char ::= [A-Za-z0-9_.]
+
+@fragment hex_digit ::= [0-9A-F]
+
+# " で囲んだ文字の並び（" と \ と、表示できない文字は、\ と2桁の16進で書く。\ は \\ とも書く）
+@fragment quoted ::= '"' ( [^"\\] | '\\' '\\' | '\\' hex_digit hex_digit )* '"'
+
+# 関数の中の値、基本ブロック、型の名前（英数字と _ と . だけでない名前は、" で囲む）
+@token local ::= '%' ( name_char+ | quoted )
+
+# 関数とグローバル変数の名前
+@token global ::= '@' ( name_char+ | quoted )
+
+# 属性の組の番号
+@token attr_group ::= '#' [0-9]+
+
+# 文字の配列の定数
+@token char_array ::= 'c' quoted
+
+# ターゲットの指定と、インラインアセンブリの文字列
+@token string ::= quoted
+
+# 基本ブロックの先頭の名前（属性 memory の中の argmem: も、この字句になる）
+@token label ::= name_char+ ':'
+
+# ---- 数 ----
+
+# 10進で正確に書ける浮動小数（指数の形）
+@token decimal_float ::= '-'? [0-9] '.' [0-9]+ 'e' [+\-] [0-9]+
+
+# 10進で正確に書けない浮動小数（double のビットを16進で書く）
+@token hex_float ::= '0x' hex_digit+
+
+@token integer ::= '-'? [0-9]+
+
+# ---- 語と記号 ----
+
+# 整数の型（幅は、値を入れる型の大きさで決まるので、字句の形だけを決める）
+@token int_type ::= 'i' [0-9]+
+
+# 命令、型、属性などの語
+@token word ::= [a-z_]+
+
+@token sign ::= '(' | ')' | ',' | '=' | '{' | '}' | '[' | ']' | '<' | '>' | '...'
+
+# ---- モジュール ----
+
+# ターゲットの指定、型の定義、グローバル変数、関数、属性の組の順に並ぶ（LLVMが、この順に文字にする）
+# ターゲットの指定は2行で、共通の生成処理が設定する名前の行と、バックエンドのドライバが設定する行（バックエンドの文法が足す）である
+# 関数は1つ以上ある（IRは、実行ファイルを作れたときに出るので、main の定義が必ずある。標準の関数の宣言もあって17個より少なくならないが、その数は書かない）
+module ::= @Module target target type_def* global_def* function+ attribute_group*
+
+# ターゲットの名前（文字列は、機械とOSの版で変わる）
+target ::= @Triple 'target' 'triple' '=' string
+
+# ---- 型 ----
+
+type_def ::= @Struct local '=' 'type' '{' ( type ( ',' type )* )? '}'
+
+type ::= @Int int_type
+       | @Ptr 'ptr'
+       | @Double 'double'
+       | @Float 'float'
+       | @Named local
+       | array_type
+
+array_type ::= @Array '[' integer 'x' type ']'
+
+float_type ::= @Double 'double'
+             | @Float 'float'
+
+# ---- 定数 ----
+
+# 関数のアドレスを整数にした値は、命令ではなく、定数の式になる（core/rvalue.cpp の convertRvalue と、core/terminator/invoke.cpp の generateRegularCall）
+int_constant ::= @Number integer
+               | @True 'true'
+               | @False 'false'
+               | @FunctionAddress 'ptrtoint' '(' 'ptr' global 'to' int_type ')'
+
+float_constant ::= @Decimal decimal_float
+                 | @Hex hex_float
+
+# グローバル変数の中の場所は、命令ではなく、定数の式になる（文字列の中身と、core/operand.cpp の convertPlaceToAddress が作るフィールドの場所）
+# inbounds は、グローバル変数の型でたどるときに付き、先頭のフィールドの型でたどるときは付かない
+pointer_constant ::= @Null 'null'
+                   | @Global global
+                   | @Element 'getelementptr' 'inbounds'? '(' type ',' 'ptr' element_base ( ',' int_type integer )+ ')'
+                   | @Address 'inttoptr' '(' int_type integer 'to' 'ptr' ')'
+
+# 場所の土台（先頭のフィールドを挟んでたどると、LLVMが1つにまとめられず、入れ子になる）
+element_base ::= @Global global
+               | @Nested 'getelementptr' 'inbounds'? '(' type ',' 'ptr' element_base ( ',' int_type integer )+ ')'
+
+# グローバル変数の初めの値（型と値の組）
+typed_constant ::= @Int int_type integer
+                 | @Ptr 'ptr' pointer_constant
+                 | @Double 'double' float_constant
+                 | @Float 'float' float_constant
+                 | @Named local struct_constant
+                 | @Array array_type array_constant
+
+struct_constant ::= @Fields '{' typed_constant ( ',' typed_constant )* '}'
+                  | @Zero 'zeroinitializer'
+
+array_constant ::= @Elements '[' typed_constant ( ',' typed_constant )* ']'
+                 | @Chars char_array
+                 | @Zero 'zeroinitializer'
+
+# ---- グローバル変数 ----
+
+global_def ::= @Global global '=' global_body
+
+# internal は、プログラムのグローバル変数と定数
+# private は、生成処理が作る定数で、文字列（unnamed_addr が付く）と、インターフェースのメソッドの表だけである
+global_body ::= @Internal 'internal' storage typed_constant
+              | @Text 'private' 'unnamed_addr' 'constant' text_constant ( ',' 'align' integer )?
+              | @Table 'private' 'constant' array_type array_constant
+
+storage ::= @Variable 'global'
+          | @Constant 'constant'
+
+# 見出しの付いた文字列は、core/types.cpp の createHeaderedStringLiteral が作る（4つの i32 の後ろに、0 で終わる文字の並びが続く）
+text_constant ::= @Headered '<{' 'i32' ',' 'i32' ',' 'i32' ',' 'i32' ',' array_type '}>'
+                    '<{' 'i32' integer ',' 'i32' integer ',' 'i32' integer ',' 'i32' integer ',' array_type bytes '}>'
+                | @Plain array_type bytes
+
+# 文字の並び（全ての文字が 0 のときは、zeroinitializer になる）
+bytes ::= @Chars char_array
+        | @Zero 'zeroinitializer'
+
+# ---- 関数 ----
+
+# 宣言は、本体の無い関数（Cのライブラリの関数、LLVMの組み込み関数、別のモジュールの関数）
+# 可変長の引数は、最後に ... を書く
+function ::= @Declare 'declare' result global
+               '(' ( declared_param ( ',' declared_param )* ( ',' '...' )? )? ')' attr_group?
+           | @Define 'define' 'internal'? result global
+               '(' ( defined_param ( ',' defined_param )* )? ')' attr_group? '{' block+ '}'
+
+# 戻り値の型
+result ::= @Void 'void'
+         | value_result
+
+value_result ::= @Extended extension narrow_int
+               | type
+
+# int より小さい整数を、渡す側が広げることを表す属性（core/abi/extension.cpp。i8 と i16 にだけ付く）
+extension ::= @Zeroext 'zeroext'
+            | @Signext 'signext'
+
+narrow_int ::= @I8 'i8'
+             | @I16 'i16'
+
+# extern で宣言した関数の、int より小さい整数の引数には、広げ方の属性が付く
+declared_param ::= @Param type param_attr*
+                 | @Extended narrow_int extension
+
+# 16バイトを超える構造体を返す関数は、初めの引数で、結果を書く場所を受け取る（core/translate/signature.cpp）
+defined_param ::= @Param type local
+                | @Sret 'ptr' 'noalias' 'sret' '(' local ')' local
+
+# noalias と sret は、構造体を返す関数の宣言に付く
+# 残りは、LLVMが、組み込み関数（llvm.memcpy と llvm.memset）の宣言に付ける
+param_attr ::= @Noalias 'noalias'
+             | @Sret 'sret' '(' local ')'
+             | @Nocapture 'nocapture'
+             | @Writeonly 'writeonly'
+             | @Readonly 'readonly'
+             | @Immarg 'immarg'
+
+# ---- 属性の組 ----
+
+attribute_group ::= @Group 'attributes' attr_group '=' '{' function_attr+ '}'
+
+# inlinehint、naked、noinline は、生成処理が関数の定義に付ける（core/translate/signature.cpp）
+# 残りは、LLVMが、組み込み関数の宣言に付ける
+function_attr ::= @Inlinehint 'inlinehint'
+                | @Naked 'naked'
+                | @Noinline 'noinline'
+                | @Nocallback 'nocallback'
+                | @Nofree 'nofree'
+                | @Nosync 'nosync'
+                | @Nounwind 'nounwind'
+                | @Speculatable 'speculatable'
+                | @Willreturn 'willreturn'
+                | @Memory 'memory' '(' memory_effect ')'
+
+memory_effect ::= @ArgWrite 'argmem:' 'write'
+                | @ArgReadWrite 'argmem:' 'readwrite'
+                | @None 'none'
+
+# ---- 基本ブロック ----
+
+block ::= @Block label instruction* terminator
+
+terminator ::= @Br 'br' 'label' local
+             | @CondBr 'br' 'i1' int_value ',' 'label' local ',' 'label' local
+             | @Switch 'switch' int_type int_value ',' 'label' local '[' switch_case* ']'
+             | @RetVoid 'ret' 'void'
+             | @Ret 'ret' typed_value
+             | @Unreachable 'unreachable'
+
+switch_case ::= @Case int_type integer ',' 'label' local
+
+# ---- 値 ----
+
+int_value ::= @Local local
+            | int_constant
+
+float_value ::= @Local local
+              | float_constant
+
+pointer_value ::= @Local local
+                | pointer_constant
+
+# 型と値の組（命令の引数）
+typed_value ::= @Int int_type int_value
+              | @Ptr 'ptr' pointer_value
+              | @Double 'double' float_value
+              | @Float 'float' float_value
+              | @Named local local
+              | @Array array_type local
+
+# ---- 命令 ----
+
+instruction ::= @Assign local '=' operation
+              | @Store 'store' typed_value ',' 'ptr' pointer_value ',' 'align' integer
+              | @CallVoid 'call' 'void' void_call
+
+void_call ::= @Function callee '(' arguments? ')'
+            | @Asm 'asm' 'sideeffect' string ',' string '(' ')'
+
+callee ::= @Direct global
+         | @Indirect local
+
+arguments ::= @Arguments argument ( ',' argument )*
+
+# int より小さい整数を、extern で宣言した関数か、関数へのポインタに渡すときは、広げ方の属性が付く
+argument ::= @Value typed_value
+           | @Extended narrow_int extension int_value
+
+# 値を作る命令
+operation ::= @Alloca 'alloca' type ',' 'align' integer
+            | @Load 'load' type ',' 'ptr' pointer_value ',' 'align' integer
+            | @GetElementPtr 'getelementptr' 'inbounds'? type ',' 'ptr' pointer_value ( ',' int_type int_value )+
+            | @Call 'call' value_result variadic_type? callee '(' arguments? ')'
+            | @InsertValue 'insertvalue' local struct_value ',' 'ptr' pointer_value ',' integer
+            | @Select 'select' 'i1' int_value ',' int_type int_value ',' int_type int_value
+            | @Phi 'phi' phi_arms
+            | @Icmp 'icmp' icmp_condition compared
+            | @Fcmp 'fcmp' fcmp_condition float_type float_value ',' float_value
+            | @Add 'add' int_type int_value ',' int_value
+            | @Sub 'sub' int_type int_value ',' int_value
+            | @Mul 'mul' int_type int_value ',' int_value
+            | @Sdiv 'sdiv' int_type int_value ',' int_value
+            | @Udiv 'udiv' int_type int_value ',' int_value
+            | @Srem 'srem' int_type int_value ',' int_value
+            | @Urem 'urem' int_type int_value ',' int_value
+            | @And 'and' int_type int_value ',' int_value
+            | @Or 'or' int_type int_value ',' int_value
+            | @Xor 'xor' int_type int_value ',' int_value
+            | @Shl 'shl' int_type int_value ',' int_value
+            | @Lshr 'lshr' int_type int_value ',' int_value
+            | @Ashr 'ashr' int_type int_value ',' int_value
+            | @Fadd 'fadd' float_type float_value ',' float_value
+            | @Fsub 'fsub' float_type float_value ',' float_value
+            | @Fmul 'fmul' float_type float_value ',' float_value
+            | @Fdiv 'fdiv' float_type float_value ',' float_value
+            | @Frem 'frem' float_type float_value ',' float_value
+            | @Fneg 'fneg' float_type float_value
+            | @Zext 'zext' int_type int_value 'to' int_type
+            | @Sext 'sext' int_type int_value 'to' int_type
+            | @Trunc 'trunc' int_type int_value 'to' int_type
+            | @Sitofp 'sitofp' int_type int_value 'to' float_type
+            | @Uitofp 'uitofp' int_type int_value 'to' float_type
+            | @Fptrunc 'fptrunc' 'double' float_value 'to' 'float'
+            | @Fpext 'fpext' 'float' float_value 'to' 'double'
+            | @Ptrtoint 'ptrtoint' 'ptr' pointer_value 'to' int_type
+            | @Inttoptr 'inttoptr' int_type int_value 'to' 'ptr'
+            | @Bitcast 'bitcast' bitcast_operands
+
+# 可変長の引数を取る関数を呼ぶときに、戻り値の型の後ろに書く、引数の型
+variadic_type ::= @Variadic '(' type ( ',' type )* ',' '...' ')'
+
+struct_value ::= @Local local
+               | @Undef 'undef'
+
+# 整数の phi は、固定長の配列を要素ごとに比べるループ（分岐が2つ）と、データを持つ列挙型の比較（分岐が3つ以上）で出る（core/operators.cpp）
+# ポインタの phi は、共用体の値を文字列に埋め込むときに出て、分岐は、共用体の型の数より1つ多い（core/print_codegen.cpp。共用体の型は2つ以上ある）
+phi_arms ::= @Int int_type '[' int_value ',' local ']' ( ',' '[' int_value ',' local ']' )+
+           | @Ptr 'ptr' '[' pointer_value ',' local ']' ',' '[' pointer_value ',' local ']' ( ',' '[' pointer_value ',' local ']' )+
+
+compared ::= @Int int_type int_value ',' int_value
+           | @Ptr 'ptr' pointer_value ',' pointer_value
+
+icmp_condition ::= @Eq 'eq'
+                 | @Ne 'ne'
+                 | @Slt 'slt'
+                 | @Sle 'sle'
+                 | @Sgt 'sgt'
+                 | @Sge 'sge'
+                 | @Ult 'ult'
+                 | @Ule 'ule'
+                 | @Ugt 'ugt'
+                 | @Uge 'uge'
+
+fcmp_condition ::= @Oeq 'oeq'
+                 | @Une 'une'
+                 | @Olt 'olt'
+                 | @Ole 'ole'
+                 | @Ogt 'ogt'
+                 | @Oge 'oge'
+
+bitcast_operands ::= @FloatToInt float_type float_value 'to' int_type
+                   | @IntToFloat int_type int_value 'to' float_type

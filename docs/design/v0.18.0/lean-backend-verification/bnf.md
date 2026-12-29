@@ -11,6 +11,7 @@ docs/bnf/
   corpus-exclude.txt     字句に分けられないことが分かっている .cm の一覧
   parse-exclude.txt      構文解析できないことが分かっている .cm の一覧
   programs-exclude.txt   最小のプログラムを実装が受け付けないことが分かっている選択肢の一覧
+  output-unused.txt      出力に現れないことが分かっている形の一覧
   common/                Cmの構文（全バックエンドで共通）
     README.md            文法の分け方、選択肢の名前、導出が2通りある所
     limits.md            実装との違い（文法で表せないものと、文法に入れていない形）
@@ -20,6 +21,7 @@ docs/bnf/
     stmt.bnf
     decl.bnf
   llvm/
+    README.md            出力の文法の決まりと、出力での確認
     output.bnf           共通の生成処理が出すLLVM IR
   jit/
     source.bnf           受け付ける構文
@@ -35,8 +37,8 @@ docs/bnf/
 - `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く
 - `docs/design/cm_grammar.md` のBNFは `docs/bnf/common/` から生成し、同じ文法を2か所で管理しない
 - `scripts/validate_bnf.py` は使われていないので削除し、検査をLean側の1つの実装にまとめる
-- 今あるのは、説明の文書、3つの除外の一覧、`common/` の5つの文法で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) にある
-  - `llvm/` と、バックエンドごとのディレクトリは、まだ無い
+- 今あるのは、説明の文書、4つの一覧、`common/` の5つの文法、`llvm/output.bnf`、`native/output.bnf` で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) に、出力の文法の説明は [`docs/bnf/llvm/README.md`](../../../bnf/llvm/README.html) にある
+  - `native/source.bnf` と、ほかのバックエンドのディレクトリは、まだ無い
   - `cm_grammar.md` のBNFは、まだ生成していない（`scripts/validate_bnf.py` も、まだ消していない）
 
 ## 記法
@@ -110,8 +112,9 @@ svの受け付ける構文は、共通の文法との差分だけを書く。
 - Cmの構文の文法で、リポジトリの `.cm` を全て構文解析できること（文法が、実装より狭くないこと）
 - Cmの構文の文法の選択肢ごとに作った最小のプログラムを、`cm check` が構文エラーにしないこと（文法が、実装より広くないこと）
 - 出力する構文の、先読みで決められない選択肢
+- nativeが最適化なしで出力するLLVM IRを、出力の文法で全て読めることと、文法の形が全て出力に現れること（文法が、出力より狭くも広くもないこと）
 - `docs/bnf/` から生成したファイル（Leanの規則の一覧、`cm_grammar.md` のBNF）が最新であること
 - `docs/design/backend_support_matrix.md` の対応の有無と、`@reject` の有無が食い違わないこと
 
-今あるのは初めの5つで、残りの3つは、まだ無い。
-最小のプログラムの検査は、`cm` が要るので、`make verify-bnf-programs` に分けてある。
+今あるのは初めの7つで、残りの2つは、まだ無い。
+最小のプログラムの検査と、出力の検査は、`cm` が要るので、`make verify-bnf-programs` と `make verify-bnf-output` に分けてある。

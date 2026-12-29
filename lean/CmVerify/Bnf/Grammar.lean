@@ -200,6 +200,12 @@ inductive Kind where
   | syntaxRefSkip
   | syntaxRefFragment
   | literalNotTokens
+  -- 先読み（BNF-05）
+  | leftRecursion
+  | lookaheadAlt
+  | lookaheadRepeat
+  | lookaheadOptional
+  | lookaheadGroup
   deriving Repr, DecidableEq, Inhabited
 
 /-- 誤りの種類の全て（宣言の順。番号が種類の数を超えると、`Kind.ofNat` は番号の合わない種類を返すので、それを除く） -/
@@ -221,10 +227,12 @@ def Kind.group : Kind → String
     "`@extend` と `@reject`（BNF-04）"
   | .lexRecursion | .lexRefNotFragment | .lexAltName | .emptyMatch | .tokenNeverWins | .lexTooLarge => "字句の規則"
   | .syntaxClass | .syntaxRefSkip | .syntaxRefFragment | .literalNotTokens => "構文の規則"
+  | .leftRecursion | .lookaheadAlt | .lookaheadRepeat | .lookaheadOptional | .lookaheadGroup => "先読み（BNF-05）"
 
 /-- 検査の名前（報告に出す順） -/
 def groups : List String :=
-  ["書式（BNF-01）", "規則の参照と到達（BNF-02）", "選択肢の名前（BNF-03）", "`@extend` と `@reject`（BNF-04）", "字句の規則", "構文の規則"]
+  ["書式（BNF-01）", "規則の参照と到達（BNF-02）", "選択肢の名前（BNF-03）", "`@extend` と `@reject`（BNF-04）", "字句の規則", "構文の規則",
+   "先読み（BNF-05）"]
 
 /-- 見つけた誤り -/
 structure Problem where

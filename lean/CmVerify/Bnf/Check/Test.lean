@@ -100,7 +100,7 @@ def splits (name input : String) : Bool :=
 -- 誤りの種類の全てに、それを報告させる文法がある
 #guard Broken.uncovered.isEmpty
 #guard Kind.all.head? == some .unknownDirective
-#guard Kind.all.getLast? == some .literalNotTokens
+#guard Kind.all.getLast? == some .lookaheadGroup
 #guard groups.all fun g => Broken.all.any fun b => b.expect.any (·.1.group == g)
 -- 名前は重ならない
 #guard (Broken.all.map (·.name)).eraseDups.length == Broken.all.length

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leanのビルドの結果のうち、検証の実行（make verify-native-run と make verify-bnf-programs）に要るファイルを1つにまとめる（CI/ローカル共用）
+# Leanのビルドの結果のうち、検証の実行（make verify-native-run、make verify-bnf-programs、make verify-bnf-output）に要るファイルを1つにまとめる（CI/ローカル共用）
 #
 # 使い方: scripts/ci/lean/pack.sh <出力する .tar.gz>
 #

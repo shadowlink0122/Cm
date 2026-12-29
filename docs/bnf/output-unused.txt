@@ -1,0 +1,20 @@
+# 出力での確認（`cmbnf output`）で、どのIRにも現れないことが分かっている形（1行に、`規則.名前` と、理由を書く）
+# 選択肢の中の分かれ方は、`規則.名前#番号` の後ろに、形の種類を付けて書く（`cmbnf output` の出力にある名前を、そのまま写す）
+# 番号は、選択肢の中で何番目の `?`、`*`、`+`、`( )` か。種類は、`?0` が省く形、`?1` が書く形、`*0` が1回も書かない形、`*1` が1回以上書く形、`+1` がちょうど1回書く形、`+2` が2回以上書く形、`|番号` が `( )` の中の選択
+# `tests/common` のIRに現れないが、実装が出すことをソースで確かめた形だけを書く（理由に、ソースのファイルと関数の名前を書く）
+# 実装が出せない形は、文法をきつくして無くす。ただし、繰り返しの下限が大きくて文法に書けないものだけは、出せない理由を書いて、最後に置く
+# 片方のOSのIRにだけ現れない形は、名前の後ろに、現れないOSを `@macos` か `@linux` で付ける
+function_attr.Inlinehint `inline` を付けた関数の属性。`tests/common` に、`inline` を付けた関数が無い（`src/internal/codegen/llvm/core/translate/signature.cpp` の `MIRToLLVM::convertFunctionSignature` が、`func.is_inline` のときに付ける）
+function_attr.Naked インラインアセンブリだけでできていて、その中に戻りの命令がある関数の属性。`tests/common` に、その形の関数が無い（`src/internal/codegen/llvm/core/translate/signature.cpp` の `MIRToLLVM::convertFunctionSignature` が、`hasRetInAsm` で、ほかの文が無いときに付ける）
+declared_param.Extended `extern` で宣言した関数の、`int` より小さい整数の引数の属性。`tests/common` に、その形の宣言が無い（`src/internal/codegen/llvm/core/translate/signature.cpp` の `MIRToLLVM::applyNarrowIntAbi` が、`func.is_extern` のときに付ける）
+argument.Extended `int` より小さい整数を、`extern` で宣言した関数か、関数へのポインタに渡すときの属性。`tests/common` に、その形の呼び出しが無い（`src/internal/codegen/llvm/core/abi/extension.cpp` の `copyExtensionAttrs` と、`src/internal/codegen/llvm/core/terminator/invoke.cpp` の `MIRToLLVM::generateRegularCall` が付ける）
+int_constant.FunctionAddress 関数のアドレスを整数にした定数。`tests/common` に、関数のアドレスを整数に変換するプログラムが無い（`src/internal/codegen/llvm/core/rvalue.cpp` の `MIRToLLVM::convertRvalue` が、ポインタを整数に変換する命令を作り、関数は定数なので、LLVMが定数の式にたたむ）
+pointer_constant.Element#1?0 グローバル変数の中の場所の、`inbounds` の無い形。`tests/common` に、グローバル変数の構造体の、先頭のフィールドの中にある2番目より後ろのフィールドを使うプログラムが無い（`src/internal/codegen/llvm/core/operand.cpp` の `MIRToLLVM::convertPlaceToAddress` が、フィールドごとに場所の命令を作り、たどる型がグローバル変数の型と違うと、LLVMが `inbounds` を付けない）
+element_base.Nested グローバル変数の中の場所の、入れ子の形。`tests/common` に、グローバル変数の構造体を、先頭でないフィールド、先頭のフィールド、先頭でないフィールドの順にたどるプログラムが無い（`src/internal/codegen/llvm/core/operand.cpp` の `MIRToLLVM::convertPlaceToAddress` が作り、先頭のフィールドを挟むと、LLVMが1つの式にたためない）
+struct_constant.Fields#1*0 フィールドが1個の構造体の定数。`tests/common` に、フィールドが1個の構造体のグローバル変数で、初めの値が0でないものが無い（`src/internal/codegen/llvm/core/translate/global.cpp` の `MIRToLLVM::convertStaticInit` が作る）
+array_constant.Elements#1*0 要素が1個の配列の定数。`tests/common` に、要素が1個の配列のグローバル変数で、初めの値が0でないものが無い（`src/internal/codegen/llvm/core/translate/global.cpp` の `MIRToLLVM::convertStaticInit` が作る）
+terminator.Switch#1*0 場合が1つも無い `switch`。`tests/common` に、`else` だけの `switch` 文が無い（`src/internal/codegen/llvm/core/terminator.cpp` の `MIRToLLVM::convertTerminator` が、行き先の並びが空の `SwitchInt` から作る）
+variadic_type.Variadic#1*0 固定の引数が1個の、可変長の関数の型。`tests/common` で呼ぶ可変長の関数は、固定の引数が2個の `open` だけである（`src/internal/codegen/llvm/core/terminator/invoke.cpp` の `MIRToLLVM::generateRegularCall` が、`use libc` で宣言した可変長の関数の呼び出しを作る）
+phi_arms.Int#1+1 分岐が2つの、整数の `phi`。`tests/common` に、文字列を要素に持つ固定長の配列を、列挙型のデータの `==` の中で比べるプログラムが無い（`src/internal/codegen/llvm/core/operators.cpp` の `MIRToLLVM::emitValueEqualsAt` が、要素ごとに比べるループで作る）
+phi_arms.Ptr#1+2 分岐が4つ以上の、ポインタの `phi`。`tests/common` で文字列に埋め込む共用体は、型が2つのもの（分岐が3つ）だけである（`src/internal/codegen/llvm/core/print_codegen.cpp` の `MIRToLLVM::generateFormatReplace` が、共用体の型の数より1つ多い分岐で作る）
+module.Module#3+1 関数が1個だけのモジュール。実装が出せない形である（`src/internal/codegen/llvm/core/context.cpp` の `LLVMContext::setupStd` が、どのモジュールにも標準の関数の宣言を15個足し、ほかに `main` の定義と `cm_args_init` の宣言があるので、関数は17個より少なくならない）。この下限を文法に書くと、`function` を17個並べることになるので、きつくしない

@@ -134,6 +134,7 @@ help:
 	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
 	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、文法で .cm を字句に分け、構文解析できることの確認"
 	@echo "  make verify-bnf-programs - ビルドせずに、文法の選択肢ごとの最小のプログラムを、./cm が構文エラーにしないことを確かめる"
+	@echo "  make verify-bnf-output - ビルドせずに、./cm が最適化なしで出力するLLVM IRが出力の文法に合い、文法の形が全て現れることを確かめる"
 	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
 	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
 	@echo "  make verify           - BNFの検査と、検証できる全てのバックエンド"
@@ -676,6 +677,14 @@ verify-bnf-programs:
 	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
 	@cd lean && ./.lake/build/bin/cmbnf programs --root ../docs/bnf --cm ../cm --work ../$(VERIFY_WORK)/bnf-programs --jobs $(VERIFY_JOBS)
 
+# tests/common の .cm を cm が最適化なしで出力したLLVM IRが、出力の文法（docs/bnf/native/output.bnf）に合い、文法の形が全てIRに現れることの確認
+# ビルドはしない（cmbnf は make verify-bnf がビルドする。CIは、別のジョブでビルドしたものを使う）
+.PHONY: verify-bnf-output
+verify-bnf-output:
+	@test -x lean/.lake/build/bin/cmbnf || (echo "❌ cmbnf がありません。先に make verify-bnf を実行してください" && exit 1)
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@cd lean && ./.lake/build/bin/cmbnf output --root ../docs/bnf --cm ../cm --tests ../tests/common --work ../$(VERIFY_WORK)/bnf-output --jobs $(VERIFY_JOBS)
+
 # nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
 .PHONY: verify-native
 verify-native: verify-proofs
@@ -696,6 +705,7 @@ verify-native-run: verify-require-lake
 verify:
 	@$(MAKE) --no-print-directory verify-bnf
 	@$(MAKE) --no-print-directory verify-bnf-programs
+	@$(MAKE) --no-print-directory verify-bnf-output
 	@$(MAKE) --no-print-directory verify-native
 
 # ========================================

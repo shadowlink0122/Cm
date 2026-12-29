@@ -1,6 +1,7 @@
 import CmVerify.Bnf.Read
 import CmVerify.Bnf.Load
 import CmVerify.Bnf.Lex
+import CmVerify.Bnf.Output.Lookahead
 
 /-!
 # BNFの検査
@@ -10,6 +11,7 @@ import CmVerify.Bnf.Lex
 - 書式の誤りがあるファイルと、取り込みをたどれない文法は、そこで止める（それを取り込む文法も、直すまで先の検査をしない）
 - 残りの文法は、取り込んだ規則を合わせた文法ごとに検査する（同じ誤りが複数の文法から見つかっても、1回だけ報告する）
 - 開始の規則から届かない規則の検査は、全ての文法を合成できたときだけ行う（取り込む側の文法が欠けると、届くかどうかを決められない）
+- 出力の文法（名前が `.output` で終わる文法）は、ほかの誤りが無ければ、先読みで選択肢を決められることも確かめる（`Output/Lookahead.lean`）
 -/
 
 namespace CmVerify.Bnf
@@ -192,6 +194,25 @@ def viewProblems (gs : List Grammar) (v : View) (stage : LexStage) : List Proble
   duplicateProblems gs v ++ extendProblems v ++ rejectProblems v ++ nameProblems v ++ refProblems v ++
     recursionProblems v ++ startProblems v ++ stage.problems ++ literalProblems v stage
 
+/--
+出力の文法の、先読みで決められない所。
+`@start` のある出力の文法を、取り込んだ規則を合わせた形で確かめる（`@start` の無い出力の文法の規則は、取り込む側の文法で確かめる）。
+表を作れないときは、その理由を誤りにする（同じ規則を2回書いた、名前の無い選択肢。ほかの理由は、ほかの検査が先に報告するので、ここには来ない）。
+-/
+def lookaheadProblems (v : View) (stage : LexStage) : List Problem :=
+  if !Output.isOutput v.grammar.name || v.grammar.start.isNone then []
+  else match stage.lexer with
+    | none => []
+    | some lx =>
+      match Output.Table.make v lx with
+      | .ok t => t.problems v
+      | .error es =>
+        match Output.duplicateProblems v with
+        | [] => es.map fun e =>
+          { kind := .lookaheadAlt, file := v.grammar.file, line := (v.grammar.start.map (·.2)).getD 1, subject := s!"table:{e}"
+            message := s!"出力の構文解析の表を作れないので、先読みを確かめられない: {e}" }
+        | found => found
+
 /-- 開始の規則から届く規則の名前（リテラルが分かれる先の字句の規則も含む） -/
 def reachable (v : View) (lexer : Option Lexer) : List String :=
   match v.grammar.start with
@@ -281,7 +302,10 @@ def check (files : List (String × ByteArray)) (limit : Nat := 50000) : Checked 
     | none =>
       let stage := LexStage.of v limit
       ((key, stage) :: cache, out ++ [stage])
-  let perView := (views.zip stages).flatMap fun (v, stage) => viewProblems gs v stage
+  let perView := (views.zip stages).flatMap fun (v, stage) =>
+    let found := viewProblems gs v stage
+    -- 先読みは、ほかの誤りを直してから確かめる
+    if found.isEmpty then lookaheadProblems v stage else found
   let lexers := (views.zip stages).filterMap fun (v, stage) => stage.lexer.map fun lx => (v.grammar.name, lx)
   let reachability := if format.isEmpty && imports.isEmpty then reachProblems gs views lexers else []
   { grammars := gs, views, lexers, problems := Problem.tidy (format ++ imports ++ perView ++ reachability) }

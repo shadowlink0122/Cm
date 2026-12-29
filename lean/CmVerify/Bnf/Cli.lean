@@ -1,5 +1,6 @@
 import CmVerify.Bnf.Run
 import CmVerify.Bnf.Program.Run
+import CmVerify.Bnf.Output.Run
 
 /-!
 # `cmbnf` コマンドのサブコマンド
@@ -9,8 +10,9 @@ import CmVerify.Bnf.Program.Run
 
 - `cmbnf check [オプション]`: 文法を検査し、文法でリポジトリの `.cm` を字句に分け、構文解析できることを確かめる
 - `cmbnf programs [オプション]`: 文法の選択肢ごとの最小のプログラムを作り、`cm` が構文エラーにしないことを確かめる
+- `cmbnf output [オプション]`: `cm` が出力するLLVM IRが出力の文法に合い、文法の形が全て出力に現れることを確かめる
 
-`lean/` を作業ディレクトリにして `./.lake/build/bin/cmbnf ...` で動かす（`make verify-bnf` と `make verify-bnf-programs` から呼ぶ）。
+`lean/` を作業ディレクトリにして `./.lake/build/bin/cmbnf ...` で動かす（`make verify-bnf`、`make verify-bnf-programs`、`make verify-bnf-output` から呼ぶ）。
 終了コードは、成功が0、検査の失敗が1、使い方の誤りが2である。
 
 実行ファイルの入口（`lean/BnfMain.lean`）には `main` だけを置き、中身はここに書く（ライブラリの中にあれば、証明の検査の対象になる）。
@@ -18,7 +20,7 @@ import CmVerify.Bnf.Program.Run
 
 namespace CmVerify.Bnf.Cli
 
-def usage : String := "使い方:\n" ++ Run.usage ++ "\n" ++ Program.Run.usage
+def usage : String := "使い方:\n" ++ Run.usage ++ "\n" ++ Program.Run.usage ++ "\n" ++ Output.Run.usage
 
 /-- サブコマンドを選んで動かす -/
 def dispatch : List String → IO UInt32
@@ -31,6 +33,12 @@ def dispatch : List String → IO UInt32
   | "programs" :: rest =>
     match Program.Run.parseArgs rest {} with
     | .ok c => Program.Run.run c
+    | .error e => do
+      IO.eprintln s!"{e}\n{usage}"
+      pure 2
+  | "output" :: rest =>
+    match Output.Run.parseArgs rest {} with
+    | .ok c => Output.Run.run c
     | .error e => do
       IO.eprintln s!"{e}\n{usage}"
       pure 2

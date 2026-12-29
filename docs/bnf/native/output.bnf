@@ -1,0 +1,9 @@
+# nativeバックエンドが出力するLLVM IR（最適化なし）
+# 共通の形（llvm/output.bnf）に、nativeのドライバ（src/internal/codegen/llvm/native/）がモジュールに足す形を加える
+@grammar native.output
+@import llvm.output
+
+@start module
+
+# データの配置の指定（native/target.cpp の TargetManager::configureModule が、ターゲットの機械から求めて設定する。文字列は、機械で変わる）
+@extend target ::= @DataLayout 'target' 'datalayout' '=' string

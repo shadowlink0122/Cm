@@ -52,6 +52,10 @@ def rules : List String := [
 def ext (rest : List String) : String × ByteArray :=
   ("ext.bnf", text (["@grammar ext", "@import syn", "@start expr"] ++ rest))
 
+/-- `lex` を取り込む出力の文法（`rest` は4行目から。名前が `.output` で終わるので、先読みの検査の対象になる） -/
+def out (rest : List String) : String × ByteArray :=
+  ("x/output.bnf", text (["@grammar x.output", "@import lex", "@start top"] ++ rest))
+
 /-- 1つのファイルだけの文法（`rest` は2行目から） -/
 def one (rest : List String) : List (String × ByteArray) := [("a.bnf", text ("@grammar a" :: rest))]
 
@@ -233,7 +237,56 @@ def all : List Broken := [
     expect := [(.literalNotTokens, "a.bnf", 3)] },
   { name := "取り込む側の字句の規則で、字句に分けられなくなるリテラル"
     files := [lex, syn ["expr ::= @Inc number '++'"], ext ["@skip inc ::= '++'"]]
-    expect := [(.literalNotTokens, "syn.bnf", 4)] }]
+    expect := [(.literalNotTokens, "syn.bnf", 4)] },
+  -- 先読み（BNF-05）
+  { name := "出力の文法の左再帰"
+    files := [lex, out ["top ::= @Add top '+' number", "      | @Num number"]]
+    expect := [(.leftRecursion, "x/output.bnf", 4)] },
+  { name := "出力の文法の、別の規則を通る左再帰"
+    files := [lex, out ["top ::= @Top item '+'", "item ::= @Back top number", "       | @Num number"]]
+    expect := [(.leftRecursion, "x/output.bnf", 4), (.leftRecursion, "x/output.bnf", 5)] },
+  { name := "出力の文法の、省略できる部分の後ろの左再帰"
+    files := [lex, out ["top ::= @Call word? top '('", "      | @Num number"]]
+    expect := [(.leftRecursion, "x/output.bnf", 4)] },
+  { name := "出力の文法の、中身が空になれる繰り返し"
+    files := [lex, out ["top ::= @List", "        ( word? )* number"]]
+    expect := [(.leftRecursion, "x/output.bnf", 5)] },
+  { name := "先頭の2個の字句が同じ選択肢"
+    files := [lex, out ["top ::= @Plus word number '+'", "      | @Open word number '('"]]
+    expect := [(.lookaheadAlt, "x/output.bnf", 5)] },
+  { name := "同じ規則を2回書いた、名前の無い選択肢"
+    files := [lex, out ["top ::= item", "      | item", "item ::= @Item word"]]
+    expect := [(.lookaheadAlt, "x/output.bnf", 5)] },
+  { name := "空になれる選択肢と、後ろの字句で始まる選択肢"
+    files := [lex, out ["top ::= @Top part number number", "part ::= @Pair number number", "       | @Name word?"]]
+    expect := [(.lookaheadAlt, "x/output.bnf", 6)] },
+  { name := "同じ規則を参照する2つの選択肢の、後ろの違いが3個目の字句から"
+    files := [lex, out ["top ::= @Left pair '+'", "      | @Right pair '('", "pair ::= @Pair word number"]]
+    expect := [(.lookaheadAlt, "x/output.bnf", 5)] },
+  { name := "`@extend` で足した選択肢と、取り込んだ選択肢の先頭が同じ"
+    files := [lex, out ["top ::= @Plus word number '+'"],
+      ("y/output.bnf", text ["@grammar y.output", "@import x.output", "@start top", "@extend top ::= @Open word number '('"])]
+    expect := [(.lookaheadAlt, "y/output.bnf", 4)] },
+  { name := "`@start` の無い出力の文法の、先頭が同じ選択肢（取り込む2つの文法で見つかっても、1回だけ報告する）"
+    files := [lex, ("x/output.bnf", text ["@grammar x.output", "@import lex", "top ::= @Plus word number '+'", "      | @Open word number '('"]),
+      ("y/output.bnf", text ["@grammar y.output", "@import x.output", "@start top"]),
+      ("z/output.bnf", text ["@grammar z.output", "@import x.output", "@start top"])]
+    expect := [(.lookaheadAlt, "x/output.bnf", 4)] },
+  { name := "`*` の中身と、後ろの字句の並びが同じ"
+    files := [lex, out ["top ::= @List", "        ( word number )*", "        word number '+'"]]
+    expect := [(.lookaheadRepeat, "x/output.bnf", 5)] },
+  { name := "`+` の中身と、後ろの字句の並びが同じ"
+    files := [lex, out ["top ::= @List ( word '+' )+ word '+' number"]]
+    expect := [(.lookaheadRepeat, "x/output.bnf", 4)] },
+  { name := "区切りの後ろに、繰り返しの続きも、終わりの印も書ける並び"
+    files := [lex, out ["top ::= @List number ( '+' number )* ( '+' number '(' )?"]]
+    expect := [(.lookaheadRepeat, "x/output.bnf", 4)] },
+  { name := "`?` の中身と、後ろの字句の並びが同じ"
+    files := [lex, out ["top ::= @Pair word? word word"]]
+    expect := [(.lookaheadOptional, "x/output.bnf", 4)] },
+  { name := "`( )` の中の、先頭の2個の字句が同じ選択"
+    files := [lex, out ["top ::= @Top", "        ( word number | number | word number '+' ) '('"]]
+    expect := [(.lookaheadGroup, "x/output.bnf", 5)] }]
 
 /-- 検査が報告した誤り（種類、ファイル、行） -/
 def found (b : Broken) : List (Kind × String × Nat) :=
