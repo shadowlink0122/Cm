@@ -85,6 +85,8 @@ def rawOpen (cs : List Char) : Option (Nat × List Char) :=
 直後の文字列が埋め込み `{…}` を読む単語。
 Leanの構文のうち、単語の直後に文字列の埋め込みを読むものを並べる（引数を挟むものと、`[…]` を挟むものは、`forbiddenEverywhere` と `forbiddenParts` で禁止する）。
 `m!` と `throwError` は、Leanのモジュールを取り込んだときだけ単語になるので、検査の命令を定義するファイルの外では禁止する。
+`dbg_trace` は、作戦の中では普通の文字列を読むので、どこにも書けないようにしている（`forbiddenEverywhere`）。
+`.` の直後の名前は、Leanが予約語として読まないので（`(x).s!`、`.s!`、`x |>.s!`）、その後ろに文字列があれば、読み分けられない書き方として扱う。
 -/
 def interpMarkers : List String := ["s!", "f!", "println!", "dbg_trace", "m!", "throwError"]
 
@@ -205,6 +207,7 @@ inductive WordEnd where
 /--
 出力の終わりにある、識別子の文字と `.` の並びの、終わりの読み方（`out` は、新しい文字が先）。
 Leanは、単語の始まりでだけ、文字のリテラル、生の文字列、予約語を読むので、`'`、`r"`、`s!"` の読み方は、ここで決まる。
+`.` の直後だけは、Leanの構文解析が、字句の表を使わずに名前を読む（`(x).s!`、`(x).r`）ので、`codeStep` が別に扱う。
 -/
 def wordEnd (out : List Char) : WordEnd :=
   match wordState out with
@@ -276,7 +279,11 @@ def codeStep (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
       -- 文字のリテラルを挟んでいれば、直前の単語は `s!` などではない
       if !st.lit && interpMarkers.any (word.endsWith ·) then
         match wordEnd before with
-        | .ident text => (st, interpMarkers.contains text)
+        | .ident text =>
+          if !interpMarkers.contains text then (st, false)
+          -- `.` の直後の名前を、Leanは予約語として読まない（`(x).s!`、`.s!`、`x |>.s!` の後ろの文字列は、普通の文字列である）
+          else if (before.drop text.length).head? == some '.' then (st.flag "`.` の直後に `s!` などがあり、その後ろに文字列がある", false)
+          else (st, true)
         | .unsure => (st.flag "数や記号の直後に `s!` などがあり、その後ろに文字列がある", true)
         | _ => (st, false)
       else (st, false)
@@ -287,7 +294,11 @@ def codeStep (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
       let raw : Scan := { (st.hideAll (c :: List.replicate hashes '#')).put '"' with mode := .raw hashes }
       -- 単語の始まりの `r` だけが、生の文字列を始める（識別子の続きの `r` の後ろは、普通の文字列である）
       match wordEnd (c :: st.out) with
-      | .ident "r" => (raw, body)
+      | .ident "r" =>
+        -- `.` の直後の名前を、Leanは識別子として読む（`(x).r` の後ろの文字列は、生の文字列ではない）
+        if st.out.head? == some '.' then
+          ({ raw with odd := (st.flag "`.` の直後の `r` の後ろに文字列があり、生の文字列かどうかを決められない").odd }, body)
+        else (raw, body)
       | .ident _ | .name => (st.put c, rest)
       | _ =>
         let digit := ((st.out.takeWhile Lean.isIdRest).getLast?.map Char.isDigit).getD false
@@ -328,11 +339,18 @@ def step (st : Scan) (c : Char) (rest : List Char) : Scan × List Char :=
   | .quoted => ({ st.put c with mode := if c == '»' then .code else .quoted }, rest)
 
 /--
+ファイルの初めの `#lang` の行を除く。
+Leanは、ファイルの中身が `#lang` で始まるときに、初めの改行の手前までを取り除いてから読む（`Lean/Shell.lean`。言語の名前が `lean4` でなければ、読まずに失敗する）。
+-/
+def dropLang (s : String) : String :=
+  if s.startsWith "#lang" then String.ofList (s.toList.dropWhile (· != '\n')) else s
+
+/--
 ファイルの中身を、Leanが読むときの文面に直す。
-Leanは、ソースを読む前に、`\r\n` を `\n` に置き換える（`Lean.Parser.mkInputContext`）。
+Leanは、ソースを読む前に、初めの `#lang` の行を取り除き（`dropLang`）、`\r\n` を `\n` に置き換える（`Lean.Parser.mkInputContext`）。
 置き換えは前から1回だけ行われ、`\r\r\n` は `\r\n` になる。
 -/
-def normalize (s : String) : String := s.crlfToLf
+def normalize (s : String) : String := (dropLang s).crlfToLf
 
 /--
 注釈と文字列の中身を空白に置き換えたものと、読み分けを決められない書き方の説明を返す（`s` は、`normalize` で直した後の文面）。
@@ -407,15 +425,19 @@ def tokens (code : String) : List String :=
 
 - `include_str` は、ファイルの中身を項に取り込むので、命題や定義が文面に現れない
 - 2行目からは、文面の読み分けがLeanとずれる構文である（生の文面を読む `html%` と、引数を挟んで文字列の埋め込みを読むもの）
+- `dbg_trace` は、項と `do` の中では直後の文字列の埋め込みを読み、作戦（`by`）の中では普通の文字列を読むので、文面からは読み方を決められない
 -/
 def forbiddenEverywhere : List String :=
   ["sorry", "admit", "axiom", "native_decide", "unsafe", "implemented_by", "extern", "include_str",
    "html%", "throwErrorAt", "throwNamedError", "throwNamedErrorAt", "logNamedError", "logNamedErrorAt",
-   "logNamedWarning", "logNamedWarningAt", "reportIssue!", "reportDbgIssue!", "reportEMatchIssue!"]
+   "logNamedWarning", "logNamedWarningAt", "reportIssue!", "reportDbgIssue!", "reportEMatchIssue!",
+   "dbg_trace"]
 
 /-- どこにも書いてはいけない文字の並びと、違反に出す名前（単語の一部でも、`«»` で囲んでも見つける） -/
 def forbiddenParts : List (String × String) :=
   [("+native", "decide +native"), ("skipKernelTC", "debug.skipKernelTC"),
+   -- docコメントの中のコードを動かす設定と命令（`doc.verso`、`doc.verso.module`、`docs_to_verso`。注釈の中は、検査が読まない）
+   ("verso", "doc.verso"),
    -- `[…]` を挟んで文字列の埋め込みを読む構文（`trace[…]`、`Macro.trace[…]`、`trace_goal[…]`）
    ("trace[", "trace[…]"), ("trace_goal[", "trace_goal[…]")]
 
@@ -452,7 +474,7 @@ def gateFiles : List String :=
 - 作戦（`by`）は、命題を文面に書かずに作れる
 - 文字列の埋め込みを読む単語は、命題の変更の警告（`scripts/lean/gate/changed.sh`）が、埋め込みの中の文字列を読み分けないので、書けないようにする
 -/
-def forbiddenInChallenge : List String := ["by", "s!", "f!", "println!", "dbg_trace"]
+def forbiddenInChallenge : List String := ["by", "s!", "f!", "println!"]
 
 /-- 証明の道具（`simp` の中で動く書き換えの処理）を定義するファイル（`lean/` から見たパス） -/
 def toolFiles : List String := ["CmVerify/Proof/Norm.lean"]
@@ -572,6 +594,7 @@ def dropProofs (code : String) : String :=
 /--
 命令を始める単語（Leanの構文の表で、命令の初めに置ける単語の全てと、検査の命令）。
 
+- 文書の注釈や修飾の後ろにしか書けない命令の名前（`add_decl_doc`、`aux_def`）も並べる（初めに置ける単語ではない）
 - 名前の直後に `%` を付ける単語（`gen_injective_theorems%` など）は、`%` を除いて並べる
 - `scripts/lean/gate/changed.sh` も、この一覧を読む（定義は、1つの `[` から `]` までに、単語を引用符で囲んで並べる）
 - Leanの版を上げて単語が増えたら、`Meta/Test.lean` の確認が失敗するので、ここに足す
@@ -606,8 +629,8 @@ def commandWords : List String :=
    "test_extern", "theorem", "unif_hint", "universe", "unlock_limits", "unsafe", "unseal", "variable",
    "wait_for_cancel_once_command", "with_weak_namespace", "without_check_deprecated", "builtin_cbv_simproc_pattern",
    "builtin_simproc_pattern", "cbv_simproc_pattern", "gen_injective_theorems", "reset_grind_attrs",
-   "simproc_pattern", "witness", "restate_all", "#axiom_check", "#witness_check", "#stmt_check",
-   "#expect_axiom_problems", "#expect_witness_problems", "#expect_witness_error", "#expect_strays",
+   "simproc_pattern", "add_decl_doc", "aux_def", "witness", "restate_all", "#axiom_check", "#witness_check",
+   "#stmt_check", "#expect_axiom_problems", "#expect_witness_problems", "#expect_witness_error", "#expect_strays",
    "#expect_stmt_problems"]
 
 /--
@@ -615,6 +638,22 @@ def commandWords : List String :=
 命題の途中から、記法や変数の宣言、ほかの定理を始められないようにする。
 -/
 def forbiddenInStatement : List String := commandWords ++ ["where"]
+
+/--
+検査の命令を定義するファイルの外に書ける命令（宣言、名前空間、取り込みなど）。
+命令を始める単語（`commandWords`）のうち、ここに無いものは、書けない。
+`#html` と `postprocess_traces` は、`#eval` と同じに、書いた項を処理として動かし、`set_library_suggestions` は、作戦が呼ぶ処理を登録するので、禁止するほうを並べると漏れる。
+
+- `#eval` は、`Test.lean` という名前のファイルにだけ書ける（`violations` で調べる）
+- `simproc` を含む命令は、証明の道具を定義するファイルにだけ書ける（同じ）
+- `register_simp_attr` は、属性を足す（足した属性も、`allowedAttrs` に無ければ書けない）
+- `witness` と `restate_all` は、検査の命令である
+-/
+def allowedCommands : List String :=
+  ["import", "namespace", "end", "section", "open", "export", "universe", "variable", "include", "omit", "def", "theorem",
+   "abbrev", "example", "instance", "structure", "class", "inductive", "opaque", "mutual", "deriving", "attribute",
+   "set_option", "private", "protected", "public", "meta", "noncomputable", "nonrec", "partial", "local", "scoped",
+   "#check", "#print", "#guard", "#guard_msgs", "register_simp_attr", "witness", "restate_all"]
 
 /-- 名前として読める語かどうか（英数字、`_`、`.`、`'` だけでできている） -/
 def isPlainName (t : String) : Bool := !t.isEmpty && t.toList.all isIdentChar
@@ -723,9 +762,12 @@ def violations (path : String) (raw : String) : List String :=
   let challenge := isChallenge path
   let gate := gateFiles.contains path
   let semantic := !challenge && (Str.hasSub path "/Spec/" || Str.hasSub path "/Target/")
-  let words := forbiddenEverywhere ++ (if semantic then ["partial"] else [])
+  -- 書ける命令の一覧に無い命令（`#eval` と、`simproc` を含む命令は、下で別に調べる。命題のファイルは、行の形で調べる）
+  let commands := if gate || challenge then [] else
+    commandWords.filter fun w => !(allowedCommands.contains w || w == "#eval" || Str.hasSub w "simproc")
+  let words := (forbiddenEverywhere ++ (if semantic then ["partial"] else [])
     ++ (if gate then [] else forbiddenOutsideGate)
-    ++ (if challenge then forbiddenInChallenge else [])
+    ++ (if challenge then forbiddenInChallenge else []) ++ commands).eraseDups
   -- 命題のファイルでは、命題の証明としての、行の終わりの `:= sorry` を除いてから調べる
   let scanned := if challenge then dropProofs code else code
   let found := words.filter (hasWord scanned ·)
@@ -747,9 +789,14 @@ def violations (path : String) (raw : String) : List String :=
   let foreign := ((imports code).filter fun m => !allowedImportRoots.contains ((m.splitOn ".").headD "")).map fun m =>
     s!"{path}: `{m}` を取り込んではいけない（取り込めるのは、`Init`、`Std`、`Lean` と、このライブラリのモジュールだけ）"
   let foreign := foreign ++ (if hasPrelude code then [s!"{path}: ファイルの初めに `prelude` を書いてはいけない"] else [])
+  -- `#lang` の行は、Leanが読む前に取り除くので、次の行の `prelude` と取り込みが、ファイルの初めに書いたものとして効く
+  let lang := if raw.startsWith "#lang" then [s!"{path}: ファイルの初めに `#lang` を書いてはいけない"] else []
+  -- NULは、道具によって行の読み方が変わる（macOSのawkは、行をNULで打ち切る）
+  let nul := if raw.any (· == '\x00') then [s!"{path}: NUL（U+0000）を書いてはいけない"] else []
   let shape := if challenge then (challengeShape text code).map (s!"{path}: " ++ ·) else []
   let glued := odd.map fun o => s!"{path}: {o}（文字列や注釈の範囲を、文面から決められない）"
-  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ attrs ++ procs ++ evals ++ marks ++ imported ++ foreign ++ shape ++ glued
+  (found ++ parts).map (fun w => s!"{path}: `{w}` を書いてはいけない") ++ attrs ++ procs ++ evals ++ marks ++ imported ++ foreign ++ lang ++ nul
+    ++ shape ++ glued
 
 /-- `root` の下のディレクトリ `dir` にある `.lean` を集める（返すのは `root` から見たパス） -/
 partial def leanFiles (root : System.FilePath) (dir : String) : IO (List String) := do

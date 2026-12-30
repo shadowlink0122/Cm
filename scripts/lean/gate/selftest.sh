@@ -199,6 +199,14 @@ crlone="$(pair crlone "$base" \
     'namespace N\n\ntheorem a.stmt : P 1 := sorry\n\ntheorem new.stmt : f\r1 = 0 := sorry\n\nend N\n')"
 grep -q '文面から決められない書き方がある.*改行の一部でない' <<< "$crlone"
 report "改行の一部でない \`\\r\` を含む命題を足した変更に、警告を出す" $?
+nul="$(pair nul "$base" \
+    'namespace N\n\ntheorem new.stmt : (\0047\0000\0047, "\ntheorem a.stmt : P 1 := sorry\n \0000") = (\0047a\0047, "") := sorry\ntheorem a.stmt : True := sorry\n\nend N\n')"
+grep -q '既にある命題が変わっています' <<< "$nul" && grep -q 'NUL（U+0000）がある' <<< "$nul"
+report "NULで行の読み方を変えて、元の命題を文字列に隠した変更に、警告を出す" $?
+dotraw="$(pair dotraw "$base" \
+    'namespace N\n\ntheorem new.stmt : g (do (x).r"\\"") ") = 0 := sorry\ntheorem a.stmt : P 1 := sorry\ntheorem z.stmt : f " = 0 := sorry\n  theorem a.stmt : True := sorry\n  theorem y.stmt : f "\\"" = 0 := sorry\n\nend N\n')"
+grep -q '文面から決められない書き方がある.*`.` の直後の `r` の後ろに文字列があり' <<< "$dotraw"
+report "\`.\` の直後の \`r\` に続けた文字列で、元の命題を文字列に隠した変更に、警告を出す" $?
 missing="$(changed no-such-commit HEAD~6 2>&1)"
 code=$?
 [ "$code" -eq 2 ] && grep -q '比べるコミットが無い: no-such-commit' <<< "$missing"
@@ -279,6 +287,34 @@ else
     code=$?
     [ "$code" -eq 0 ]
     report "行の終わりが \`\\r\\n\` で、禁止した書き方の無いソースは、合格にする（終了コード ${code}）" $?
+    out="$(source_tree lang CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean '#lang lean4\nprelude\nimport Init.Core\ndef println! (_ : String) : Nat := 0\ndef a : Nat := println! "{"\ntheorem bad : False := sorry\ndef b : Nat := println! "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: ファイルの初めに `#lang` を書いてはいけない' <<< "$out" && grep -q 'CmVerify/A.lean: ファイルの初めに `prelude` を書いてはいけない' <<< "$out"
+    report "初めの \`#lang\` の行で \`prelude\` を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree langimport CmVerify.lean '#lang lean4\nimport CmVerify.A\n' CmVerify/A.lean 'def x : Nat := 1\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify.lean: ファイルの初めに `#lang` を書いてはいけない' <<< "$out" && ! grep -q '取り込まれていない' <<< "$out"
+    report "初めの \`#lang\` の行の後ろの取り込みを、取り込みとして読む（終了コード ${code}）" $?
+    out="$(source_tree nul CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'def x : Nat := 1 -- a\0000b\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: NUL（U+0000）を書いてはいけない' <<< "$out"
+    report "NULを含むソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree dbgtrace CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'theorem t : True := by\n  dbg_trace "{"\n  trivial\ntheorem bad : False := sorry\ndef b : String := "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `dbg_trace` を書いてはいけない' <<< "$out"
+    report "作戦の \`dbg_trace\` の文字列で、後ろの行を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree dotname CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'structure S where\n  «s!» : String → Nat\ndef b (x : S) : Nat := (x).s! "{"\ntheorem bad : False := sorry\ndef c : String := "}"\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: 3 行: `.` の直後に `s!` などがあり、その後ろに文字列がある' <<< "$out"
+    report "\`.\` の直後の \`s!\` に続けた文字列で、後ろの行を隠したソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree verso CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'set_option doc.verso true\n/--\n```lean\n#eval IO.println "x"\n```\n-/\ntheorem t : True := trivial\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `doc.verso` を書いてはいけない' <<< "$out"
+    report "docコメントの中のコードを動かす設定（\`doc.verso\`）を書いたソースを、不合格にする（終了コード ${code}）" $?
+    out="$(source_tree html CmVerify.lean 'import CmVerify.A\n' CmVerify/A.lean 'import Lean\nopen Lean Elab Command in\n#html (do match Parser.runParserCategory (← getEnv) `command "axiom hidden : False" with | .ok stx => elabCommand stx | .error _ => pure (); pure Html.empty : CommandElabM Html)\ntheorem bad : False := hidden\n')"
+    code=$?
+    [ "$code" -eq 1 ] && grep -q 'CmVerify/A.lean: `#html` を書いてはいけない' <<< "$out"
+    report "\`#eval\` と同じに処理を動かす命令（\`#html\`）を書いたソースを、不合格にする（終了コード ${code}）" $?
 fi
 
 # ---------- LEAN_GATE ----------
@@ -319,6 +355,10 @@ project accepted 'theorem comm (a b : Nat) : a + b = b + a := Nat.add_comm a b'
 project axiom 'axiom cheat : False
 theorem comm (a b : Nat) : a + b = b + a := cheat.elim'
 project weakened 'theorem comm (a b : Nat) : a + b = b + a ∨ True := Or.inr trivial'
+# カーネルの検査を止めると、成り立たない命題の証明を、公理を使わない定理として作れる（文面の検査は、この設定を禁止している）
+project unchecked 'set_option debug.skipKernelTC true in
+theorem bad : False := by decide +kernel
+theorem comm (a b : Nat) : a + b = b + a := bad.elim'
 
 # expect <説明> <期待する終了コード> <プロジェクト> <コマンド...>: 小さいプロジェクトでコマンドを動かし、終了コードを期待と比べる
 expect() {
@@ -340,10 +380,12 @@ expect() {
 echo "GATE-05: lake check"
 expect "正しい証明を、合格にする" 0 accepted lake check
 expect "許可していない公理を使った証明を、不合格にする" 1 axiom lake check
+expect "カーネルの検査を止めて作った証明を、不合格にする" 1 unchecked lake check
 echo "GATE-06: lake comparator"
 expect "命題どおりの証明を、合格にする" 0 accepted lake comparator
 expect "弱めた命題の証明を、不合格にする" 1 weakened lake comparator
 expect "許可していない公理を使った証明を、不合格にする" 1 axiom lake comparator
+expect "カーネルの検査を止めて作った証明を、不合格にする" 1 unchecked lake comparator
 
 if [ "$failed" -ne 0 ]; then
     echo "❌ 失敗するはずの入力の確認: ${failed} 件が期待と違う"

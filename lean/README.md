@@ -150,16 +150,24 @@ OSごとに1回だけビルドし、検証項目を4つの組に分けて、組�
 - 書いてはいけない: `sorry`、`admit`、`axiom`、`native_decide`、`decide +native`、`unsafe`、`implemented_by`、`extern`、`debug.skipKernelTC`、ファイルの初めの `prelude`
   - 単語を書かなくても公理に頼る証明は書けるので、全ての宣言が使う公理と、実装の差し替えも、ビルドした結果から調べる（問題があれば、`make verify-proofs` が失敗にする）
   - 単語は、Leanの字句の規則で分けて調べる（`.` や `!` の直後の単語も違反になるので、列挙の値の `.unsafe` は `DefinitionSafety.unsafe` と書く）
+  - `doc.verso` と `docs_to_verso` も、書いてはいけない（docコメントの中のコードを、Leanが実行する。注釈の中は、検査が読まない。`verso` を含む名前は、どれも違反になる）
 - 注釈と文字列の範囲を、文面から決められない書き方も、書いてはいけない（検査は、注釈と文字列の中身を除いて調べる）
   - 生の文面や、引数を挟んだ文字列の埋め込みを読む構文（`html%`、`trace[…]`、`throwErrorAt` など。一覧は `CmVerify/Meta.lean` の `forbiddenEverywhere`）
+  - `dbg_trace`（項の中では直後の文字列の埋め込みを読み、作戦の中では普通の文字列を読むので、文面からは読み方を決められない）
+  - `.` の直後の `s!`、`f!`、`println!`、`r` に続けて書いた文字列（`(x).s! "…"`、`.f! "…"`、`x |>.println! "…"`。Leanは、`.` の直後を、予約語ではなく名前として読む）
   - 数や `#` の直後の `'`（`1'a'`、`#'a'`）、数や `#check` などの直後に続けて書いた文字列（`1r"…"`、`#checks!"…"`）、`<--`、`//-`
   - 文書の注釈の中には、`/` と `-` を続けて書かない（入れ子の注釈が始まる）
   - 行の終わりは `\n` か `\r\n` にする（検査は、Leanと同じに `\r\n` を `\n` に直してから読む。コードの中に残る `\r` は、Leanが字句の誤りにするので、違反にする）
+  - ファイルの初めに `#lang` の行を書かない（Leanが、読む前にその行を取り除くので、次の行の `prelude` と取り込みが、ファイルの初めに書いたものとして効く）
+  - NUL（U+0000）は、注釈と文字列の中にも書かない（道具によって、行の読み方が変わる）
 - `Spec/` と `Target/` では `partial` も書いてはいけない
 - 命令や項の処理を足す書き方（`elab`、`macro`、`notation`、`syntax`、`initialize`、`run_cmd`、構文の引用など）と、項や作戦の中で処理を動かす書き方（`by_elab`、`run_tac`）は、検査の命令を定義するファイル（`CmVerify/Witness.lean`、`CmVerify/Axioms.lean`、`Solution/Restate.lean` と、その確認）にだけ書ける
   - `m!` と `throwError` も、同じファイルにだけ書ける（Leanのモジュールを取り込むと、文字列の埋め込みを読むようになる）
 - 属性は、`simp`、`cm_spec`、`llvm_sem`、`cm_spec_proc`、`inline`、`noinline`、`always_inline`、`specialize`、`reducible`、`irreducible`、`ext`、`grind`、`instance`、`match_pattern`、`inherit_doc`、`deprecated` だけを書ける
   - 処理を足す属性（`init`、`tactic`、`builtin_…` など）が多くあるので、書けるほうを並べている（足すときは、`CmVerify/Meta.lean` の `allowedAttrs` を変える）
+- 命令は、宣言、名前空間、取り込みなどの、決めたものだけを書ける（一覧は `CmVerify/Meta.lean` の `allowedCommands`。検査の命令を定義するファイルには、この一覧は掛からない）
+  - `#html` や `postprocess_traces` のように、`#eval` と同じに、書いた項を処理として動かす命令があるので、書けるほうを並べている（足すときは、`allowedCommands` を変える）
+  - 一覧に無い命令の単語は、コンストラクタの名前や、`.` の直後の名前としても書けない（`| seal`、`.recall` など。Leanは名前として読むが、検査は単語で調べるので、名前を変える）
 - `simp` の中で動く処理を足す書き方（`simproc_decl` など）は、証明の道具を定義するファイル（`CmVerify/Proof/Norm.lean`）にだけ書ける
 - `#eval` は、`Test.lean` という名前のファイルにだけ書ける
 - `CmVerify/` のファイルは、全て `CmVerify.lean` から取り込みをたどって届くようにする（届かないファイルは、ビルドも検査もされない）

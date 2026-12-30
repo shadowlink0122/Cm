@@ -41,6 +41,7 @@ import CmVerify.Report.Coverage
 import CmVerify.Report.Coverage.Test
 import CmVerify.Meta
 import CmVerify.Meta.Lexer.Test
+import CmVerify.Meta.Parser.Test
 import CmVerify.Meta.Test
 import CmVerify.Axioms
 import CmVerify.Axioms.Test
