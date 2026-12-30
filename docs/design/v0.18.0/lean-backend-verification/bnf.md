@@ -35,10 +35,10 @@ docs/bnf/
   uefi/
 ```
 
-- `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く（`@reject` の選択肢の例は、同じディレクトリの `reject/規則/名前.cm` に置く）
+- `native` から `uefi` までの各ディレクトリにも、`jit` と同じ2つのファイルを置く（`@reject` の選択肢の例は、同じディレクトリの `reject/規則/名前.cm` に、そのバックエンドでは動かさないテストのうち、`@reject` した構文を使うものの一覧は、同じディレクトリの `parse-exclude.txt` に置く）
 - `docs/design/cm_grammar.md` のBNFは `docs/bnf/common/` から生成し、同じ文法を2か所で管理しない
 - `scripts/validate_bnf.py` は使われていないので削除し、検査をLean側の1つの実装にまとめる
-- 今あるのは、説明の文書、4つの一覧、対応表との対応づけ、`common/` の5つの文法、`llvm/output.bnf`、`native/source.bnf`、`native/output.bnf` で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) に、出力の文法の説明は [`docs/bnf/llvm/README.md`](../../../bnf/llvm/README.html) に、nativeが受け付ける構文の文法の説明は [`docs/bnf/native/README.md`](../../../bnf/native/README.html) にある
+- 今あるのは、説明の文書、4つの一覧、対応表との対応づけ、`common/` の5つの文法、`llvm/output.bnf`、`native/source.bnf`（と、その `reject/` の例、`parse-exclude.txt`）、`native/output.bnf` で、検査の詳しい説明は [`docs/bnf/README.md`](../../../bnf/README.html) に、記法の詳しい説明は [`docs/bnf/notation.md`](../../../bnf/notation.html) に、出力の文法の説明は [`docs/bnf/llvm/README.md`](../../../bnf/llvm/README.html) に、nativeが受け付ける構文の文法の説明は [`docs/bnf/native/README.md`](../../../bnf/native/README.html) にある
   - native以外のバックエンドのディレクトリは、まだ無く、`cm_grammar.md` のBNFも、まだ生成していない（`scripts/validate_bnf.py` も、まだ消していない）
 
 ## 記法

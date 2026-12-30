@@ -13,7 +13,7 @@
 選択肢 top_function.Plain function_decl.Function called.Call
 
 行 struct / impl / interface
-選択肢 struct_decl.Struct impl_decl.Inherent impl_decl.Interface interface_decl.Interface called.StructLiteral called.MethodCall
+選択肢 struct_decl.Struct impl_decl.Inherent impl_decl.Interface interface_decl.Interface plain_callee.StructLiteral called.MethodCall
 
 行 自動実装 `with` / `#[derive]`（Eq/Ord/Copy/Clone/Hash/Debug/Display/Css）
 構文で決まらない `with` は構造体の選択肢の省略できる部分で、`#[derive]` は属性の名前で決まる
@@ -38,6 +38,9 @@
 
 行 クロージャ / ラムダ
 選択肢 primary.Lambda primary.LambdaWithParams
+
+行 async / await
+選択肢 modifiers.Async unary.Await
 
 行 マクロ
 選択肢 macro_decl.Macro definition.HashMacro
@@ -79,12 +82,12 @@
 行 固定長配列 `T[N]`
 選択肢 type_suffix.Array bracket_type.Array
 
-# 式の切り出し（called.Slice）は、SystemVerilogのビットの切り出し（`din[15:8]`）も読むので、入れない
+# 式の切り出し（plain_callee.Slice）は、SystemVerilogのビットの切り出し（`din[15:8]`）も読むので、入れない
 行 動的配列 / スライス
 選択肢 type_suffix.Slice bracket_type.Slice
 
 行 `bit[N]` / ビットスライス
-選択肢 called.PartSelectUp called.PartSelectDown
+選択肢 plain_callee.PartSelectUp plain_callee.PartSelectDown
 
 # ---- 標準ライブラリ ----
 
@@ -123,7 +126,7 @@
 
 # ---- 対応表に行が無い機能 ----
 
-表に無い機能 async / await
-選択肢 modifiers.Async unary.Await
-受け付けない jit native wasm uefi baremetal
-理由 対応表に、行が無い（実装は、JavaScriptとSystemVerilogのほかへの出力で、`async` の関数と、呼び出しの `await` を拒否する）
+表に無い機能 式が作る関数ポインタの呼び出し
+選択肢 called.CallOfValue match_called.CallOfValue
+受け付けない jit native wasm sv uefi baremetal
+理由 拒否するのが正しい動作と決まっている（呼び出しか添字の結果の関数ポインタは、変数に入れてから呼ぶ）。jsとtsは、今は受け付ける

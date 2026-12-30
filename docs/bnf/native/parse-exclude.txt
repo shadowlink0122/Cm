@@ -1,0 +1,3 @@
+# nativeでは動かさないテストのうち、`native.source` で構文解析できないもの（1行に、リポジトリの直下からのパスと、理由を書く。`@reject` した構文を使うファイルだけを書く）
+tests/common/functions/pointer/indirect_call_expr.cm `//! platform: js` のテストで、nativeでは動かさない（式が作る関数ポインタの呼び出し `fs[0](10, 3)` と `getop()(4, 5)` を使う）
+tests/common/functions/pointer/callee/method.cm `//! platform: js` のテストで、nativeでは動かさない（メソッドが返した関数ポインタの呼び出し `m.getf()(10)` を使う）

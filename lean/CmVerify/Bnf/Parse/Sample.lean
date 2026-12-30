@@ -21,6 +21,8 @@ structure Sample where
   stop : Option (Nat × Nat) := none
   /-- 読める入力の導出が使う選択肢のうち、確かめるもの（`規則.名前` の形。導出が2つ以上ある入力には、書かない） -/
   uses : List String := []
+  /-- 読める入力の導出が使わないことを確かめる選択肢（文法にある選択肢を書く。導出が2つ以上ある入力には、書かない） -/
+  avoids : List String := []
 
 namespace Sample
 
@@ -28,7 +30,7 @@ namespace Sample
 def grammarName : String := "common.decl"
 
 /-- 読める入力 -/
-def ok (input : String) (uses : List String := []) : Sample := { input, uses }
+def ok (input : String) (uses : List String := []) (avoids : List String := []) : Sample := { input, uses, avoids }
 
 /-- 読めない入力（`line` と `col` は、止まる字句の位置） -/
 def no (input : String) (line col : Nat) : Sample := { input, stop := some (line, col) }
@@ -104,9 +106,9 @@ def all : List Sample := [
   no (body "return a | | b;") 1 25,
   ok (body "return a->b;") ["callee.ArrowMember"],
   no (body "return a - > b;") 1 25,
-  ok (body "x++; return 0;") ["called.PostIncrement"],
+  ok (body "x++; return 0;") ["plain_callee.PostIncrement"],
   no (body "x + +; return 0;") 1 19,
-  ok (body "x--; return 0;") ["called.PostDecrement"],
+  ok (body "x--; return 0;") ["plain_callee.PostDecrement"],
   no (body "x - -; return 0;") 1 19,
   no (body "return a: :b;") 1 24,
   ok (body "auto f = (int x) => x; return 0;") ["primary.LambdaWithParams"],
@@ -115,7 +117,7 @@ def all : List Sample := [
   no (body "match x { 1 = > 2 } return 0;") 1 28,
   ok (body "switch (x) { case (1 ... 3) { } } return 0;") ["switch_value.Range"],
   no (body "switch (x) { case (1 .. . 3) { } } return 0;") 1 38,
-  ok (body "return a[1 +: 2];") ["called.PartSelectUp"],
+  ok (body "return a[1 +: 2];") ["plain_callee.PartSelectUp"],
   no (body "return a[1 + : 2];") 1 27,
   -- 1文字のリテラルの並びは、続けて書いても、離して書いても一致する（型引数の終わりの `>` と、`&` の2つ）
   ok (body "a<b<int>> x; return 0;") ["generic_args.Arguments"],
@@ -178,7 +180,19 @@ def all : List Sample := [
   ok (body "if (x) { } else if (y) { } else { } return 0;") ["if_statement.IfElseIf", "if_statement.IfElse"],
   ok (body "while (x) { break; } defer f(); return 0;") ["statement.While", "statement.Break", "statement.Defer"],
   ok (body "return \"a\" + 'b' + 1.5 + 0x10 + true + null;") ["atom.String", "atom.Char", "atom.Float", "atom.Integer", "atom.True", "atom.Null"],
-  ok (body "S s = S { x: 1 }; return f<int>(s.x) as int + sizeof(int) + a[1:2];") ["called.StructLiteral", "called.GenericCall", "cast.Cast", "atom.Sizeof", "called.Slice"],
+  ok (body "S s = S { x: 1 }; return f<int>(s.x) as int + sizeof(int) + a[1:2];") ["plain_callee.StructLiteral", "called.GenericCall", "cast.Cast", "atom.Sizeof", "plain_callee.Slice"],
+  -- 呼び出しは、呼び出し先の形で、2つの選択肢に分かれる（呼び出しか添字の結果を呼ぶ形だけを、`CallOfValue` で読む）
+  ok (body "return f(1) + a::b(2) + x++(3) + S { x: 1 }(4) + a[1:2](5);") ["called.Call", "plain_callee.PostIncrement", "plain_callee.StructLiteral", "plain_callee.Slice"] ["called.CallOfValue"],
+  ok (body "return ((int x) => x)(1) + (fs[0])(2) + (getf())(3) + (c ? f : g)(4);") ["called.Call", "primary.Paren", "primary.LambdaWithParams", "called.Index"] ["called.CallOfValue"],
+  -- かっこで包まないラムダ式も、本体がブロックか、型で終わる式なら、直後の `(` で呼べる（実装も、ラムダ式の呼び出しとして読む。本体を読み続けられる式なら、実装は `(` を本体に含める）
+  ok (body "int a = (int y) => { return y + 1; }(1); int b = (int y) => y as int (2); return a + b;") ["called.Call", "primary.LambdaWithParams", "lambda_body.Block", "cast.Cast"] ["called.CallOfValue"],
+  ok (body "auto f = fs[0]; return f(1) + a.b(2) + p->c(3) + g<int>(4);") ["called.Call", "called.MethodCall", "called.ArrowMethodCall", "called.GenericCall"] ["called.CallOfValue"],
+  ok (body "return fs[0](1);") ["called.Index", "called.CallOfValue"] ["called.Call"],
+  ok (body "return getf()(1)(2);") ["called.Call", "called.CallOfValue"],
+  ok (body "return a.b()(1) + p->c()(2) + g<int>(3)(4) + a.b[0](5);") ["called.MethodCall", "called.ArrowMethodCall", "called.GenericCall", "called.CallOfValue"] ["called.Call"],
+  ok (body "return match f(1) { 1 => 0 } + match a.b(2) { 1 => 0 } + match fs[0] { 1 => 0 };") ["match_called.Call", "match_called.MethodCall", "match_called.Index"] ["match_called.CallOfValue", "called.CallOfValue"],
+  ok (body "return match fs[0](1) { 1 => 0 } + match getf()(2) { 1 => 0 } + match g<int>(3)(4) { 1 => 0 };") ["match_called.Index", "match_called.Call", "match_called.GenericCall", "match_called.CallOfValue"] ["called.CallOfValue"],
+  ok (body "return match (fs[0](1)) { 1 => 0 };") ["match_subject.Paren", "called.CallOfValue"] ["match_called.CallOfValue"],
   no (body "if (x) return 0;") 1 21,
   no (body "return 0") 1 23,
   no (body "return (1;") 1 23,
@@ -198,9 +212,12 @@ def mismatch (t : Table) (lx : Lexer) (s : Sample) : Option String :=
     match t.parse tokens, s.stop with
     | .ok found _, none =>
       let names := found.toList.map fun a => t.alts[a]!.label
-      match s.uses.filter (!names.contains ·) with
-      | [] => none
-      | missing => some s!"構文の例 `{shown}` の導出が、決めた選択肢を使っていない: {"、".intercalate missing}"
+      let known := t.alts.toList.map (·.label)
+      match s.uses.filter (!names.contains ·), s.avoids.filter (!known.contains ·), s.avoids.filter names.contains with
+      | [], [], [] => none
+      | [], [], used => some s!"構文の例 `{shown}` の導出が、使わないと決めた選択肢を使っている: {"、".intercalate used}"
+      | [], strange, _ => some s!"構文の例 `{shown}` に、使わないと決めた選択肢が、文法に無い: {"、".intercalate strange}"
+      | missing, _, _ => some s!"構文の例 `{shown}` の導出が、決めた選択肢を使っていない: {"、".intercalate missing}"
     | .ok _ _, some (line, col) => some s!"読めないと決めた構文の例 `{shown}` が、読めた（決めた位置は {line} 行 {col} 列）"
     | .stop index expected, none => some s!"読めると決めた構文の例が、読めない: {describe "例" tokens index expected}: `{shown}`"
     | .stop index _, some (line, col) =>
