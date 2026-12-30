@@ -91,22 +91,27 @@ postfix ::= callee
 
 # 添字の対象になれる式
 callee ::= called
+         | plain_callee
          | @Member postfix '.' identifier
          | @ArrowMember postfix '->' identifier
 
-# 呼び出しの対象にもなれる式（メンバーの直後の ( は、メソッドの呼び出しとして読む）
-called ::= primary
-         | @StructLiteral struct_head '{' field_values? '}'
-         | @Call called '(' arguments? ')'
+# 呼び出しと添字の結果（メンバーの直後の ( は、メソッドの呼び出しとして読む）
+# 呼び出し先が、呼び出しか添字の結果である呼び出しは、CallOfValue で読む（式が作る関数ポインタの呼び出し。かっこで包んだ呼び出し先は、Call で読む）
+called ::= @Call plain_callee '(' arguments? ')'
+         | @CallOfValue called '(' arguments? ')'
          | @GenericCall identifier call_type_args '(' arguments? ')'
          | @MethodCall postfix '.' identifier '(' arguments? ')'
          | @ArrowMethodCall postfix '->' identifier '(' arguments? ')'
          | @Index callee '[' expr ']'
-         | @PartSelectUp callee '[' expr '+:' expr ']'
-         | @PartSelectDown callee '[' expr '-:' expr ']'
-         | @Slice callee '[' expr? ':' expr? ( ':' expr? )? ']'
-         | @PostIncrement postfix '++'
-         | @PostDecrement postfix '--'
+
+# 呼び出しと添字の結果でない式（名前、かっこ、ラムダ式など。後ろに ( を続けると、Call になる）
+plain_callee ::= primary
+               | @StructLiteral struct_head '{' field_values? '}'
+               | @PartSelectUp callee '[' expr '+:' expr ']'
+               | @PartSelectDown callee '[' expr '-:' expr ']'
+               | @Slice callee '[' expr? ':' expr? ( ':' expr? )? ']'
+               | @PostIncrement postfix '++'
+               | @PostDecrement postfix '--'
 
 arguments ::= @Arguments expr ( ',' expr )*
 
@@ -187,11 +192,13 @@ match_expr ::= @Match 'match' match_subject '{' match_arm* '}'
 match_subject ::= @Paren '(' expr ')'
                 | match_operand
 
-match_operand ::= match_called
+match_operand ::= atom
+                | match_called
                 | @Member match_operand '.' identifier
 
-match_called ::= atom
-               | @Call match_called '(' arguments? ')'
+# 呼び出しと添字の結果（呼び出し先が、呼び出しか添字の結果である呼び出しは、called と同じに、CallOfValue で読む）
+match_called ::= @Call atom '(' arguments? ')'
+               | @CallOfValue match_called '(' arguments? ')'
                | @GenericCall identifier call_type_args '(' arguments? ')'
                | @MethodCall match_operand '.' identifier '(' arguments? ')'
                | @Index match_operand '[' expr ']'

@@ -1,5 +1,6 @@
 import CmVerify.Bnf.Check
 import CmVerify.Bnf.Parse.Earley
+import CmVerify.Bnf.Parse.Sample
 
 /-!
 # 構文解析の確認
@@ -243,5 +244,31 @@ def nested : String :=
 #guard describe "a.cm" #[] 0 ["name"] == "a.cm:1:1: 入力に字句が無い（ここに書ける字句: name）"
 #guard describe "a.cm" #[{ kind := "name", text := "x", line := 3, col := 2, glued := false }] 1 ["'a'", "'b'", "'c'"] 2 ==
   "a.cm:3:2: 最後の字句 `x` の後ろで、入力が終わっている（ここに書ける字句: 'a'、'b' ほか 1 個）"
+
+/-- 呼び出しを、呼び出し先の形で分けた文法（`f ( ) ( )` の2つめの呼び出しだけを、`e.CallOfValue` で読む） -/
+def calls : String :=
+"s ::= @Top e ';'
+e ::= @Call name '(' ')'
+    | @CallOfValue e '(' ')'
+"
+
+/-- 文法 `rules` で確かめた、構文の例の食い違いの説明（決めた通りなら空の文字列で、文法に誤りがあれば `none`） -/
+def sampleProblem (rules : String) (s : Sample) : Option String :=
+  (setup rules).map fun (t, lx) => (Sample.mismatch t lx s).getD ""
+
+-- 構文の例は、導出が使う選択肢と、使わない選択肢を確かめる
+#guard sampleProblem calls (Sample.ok "f ( ) ;" ["e.Call"] ["e.CallOfValue"]) == some ""
+#guard sampleProblem calls (Sample.ok "f ( ) ( ) ;" ["e.Call", "e.CallOfValue"]) == some ""
+#guard sampleProblem calls (Sample.ok "f ( ) ( ) ;" ["e.Call"] ["e.CallOfValue"]) ==
+  some "構文の例 `f ( ) ( ) ;` の導出が、使わないと決めた選択肢を使っている: e.CallOfValue"
+-- 使わないと決めた選択肢が文法に無ければ、失敗にする（選択肢の名前を変えたときに、確認が空にならないようにする）
+#guard sampleProblem calls (Sample.ok "f ( ) ;" ["e.Call"] ["e.Other"]) ==
+  some "構文の例 `f ( ) ;` に、使わないと決めた選択肢が、文法に無い: e.Other"
+-- 使うと決めた選択肢を使っていなければ、そちらを先に知らせる
+#guard sampleProblem calls (Sample.ok "f ( ) ;" ["e.CallOfValue"] ["e.Call"]) ==
+  some "構文の例 `f ( ) ;` の導出が、決めた選択肢を使っていない: e.CallOfValue"
+-- 読めないと決めた入力は、止まる位置を確かめる
+#guard sampleProblem calls (Sample.no "f ( ;" 1 5) == some ""
+#guard sampleProblem calls (Sample.no "f ( ) ;" 1 5) == some "読めないと決めた構文の例 `f ( ) ;` が、読めた（決めた位置は 1 行 5 列）"
 
 end CmVerify.Bnf.Parse.Test
