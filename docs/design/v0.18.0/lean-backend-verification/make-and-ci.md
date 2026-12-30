@@ -22,11 +22,10 @@
 |---|---|---|
 | `verify-proofs` | `main` 向けのPR | `make verify-bnf` と `make verify-proofs` |
 | `verify-backend` | `main` 向けのPR | 7つのバックエンド × `-O0` と `-O3`、`LEVEL=quick` |
-| `verify-nightly` | 定期実行 | 7つのバックエンド × `-O0` から `-O3`、`LEVEL=full`。jitとnativeはmacOSでも実行する |
 
 - 変更の検出（`ci.yml` の `changes`）に `docs/bnf/**` を加える（`lean/**` と検証項目の一覧の文書は、nativeの検証で加えた）
   - 今の条件は `docs/**` の変更ではテストを実行しないので、BNFだけを変えても検証が動かない
-- 定期実行は既定のブランチ（`main`）の定義で動くので、開発中の `feature/v*` を調べるには、チェックアウトするブランチを明示する
+- 定期実行のジョブ（`LEVEL=full` を毎晩動かす `verify-nightly`）は、作らないと決めた（全量は、手で `make verify-native LEVEL=full` を動かして確かめる）
 - Leanのツールチェーンとビルドの結果は、キャッシュに保存しない（保存と復元の時間で、短縮できる時間が打ち消される）
 - 最初は必須チェックにせず、失敗の一覧が安定してから必須にする
 - nativeの検証は、上の表のジョブに分けず、他のテストと同じ条件（起動、変更の検出、ビルドの共有、LinuxとmacOS）で、OSごとに、Leanのビルドの1つと検証の4つのジョブにした（[nativeバックエンドの検証の実装](../lean-native.html)）

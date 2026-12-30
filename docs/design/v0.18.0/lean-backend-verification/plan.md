@@ -81,7 +81,6 @@
 | `Makefile` | `verify` 系のターゲットの追加 |
 | `.github/workflows/ci.yml` | 変更の検出の条件の追加 |
 | `.github/workflows/platform.yml` | 検証のジョブの追加（`ci.yml` がOSごとに呼ぶ） |
-| `.github/workflows/` | 定期実行のワークフローの追加 |
 | `docs/design/cm_grammar.md` | BNFを `docs/bnf/common/` からの生成に切り替える |
 | `docs/CONTRIBUTING.md` | 検証の実行方法、既知の失敗の登録の手順 |
 | `scripts/validate_bnf.py` | 削除 |
@@ -96,7 +95,7 @@
 | 意味論の定義が誤っている | `CANONICAL_SPEC.md` の節と対応づけてレビューし、`tests/common` の既存の期待値を再現できることを確かめる |
 | 仕様が決まっていない動作がある | 「規定しない」とし、見つけたものはissueにして仕様を決める |
 | 同じ不具合が大量の失敗になる | 検証項目とissueの番号でまとめて表示する |
-| CIの時間が伸びる | PRでは固定した種の少量、定期実行で全量に分ける |
+| CIの時間が伸びる | PRでは固定した種の少量にし、全量は手で動かす（定期実行はしない） |
 | Leanの更新で証明が壊れる | `lean-toolchain` で固定し、更新は単独のPRで行う |
 | 検証の仕組み自体が誤りを見逃す | わざと壊した出力を検出できることを、毎回のCIで確かめる |
 | 出力の形を変えるたびにBNFの更新が要る | 出力の変更と `output.bnf` の更新を同じPRで行う（更新の漏れは構文の検査が知らせる） |

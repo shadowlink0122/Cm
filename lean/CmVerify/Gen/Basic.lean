@@ -10,7 +10,7 @@ namespace CmVerify.Gen
 inductive Level where
   /-- PRで回す少量 -/
   | quick
-  /-- 定期実行で回す全量 -/
+  /-- 手で回す全量 -/
   | full
   deriving Repr, BEq, Inhabited
 
