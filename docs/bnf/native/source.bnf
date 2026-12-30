@@ -1,0 +1,11 @@
+# nativeバックエンドが受け付けるCmの構文
+# 共通の構文（common/decl.bnf）との違いだけを書く（説明と確認は docs/bnf/native/README.md）
+@grammar native.source
+@import common.decl
+
+@start program
+
+# async の関数と await の式は、nativeでは使えない
+# 実装（src/cmd/cm/build.cpp）は、JavaScriptとSystemVerilogのほかへの出力で、最適化の後に残った async の関数と、await した呼び出しを、この診断で拒否する
+@reject modifiers.Async CliAsyncAwaitIsOnlySupported
+@reject unary.Await CliAsyncAwaitIsOnlySupported

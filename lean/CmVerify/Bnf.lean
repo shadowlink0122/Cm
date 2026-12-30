@@ -30,8 +30,15 @@ import CmVerify.Bnf.Output.Parse
 import CmVerify.Bnf.Output.Usage
 import CmVerify.Bnf.Output.Test
 import CmVerify.Bnf.Output.Sample
+import CmVerify.Bnf.Matrix
+import CmVerify.Bnf.Matrix.Test
 import CmVerify.Bnf.Run
 import CmVerify.Bnf.Output.Run
+import CmVerify.Bnf.Diagnostic
+import CmVerify.Bnf.Diagnostic.Test
+import CmVerify.Bnf.Source
+import CmVerify.Bnf.Source.Test
+import CmVerify.Bnf.Source.Run
 import CmVerify.Bnf.Cli
 
 /-!

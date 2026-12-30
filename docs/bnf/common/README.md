@@ -15,7 +15,9 @@ Cmの字句と構文の文法である（全てのバックエンドで共通）
 
 - 型は式を含み（`typeof ( 式 )`、`[ 式 ]`）、式は文を含む（ラムダ式と `match` のブロック）ので、後ろのファイルの規則を使う選択肢は、後ろのファイルが `@extend` で足す
   - `expr.bnf` が `primitive_type` と `type_suffix` に、`stmt.bnf` が `lambda_body` と `match_body` に足す
-- 全てのバックエンドが構文として受け付ける形を書く（`async` のように、後の段階で使えないと分かる構文も含む）
+- 全てのバックエンドが構文として受け付ける形を書く（`async` のように、バックエンドによっては、後の段階で拒否する構文も含む）
+  - バックエンドが拒否する構文は、そのバックエンドの文法が、選択肢を `@reject` で指して書く（[`native/README.md`](../native/README.html)）
+  - `@reject` で指せるように、拒否する構文は、1つの選択肢にまとめる（`async` を書いた修飾子は、`static` や `inline` を前に書いた形も、`modifiers.Async` で読む）
 - 実装がSystemVerilogのときだけ読む構文は書かない（後で作る `sv/source.bnf` が、`@extend` で足す）
   - `always`、`assign`、`initial` などの予約語で始まる宣言、属性の無い変数の初めの値の省略（`uint r;`）、`{ }` の連接
 - 属性や型の名前で決まる構文のうち、実装がSystemVerilogでないときも読むものは書く（名前は、識別子の字句の文字列と照合するリテラルで書く）
@@ -30,7 +32,7 @@ Cmの字句と構文の文法である（全てのバックエンドで共通）
 - 構文の種類を表す名前を、単語の先頭を大文字にして、区切りを入れずに書く（`ShiftLeft`、`MethodCall`、`ForIn`）
 - 演算子は、記号でなく演算の名前にする（`'+'` は `Add`、`'<<='` は `ShiftLeftAssign`）
 - 同じ種類の構文は、規則が違っても同じ名前にする（型の `Pointer`、`Slice`、`Array`、`Named`、式の `Call`、`Index`、`Member`）
-- 予約語1つの選択肢は、その予約語の名前にする（`basic_primitive.Int`、`modifiers.Static`）
+- 予約語1つの選択肢は、その予約語の名前にする（`basic_primitive.Int`、`modifiers.Inline`）
 - 規則を1つ参照するだけの選択肢には、名前を付けない（報告では、参照する規則の名前を使う。`statement.block`）
 - `( )` の中の選択には名前を付けられないので、区別が要る選択は、別の規則にする
 

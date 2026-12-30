@@ -14,9 +14,11 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 | `programs-exclude.txt` | 最小のプログラムを実装が受け付けないことが分かっている選択肢の一覧（1行に、`規則.名前` と理由） |
 | `llvm/output.bnf`、`native/output.bnf` | `cm` が最適化なしで出力するLLVM IRの文法（共通の形と、nativeだけの形）。決まりと確認は [`llvm/README.md`](llvm/README.html) |
 | `output-unused.txt` | 出力に現れないことが分かっている形の一覧（1行に、`規則.名前` と理由） |
+| `native/source.bnf`、`native/reject/` | nativeバックエンドが受け付ける構文の文法（`common.decl` を取り込み、受け付けない選択肢を `@reject` で書く）と、`@reject` の選択肢の例。書き方と確認は [`native/README.md`](native/README.html) |
+| `support-matrix.txt` | [バックエンドの対応表](../design/backend_support_matrix.html)の行と、文法の選択肢の対応づけ（書き方は [`native/README.md`](native/README.html)） |
 
 - 文法の名前は、このディレクトリからのパスの `/` を `.` に替えて、`.bnf` を除いたものにする（`common/lexical.bnf` は `common.lexical`。ファイルとディレクトリの名前に `.` は使えない）
-- バックエンドが受け付ける構文の文法（`native/source.bnf` など）と、native以外の出力の文法は、まだ無い（受け付ける構文の文法は、`common.decl` を取り込み、違いを `@extend` と `@reject` で書く）
+- native以外の、バックエンドが受け付ける構文の文法と、出力の文法は、まだ無い（受け付ける構文の文法は、`common.decl` を取り込み、違いを `@extend` と `@reject` で書く）
 
 ## 構文解析
 
@@ -30,7 +32,7 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 
 ## 検査
 
-`cmbnf check`（`lean/CmVerify/Bnf/`）が、次の8つを確かめる（`cm` は使わない）。
+`cmbnf check`（`lean/CmVerify/Bnf/`）が、次の10個を確かめる（`cm` は使わない）。
 
 1. 文法の検査: 書式、規則の参照、開始の規則から届かない規則、選択肢の名前、`@extend` と `@reject`、字句の規則、構文の規則のリテラル、出力の文法の先読み
 2. 予約語の照合: `src/internal/syntax/lexer/lexer.cpp` の予約語の表と、`common.lexical` の `keyword` が一致する
@@ -40,8 +42,11 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 6. 構文のコーパスでの確認: 4と同じ `.cm` を、`common.decl` で全て構文解析できる（文法が、実装より狭くないこと）
 7. 出力の例の確認: 結果を決めてあるIR（`lean/CmVerify/Bnf/Output/Sample.lean`）を `native.output` で読み、読めるかどうか、止まる位置、使う選択肢が、決めた通りになる
 8. 誤りを検出できることの確認: 誤りを含む小さい文法（`lean/CmVerify/Bnf/Broken.lean`）の誤りを、1の検査が、決めたファイルと行に報告する
+9. 対応表との照合: バックエンドの対応表（`docs/design/backend_support_matrix.md`）の欄と、バックエンドの文法の `@reject` が、`support-matrix.txt` の対応づけで食い違わない（[`native/README.md`](native/README.html)）
+10. バックエンドのテストの確認: nativeで動かすテスト（4で集めた `.cm` のうち、`tests/common/` と `tests/llvm/` のもの）を、`native.source` で全て構文解析できる（`@reject` が、実装が受け付ける構文に掛かっていないこと）
 
 `cmbnf programs` が、最小のプログラムを確かめる（文法が、実装より広くないこと。`cm` を使う）。
+`cmbnf source` が、バックエンドの文法の `@reject` を確かめる（`@reject` の選択肢を使うプログラムを、実装が診断を出して拒否し、ほかの選択肢のプログラムを、同じ診断で拒否しないこと。`cm` を使う。[`native/README.md`](native/README.html)）。
 `cmbnf output` が、`cm` が出力するLLVM IRを確かめる（出力の文法が、出力より狭くも広くもないこと。`cm` を使う。[`llvm/README.md`](llvm/README.html)）。
 
 ### 構文のコーパスでの確認
@@ -79,15 +84,16 @@ make verify-bnf-output
 ```
 
 - `make verify-bnf` は、BNFのモジュールと実行ファイル `cmbnf` をビルドしてから、`cmbnf check` を動かす（検証項目のビルドを待たない）
-- `make verify-bnf-programs` は、ビルドをせずに `cmbnf programs` を動かす（先に `make build` と `make verify-bnf` が要る。作ったプログラムは `.tmp/verify/bnf-programs/` に残る）
+- `make verify-bnf-programs` は、ビルドをせずに `cmbnf programs` と `cmbnf source` を動かす（先に `make build` と `make verify-bnf` が要る。作ったプログラムは `.tmp/verify/bnf-programs/` と `.tmp/verify/bnf-source/` に残る）
 - `make verify-bnf-output` は、ビルドをせずに `cmbnf output` を動かす（先に `make build` と `make verify-bnf` が要る。作ったIRは `.tmp/verify/bnf-output/ir/` に残る）
 - どれも、合格した対象を件数と一緒に出し、問題があれば、全て出してから失敗で終わる
 
 ## 文法を変えるときの手順
 
-出力の文法（`llvm/`、`native/`）を変えるときの手順は、[`llvm/README.md`](llvm/README.html) にある。
+出力の文法（`llvm/output.bnf`、`native/output.bnf`）を変えるときの手順は [`llvm/README.md`](llvm/README.html) に、バックエンドが受け付ける構文の文法（`native/source.bnf`）を変えるときの手順は [`native/README.md`](native/README.html) にある。
 
 1. `.bnf` を変える（新しいファイルは、`@grammar` の名前をパスに合わせる。選択肢の名前の付け方は [`common/README.md`](common/README.html)）
+   - 選択肢の名前を変えたときと、選択肢を分け直したときは、その選択肢を指す `@reject` と、`support-matrix.txt` も直す
 2. 変えた字句の例を `lean/CmVerify/Bnf/Example.lean` に、変えた構文の例を `lean/CmVerify/Bnf/Parse/Sample.lean` に足す
    - 実装が字句をどう分けるかは、`./cm check -d=trace <ファイル>` の `[LEXER]` の行で確かめる
 3. 実装の予約語の表（`lexer.cpp` の `init_keywords`）を変えたときは、`common/lexical.bnf` の `keyword` も同じにする（表の書き方を変えて、照合が表を読めなくなったときは、`lean/CmVerify/Bnf/Keyword.lean` の読み方を直す）
@@ -103,3 +109,4 @@ make verify-bnf-output
 - 文法が実装より狭くないことは、リポジトリの `.cm` でだけ確かめる（`.cm` に現れない構文を、文法が読めないことは、検出できない）
 - 文法が実装より広くないことは、選択肢ごとの最小のプログラムでだけ確かめる（選択肢を組み合わせたときにだけ実装が受け付けない形は、`--pairs` で探して、[`common/limits.md`](common/limits.html) に書く）
 - `cm check` は、SystemVerilogでないときの読み方で確かめる
+- バックエンドが、構文でない理由（コマンドの引数など）で拒否するものと、`@reject` で確かめていないものは、[`native/README.md`](native/README.html) にある
