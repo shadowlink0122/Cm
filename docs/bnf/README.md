@@ -14,7 +14,7 @@ Cmの構文と、バックエンドが出力する言語の構文を、同じ記
 | `programs-exclude.txt` | 最小のプログラムを実装が受け付けないことが分かっている選択肢の一覧（1行に、`規則.名前` と理由） |
 | `llvm/output.bnf`、`native/output.bnf` | `cm` が最適化なしで出力するLLVM IRの文法（共通の形と、nativeだけの形）。決まりと確認は [`llvm/README.md`](llvm/README.html) |
 | `output-unused.txt` | 出力に現れないことが分かっている形の一覧（1行に、`規則.名前` と理由） |
-| `native/source.bnf`、`native/reject/` | nativeバックエンドが受け付ける構文の文法（`common.decl` を取り込み、受け付けない選択肢を `@reject` で書く）と、`@reject` の選択肢の例。書き方と確認は [`native/README.md`](native/README.html) |
+| `native/source.bnf`、`native/reject/`、`native/parse-exclude.txt` | nativeバックエンドが受け付ける構文の文法（`common.decl` を取り込み、受け付けない選択肢を `@reject` で書く）、`@reject` の選択肢の例、nativeでは動かさないテストのうち、この文法で読めないものの一覧。書き方と確認は [`native/README.md`](native/README.html) |
 | `support-matrix.txt` | [バックエンドの対応表](../design/backend_support_matrix.html)の行と、文法の選択肢の対応づけ（書き方は [`native/README.md`](native/README.html)） |
 
 - 文法の名前は、このディレクトリからのパスの `/` を `.` に替えて、`.bnf` を除いたものにする（`common/lexical.bnf` は `common.lexical`。ファイルとディレクトリの名前に `.` は使えない）

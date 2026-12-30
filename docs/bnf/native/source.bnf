@@ -5,7 +5,12 @@
 
 @start program
 
-# async の関数と await の式は、nativeでは使えない
+# async の関数と await の式は、nativeでは使えない（対応表の `async / await` の行の、Native が ❌）
 # 実装（src/cmd/cm/build.cpp）は、JavaScriptとSystemVerilogのほかへの出力で、最適化の後に残った async の関数と、await した呼び出しを、この診断で拒否する
 @reject modifiers.Async CliAsyncAwaitIsOnlySupported
 @reject unary.Await CliAsyncAwaitIsOnlySupported
+
+# 式が作る関数ポインタ（呼び出しか添字の結果）は、そのまま呼べない（拒否するのが正しい動作と決まっている。変数に入れてから呼ぶ。対応表には行が無く、support-matrix.txt の `表に無い機能` に書く）
+# 実装（src/internal/types/checking/call/function.cpp）は、JavaScriptとTypeScriptのほかへの出力で、呼び出し先が、添字、呼び出し、メソッドの呼び出しの式である関数ポインタの呼び出しを、この診断で拒否する
+@reject called.CallOfValue TcIndirectCallExprUnsupported
+@reject match_called.CallOfValue TcIndirectCallExprUnsupported
