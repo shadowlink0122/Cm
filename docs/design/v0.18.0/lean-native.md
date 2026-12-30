@@ -16,7 +16,7 @@
 ## 対象
 
 - `cm` がnativeバックエンドに出したLLVM IRが、Cmの意味論どおりに動くことを、Leanの証明と実行の照合で確かめる
-- 対象は、[検証項目の一覧](lean-verification-items.html)の共通の項目（80件）と、nativeに固有の項目（19件）で、全て実装した（`lean/CmVerify/Items/`）
+- 対象は、[検証項目の一覧](lean-verification-items.html)の共通の項目（80件）と、nativeに固有の項目（20件）で、全て実装した（`lean/CmVerify/Items/`）
   - `make verify-native` の報告には、一覧の項目が全て出る（モジュールの無い項目は「未実装」になる）
 - `feature/v0.18.0` に実装し、v0.18.0 に含める
   - 他のバックエンド（jit、wasm、js、sv、baremetal、uefi）の検証は、v0.18.1 で進める

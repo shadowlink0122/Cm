@@ -1,0 +1,22 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "builtin_println", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_slice_len", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_slice_push", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_slice_pop", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_array_len", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_option_unwrap", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "builtin_result_unwrap", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_return_await", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_both_return", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_break", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_continue", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_default_await", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_typeof", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_sizeof", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "dropped_typename", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "uncalled_generic", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" },
+    { "case": "uncalled_generic_await", "opt": [0, 1, 2, 3], "issue": 1410, "method": "tool" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "generic_call", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" },
+    { "case": "generic_explicit", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" },
+    { "case": "generic_two", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" },
+    { "case": "generic_static", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" },
+    { "case": "generic_export", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" },
+    { "case": "generic_namespace", "opt": [0, 1, 2, 3], "issue": 1398, "method": "tool" }
+  ]
+}

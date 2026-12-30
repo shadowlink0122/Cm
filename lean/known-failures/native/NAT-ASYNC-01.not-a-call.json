@@ -1,0 +1,25 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "value_variable", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_statement", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_integer", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_text", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_sum", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_sum_of_call", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_negated_call", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_field", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_element", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_dereference", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_struct", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_lambda", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_interpolation", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_ternary", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_field_of_call", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_element_of_call", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_try_of_call", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_variant", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_operator", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "value_global", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" }
+  ]
+}
