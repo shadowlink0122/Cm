@@ -64,6 +64,30 @@
       "find": "self.cells[i3a0].push(",
       "replace": "self.cells[0].push(",
       "why": "2番目の行への `push` を、先頭の行への `push` にすり替える（`self` のフィールドの行の位置を捨てる誤りと同じ出力にする）"
+    },
+    {
+      "name": "literal-row-boundary",
+      "kind": "source",
+      "case": "literal_local_ragged",
+      "find": "[[1, 4294967298], [-3]]",
+      "replace": "[[1], [4294967298, -3]]",
+      "why": "リテラルの行の区切りがずれて、行の長さが変わる"
+    },
+    {
+      "name": "literal-element-changed",
+      "kind": "source",
+      "case": "literal_field_even",
+      "find": "[\"\", \"def\"]",
+      "replace": "[\"\", \"deg\"]",
+      "why": "フィールドに書いたリテラルの、2番目の行の要素が変わる"
+    },
+    {
+      "name": "literal-empty-row-dropped",
+      "kind": "source",
+      "case": "literal_field_global_hollow",
+      "find": "[10, 20, 30], [], [40]",
+      "replace": "[10, 20, 30], [40]",
+      "why": "空の行が消えて、行の数と位置が変わる"
     }
   ]
 }
