@@ -232,6 +232,22 @@
       "find": "printer = print_lower;",
       "replace": "printer = print_upper;",
       "why": "2回目の代入の関数を変える"
+    },
+    {
+      "name": "namespace-assignment-dropped",
+      "kind": "source",
+      "case": "place_namespace_bound_name",
+      "find": "    ns_place_namespace_bound_name::f = fn_2;\n",
+      "replace": "",
+      "why": "名前空間の変数への2回目の代入を無くす"
+    },
+    {
+      "name": "namespace-argument-replaced",
+      "kind": "source",
+      "case": "namespace_passed",
+      "find": "apply_fn(ns_passed::f, 5)",
+      "replace": "apply_fn(fn_1, 5)",
+      "why": "名前空間の変数でなく、別の関数が渡る"
     }
   ]
 }
