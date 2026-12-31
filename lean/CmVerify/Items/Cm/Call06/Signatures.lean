@@ -175,11 +175,28 @@ def rowCase (row : String × List Kind × Kind) : ExecCase :=
       receivers.zipIdx.flatMap fun ((_, callee, _), j) => [s!"{ret.ty} r{j} = {callee "take"}({", ".intercalate (ks.zipIdx.map fun (_, i) => s!"x{i}")});", say (ret.view s!"r{j}")]
     expect := lines (runPair p (fun t => [("take", takeOf t)]) (receivers.zipIdx.map fun (_, j) => (j, "take", ()))) }
 
+/--
+デフォルト引数を持つメソッドを、インターフェースの値とポインタから呼ぶ検査。
+
+- 宣言と2つの実装に、同じデフォルト引数の値を書く
+- `full` なら全ての実引数を書き、そうでなければ、後ろから1つか2つを省く（どちらも、同じ結果になる）
+-/
+def defaultCase (full : Bool) : ExecCase :=
+  let i := if full then "_full" else ""
+  let take := "int take(int v, int w = 5, int x = 70)"
+  let tool := fun (name : String) (scale : Nat) => [s!"struct {name}{i} \{ int k; }", block s!"impl {name}{i} for Dtake{i}" [take ++ s!" \{ return v * {scale} + w * 1000 + x + self.k; }"]]
+  let rest := fun (given : List String) => ", ".intercalate (given ++ if full then ["5", "70"].drop (given.length - 1) else [])
+  { name := "arity_default" ++ i
+    decls := [s!"interface Dtake{i} \{ {take}; }"] ++ tool "Dtool" 100000 ++ tool "Dgear" 200000
+    body := [s!"Dtool{i} m = Dtool{i}\{k: 1};", s!"Dgear{i} n = Dgear{i}\{k: 2};", s!"Dtake{i} t = m;", s!"int a = t.take({rest ["3"]});", s!"int b = t.take({rest ["3", "6"]});", "t = n;", s!"int c = t.take({rest ["3"]});",
+      "int d = t.take(3, 6, 80);", s!"Dtake{i}* p = &m;", s!"int e = p->take({rest ["4"]});", say "{a} {b} {c} {d} {e}"]
+    expect := lines ["305071 306071 605072 606082 405071"] }
+
 /-! ## まとまり -/
 
 def argCases : List ExecCase := Kind.every.map argCase
 def retCases : List ExecCase := Kind.every.map retCase
 def fieldCases : List ExecCase := Kind.every.map fieldCase
-def arityCases : List ExecCase := rows.map rowCase
+def arityCases : List ExecCase := rows.map rowCase ++ [defaultCase true, defaultCase false]
 
 end CmVerify.Items.Cm.Call06

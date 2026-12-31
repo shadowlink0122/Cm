@@ -33,7 +33,7 @@ open CmVerify.Gen
 def alone : List String := [
   "pointer_slice_element", "pointer_slice_field", "pointer_field_slice", "pointer_global", "pointer_global_field", "pointer_static",
   "arg_badge", "arg_badge_ref", "arg_byte", "arg_single", "arg_pair", "arg_floats", "arg_holder", "arg_three_ints", "arg_either", "ret_triple", "ret_mix", "field_triple", "field_mix", "field_large",
-  "named_generic", "enum_value", "enum_pointer", "enum_param", "payload_option_pointer", "init_global_pointer", "init_static_pointer", "param_array",
+  "named_generic", "enum_value", "enum_pointer", "enum_param", "payload_option_pointer", "init_global_pointer", "init_static_pointer", "param_array", "arity_default",
   "ref_use_field", "ref_use_element", "ref_use_slice", "ref_follow_field", "ref_follow_element", "ref_follow_slice", "ref_store_local", "ref_store_field", "ref_store_element", "ref_store_slice", "ref_store_global",
   "ref_param", "ref_swap", "ref_vector", "order_impl_first", "convert_int_long", "convert_int_double", "convert_float_double", "convert_array_slice", "convert_struct_iface", "generic_iface_int", "generic_iface_long"]
 
@@ -57,7 +57,7 @@ def batches (level : Level) (seed : Nat) : List Batch := (groups level seed).fla
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-06", minCases := 335, exec := batches }
+def item : Item := { id := "CM-CALL-06", minCases := 337, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")
