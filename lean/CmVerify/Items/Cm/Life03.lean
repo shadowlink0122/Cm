@@ -43,7 +43,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 
 def item : Item :=
   { id := "CM-LIFE-03"
-    minCases := 1482
+    minCases := 1500
     exec := batches }
 
 -- 全ての型を使う場所は、どれも一覧にある
