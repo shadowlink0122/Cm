@@ -282,8 +282,9 @@ Besides `return`, every other way of moving a capturing closure elsewhere as a v
 
 - Passing it as an argument to a function, method, constructor, or generic function
 - Storing it in a struct field or an array element (assignment, struct literal, array literal, or `push` to a slice)
+- Storing it in an enum payload (including `Option` and `Result`) or a union
 - Using it as a branch value of a conditional operator or a `match` expression (including calls through such an expression, as in `(c ? f : g)(x)`)
-- Binding it to a `static` variable
+- Binding it to a global or `static` variable
 - Casting it with `as` (`f as void*` or `f as int*(int)`)
 
 A closure variable prefixed with `&` (`&f`) and a variable that received the closure through `move` follow the same rules, so they cannot be taken out through these routes or `return` either.

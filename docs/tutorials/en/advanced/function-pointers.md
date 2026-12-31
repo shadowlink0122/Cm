@@ -58,7 +58,7 @@ int main() {
 
 ### Calling a Function Pointer Produced by an Expression
 
-A function pointer that comes from an expression such as a return value cannot be called directly, so assign it to a variable first, then call it.
+When a function pointer comes from an expression such as a return value, the portable pattern is to assign it to a variable first, then call it.
 
 ```cm
 int*(int, int) getop() {
@@ -70,8 +70,7 @@ int*(int, int) f = getop();
 int r = f(10, 5);
 ```
 
-Calling it directly without binding, as in `getop()(10, 5)` or `fs[0](10, 5)` (a function-pointer array element), is a compile error, and a diagnostic tells you to bind to a variable first (this is the intended behavior, not a missing feature).
-The js/ts targets currently accept this form.
+Calling it directly without binding, as in `getop()(10, 5)` or `fs[0](10, 5)` (a function-pointer array element), works only on the js/ts targets (on other targets it is not yet supported, and a diagnostic tells you to bind to a variable first).
 Calling a function pointer returned by a method call in place, as in `ops.pick()(10, 5)`, is handled the same way (v0.18.0).
 Calling a lambda expression immediately (`((int x) => x * 2)(21)`) and calling a parenthesized function-pointer field (`(h.f)(10, 5)`) work directly on all targets.
 
