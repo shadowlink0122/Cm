@@ -9,7 +9,7 @@ import CmVerify.Gen.Program
 
 namespace CmVerify.Items.Cm.Op03
 
-/-- 件数の下限は、関数32個の証明と実行の数である -/
-def item : Item := Gen.opItem "CM-OP-03" 64
+/-- 件数の下限は、関数40個の証明と実行の数である -/
+def item : Item := Gen.opItem "CM-OP-03" 80
 
 end CmVerify.Items.Cm.Op03

@@ -12,10 +12,18 @@
     {
       "name": "no-shift-mask",
       "kind": "ir",
-      "case": "shl_long",
+      "case": "shl_isize",
       "find": "%shl_amt = and i64",
       "replace": "%shl_amt = or i64",
       "why": "シフト量を型の幅で割った余りにしない"
+    },
+    {
+      "name": "isize-shift-unsigned",
+      "kind": "source",
+      "case": "shr_isize",
+      "find": "return a >> b;",
+      "replace": "return ((a as usize) >> b) as isize;",
+      "why": "isize の右シフトを論理シフトに取り違える"
     }
   ]
 }

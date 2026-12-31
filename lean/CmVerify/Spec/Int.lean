@@ -29,6 +29,8 @@ inductive IntTy where
   | long
   | ulong
   | char
+  | isize
+  | usize
   deriving Repr, DecidableEq, BEq, Inhabited
 
 namespace IntTy
@@ -38,12 +40,12 @@ def width : IntTy → Nat
   | .tiny | .utiny | .char => 8
   | .short | .ushort => 16
   | .int | .uint => 32
-  | .long | .ulong => 64
+  | .long | .ulong | .isize | .usize => 64
 
 /-- 符号付きかどうか（`char` は符号なし、10.8節） -/
 def signed : IntTy → Bool
-  | .tiny | .short | .int | .long => true
-  | .utiny | .ushort | .uint | .ulong | .char => false
+  | .tiny | .short | .int | .long | .isize => true
+  | .utiny | .ushort | .uint | .ulong | .char | .usize => false
 
 /-- Cmのソースでの型の名前 -/
 def name : IntTy → String
@@ -56,12 +58,17 @@ def name : IntTy → String
   | .long => "long"
   | .ulong => "ulong"
   | .char => "char"
+  | .isize => "isize"
+  | .usize => "usize"
 
-/-- 全ての整数の型 -/
+/-- 名前で幅が決まる整数の型と `char` -/
 def all : List IntTy := [.tiny, .utiny, .short, .ushort, .int, .uint, .long, .ulong, .char]
 
 /-- 算術とビット演算ができる型（`char` は比較と変換だけができる） -/
 def arith : List IntTy := [.tiny, .utiny, .short, .ushort, .int, .uint, .long, .ulong]
+
+/-- ポインタの幅の整数の型（`docs/architecture/codegen-native/mir-to-llvm.md` の表のとおり、`i64` にする） -/
+def sized : List IntTy := [.isize, .usize]
 
 /-- 最小値 -/
 def minVal (t : IntTy) : Int := if t.signed then -(2 ^ (t.width - 1) : Int) else 0

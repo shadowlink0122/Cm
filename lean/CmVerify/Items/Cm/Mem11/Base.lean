@@ -72,8 +72,8 @@ def num? (k : Nat) : Kind → Int
   | num .ushort => (k * 331 % 65521 : Nat) + 7
   | num .int => (k * 7000003 : Nat) - 1750000763
   | num .uint => (k * 4000037 : Nat) + 2200000011
-  | num .long => (k * 12000000000000007 : Nat) - 4300000000000000123
-  | num .ulong => (k * 12000000000000007 : Nat) + 0x8100000000000003
+  | num .long | num .isize => (k * 12000000000000007 : Nat) - 4300000000000000123
+  | num .ulong | num .usize => (k * 12000000000000007 : Nat) + 0x8100000000000003
   | num .char => (65 + k % 26 : Nat)
   | bool => (k % 2 : Nat)
   | float => (8388609 + k * 1003 : Nat) * (if k % 2 == 1 then -1 else 1)
@@ -96,6 +96,8 @@ def body : Kind → String
   | num .uint => "return ((k as long) * (4000037 as long) + (2200000011 as long)) as uint;"
   | num .long => "return (k as long) * 12000000000000007 - 4300000000000000123;"
   | num .ulong => "return (k as ulong) * (12000000000000007 as ulong) + 0x8100000000000003;"
+  | num .isize => "return (k as isize) * (12000000000000007 as isize) - (4300000000000000123 as isize);"
+  | num .usize => "return (k as usize) * (12000000000000007 as usize) + (0x8100000000000003 as usize);"
   | num .char => "return (65 + k % 26) as char;"
   | bool => "return k % 2 == 1;"
   | float => "return ((8388609 + k * 1003) * (1 - 2 * (k % 2))) as float;"
