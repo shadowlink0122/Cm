@@ -119,7 +119,7 @@ def leakRejects : List ExecCase :=
     escapeReject "leak_union_argument" anyDiag ["println(\"{fn_union_argument(f)}\");"] [way, either, fn "int fn_union_argument(Either e)" ["Way g = e as Way;", "return g(1);"]],
     escapeReject "leak_union_struct_literal" anyDiag ["Wrap h = Wrap{e: f};", "Way g = h.e as Way;", "println(\"{g(1)}\");"] [way, either, "struct Wrap { Either e; }"],
     escapeReject "leak_union_push" anyDiag ["Either[] es = [];", "es.push(f);", "println(\"{es.len()}\");"] [way, either],
-    -- 既定の引数の値に書いた、ほかの仮引数と `self` を使うラムダ
+    -- デフォルト引数の値に書いた、ほかの仮引数と `self` を使うラムダ
     reject "reject_leak_default_parameter" anyDiag ["println(\"{fn_default(5)}\");"] [fn "int fn_default(int n, int*(int) way = (int x) => x + n)" ["return way(1);"]],
     reject "reject_leak_default_self" anyDiag ["Tool m = Tool{k: 5};", "println(\"{m.take(1)}\");"]
       ["struct Tool { int k; }", "\n".intercalate (braces "impl Tool" (braces "int take(int v, int*(int) way = (int x) => x + self.k)" ["return way(v);"]))],

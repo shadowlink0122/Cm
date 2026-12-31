@@ -8,7 +8,7 @@ import CmVerify.Items.Cm.Call05.Rejects
 - `undecided_global_`: グローバル変数を使うラムダを、関数ポインタの値として持ち出す
   - 10.21節は、グローバル変数の扱いを確定していない（今はキャプチャになり、しない規則へ変える提案がある）
   - キャプチャになるなら拒否し、ならないならグローバル変数の値を使って計算するのが正しいので、そのどちらかになることを確かめる
-- `uncaptured_`: キャプチャにならない名前（名前空間の変数と、型の名前）を使うラムダを、持ち出すか、その場で使う
+- `uncaptured_`: キャプチャにならない名前（名前空間とモジュールの名前で修飾した変数と、型の名前）を使うラムダを、持ち出すか、その場で使う
 -/
 
 namespace CmVerify.Items.Cm.Call05
@@ -26,10 +26,11 @@ def globalCase (name : String) (decls prepare : List String) (use : Nat → Stri
   { ExecCase.undecided ("global_" ++ name) (["typedef Way = int*(int);", "int g_added = 70005;"] ++ decls)
       (prepare ++ [s!"int a = {use 1};", "g_added = 80005;", s!"int b = {use 2};", "println(\"{a} {b}\");"]) [.exact s!"{first} {second}"] with ending := .rejectOr diags }
 
-/-- グローバル変数を使うラムダを持ち出す場所（宣言の初期化子、既定の引数の値、引数渡し、`return`、代入） -/
+/-- グローバル変数を使うラムダを持ち出す場所（宣言の初期化子、デフォルト引数の値、引数渡し、`return`、代入） -/
 def globalCases : List ExecCase :=
   let added := "(int x) => x + g_added"
   let call := fun f => fun (n : Nat) => s!"{f}({n})"
+  let large := fun (n : Nat) => s!"g_slot({n}0001)"
   let defaulted := fn s!"int fn_default(int v, int*(int) way = {added})" ["return way(v);"]
   [ -- 宣言の初期化子
     globalCase "variable" [s!"Way g_slot = {added};"] [] (call "g_slot") 70006 80007,
@@ -39,10 +40,10 @@ def globalCases : List ExecCase :=
     globalCase "field" ["struct Keeper { int*(int) cb; int z; }", s!"Keeper g_kept = Keeper\{cb: {added}, z: 1};"] [] (call "(g_kept.cb)") 70006 80007,
     globalCase "element" [s!"Way[2] g_row = [{added}, (int x) => x];"] ["Way f = g_row[0];"] (call "f") 70006 80007,
     globalCase "static" [] [s!"static int*(int) kept = {added};"] (call "kept") 70006 80007,
-    -- 定数を使うラムダ
-    globalCase "of_const" ["const int G_STEP = 70005;", "Way g_slot = (int x) => x + G_STEP;"] [] (call "g_slot") 70006 70007,
-    globalCase "of_macro" ["macro int G_STEP = 70005;", "Way g_slot = (int x) => x + G_STEP;"] [] (call "g_slot") 70006 70007,
-    -- 既定の引数の値（`default_unused` は、実引数を渡して、既定の値を使わない形）
+    -- 定数を使うラムダ（`macro` の定数は本体に埋め込まれ、渡されないのは実引数の方なので、実引数も大きくする）
+    globalCase "of_const" ["const int G_STEP = 70005;", "Way g_slot = (int x) => x + G_STEP;"] [] large 80006 90006,
+    globalCase "of_macro" ["macro int G_STEP = 70005;", "Way g_slot = (int x) => x + G_STEP;"] [] large 80006 90006,
+    -- デフォルト引数の値（`default_unused` は、実引数を渡して、デフォルト値を使わない形）
     globalCase "default" [defaulted] [] (call "fn_default") 70006 80007,
     globalCase "default_unused" [defaulted] [] (fun n => s!"fn_default({n}, (int x) => x * 9)") 9 18,
     globalCase "default_middle" [fn s!"int fn_default(int v, int*(int) way = {added}, int w = 3)" ["return way(v) * 2 + w;"]] [] (call "fn_default") 140015 160017,
@@ -72,6 +73,11 @@ def uncapturedCases : List ExecCase := [
       "enum Level { Low = 3, High = 70000 }", "enum Form { Dot(int), Gone }",
       fn "int*(int) fn_typed()" (["return (int v) => {"] ++ indent (["Mark p(v, 1);", "Mark q = Mark{x: 2, y: v};", "Form s = Form::Dot(v);", "int r = 0;"] ++ braces "match (s)" ["Form::Dot(n) => { r = n; },", "Form::Gone => { r = -1; }"] ++
         ["println(\"{p.x}{p.y} {q.y} {Mark::twice(v)} {r} {Level::High as int}\");", "return sizeof(Mark) as int;"]) ++ ["};"])] ]
+
+/-- 取り込んだモジュールの名前で修飾した変数を使うラムダを、関数の戻り値にして持ち出す検査（モジュールの変数も、直接読む） -/
+def moduleCases : List ExecCase := [
+  { plain "uncaptured_module" ["double*(double) f = fn_scaled();", "long a = (f(2.0) * 1000000.0) as long;", "long b = (f(-3.0) * 1000000.0) as long;", "println(\"{a} {b}\");"] ["6283185 -9424777"]
+      [fn "double*(double) fn_scaled()" ["return (double x) => x * math::PI;"]] with imports := ["native::math"] } ]
 
 /-- 1つの引数を受け取るコンストラクタを持つ構造体 -/
 def mark : List String := ["struct Mark { int x; int y; }", "\n".intercalate (braces "impl Mark" (braces "self(int v)" ["self.x = v;", "self.y = v + 1;"]))]

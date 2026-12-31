@@ -34,7 +34,7 @@ def apart (cs : List ExecCase) : List Batch := cs.map fun c => { name := c.name,
 def rejectCases : List ExecCase := badRules.map (·.rejectCase) ++ assignRejects ++ escapeRejects ++ leakRejects
 
 /-- 今の `cm` で期待どおりにならない形を含む検査 -/
-def separateCases : List ExecCase := functionCases ++ constructorCases ++ primitiveSelfCases ++ firstParamCases ++ pointerIndexCases
+def separateCases : List ExecCase := functionCases ++ moduleCases ++ constructorCases ++ primitiveSelfCases ++ firstParamCases ++ pointerIndexCases
 
 def batches (level : Level) (seed : Nat) : List Batch :=
   [ { name := "capture-scalars", cases := Kind.scalars.flatMap placeCases },
@@ -51,7 +51,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "rejects", cases := rejectCases } ]
   ++ apart separateCases
 
-def item : Item := { id := "CM-CALL-05", minCases := 381, exec := batches }
+def item : Item := { id := "CM-CALL-05", minCases := 383, exec := batches }
 
 /-- `quick` の検査の全て -/
 private def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

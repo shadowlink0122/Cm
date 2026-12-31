@@ -111,7 +111,7 @@
       "case": "undecided_global_default_method",
       "find": "x + g_added",
       "replace": "x + 1",
-      "why": "受理された既定の引数の値が、グローバル変数の値を使わない"
+      "why": "受理されたデフォルト引数の値が、グローバル変数の値を使わない"
     },
     {
       "name": "global-kept-when-created",
@@ -127,7 +127,7 @@
       "case": "accept_plain_defaults",
       "find": "t.take(1, (int x) => x * 9)",
       "replace": "t.take(1)",
-      "why": "渡したラムダでなく、既定の引数の値が使われる"
+      "why": "渡したラムダでなく、デフォルト引数の値が使われる"
     },
     {
       "name": "namespace-write-lost",
