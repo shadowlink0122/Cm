@@ -12,7 +12,7 @@ import CmVerify.Gen.Case
 - `chain_<左の型>_<右の型>`: 演算の結果を、続けて別の演算に使う（結果の型の符号で、続く演算が決まること）
 
 関数の戻り値の型は、幅が違う組では広い方の型（10.2節の結果の型）、幅が同じ組では左の型にする。
-幅が同じ組は結果の型が決まっていないが、戻り値の型へ変換した後のビット列は、どちらに決まっても同じになる。
+幅が同じ組（`int` と `uint`、`long` と `isize` など）は結果の型が決まっていないが、戻り値の型へ変換した後のビット列は、どちらに決まっても同じになる。
 -/
 
 namespace CmVerify.Items.Cm.Op07
@@ -37,18 +37,18 @@ def ret (p : IntPair) : IntTy := if p.a.width ≥ p.b.width then p.a else p.b
 /-- 名前の一部（`tiny_ulong` の形） -/
 def tag (p : IntPair) : String := s!"{p.a.name}_{p.b.name}"
 
-/-- 幅が違う組かどうか（結果の型が決まっている） -/
-def widthsDiffer (p : IntPair) : Bool := p.a.width != p.b.width
+/-- 結果の型の符号が決まっている組かどうか（幅が違う組と、幅も符号の有無も同じ組） -/
+def signDecided (p : IntPair) : Bool := p.rule.result != .undecided
 
 end IntPair
 
 /-- 算術とビット演算ができる型の、左右の型が違う全ての組 -/
 def arithPairs : List IntPair :=
-  IntTy.arith.flatMap fun a => (IntTy.arith.filter (· != a)).map fun b => { a, b }
+  numbers.flatMap fun a => (numbers.filter (· != a)).map fun b => { a, b }
 
 /-- `char` と整数の型の組（比較だけができる） -/
 def charPairs : List IntPair :=
-  IntTy.arith.flatMap fun t => [{ a := .char, b := t }, { a := t, b := .char }]
+  numbers.flatMap fun t => [{ a := .char, b := t }, { a := t, b := .char }]
 
 /-- 整数どうしの演算 -/
 inductive IntOp where
@@ -265,8 +265,8 @@ def litCase (p : IntPair) : ExecCase :=
   { name := s!"lit_{p.tag}", body := decls ++ uses.map (·.1), expect := uses.map (·.2) }
 
 /--
-演算の結果を、続けて別の演算に使う検査（幅が違う組だけ）。
-`a + b` の結果の型は広い方の型なので、続く除算、右シフト、比較、64ビットへの拡張は、その型の符号で行われる。
+演算の結果を、続けて別の演算に使う検査（結果の型の符号が決まっている組だけ）。
+`a + b` の結果の型は広い方の型なので、続く除算、右シフト、比較、64ビットへの拡張は、その型の符号で行われる（幅も符号の有無も同じ組は、どちらの型でも同じになる）。
 -/
 def chainCase (p : IntPair) (level : Level) (seed : Nat) : ExecCase :=
   let r := p.rule
@@ -332,6 +332,6 @@ def intCases (a : IntTy) (level : Level) (seed : Nat) : List ExecCase :=
     -- ゼロ除算は、組ごとに除算と剰余を交互に確かめる（全ての入力は証明で扱う）
     (if arith then [zeroCase (.bin (if i % 2 == 0 then .div else .mod)) p] else []) ++
     [litCase p] ++
-    (if arith && p.widthsDiffer then [chainCase p level seed] else [])
+    (if arith && p.signDecided then [chainCase p level seed] else [])
 
 end CmVerify.Items.Cm.Op07

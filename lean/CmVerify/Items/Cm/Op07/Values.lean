@@ -13,6 +13,9 @@ namespace CmVerify.Items.Cm.Op07
 open CmVerify.Gen
 open CmVerify.Spec
 
+/-- 算術とビット演算ができる整数の型（`char` は比較だけができるので、含まない） -/
+def numbers : List IntTy := IntTy.arith ++ IntTy.sized
+
 /-- 型の範囲に収める（2の補数で折り返す） -/
 def wrap (t : IntTy) (x : Int) : Int :=
   let m : Int := 2 ^ t.width

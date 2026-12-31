@@ -84,7 +84,7 @@ theorem correct (x0 : BitVec 32) (x1 : BitVec 32) :
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
   try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
-  all_goals (try simp only [Proof.mulNegLit, BitVec.reduceSignExtend, Nat.reduceMul]) <;>
+  all_goals (try simp only [Proof.mulNegLit, Proof.signExtend_setWidth_srem, BitVec.reduceSignExtend, Nat.reduceMul, Nat.reduceLeDiff]) <;>
     bv_decide (config := { acNf := true, timeout := 60 })
 ```
 
@@ -94,6 +94,7 @@ theorem correct (x0 : BitVec 32) (x1 : BitVec 32) :
   - `-O3` は乗算の被演算子の順を入れ替えるので、`acNf` を有効にした
   - `-O3` は、定数の倍数を引く計算（`p - n * 12`）を、負の定数の倍数を足す計算（`p + n * -12`）に変えるので、乗算の符号を先に外へ出す（`CmVerify/Proof/Norm.lean` の `mulNegLit`）
     - 負の定数は上位のビットがほとんど立っているので、64ビットの幅では、そのまま渡すとSATソルバで時間切れになった
+  - `int % isize` は、余りを32ビットへ切り詰めてから64ビットへ戻すIRになり、そのまま渡すと時間切れになったので、切り詰めと符号拡張を先に取り除く（同じファイルの `signExtend_setWidth_srem`）
 - 反例が出たら、その値を引数にしたプログラムを作って実行し、実行でも違うか（`cm` の不具合）、実行では一致するか（意味論か変換の誤り）を報告に書く
 - 時間切れは「証明していない」として報告する
 
