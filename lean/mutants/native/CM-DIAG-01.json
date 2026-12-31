@@ -1,0 +1,133 @@
+{
+  "item": "CM-DIAG-01",
+  "mutants": [
+    {
+      "name": "redeclaration-allowed",
+      "kind": "source",
+      "case": "reject_again_local_same",
+      "find": "int v = 2;",
+      "replace": "int w = 2;",
+      "why": "同じブロックの中の再宣言が、別の変数として受理される"
+    },
+    {
+      "name": "outer-scope-text-mixed-up",
+      "kind": "source",
+      "case": "reject_again_local_block",
+      "find": "int v = 1;\n{\nint v = 2;\nprintln(\"x {v}\");\n}",
+      "replace": "int v = 1;\nint v = 2;\nprintln(\"x {v}\");",
+      "why": "外側の変数と同じ名前の宣言の診断が、同じブロックの中の再宣言の文になる"
+    },
+    {
+      "name": "name-visible-after-block",
+      "kind": "source",
+      "case": "reject_outside_block",
+      "find": "println(\"v {w}\");",
+      "replace": "println(\"v {v}\");",
+      "why": "ブロックを抜けた後の名前の読み取りが、別の変数の読み取りとして受理される"
+    },
+    {
+      "name": "declared-later-is-zero",
+      "kind": "source",
+      "case": "reject_before_read",
+      "find": "println(\"v {v}\");\nint v = 1;",
+      "replace": "int v = 0;\nprintln(\"v {v}\");",
+      "why": "宣言より前の読み取りが、ゼロ値の読み取りとして受理される"
+    },
+    {
+      "name": "inner-declaration-writes-global",
+      "kind": "source",
+      "case": "accept_hidden_block",
+      "find": "int g_block = 2;",
+      "replace": "g_block = 2;",
+      "why": "グローバル変数と同じ名前のローカル変数の宣言が、グローバル変数への代入になる"
+    },
+    {
+      "name": "string-converted-to-int",
+      "kind": "source",
+      "case": "reject_local_int_string",
+      "find": "int a = \"x\";",
+      "replace": "int a = 120;",
+      "why": "文字列が、暗黙に整数へ変換される"
+    },
+    {
+      "name": "string-converted-in-argument",
+      "kind": "source",
+      "case": "reject_argument_double_string",
+      "find": "say_argument_double(\"x\");",
+      "replace": "say_argument_double(120.0);",
+      "why": "実引数の文字列が、暗黙に浮動小数へ変換される"
+    },
+    {
+      "name": "bare-variant-text-mixed-up",
+      "kind": "source",
+      "case": "reject_local_payload_enum_bare_name",
+      "find": "Opt a = Opt::Some;",
+      "replace": "Opt a = Opt::Other;",
+      "why": "データを持つバリアントの名前だけを書いた診断が、別の文になる"
+    },
+    {
+      "name": "const-ignored",
+      "kind": "source",
+      "case": "reject_const_local_int",
+      "find": "const int a = 1;",
+      "replace": "int a = 1;",
+      "why": "`const` の変数への代入が受理される"
+    },
+    {
+      "name": "bool-compared-as-int",
+      "kind": "source",
+      "case": "reject_compare_lt_literal",
+      "find": "flag < 2",
+      "replace": "(flag as int) < 2",
+      "why": "`bool` が、暗黙に整数へ変換されて比べられる"
+    },
+    {
+      "name": "second-payload-dropped",
+      "kind": "source",
+      "case": "reject_payload_last",
+      "find": "Wide(int, int)",
+      "replace": "Wide(int)",
+      "why": "バリアントの2つ目の値の型が、黙って捨てられる"
+    },
+    {
+      "name": "unknown-field-dropped",
+      "kind": "source",
+      "case": "reject_literal_declaration_unknown",
+      "find": "Point{x: 1, z: 2}",
+      "replace": "Point{x: 1}",
+      "why": "構造体リテラルの、定義に無いフィールドが、黙って捨てられる"
+    },
+    {
+      "name": "last-repeated-field-wins",
+      "kind": "source",
+      "case": "reject_literal_argument_repeated",
+      "find": "Point{x: 1, x: 2, y: 3}",
+      "replace": "Point{x: 2, y: 3}",
+      "why": "構造体リテラルの重複したフィールドの、最後の値だけが使われる"
+    },
+    {
+      "name": "fields-by-position",
+      "kind": "source",
+      "case": "accept_literal_declaration",
+      "find": "Point{y: 2, x: 1}",
+      "replace": "Point{x: 2, y: 1}",
+      "why": "構造体リテラルの値が、書いた名前でなく、並びの順にフィールドへ入る"
+    },
+    {
+      "name": "unknown-field-write-dropped",
+      "kind": "source",
+      "case": "reject_field_write",
+      "find": "p.z = 5;\n",
+      "replace": "",
+      "why": "定義に無いフィールドへの代入が、黙って捨てられる"
+    },
+    {
+      "name": "literal-type-switch-to-else",
+      "kind": "source",
+      "case": "accept_base_switch",
+      "find": "case(2) {",
+      "replace": "case(3) {",
+      "why": "リテラル型の値が、`switch` のどの値とも一致せず、`else` へ進む"
+    }
+  ]
+}
