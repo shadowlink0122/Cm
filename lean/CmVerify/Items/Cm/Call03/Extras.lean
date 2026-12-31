@@ -173,6 +173,20 @@ def defaultCases : List ExecCase := [
       "impl Dval { string all(string s = \"あ\", long l = -5000000001, bool b = true, double d = 2.5, int g = def_global, int f = def_next()) { return \"{s} {l} {b} {d * 2.0 == 5.0} {g} {f} {self.n}\"; } }"],
     ["Dval d = Dval{n: 6};", "string a = d.all();", say "{a}", "def_global = 50;", "string b = d.all(\"z\", 1);", say "{b}"], ["あ -5000000001 true true 40 42 6", "z 1 true true 50 52 6"]) ]
 
+/--
+デフォルト引数の値に `self` を書く検査。
+
+デフォルト引数の値は、仮引数を束縛する前に、呼び出した側で評価されるので、`self` は使えない。
+拒否するか、受理するなら、レシーバの値になることを確かめる（呼び出した側にも `self` があるときに、取り違えないことを含む）。
+-/
+def selfDefaultCases : List ExecCase :=
+  let holder := ["struct Holder { int k; }", "impl Holder { int take(int v, int w = self.k) { return v * 100000 + w; } int inside() { return self.take(3); } }"]
+  let user := ["struct User { int k; }", "impl User { int run(Holder t) { return t.take(1); } }"]
+  let made := "Holder t = Holder{k: 70007};"
+  [ .undecided "default_self_main" holder [made, "int a = t.take(1);", say "{a}"] [.exact "170007"],
+    .undecided "default_self_caller" (holder ++ user) [made, "User u = User{k: 80009};", "int a = u.run(t);", say "{a}"] [.exact "170007"],
+    .undecided "default_self_inside" holder [made, "int a = t.inside();", "int b = t.take(2, 5);", say "{a} {b}"] [.exact "370007 200005"] ]
+
 /-- 静的メソッドとジェネリック構造体のメソッドの検査（`full` なら全ての実引数を書き、そうでなければ省く） -/
 def staticDefaultCases (full : Bool) : List ExecCase :=
   let (suffix, tag, calls) : String × String × List (List Int) := if full then ("_full", "f", [[1, 5, 7], [-2, -3, 4]]) else ("", "o", [[1], [1, 5]])

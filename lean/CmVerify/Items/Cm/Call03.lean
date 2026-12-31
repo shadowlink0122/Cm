@@ -32,14 +32,14 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   chunk "kind" 32 ((kinds.filter (!apart ·)).flatMap kindCases) ++ [{ name := "kind-apart", cases := (kinds.filter apart).flatMap kindCases }] ++ chunk "arity" 15 (rows.flatMap fun r => [rowCase false r, rowCase true r]) ++
   [{ name := "shape", cases := receivers.map receiverCase }] ++ chunk "primitive" 36 primitiveCases ++ [{ name := "primitive-mix", cases := primMixCases ++ placeCases ++ [printInt "int" [-70001, 7], primRow indexOther] },
     { name := "form", cases := formCases }, { name := "call", cases := callRows.map Row.case },
-    { name := "type", cases := typeRows.map Row.case ++ boxKinds.map boxCase }, { name := "default", cases := defaultCases ++ staticDefaultCases true },
+    { name := "type", cases := typeRows.map Row.case ++ boxKinds.map boxCase }, { name := "default", cases := defaultCases ++ staticDefaultCases true ++ selfDefaultCases },
     { name := "example", cases := exampleRows.map Row.case }, { name := "reject", cases := rejects.map rejectCase }, { name := "alias", cases := aliasRows.map Row.case }] ++
   misreadBatches.map (fun (name, cases) => { name := name, cases := cases }) ++ (brokenCases ++ aliasOddRows.map Row.case).map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-03", minCases := 392, exec := batches }
+def item : Item := { id := "CM-CALL-03", minCases := 395, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")

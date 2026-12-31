@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "undecided_default_self_main", "opt": [0, 3], "issue": 1417 },
+    { "case": "undecided_default_self_caller", "opt": [0, 3], "issue": 1417 }
+  ]
+}
