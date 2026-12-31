@@ -54,7 +54,15 @@ def shapeCases : List ExecCase :=
     -- デフォルト引数の値が、デフォルト引数を省いた呼び出しである
     (let i := "_t15"; make "nested" [s!"int base{i} = 70007;", s!"int inner{i}(int w = base{i}) \{ return w; }", plain i s!"inner{i}()", run i ("int base" ++ i)] (called i) "170007"),
     (let i := "_t16"; make "method" ([s!"int base{i} = 70007;"] ++ tool i ("base" ++ i) ++ [run i s!"Tool{i} t, int base{i}" "t.take"]) [s!"Tool{i} t = Tool{i}\{k: 1};", s!"int a = run{i}(t, 80009);", say "{a}"] "170007"),
-    (let i := "_t17"; make "generic" [s!"int base{i} = 70007;", s!"<T> int plain{i}(T v, int w = base{i}) \{ T x = v; return w; }", s!"int run{i}(int base{i}) \{ return plain{i}(\"a\") + plain{i}(5000000000); }"] (called i) "140014") ]
+    (let i := "_t17"; make "generic" [s!"int base{i} = 70007;", s!"<T> int plain{i}(T v, int w = base{i}) \{ T x = v; return w; }", s!"int run{i}(int base{i}) \{ return plain{i}(\"a\") + plain{i}(5000000000); }"] (called i) "140014"),
+    -- 変換と、文字列の補間の中の名前
+    (let i := "_t18"; make "cast" [s!"int base{i} = 70007;", s!"long plain{i}(int v, long w = base{i} as long) \{ return (v as long) * 100000 + w; }", s!"long run{i}(int base{i}) \{ return plain{i}(1); }"] [s!"long a = run{i}(80009);", say "{a}"] "170007"),
+    (let i := "_t19"; make "text" [s!"int base{i} = 70007;", s!"string plain{i}(int v, string w = \"<\{base{i}}>\") \{ return w; }", s!"string run{i}(int base{i}) \{ return plain{i}(1); }"] [s!"string a = run{i}(80009);", say "{a}"] "<70007>"),
+    -- 変数のアドレス（呼び出した側の変数を指すと、書き込みがその変数へ届く）
+    (let i := "_t1a"; make "address" [s!"int base{i} = 70007;", s!"void bump{i}(int v, int* p = &base{i}) \{ *p = *p + v; }", s!"int run{i}(int base{i}) \{ bump{i}(1); return base{i}; }"] [s!"int a = run{i}(80009);", say ("{a} " ++ hole ("base" ++ i))] "80009 70008"),
+    -- 関数の名前と、関数の呼び出し（呼び出した側に、同じ名前の関数ポインタがある）
+    (let i := "_t1b"; make "function" [s!"int twice{i}(int n) \{ return n * 2; }", s!"int thrice{i}(int n) \{ return n * 3; }", s!"int apply{i}(int v, int*(int) f = twice{i}) \{ return f(v); }", s!"int run{i}(int*(int) twice{i}) \{ return apply{i}(10); }"] [s!"int a = run{i}(thrice{i});", say "{a}"] "20"),
+    (let i := "_t1c"; make "called" [s!"int base{i}() \{ return 70007; }", s!"int other{i}() \{ return 80009; }", plain i s!"base{i}()", run i s!"int*() base{i}"] [s!"int a = run{i}(other{i});", say "{a}"] "170007") ]
 
 /-- 名前空間の中で宣言した関数とメソッドと、名前空間の中からの呼び出しの検査 -/
 def spaceCases : List ExecCase :=
@@ -65,6 +73,8 @@ def spaceCases : List ExecCase :=
     (let i := "_t22"; make "caller" [s!"int base{i} = 70007;", plain i ("base" ++ i), block ("namespace one" ++ i) [s!"int base{i} = 80009;", run i ""]] [s!"int a = one{i}::run{i}();", say ("{a} " ++ hole s!"one{i}::base{i}")] "170007 80009"),
     (let i := "_t23"; make "two" [block ("namespace one" ++ i) [s!"int base{i} = 70007;", plain i ("base" ++ i)], block ("namespace two" ++ i) [s!"int base{i} = 80009;", run i ("int base" ++ i) s!"one{i}::plain{i}", s!"int other{i}() \{ return one{i}::plain{i}(2); }"]]
       [s!"int a = two{i}::run{i}(5);", s!"int b = two{i}::other{i}();", say "{a} {b}"] "170007 270007"),
+    -- 名前空間の関数が、名前空間の外の変数を使う
+    (let i := "_t27"; make "outer" [s!"int base{i} = 70007;", block ("namespace one" ++ i) [plain i ("base" ++ i)], run i ("int base" ++ i) s!"one{i}::plain{i}"] [s!"int a = run{i}(80009);", s!"int b = one{i}::plain{i}(2);", say "{a} {b}"] "170007 270007"),
     (let i := "_t24"; make "method" [block ("namespace one" ++ i) ([s!"int base{i} = 70007;"] ++ tool i ("base" ++ i))] (taken i) "170007"),
     -- トップレベルに、同じ名前の変数がある
     (let i := "_t25"; make "method_top" [s!"int base{i} = 5;", block ("namespace one" ++ i) ([s!"int base{i} = 70007;"] ++ tool i ("base" ++ i))] (taken i) "170007"),

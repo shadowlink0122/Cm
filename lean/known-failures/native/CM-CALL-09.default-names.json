@@ -15,6 +15,11 @@
     { "case": "default_form_field", "opt": [0, 3], "issue": 1421 },
     { "case": "default_form_nested", "opt": [0, 3], "issue": 1421 },
     { "case": "default_form_method", "opt": [0, 3], "issue": 1421 },
-    { "case": "default_form_generic", "opt": [0, 3], "issue": 1421 }
+    { "case": "default_form_generic", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_cast", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_text", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_address", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_function", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_space_outer", "opt": [0, 3], "issue": 1421 }
   ]
 }
