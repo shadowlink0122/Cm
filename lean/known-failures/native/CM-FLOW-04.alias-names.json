@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "alias_unit", "opt": [0, 3], "issue": 1476 },
+    { "case": "alias_payload", "opt": [0, 3], "issue": 1476 },
+    { "case": "alias_option", "opt": [0, 3], "issue": 1476 }
+  ]
+}

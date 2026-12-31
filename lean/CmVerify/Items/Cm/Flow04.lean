@@ -1,6 +1,7 @@
 import CmVerify.Gen.Flow.Random
 import CmVerify.Items.Cm.Flow04.Arms
 import CmVerify.Items.Cm.Flow04.Heads
+import CmVerify.Items.Cm.Flow04.Patterns
 import CmVerify.Items.Cm.Flow04.Refused
 import CmVerify.Str
 
@@ -21,6 +22,9 @@ import CmVerify.Str
 | `arms_*` | アームの数 | `Arms.lean` |
 | `place_*` | `match` を書く場所 | `Arms.lean` |
 | `refused_*`、`accepted_*` | コンパイルエラーになる形と、名前の規則 | `Refused.lean` |
+| `refused_pattern_*`、`accepted_pattern_*` | パターンの1か所だけが違う、誤った形と正しい形の対 | `Patterns.lean` |
+| `alias_*`、`own_*` | 別名のenumと、組み込みの名前で自分で宣言したenum | `Patterns.lean` |
+| `undecided_*` | 浮動小数の値と整数のパターンの組と、その逆（拒否してもよい） | `Patterns.lean` |
 | `random_*` | 疑似乱数で作った関数 | このファイル |
 -/
 
@@ -54,12 +58,14 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   [{ name := "functions-bound", cases := functionCases ++ nestedCases }, { name := "function-guard", cases := functionGuardCases },
     { name := "nested-struct", cases := nestedStructCases }, { name := "enum-or", cases := enumOrCases }] ++
   scenes.flatMap (fun (name, n, ps) => grouped name n (ps.filterMap (·.toCase))) ++
-  [{ name := "steps", cases := stepCases }, { name := "changes", cases := writtenChanges }, { name := "functions", cases := placeCases }, { name := "names", cases := acceptedCases ++ refusedCases }] ++
+  [{ name := "steps", cases := stepCases }, { name := "changes", cases := writtenChanges }, { name := "functions", cases := placeCases }, { name := "names", cases := acceptedCases ++ refusedCases },
+    { name := "patterns", cases := patternCases ++ patternRefusals }] ++
+  grouped "alias" 1 aliasCases ++ grouped "own" 1 ownCases ++ grouped "mixed" 1 mixedCases ++
   grouped "random" 20 ((randoms level seed).filterMap (·.toCase))
 
 def item : Item :=
   { id := "CM-FLOW-04"
-    minCases := 275
+    minCases := 380
     exec := batches }
 
 -- 手で書いたプログラムは、全て評価できる
