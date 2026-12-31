@@ -3,7 +3,7 @@ import CmVerify.Items.Cm.Call05.Shapes
 /-!
 # CM-CALL-05 の、コンパイルエラーになる形の検査
 
-`docs/tutorials/ja/advanced/lambda.md` がコンパイルエラーになると書いている形を確かめる。
+`docs/design/CANONICAL_SPEC.md` の10.21節と、`docs/tutorials/ja/advanced/lambda.md` がコンパイルエラーになると書いている形を確かめる。
 
 - 文面が変数や関数の名前を含むものは、違う名前の違反を1つのプログラムに並べて、全ての文面を照合する
 - 文面が名前を含まないものは、1つのプログラムに違反を1つだけ置く
