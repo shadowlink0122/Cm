@@ -94,7 +94,7 @@ inductive Ending where
 structure ExecCase where
   /-- 組み合わせの名前 -/
   name : String
-  /-- `std::io::println` 以外に要るimport（`std::core::panic` の形） -/
+  /-- `std::io::println` 以外に要るimport（`std::core::panic` の形。まとまりの `modules` に置いたモジュールは、`./shop::*` の形） -/
   imports : List String := []
   /-- トップレベルの宣言（同じまとまりの他の検査と名前が重ならないようにする。同じ文字列は1回だけ出力する） -/
   decls : List String := []
@@ -128,6 +128,12 @@ structure Batch where
   `extern "C"` で宣言した関数の相手側をCで書いて、Cの呼び出し規約どおりに値が渡るかどうかを確かめるときに使う。
   -/
   cSources : List (String × String) := []
+  /--
+  一緒に置くCmのモジュール（`shop.cm` や `util/area.cm` の形の相対パスと、内容）。
+  検査のプログラムからは、`imports` に `./shop` や `./util/area::{size}` と書いて取り込む。
+  モジュールのあるまとまりのプログラムは、専用のフォルダに置く（ほかのまとまりのモジュールと、名前が重ならないようにするため）。
+  -/
+  modules : List (String × String) := []
   deriving Inhabited
 
 /--

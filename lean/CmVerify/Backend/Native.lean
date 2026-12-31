@@ -84,6 +84,9 @@ def targetCpu (cm : String) (dir : System.FilePath) (env : Array (String × Opti
 def firstLines (s : String) (n : Nat := 3) : String :=
   " / ".intercalate (((s.splitOn "\n").map Str.trim |>.filter fun l => !l.isEmpty && !l.startsWith "ld: warning").take n)
 
+/-- 診断から、作業用のフォルダのパスを除く（パスが長いと、原因を書いた部分が報告に残らない） -/
+def withoutDir (dir : System.FilePath) (output : String) : String := String.join (output.splitOn s!"{dir}/")
+
 /-- ファイル名に使えない文字を `-` に置き換える -/
 def fileName (s : String) : String :=
   String.ofList (s.toList.map fun c => if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '-')
@@ -164,11 +167,13 @@ def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut 
   let args := #["compile", s!"-O{cfg.opt}"] ++ cfg.flags.toArray ++ #["-o", exe.toString, src.toString]
   let c ← runTracked cfg.track s!"{name} のコンパイル" cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
   let output := c.stderr ++ c.stdout
+  -- `cm` は、診断のファイルを絶対パスで書く
+  let brief := firstLines (withoutDir (← IO.FS.realPath cfg.dir) output)
   if c.code != some 0 then
-    let why := if c.halted then s!"コンパイルが{c.halt.text}" else s!"コンパイルできない: {firstLines output}"
+    let why := if c.halted then s!"コンパイルが{c.halt.text}" else s!"コンパイルできない: {brief}"
     pure { compileError := some why, compileCode := c.code, compileHalt := if c.halted then some c.halt else none, compileOutput := output, run := default }
   else if !(← exe.pathExists) then
-    pure { compileError := some s!"コンパイルは成功を返したが、実行ファイルが無い: {firstLines output}", compileOutput := output, run := default }
+    pure { compileError := some s!"コンパイルは成功を返したが、実行ファイルが無い: {brief}", compileOutput := output, run := default }
   else
     let (cmd, args) := boundedStack exe.toString
     let r ← runTracked cfg.track s!"{name} の実行" cmd args (timeoutMs := cfg.timeoutMs) (env := cleanEnv)
