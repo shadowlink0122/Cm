@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-07",
+  "entries": [
+    { "case": "init_early_literal_char", "opt": [0, 3], "issue": 617 },
+    { "case": "init_early_option_none", "opt": [3], "issue": 1472 },
+    { "case": "init_write_option_none", "opt": [3], "issue": 1472 },
+    { "case": "init_order_constructor", "opt": [0, 3], "issue": 1082 },
+    { "case": "init_order_interpolation", "opt": [0, 3], "issue": 1019 },
+    { "case": "init_order_match", "opt": [0, 3], "issue": 1316 },
+    { "case": "init_order_fallback", "opt": [0, 3], "issue": 1316 },
+    { "case": "init_chain_push", "opt": [0, 3], "issue": 1185 }
+  ]
+}

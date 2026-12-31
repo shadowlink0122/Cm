@@ -128,6 +128,46 @@
       "find": "int g_id = next_id();",
       "replace": "int g_id = next_id() + next_id() - 100;",
       "why": "グローバル変数の初期化子を2回評価する"
+    },
+    {
+      "name": "runtime-value-early",
+      "kind": "source",
+      "case": "init_early_call",
+      "find": "int g_early_call = make_early_call();",
+      "replace": "int g_early_call = 42;",
+      "why": "関数の呼び出しの値が、前の初期化子を評価するときに、もう揃っている"
+    },
+    {
+      "name": "constant-value-late",
+      "kind": "source",
+      "case": "init_write_literal_int",
+      "find": "int g_write_literal_int = -7;",
+      "replace": "int g_write_literal_int = first_write_literal_int - 8;",
+      "why": "定数だけの初期化子を、実行時に宣言の順で評価して、前の初期化子が書き込んだ値を上書きする"
+    },
+    {
+      "name": "initializers-swapped",
+      "kind": "source",
+      "case": "init_order_int",
+      "find": "int before_order_int = tick_order_int(1);\nint g_order_int = tick_order_int(2);",
+      "replace": "int g_order_int = tick_order_int(2);\nint before_order_int = tick_order_int(1);",
+      "why": "2つの初期化子を、宣言と逆の順に評価する"
+    },
+    {
+      "name": "unused-initializer-dropped",
+      "kind": "source",
+      "case": "init_order_unused",
+      "find": "int g_order_unused = tick_order_unused(2);",
+      "replace": "int g_order_unused = 2;",
+      "why": "使わない変数の初期化子の評価が消える"
+    },
+    {
+      "name": "initializer-after-start",
+      "kind": "source",
+      "case": "init_start_print",
+      "find": "int c = say(2);\n\nint main() {\n    println(\"main {a} {b} {c}\");",
+      "replace": "int c = 2;\n\nint main() {\n    println(\"main {a} {b} {c}\");\n    say(2);",
+      "why": "最後の初期化子を、`main` の本体が始まった後に評価する"
     }
   ]
 }

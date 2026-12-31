@@ -1,15 +1,17 @@
 import CmVerify.Gen.Basic
+import CmVerify.Items.Cm.Flow07.Globals.Order
 import CmVerify.Items.Cm.Flow07.Writes
 import CmVerify.Spec.EvalCount.Test
 
 /-!
-# CM-FLOW-07 実引数、添字、左辺の評価の回数
+# CM-FLOW-07 実引数、添字、左辺の評価の回数と、グローバル変数の初期化の順序
 
 式を1回書いたら1回だけ評価されることを、文の形（`Flow07/Values.lean` と `Flow07/Writes.lean`）と、
 穴に入れる副作用のある式（`Flow07/Shape.lean`）の組で確かめる。
 
-- 評価の順序は規定しないので、順序によらない結果だけを比べる（`Spec/EvalCount.lean`）
+- 1つの式の中の評価の順序は規定しないので、順序によらない結果だけを比べる（`Spec/EvalCount.lean`）
 - 全ての形を関数の呼び出しで確かめ、代表の形（`mainNames`）を、残りの種類の式でも確かめる
+- グローバル変数の初期化子は、評価する時点（`Flow07/Globals.lean`）と、宣言の順に評価すること（`Flow07/Globals/Order.lean`）も確かめる
 -/
 
 namespace CmVerify.Items.Cm.Flow07
@@ -49,17 +51,24 @@ def exampleCases : List ExecCase :=
 def grouped (name : String) (n : Nat) (cs : List ExecCase) : List Batch :=
   (List.range ((cs.length + n - 1) / n)).map fun i => { name := s!"{name}-{i + 1}", cases := (cs.drop (i * n)).take n }
 
-def batches : List Batch :=
+/-- グローバル変数の初期化の検査（乱数で作るプログラムは、`count` 個） -/
+def initBatches (count seed : Nat) : List Batch :=
+  grouped "init" 12 initCases ++ grouped "init-order" 12 orderCases ++ grouped "init-random" 12 ((randomPrograms count seed).zipIdx.map fun (ps, i) => randomCase i ps) ++
+  grouped "init-start" 1 startCases
+
+def countBatches : List Batch :=
   let main := shapes.filter fun s => mainNames.contains s.name
   grouped "call" 16 (shapes.map (·.toCase .call)) ++ otherHoles.flatMap (fun h => grouped h.name 16 (main.map (·.toCase h))) ++
   grouped "inside" 16 (insideShapes.map (·.toCase .call) ++ exampleCases) ++ grouped "alone" 1 (getAlone.map (·.toCase .call))
 
-def item : Item := { id := "CM-FLOW-07", minCases := 532, exec := fun _ _ => batches }
+def batches (level : Level) (seed : Nat) : List Batch := countBatches ++ initBatches (match level with | .quick => 24 | .full => 240) seed
+
+def item : Item := { id := "CM-FLOW-07", minCases := 816, exec := batches }
 
 #guard mainNames.all fun n => shapes.any (·.name == n)
-#guard (batches.map (·.cases.length)).foldl (· + ·) 0 == item.minCases
+#guard ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0 == item.minCases
 #guard
-  let names := batches.flatMap (·.cases.map (·.name))
+  let names := (batches .full 1).flatMap (·.cases.map (·.name))
   (dedup names).length == names.length
 
 end CmVerify.Items.Cm.Flow07
