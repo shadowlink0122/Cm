@@ -88,7 +88,7 @@
   - 定数の経路での、`double` を経由すると `float` への丸めが変わる値（#980）
 - 確かめていないもの
   - 警告が出るかどうか（`cm` の診断であり、nativeの出力ではない）
-  - `isize` と `usize`（`lean/CmVerify/Spec/Int.lean` の型の一覧に無い）と、数値と `string` の間の変換
+  - `isize` と `usize` の変換と、数値と `string` の間の変換
 
 ## 既知の失敗
 
