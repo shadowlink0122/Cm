@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "text_parameter", "opt": [0, 3], "issue": 1469 },
+    { "case": "text_local", "opt": [0, 3], "issue": 1469 },
+    { "case": "text_changed", "opt": [0, 3], "issue": 1469 }
+  ]
+}

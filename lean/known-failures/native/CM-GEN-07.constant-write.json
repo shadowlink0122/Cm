@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "reject_assign_field", "opt": [0, 3], "issue": 1200 },
+    { "case": "reject_assign_element", "opt": [0, 3], "issue": 1200 }
+  ]
+}

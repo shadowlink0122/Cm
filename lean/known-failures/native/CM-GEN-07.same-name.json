@@ -1,0 +1,27 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "hide_parameter_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_parameter_string", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_parameter_bool", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_parameter_other", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_method_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_static_method_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_constructor_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_generic_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_lambda_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_macro_function_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_local_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_written_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_block_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_block_string", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_block_bool", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_block_other", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_for_in_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_payload_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_for_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_counter_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "hide_operator_int", "opt": [0, 3], "issue": 1459 },
+    { "case": "beside_derived_name", "opt": [0, 3], "issue": 1459 }
+  ]
+}

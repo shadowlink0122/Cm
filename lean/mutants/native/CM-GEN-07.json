@@ -1,0 +1,85 @@
+{
+  "item": "CM-GEN-07",
+  "mutants": [
+    {
+      "name": "constant-value-lost",
+      "kind": "source",
+      "case": "expr_div_uint_made",
+      "find": "macro uint C_uint_7 = 7 as uint;",
+      "replace": "macro uint C_uint_7 = 1 as uint;",
+      "why": "定数マクロの値が、宣言と違う値になる"
+    },
+    {
+      "name": "signed-division-as-unsigned",
+      "kind": "ir",
+      "case": "call_div_int",
+      "find": "sdiv i32",
+      "replace": "udiv i32",
+      "why": "`int` の関数マクロの割り算が、符号なしの割り算になる"
+    },
+    {
+      "name": "logical-shift-as-arithmetic",
+      "kind": "ir",
+      "case": "right_shr_uint",
+      "find": "lshr i32",
+      "replace": "ashr i32",
+      "why": "`uint` の定数マクロで右へずらす計算が、符号ビットを埋める算術シフトになる"
+    },
+    {
+      "name": "argument-evaluated-twice",
+      "kind": "source",
+      "case": "fn_argument_once",
+      "find": "int a = twice_argument_once(next_argument_once());",
+      "replace": "int a = next_argument_once() + next_argument_once();",
+      "why": "関数マクロが字句の置き換えのように働き、実引数の式を2回評価する"
+    },
+    {
+      "name": "argument-not-grouped",
+      "kind": "source",
+      "case": "fn_argument_grouped",
+      "find": "mul_argument_grouped(1 + 2, 3 + 4)",
+      "replace": "1 + 2 * 3 + 4",
+      "why": "関数マクロの実引数の式が、1つの値にまとまらない"
+    },
+    {
+      "name": "inner-name-ignored",
+      "kind": "source",
+      "case": "hide_block_made",
+      "find": "    int N_block_made = 3;",
+      "replace": "    int other = 3;",
+      "why": "内側で宣言した変数が、同じ名前のマクロを隠さない"
+    },
+    {
+      "name": "array-size-wrong",
+      "kind": "source",
+      "case": "at_size_field_bare",
+      "find": "int[N_size_field] xs;",
+      "replace": "int[6] xs;",
+      "why": "定数マクロを大きさにした配列が、違う大きさになる"
+    },
+    {
+      "name": "case-value-wrong",
+      "kind": "source",
+      "case": "at_case_bare",
+      "find": "case(HIGH_case)",
+      "replace": "case(8)",
+      "why": "`case` に書いた定数マクロが、違う値として比べられる"
+    },
+    {
+      "name": "interpolation-left-as-text",
+      "kind": "source",
+      "case": "at_text_interpolated",
+      "find": "\"v{MAJOR_text_interpolated}\"",
+      "replace": "\"v{{MAJOR_text_interpolated}}\"",
+      "why": "文字列のマクロの中の補間が、値にならずに文字のまま残る"
+    },
+    {
+      "name": "assignment-accepted",
+      "kind": "source",
+      "case": "reject_assign",
+      "find": "K = 4;",
+      "replace": "int k = 4;",
+      "why": "定数マクロへの代入を、コンパイラが受理する"
+    }
+  ]
+}

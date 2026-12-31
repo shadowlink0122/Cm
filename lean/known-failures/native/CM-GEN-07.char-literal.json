@@ -1,0 +1,24 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "value_shown_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_inferred_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_local_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_assigned_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_static_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_global_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_constant_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_argument_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_returned_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_generic_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_lambda_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_field_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_element_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_pushed_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_payload_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_pointer_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "value_converted_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "expr_compare_char_bare", "opt": [0, 3], "issue": 617 },
+    { "case": "expr_code_char_bare", "opt": [0, 3], "issue": 617 }
+  ]
+}

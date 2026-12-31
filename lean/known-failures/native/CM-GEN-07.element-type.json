@@ -1,0 +1,29 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "at_kind_struct_short", "opt": [0, 3], "issue": 1474 },
+    { "case": "at_kind_struct_generic", "opt": [0, 3], "issue": 1474 },
+    { "case": "at_kind_null_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "at_kind_option_none", "opt": [0, 3], "issue": 1474 },
+    { "case": "at_kind_option_list", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_float_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_isize_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_long_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_short_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_tiny_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_ufloat_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_ulong_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_ushort_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_usize_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_copied_utiny_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_float_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_int_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_short_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_tiny_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_ufloat_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_ulong_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_ushort_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_usize_bare", "opt": [0, 3], "issue": 1474 },
+    { "case": "list_slice_utiny_bare", "opt": [0, 3], "issue": 1474 }
+  ]
+}
