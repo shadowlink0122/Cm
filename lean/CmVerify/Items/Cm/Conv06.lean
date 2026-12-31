@@ -14,6 +14,7 @@ import CmVerify.Spec.Implicit.Test
 
 - 型
   - 整数の8つの型（`tiny` から `ulong` まで）と、浮動小数の4つの型（`float`、`double`、`ufloat`、`udouble`）
+  - `isize` と `usize`（代表の組だけで確かめる）
   - `char` と `bool` との間の変換は、`as` が必須で、型エラーになることを確かめる（`CmVerify/Items/Cm/Conv06/Rejects.lean`）
 - 使う場所（`CmVerify/Items/Cm/Conv06/Places.lean`）
   - 宣言の初期化、関数の実引数、`return` は、型の全ての組（12 × 12）で確かめる
@@ -34,23 +35,24 @@ open CmVerify.Gen
 
 /-- 実行の照合のまとまり -/
 def batches (level : Level) (seed : Nat) : List Batch :=
-  matrixBatches level seed ++ placeBatches level seed ++
+  matrixBatches level seed ++ placeBatches level seed ++ sizedBatches level seed ++
   [{ name := "generic-literal", cases := literalCases }, { name := "enum", cases := enumCases },
     { name := "reject", cases := rejectCases }]
 
 /--
-件数の下限は、次の合計である（`quick` のとき。1つの最適化レベルで3313件）。
+件数の下限は、次の合計である（`quick` のとき。1つの最適化レベルで3818件）。
 
-- 証明: 型の違う整数の組56個 × 形4つで224件
-- 実行の照合: 3089件
+- 証明: 型の違う整数の組71個（15個は `isize` か `usize` を含む） × 形4つで284件
+- 実行の照合: 3534件
   - 型の全ての組（144組）で確かめる形が1008件（宣言の初期化432件、実引数288件、`return` 288件）
   - 代表の組で確かめる形が2000件、複合代入が8件、続けて変換する形が14件
+  - `isize` か `usize` を含む代表の組で確かめる形が445件
   - ジェネリック関数の実引数に書いたリテラルの検査が13件
   - 値enumの検査が30件、型エラーの検査が16件
 -/
 def item : Item :=
   { id := "CM-CONV-06"
-    minCases := 3313
+    minCases := 3818
     proof := proofs
     exec := batches }
 

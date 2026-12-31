@@ -5,9 +5,9 @@ import CmVerify.Items.Cm.Conv05.Paths
 
 `docs/design/CANONICAL_SPEC.md` の10.16節は、値enumを「`int`と互換」と定めている。
 enumの値を、`as` を書かずに `int` の位置へ書いた結果が、`int` へ変換した値になることを確かめる。
-`long` の位置へ書いた結果は、10.3節の拡大（`int→long` は「暗黙可・無診断」）で、`int` の値を `long` へ広げた値になる。
+`long` と `isize` の位置へ書いた結果は、10.3節の拡大（`int→long` は「暗黙可・無診断」）で、`int` の値を64ビットへ広げた値になる。
 
-enum（`Level` と `Edge`）と、変換先の型（`int` と `long`）の組ごとに、次の検査を作る。
+enum（`Level` と `Edge`）と、変換先の型（`int`、`long`、`isize`）の組ごとに、次の検査を作る。
 
 - `imp_name_<型>_<enum>`: バリアントの名前でローカル変数を初期化する
 - `imp_local_<型>_<enum>`: enumのローカル変数で、ローカル変数を初期化する
@@ -71,7 +71,7 @@ def implicitPaths : List Path := [
 
 /-- `as` を書かない変換の経路の検査 -/
 def implicitPathCases : List ExecCase :=
-  implicitPaths.flatMap fun p => convEnums.flatMap fun e => [IntTy.int, IntTy.long].map (pathCase p e)
+  implicitPaths.flatMap fun p => convEnums.flatMap fun e => implicitTypes.map (pathCase p e)
 
 -- 経路の名前は、`as` を書く経路と重ならない
 #guard (dedup ((paths ++ implicitPaths).map (·.tag))).length == paths.length + implicitPaths.length

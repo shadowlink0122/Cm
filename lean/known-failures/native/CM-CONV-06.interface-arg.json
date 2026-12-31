@@ -26,6 +26,10 @@
     {"case": "iface_arg_double_float", "opt": [0, 3], "issue": 454},
     {"case": "iface_arg_double_float_lit", "opt": [0, 3], "issue": 454},
     {"case": "iface_arg_float_udouble", "opt": [0, 3], "issue": 454},
-    {"case": "iface_arg_float_udouble_lit", "opt": [0, 3], "issue": 454}
+    {"case": "iface_arg_float_udouble_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_isize", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_isize_lit", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_usize", "opt": [0, 3], "issue": 454},
+    {"case": "iface_arg_int_usize_lit", "opt": [0, 3], "issue": 454}
   ]
 }

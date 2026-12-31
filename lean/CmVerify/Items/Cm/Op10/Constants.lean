@@ -104,7 +104,7 @@ def litCases (t : NumTy) : List ExecCase :=
 #guard ((floatLits .double).map (·.value)).contains (.flt .double 0x8000000000000000)
 #guard (floatLits .udouble).length == 8
 -- 整数のリテラルは、型の範囲に収まっている
-#guard IntTy.arith.all fun t => (intLits t).all fun l =>
+#guard NumTy.intTypes.all fun t => (intLits t).all fun l =>
   match l.value with
   | .int _ v => t.minVal ≤ v && v ≤ t.maxVal && l.text == toString v
   | .flt _ _ => false

@@ -16,6 +16,10 @@
     {"case": "counter_post_inc_value_long", "opt": [3], "issue": 1011},
     {"case": "counter_post_dec_value_long", "opt": [3], "issue": 1011},
     {"case": "counter_post_inc_value_ulong", "opt": [3], "issue": 1011},
-    {"case": "counter_post_dec_value_ulong", "opt": [3], "issue": 1011}
+    {"case": "counter_post_dec_value_ulong", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_isize", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_isize", "opt": [3], "issue": 1011},
+    {"case": "counter_post_inc_value_usize", "opt": [3], "issue": 1011},
+    {"case": "counter_post_dec_value_usize", "opt": [3], "issue": 1011}
   ]
 }

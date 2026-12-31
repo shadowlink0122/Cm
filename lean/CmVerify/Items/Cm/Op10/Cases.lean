@@ -78,15 +78,15 @@ def proofCase (f : Fix) (d : Dir) (sh : Shape) (t : IntTy) : ProofCase :=
     confirm := fun assign =>
       (counterValue t assign "x0").map fun x => callCase name f d sh nt [.int t x] }
 
-/-- 証明の対象の全て（整数の型8種 × 前置と後置 × 2つの向き × 3種類の値） -/
+/-- 証明の対象の全て（整数の型10種 × 前置と後置 × 2つの向き × 3種類の値） -/
 def proofs : List ProofCase :=
-  IntTy.arith.flatMap fun t =>
+  NumTy.intTypes.flatMap fun t =>
     Fix.all.flatMap fun f => Dir.all.flatMap fun d => Shape.all.map fun sh => proofCase f d sh t
 
 -- 定理に書く式は、意味論の定義の名前と引数の並びに合わせる
 #guard specTerm .pre .inc .stmt .int == "(Spec.Step.intStored .inc true x0)"
 #guard specTerm .post .dec .value .utiny == "(Spec.Step.intValue .post .dec false x0)"
 #guard specTerm .post .dec .after .utiny == "(Spec.Step.intStored .dec false x0)"
-#guard proofs.length == 96
+#guard proofs.length == 120
 
 end CmVerify.Items.Cm.Op10

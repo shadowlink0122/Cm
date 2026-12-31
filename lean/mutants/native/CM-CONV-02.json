@@ -18,6 +18,14 @@
       "why": "符号なしの整数を、符号付きとして変換する"
     },
     {
+      "name": "usize-source-as-signed",
+      "kind": "source",
+      "case": "cast_usize_double",
+      "find": "return a as double;",
+      "replace": "return (a as isize) as double;",
+      "why": "`usize` を、符号付きの整数として変換する"
+    },
+    {
       "name": "single-through-double",
       "kind": "source",
       "case": "cast_long_float",

@@ -32,6 +32,18 @@
     {"case": "ptr_elem_assign_long_uint", "opt": [0, 3], "issue": 674},
     {"case": "ptr_elem_assign_long_uint_lit", "opt": [0, 3], "issue": 674},
     {"case": "ptr_elem_assign_int_ulong", "opt": [0, 3], "issue": 674},
-    {"case": "ptr_elem_assign_int_ulong_lit", "opt": [0, 3], "issue": 674}
+    {"case": "ptr_elem_assign_int_ulong_lit", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_int_isize", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_int_isize_lit", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_isize_int", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_isize_int_lit", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_int_usize", "opt": [0, 3], "issue": 674},
+    {"case": "self_elem_assign_int_usize_lit", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_int_isize", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_int_isize_lit", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_isize_int", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_isize_int_lit", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_int_usize", "opt": [0, 3], "issue": 674},
+    {"case": "ptr_elem_assign_int_usize_lit", "opt": [0, 3], "issue": 674}
   ]
 }

@@ -5,6 +5,7 @@ import CmVerify.Items.Cm.Conv06.Places
 
 - 宣言の初期化、実引数、`return` は、型の全ての組（12 × 12）で確かめる
 - 他の場所は、分類ごとに選んだ代表の組で確かめる
+- `isize` と `usize` は、どちらの場所も、代表の組で確かめる
 - 検査は、形ごとに1つのプログラムにまとめる（型の全ての組で確かめる形は、変換元の型ごとに分ける）
 - 今の `cm` でコンパイルできなくなる検査は、検査ごとに別のプログラムにする（同じプログラムの他の検査を巻き込まないため）
 -/
@@ -39,6 +40,21 @@ def repPairs : List (NumTy × NumTy) := [
 -- 代表の組は、受理される分類の全てを含む
 #guard [Implicit.Kind.widen, .narrow, .signChange, .toSigned].all fun k =>
   repPairs.any fun (s, d) => Implicit.classify s.spec d.spec == some k
+
+/-- 宣言の初期化、実引数、`return` で確かめる、`isize` か `usize` を含む整数どうしの組 -/
+def sizedIntPairs : List (IntTy × IntTy) := [
+  (.isize, .int), (.int, .isize), (.isize, .long), (.long, .isize), (.isize, .usize), (.usize, .isize),
+  (.usize, .ulong), (.ulong, .usize), (.usize, .uint), (.uint, .usize), (.usize, .int), (.int, .usize),
+  (.isize, .short), (.usize, .utiny), (.tiny, .isize) ]
+
+/-- 宣言の初期化、実引数、`return` で確かめる、`isize` か `usize` を含む組の全て（同じ型の組と、浮動小数との組を足す） -/
+def sizedPairs : List (NumTy × NumTy) :=
+  sizedIntPairs.map (fun (s, d) => (.int s, .int d)) ++
+  [ (.int .isize, .int .isize), (.int .usize, .int .usize),
+    (.int .isize, .flt .double), (.flt .double, .int .isize), (.int .usize, .flt .float), (.flt .float, .int .usize) ]
+
+/-- 他の場所で確かめる、`isize` か `usize` を含む組（拡大、縮小、符号解釈の変化） -/
+def sizedPlacePairs : List (NumTy × NumTy) := [(.int .int, .int .isize), (.int .isize, .int .int), (.int .int, .int .usize)]
 
 /-- 続けて変換する形で確かめる組（符号だけが違う整数の型の間の変換と、符号付きから広い符号なしへの変換） -/
 def chainPairs : List (NumTy × NumTy) := [
@@ -107,6 +123,11 @@ def shapeBatches (sh : Shape) (name : String) (pairs : List (NumTy × NumTy)) (l
 def matrixBatches (level : Level) (seed : Nat) : List Batch :=
   matrixShapes.flatMap fun sh => NumTy.all.flatMap fun s =>
     shapeBatches sh s!"{sh.tag}-{s.name}" (NumTy.all.map fun d => (s, d)) level seed
+
+/-- `isize` と `usize` のまとまり（使う場所の形ごと） -/
+def sizedBatches (level : Level) (seed : Nat) : List Batch :=
+  matrixShapes.flatMap (fun sh => shapeBatches sh s!"{sh.tag}-sized" sizedPairs level seed) ++
+  placeShapes.flatMap fun sh => shapeBatches sh s!"{sh.tag}-sized" sizedPlacePairs level seed
 
 /-- 代表の組で確かめる形のまとまり -/
 def placeBatches (level : Level) (seed : Nat) : List Batch :=

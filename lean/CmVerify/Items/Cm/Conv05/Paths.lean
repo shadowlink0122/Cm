@@ -4,7 +4,7 @@ import CmVerify.Items.Cm.Conv05.Types
 # CM-CONV-05 の、enumの値を `as` で整数へ変換する経路
 
 enumの値から整数の型への `as` を、値の置き場所を変えて確かめる。
-enum（`Level` と `Edge`）と、変換先の型（整数の8つの型）の組ごとに、次の検査を作る。
+enum（`Level` と `Edge`）と、変換先の型（整数の10の型）の組ごとに、次の検査を作る。
 どの検査も、宣言の順に、バリアントごとに1行ずつ、変換した値を出力する。
 
 - `name_<型>_<enum>`: バリアントの名前を、出力する式の中で直接変換する
@@ -55,7 +55,7 @@ def boxSource (e : EnumDecl) : String := s!"struct Box_{e.tag} \{ tiny head; {e.
 
 /-- `self` を整数の型へ変換するメソッド -/
 def methodSource (e : EnumDecl) : String :=
-  let methods := IntTy.arith.map fun t => s!"{t.name} as_{t.name}() \{ return self as {t.name}; }"
+  let methods := intTypes.map fun t => s!"{t.name} as_{t.name}() \{ return self as {t.name}; }"
   s!"impl {e.ty} \{ {" ".intercalate methods} }"
 
 /-- 経路の全て -/
@@ -125,7 +125,7 @@ def pathCase (p : Path) (e : EnumDecl) (t : IntTy) : ExecCase :=
 
 /-- 1つの経路の、全てのenumと型の検査 -/
 def pathCases (p : Path) : List ExecCase :=
-  convEnums.flatMap fun e => IntTy.arith.map (pathCase p e)
+  convEnums.flatMap fun e => intTypes.map (pathCase p e)
 
 -- 経路の名前は重ならない
 #guard (dedup (paths.map (·.tag))).length == paths.length

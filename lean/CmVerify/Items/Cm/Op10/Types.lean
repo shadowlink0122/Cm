@@ -90,7 +90,10 @@ def zeroLit : NumTy → String
   | .flt _ => "0.0"
 
 /-- 検査する整数の型の全て（`char` は数値の型ではない） -/
-def ints : List NumTy := IntTy.arith.map .int
+def intTypes : List IntTy := IntTy.arith ++ IntTy.sized
+
+/-- 検査する整数の型を、数値の型として並べたもの -/
+def ints : List NumTy := intTypes.map .int
 
 /-- 検査する浮動小数の型の全て -/
 def floats : List NumTy := FTy.all.map .flt

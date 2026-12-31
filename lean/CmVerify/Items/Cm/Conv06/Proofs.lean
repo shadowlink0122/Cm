@@ -1,4 +1,4 @@
-import CmVerify.Items.Cm.Conv06.Values
+import CmVerify.Items.Cm.Conv06.Cases
 
 /-!
 # CM-CONV-06 の証明の対象
@@ -75,11 +75,12 @@ def proofCase (k : ProofShape) (s d : IntTy) : ProofCase :=
     imports := ["CmVerify.Spec.Implicit"]
     confirm := fun assign => (counterNat assign "x0").map fun n => confirmCase k s d (wrap s (Int.ofNat n)) }
 
-/-- 証明の対象の全て（型の違う整数の組56個 × 形4つ） -/
+/-- 証明の対象の全て（型の違う整数の組56個と、`isize` か `usize` を含む15個 × 形4つ） -/
 def proofs : List ProofCase :=
   ProofShape.all.flatMap fun k =>
-    IntTy.arith.flatMap fun s => (IntTy.arith.filter (· != s)).map fun d => proofCase k s d
+    (IntTy.arith.flatMap fun s => (IntTy.arith.filter (· != s)).map fun d => proofCase k s d) ++
+    sizedIntPairs.map fun (s, d) => proofCase k s d
 
-#guard proofs.length == 224
+#guard proofs.length == 284
 
 end CmVerify.Items.Cm.Conv06

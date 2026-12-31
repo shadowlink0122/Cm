@@ -134,19 +134,17 @@ def ff : Expr := .bool false
 def cmpBoolExprs : List Expr :=
   [ .cmp .eq tt ff, .cmp .ne tt ff, .cmp .eq tt tt, .cmp .ne tt tt, .cmp .eq ff ff, .cmp .ne ff ff ]
 
-/-- 整数と `char` の型から、他の整数と `char` の型への `as` -/
-def castEntries (s : IntTy) : List Entry :=
-  (IntTy.all.filter (· != s)).flatMap fun d =>
+/-- 整数と `char` の型 `s` から、`ds` の他の型への `as` -/
+def castEntries (ds : List IntTy) (s : IntTy) : List Entry :=
+  (ds.filter (· != s)).flatMap fun d =>
     [pat1 s, pat2 s].map fun v => { ty := .int d, expr := .cast (.int d) (n s v) }
 
-/-- 整数と `char` から `bool` への `as`（下位の8ビットが `0` の値を含む） -/
-def toBoolExprs : List Expr :=
-  IntTy.all.flatMap fun s =>
-    ([0, 1, pat1 s] ++ (if s.width > 8 then [256] else [])).map fun v => Expr.cast .bool (n s v)
+/-- 整数と `char` の型 `s` から `bool` への `as`（下位の8ビットが `0` の値を含む） -/
+def toBoolExprs (s : IntTy) : List Expr :=
+  ([0, 1, pat1 s] ++ (if s.width > 8 then [256] else [])).map fun v => Expr.cast .bool (n s v)
 
-/-- `bool` から整数への `as` -/
-def fromBoolEntries : List Entry :=
-  IntTy.arith.flatMap fun d => [tt, ff].map fun b => { ty := .int d, expr := .cast (.int d) b }
+/-- `bool` から整数の型 `d` への `as` -/
+def fromBoolEntries (d : IntTy) : List Entry := [tt, ff].map fun b => { ty := .int d, expr := .cast (.int d) b }
 
 /-- `&&`、`||`、`!` の、被演算子の値の全ての組 -/
 def logicExprs : List Expr :=
@@ -180,9 +178,9 @@ def condEntries (tys : List Ty) : List Entry :=
       { ty, expr := .cond (.lnot ff) y x },
       { ty, expr := .cond ff x (.cond (.cmp .ge (n .uint (top .uint)) (n .uint 1)) y x) } ]
 
-/-- 宣言の型と違う型の値を入れる初期化子（暗黙の変換） -/
-def storeEntries (s : IntTy) : List Entry :=
-  (IntTy.arith.filter (· != s)).flatMap fun d => [pat1 s, pat2 s].map fun v => { ty := .int d, expr := n s v }
+/-- 型 `s` の値を、`ds` の他の型の宣言に入れる初期化子（暗黙の変換） -/
+def storeEntries (ds : List IntTy) (s : IntTy) : List Entry :=
+  (ds.filter (· != s)).flatMap fun d => [pat1 s, pat2 s].map fun v => { ty := .int d, expr := n s v }
 
 /-- 最小値を `-1` で割った値（値は最小値。10.10節） -/
 def wrapped (s : IntTy) : Expr := bop s .div (lo s) (-1)
@@ -271,27 +269,37 @@ def mixedCmpExprs : List Expr :=
 /-- 整数の型を、`Ty` にする -/
 def intTys (ts : List IntTy) : List Ty := ts.map .int
 
+/-- 最小値を `-1` で割る式が、コンパイラ自身の64ビットの割り算で未定義の動作になる型かどうか -/
+def widest (t : IntTy) : Bool := t.signed && t.width == 64
+
+/-- 型 `t` の、演算ごとのまとまり -/
+def opGroupsOf (t : IntTy) : List Group :=
+  [ groupOf s!"arith_{t.name}" (.int t) (arithExprs t),
+    groupOf s!"divmod_{t.name}" (.int t) (divmodExprs t (!widest t)),
+    groupOf s!"bits_{t.name}" (.int t) (bitsExprs t),
+    groupOf s!"shift_{t.name}" (.int t) (shiftExprs t),
+    groupOf s!"unary_{t.name}" (.int t) (unaryExprs t) ] ++
+  (if t.signed then [] else [groupOf s!"divmod_{t.name}_top" (.int t) (divmodTopExprs t)]) ++
+  (if widest t then
+    [{ groupOf s!"divmod_{t.name}_wrap" (.int t) [bop t .div (lo t) (-1), bop t .mod (lo t) (-1)] with hostEvaluated := false }]
+  else [])
+
 /-- 演算ごとのまとまり（型ごと） -/
-def opGroups : List Group :=
-  IntTy.arith.flatMap fun t =>
-    [ groupOf s!"arith_{t.name}" (.int t) (arithExprs t),
-      groupOf s!"divmod_{t.name}" (.int t) (divmodExprs t (t != .long)),
-      groupOf s!"bits_{t.name}" (.int t) (bitsExprs t),
-      groupOf s!"shift_{t.name}" (.int t) (shiftExprs t),
-      groupOf s!"unary_{t.name}" (.int t) (unaryExprs t) ] ++
-    (if t.signed then [] else [groupOf s!"divmod_{t.name}_top" (.int t) (divmodTopExprs t)]) ++
-    (if t == .long then
-      [{ groupOf "divmod_long_wrap" (.int .long) [bop .long .div (lo .long) (-1), bop .long .mod (lo .long) (-1)] with hostEvaluated := false }]
-    else [])
+def opGroups : List Group := IntTy.arith.flatMap opGroupsOf
+
+/-- 最小値を `-1` で割った値を使う式の、型 `s` のまとまり -/
+def wrapGroupsOf (s : IntTy) : List Group :=
+  [ { groupOf s!"wrap_div_{s.name}" (.int s) (wrapDivExprs s) with hostEvaluated := !widest s },
+    { name := s!"wrap_keep_{s.name}", entries := wrapKeepEntries s, hostEvaluated := !widest s } ]
 
 /-- 比較、変換、論理演算、三項演算子のまとまり -/
 def convGroups : List Group :=
   IntTy.all.map (fun t => groupOf s!"cmp_{t.name}" .bool (cmpExprs t)) ++
   [ groupOf "cmp_bool" .bool cmpBoolExprs ] ++
-  IntTy.all.map (fun s => ({ name := s!"cast_{s.name}", entries := castEntries s } : Group)) ++
-  [ groupOf "cast_to_bool" .bool toBoolExprs,
-    { name := "cast_from_bool", entries := fromBoolEntries } ] ++
-  IntTy.arith.map (fun s => ({ name := s!"store_{s.name}", entries := storeEntries s } : Group)) ++
+  IntTy.all.map (fun s => ({ name := s!"cast_{s.name}", entries := castEntries IntTy.all s } : Group)) ++
+  [ groupOf "cast_to_bool" .bool (IntTy.all.flatMap toBoolExprs),
+    { name := "cast_from_bool", entries := IntTy.arith.flatMap fromBoolEntries } ] ++
+  IntTy.arith.map (fun s => ({ name := s!"store_{s.name}", entries := storeEntries IntTy.arith s } : Group)) ++
   [ groupOf "logic_table" .bool logicExprs,
     groupOf "logic_compare" .bool logicCmpExprs,
     { name := "cond_signed", entries := condEntries (intTys [.tiny, .short, .int, .long]) },
@@ -307,20 +315,33 @@ def nestGroups : List Group :=
     { name := "mixed_arith", entries := mixedArithEntries },
     groupOf "mixed_compare" .bool mixedCmpExprs ] ++
   [IntTy.tiny, .short, .int].map (fun s => ({ name := s!"store_div_{s.name}", entries := storeDivEntries s } : Group)) ++
-  [IntTy.tiny, .short, .int, .long].flatMap fun s =>
-    [ { groupOf s!"wrap_div_{s.name}" (.int s) (wrapDivExprs s) with hostEvaluated := s != .long },
-      { name := s!"wrap_keep_{s.name}", entries := wrapKeepEntries s, hostEvaluated := s != .long } ]
+  [IntTy.tiny, .short, .int, .long].flatMap wrapGroupsOf
+
+/-- `isize` と `usize` のまとまり（演算、比較、変換、三項演算子、最小値を `-1` で割った値） -/
+def sizedGroups : List Group :=
+  let ts := IntTy.sized
+  ts.flatMap opGroupsOf ++
+  ts.map (fun t => groupOf s!"cmp_{t.name}" .bool (cmpExprs t)) ++
+  ts.map (fun s => ({ name := s!"cast_{s.name}", entries := castEntries (IntTy.all ++ ts) s } : Group)) ++
+  ts.map (fun s => ({ name := s!"store_{s.name}", entries := storeEntries (IntTy.arith ++ ts) s } : Group)) ++
+  [ { name := "cast_to_sized", entries := IntTy.all.flatMap (castEntries ts) },
+    { name := "store_to_sized", entries := IntTy.arith.flatMap (storeEntries ts) },
+    groupOf "cast_sized_to_bool" .bool (ts.flatMap toBoolExprs),
+    { name := "cast_sized_from_bool", entries := ts.flatMap fromBoolEntries },
+    { name := "cond_sized", entries := condEntries (intTys ts) } ] ++
+  wrapGroupsOf .isize
 
 -- 全ての式は、値が決まるか、規定しないかのどちらかである（実行時エラーになる式と、型の合わない式は無い）
-#guard (opGroups ++ convGroups ++ nestGroups).all fun g => g.entries.all (·.usable)
+#guard (opGroups ++ convGroups ++ nestGroups ++ sizedGroups).all fun g => g.entries.all (·.usable)
 -- まとまりの名前は重ならない
 #guard
-  let names := (opGroups ++ convGroups ++ nestGroups).map (·.name)
+  let names := (opGroups ++ convGroups ++ nestGroups ++ sizedGroups).map (·.name)
   (dedup names).length == names.length
 -- 値を規定しない式は、あふれる `+`、`-`、`*`、負のシフト量、符号の有無が違う組の割り算と剰余と比較だけである
 #guard ((opGroups ++ convGroups ++ nestGroups).filter fun g => g.entries.any (·.isUnspec)).map (·.name) ==
   ["arith_tiny", "shift_tiny", "arith_utiny", "arith_short", "shift_short", "arith_ushort", "arith_int", "shift_int",
    "arith_uint", "arith_long", "shift_long", "arith_ulong", "mixed_arith", "mixed_compare"]
+#guard (sizedGroups.filter fun g => g.entries.any (·.isUnspec)).map (·.name) == ["arith_isize", "shift_isize", "arith_usize"]
 -- 10.10節: 最小値を `-1` で割ると、商は被除数、余りは `0`
 #guard (wrapKeepEntries .int).map (·.value) == [
   .val (.num (.known .int) (bitsOf 32 (-2147483647))), .val (.num (.known .int) (bitsOf 32 (-2147483648))),

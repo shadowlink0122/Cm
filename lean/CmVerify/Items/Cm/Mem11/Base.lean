@@ -152,8 +152,11 @@ def decls (k : Kind) : List String :=
         "int view_fn(Fn f) { return f(100); }"]
     | _ => []) ++ [s!"{k.cm} gen_{k.tag}(int k) \{ {k.body} }"]
 
-/-- 8つの整数の型 -/
-def ints : List Kind := IntTy.arith.map num
+/-- 整数の型の全て（`char` は数の型ではない） -/
+def intTypes : List IntTy := IntTy.arith ++ IntTy.sized
+
+/-- 整数の葉の型 -/
+def ints : List Kind := intTypes.map num
 
 /-- 構造体のフィールドに並べる、文書に出てくる葉の型 -/
 def basic : List Kind := ints ++ [num .char, bool, float, ufloat, double, udouble, text, ref, tone]

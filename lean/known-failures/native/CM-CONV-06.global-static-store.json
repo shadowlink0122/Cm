@@ -35,6 +35,22 @@
     {"case": "static_assign_short_int", "opt": [0, 3], "issue": 682},
     {"case": "static_assign_short_int_lit", "opt": [0, 3], "issue": 682},
     {"case": "static_assign_int_ulong", "opt": [0, 3], "issue": 682},
-    {"case": "static_assign_int_ulong_lit", "opt": [0, 3], "issue": 682}
+    {"case": "static_assign_int_ulong_lit", "opt": [0, 3], "issue": 682},
+    {"case": "global_assign_int_isize", "opt": [0, 3], "issue": 682},
+    {"case": "global_assign_int_isize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "global_assign_int_usize", "opt": [0, 3], "issue": 682},
+    {"case": "global_assign_int_usize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_int_isize", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_int_isize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_isize_int", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_isize_int_lit", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_int_usize", "opt": [0, 3], "issue": 682},
+    {"case": "global_field_assign_int_usize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "static_init_int_isize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "static_init_int_usize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "static_assign_int_isize", "opt": [0, 3], "issue": 682},
+    {"case": "static_assign_int_isize_lit", "opt": [0, 3], "issue": 682},
+    {"case": "static_assign_int_usize", "opt": [0, 3], "issue": 682},
+    {"case": "static_assign_int_usize_lit", "opt": [0, 3], "issue": 682}
   ]
 }

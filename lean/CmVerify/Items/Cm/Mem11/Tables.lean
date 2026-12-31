@@ -53,8 +53,8 @@ def boardTy : Ty :=
 /-- 狭い型と広い型が隣り合う、葉の型の並び -/
 def mixed : List Kind :=
   let narrow : List Kind := [.num .tiny, .num .utiny, .bool, .num .char, .num .short, .num .ushort, .num .int, .num .uint, .float]
-  let wide : List Kind := [.num .long, .double, .text, .ref, .num .ulong, .udouble, .tone, .ufloat]
-  (narrow.zip wide).flatMap (fun (a, b) => [a, b]) ++ narrow.drop wide.length
+  let wide : List Kind := [.num .long, .double, .text, .ref, .num .ulong, .udouble, .tone, .ufloat, .num .isize, .num .usize]
+  (narrow.zip wide).flatMap (fun (a, b) => [a, b]) ++ narrow.drop wide.length ++ wide.drop narrow.length
 
 /-- 文書に出てくる葉の型の全てを、フィールドに持つ構造体の、配列の配列 -/
 def rigTy : Ty :=
@@ -97,7 +97,7 @@ def updates (t : IntTy) (p : Path) : List Act :=
     .step .inc .pre true, .comp .bxor 37, .step .dec .post true, .comp .div 3, .comp .shl 1, .comp .mod 101, .comp .band 93] : List Op).map ({ path := p, op := · })
 
 /-- 整数の型ごとの、複合代入、`++`、`--`（フィールドと、配列の要素） -/
-def updateCases : List ExecCase := IntTy.arith.flatMap fun t => leafRoots.zipIdx.map fun (tag, i) =>
+def updateCases : List ExecCase := Kind.intTypes.flatMap fun t => leafRoots.zipIdx.map fun (tag, i) =>
   if i % 2 == 0 then onRoot s!"op_field_{t.name}" rigTy tag (updates t (path s!"nests.1.cells.0.f_{t.name}")) i
   else onRoot s!"op_item_{t.name}" (shelfTy (.num t)) tag (updates t (path "racks.1.xs.1")) i
 

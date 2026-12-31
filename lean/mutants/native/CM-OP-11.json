@@ -20,7 +20,7 @@
     {
       "name": "ternary-condition-inverted",
       "kind": "ir",
-      "case": "pick_gt_long",
+      "case": "pick_gt_isize",
       "find": "icmp sgt i64",
       "replace": "icmp sle i64",
       "why": "三項演算子の条件の真偽が逆になり、選ぶ枝が入れ替わる"

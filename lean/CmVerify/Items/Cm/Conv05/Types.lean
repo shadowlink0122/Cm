@@ -176,6 +176,12 @@ def valueEnums : List EnumDecl := [
   plainEnum, fixedEnum, directionEnum, levelEnum, crossEnum, edgeEnum, downEnum, tailEnum, leadEnum, singleEnum,
   commaEnum, categoryEnum, subEnum, modeEnum, deepEnum, mixedEnum, innerEnum, frontEnum, tagEnum, radixEnum ]
 
+/-- `as` で変換する整数の型の全て -/
+def intTypes : List IntTy := IntTy.arith ++ IntTy.sized
+
+/-- `as` を書かずに変換する先の型（10.3節で、`int` からの変換が診断なしで受理される、符号付きの型） -/
+def implicitTypes : List IntTy := [.int, .long, .isize]
+
 /-- 変換を、型と経路の全ての組で確かめるenum -/
 def convEnums : List EnumDecl := [levelEnum, edgeEnum]
 

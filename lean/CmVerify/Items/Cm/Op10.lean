@@ -14,7 +14,7 @@ import CmVerify.Spec.Step.Test
 意味論は `CmVerify/Spec/Step.lean` にあり、`docs/design/cm_grammar.md` の `unary_expr` と `postfix_expr`、`docs/tutorials/ja/basics/operators.md` の「インクリメント/デクリメント」から書き起こしている。
 
 - 演算1つだけの関数（`CmVerify/Items/Cm/Op10/Cases.lean`）
-  - 整数の型8種と浮動小数の型4種の、前置と後置、2つの向き、3種類の値（文の後の変数の値、式の値、式の後の変数の値）
+  - 整数の型10種（`isize` と `usize` を含む）と浮動小数の型4種の、前置と後置、2つの向き、3種類の値（文の後の変数の値、式の値、式の後の変数の値）
   - 整数の型の関数は、全ての入力についての証明と、実行の照合の両方で確かめる
   - 浮動小数の型の関数は、実行の照合で確かめる（浮動小数のIRは、証明の仕組みが扱えない）
 - 対象の置き場所（`CmVerify/Items/Cm/Op10/Places.lean`）
@@ -58,23 +58,23 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "reject", cases := rejectCases } ]
 
 /--
-件数の下限は、証明する関数96個と、実行で照合する検査681個の合計である。
+件数の下限は、証明する関数120個と、実行で照合する検査803個の合計である。
 
-- 証明: 整数の型8種 × 前置と後置 × 2つの向き × 3種類の値
-- 実行（整数の型ごとに52個、8種で416個）
+- 証明: 整数の型10種 × 前置と後置 × 2つの向き × 3種類の値
+- 実行（整数の型ごとに52個、10種で520個）
   - 演算1つだけの関数12個、リテラルで初期化した変数12個、`for` の更新式8個、置き場所ごとの検査20個
 - 実行（浮動小数の型で168個）
   - `double` と `float` は52個ずつ、`udouble` と `ufloat` は置き場所ごとの検査を除いた32個ずつ
-- 実行（その他）: 呼び出しをまたぐ対象16個、他の関数が値を入れたグローバル変数64個、前後に置いた値10個、コンパイラが拒否する演算7個
+- 実行（その他）: 呼び出しをまたぐ対象18個、他の関数が値を入れたグローバル変数80個、前後に置いた値10個、コンパイラが拒否する演算7個
 -/
 def item : Item :=
   { id := "CM-OP-10"
-    minCases := 777
+    minCases := 923
     proof := proofs
     exec := batches }
 
 -- 件数の下限は、検査の数と同じである
-#guard proofs.length + ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0 == 777
+#guard proofs.length + ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0 == 923
 #guard ((batches .quick 1).filter fun b => FTy.all.any (·.name == b.name)).map (·.cases.length) == [52, 52, 32, 32]
 
 end CmVerify.Items.Cm.Op10

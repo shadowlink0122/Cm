@@ -2,6 +2,7 @@ import CmVerify.Items.Cm.Op09.Cases
 import CmVerify.Items.Cm.Op09.Places
 import CmVerify.Items.Cm.Op09.Constants
 import CmVerify.Items.Cm.Op09.Rejects
+import CmVerify.Items.Cm.Op09.Sized
 import CmVerify.Spec.Compound.Test
 
 /-!
@@ -20,6 +21,8 @@ import CmVerify.Spec.Compound.Test
   - リテラルで初期化した変数、`const` の変数、右辺に直接書いたリテラル
 - 型エラーになる複合代入（`CmVerify/Items/Cm/Op09/Rejects.lean`）
   - 整数と `char`、整数と `bool` の組
+- `isize` と `usize`（`CmVerify/Items/Cm/Op09/Sized.lean`）
+  - 代表の18組
 
 検査は、左辺の型ごとに1つのプログラムにまとめる。
 -/
@@ -42,10 +45,11 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   [ { name := "alignzero", cases := alignZeroCases },
     { name := "places", cases := placeCases },
     { name := "neighbor", cases := neighborCases },
-    { name := "reject", cases := rejectCases } ]
+    { name := "reject", cases := rejectCases } ] ++
+  sizedBatches level seed
 
 /--
-件数の下限は、証明する関数640個と、実行で照合する検査3316個の合計である。
+件数の下限は、証明する関数780個と、実行で照合する検査3856個の合計である。
 
 - 証明: 整数の型の組64組 × 演算子10個
 - 実行（値の配列を回す検査）: 整数どうし640個、左辺が整数で右辺が浮動小数160個、左辺が浮動小数192個
@@ -53,11 +57,12 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 - 実行（定数）: `lit_*` と `const_*` が992個ずつ、`direct_*` が248個
 - 実行（左辺の形）: 38個と、後ろの値を書き換えないことの検査4個
 - 実行（型エラー）: 8個
+- `isize` と `usize`: 証明140個、実行540個
 -/
 def item : Item :=
   { id := "CM-OP-09"
-    minCases := 3956
-    proof := proofs
+    minCases := 4636
+    proof := proofs ++ sizedProofs
     exec := batches }
 
 end CmVerify.Items.Cm.Op09

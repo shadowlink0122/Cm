@@ -65,7 +65,7 @@ def callerSelfCase (f : Fix) (d : Dir) (t : IntTy) (start : Int) : ExecCase :=
 呼び出しをまたぐ対象の検査の全て。
 
 - 仮引数は、前置と後置、2つの向きを、型を変えて4個
-- ポインタの仮引数は、整数の型8種を、前置と後置、2つの向きを順に変えて8個
+- ポインタの仮引数は、整数の型10種を、前置と後置、2つの向きを順に変えて10個
 - `self` のフィールドは、型の幅の半分で桁上がりと桁借りが起きる値を含めて4個
 -/
 def callerCases : List ExecCase :=
@@ -73,7 +73,7 @@ def callerCases : List ExecCase :=
   let form := fun (i : Nat) => (forms.drop (i % forms.length)).headD (.post, .inc)
   [ callerParamCase .post .inc .int, callerParamCase .pre .dec .tiny,
     callerParamCase .post .dec .ulong, callerParamCase .pre .inc .short ] ++
-  (IntTy.arith.zipIdx.map fun (t, i) => callerPtrCase (form i).1 (form i).2 t) ++
+  (NumTy.intTypes.zipIdx.map fun (t, i) => callerPtrCase (form i).1 (form i).2 t) ++
   [ callerSelfCase .post .inc .int 10, callerSelfCase .pre .dec .long 4294967297,
     callerSelfCase .pre .inc .utiny 15, callerSelfCase .post .dec .ushort 256 ]
 
@@ -86,6 +86,6 @@ def callerCases : List ExecCase :=
 -- チュートリアルの例（`value` が `0` の構造体でメソッドを1回呼ぶと `1`）と同じ規則で、2回呼ぶと `2` 進む
 #guard ((callerSelfCase .post .inc .int 10).expect.map (·.text)) == ["12"]
 #guard ((callerSelfCase .pre .dec .long 4294967297).expect.map (·.text)) == ["4294967295"]
-#guard callerCases.length == 16
+#guard callerCases.length == 18
 
 end CmVerify.Items.Cm.Op10

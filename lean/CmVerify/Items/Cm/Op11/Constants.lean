@@ -295,7 +295,7 @@ def intConstInsts : List Inst :=
 型のある式。
 
 - 値を選ぶ三項演算子（`select`）は、`bool` を除く全ての型
-- 比較を被演算子と条件にした形（`and_range`、`or_range`、`pick_gt`）は、整数の8つの型と `char`
+- 比較を被演算子と条件にした形（`and_range`、`or_range`、`pick_gt`）は、整数の10の型と `char`
 - 他の形は、`int`
 -/
 def typedConstInsts : List Inst :=
