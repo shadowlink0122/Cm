@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "uncaptured_constructor_called", "opt": [0, 3], "issue": 1413 },
+    { "case": "uncaptured_constructor_captured", "opt": [0, 3], "issue": 1413 },
+    { "case": "uncaptured_constructor_value", "opt": [0, 3], "issue": 1413 },
+    { "case": "uncaptured_constructor_mapped", "opt": [0, 3], "issue": 1413 },
+    { "case": "uncaptured_constructor_passed", "opt": [0, 3], "issue": 1413 },
+    { "case": "uncaptured_constructor_returned", "opt": [0, 3], "issue": 1413 }
+  ]
+}

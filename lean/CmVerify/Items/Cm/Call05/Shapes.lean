@@ -170,6 +170,9 @@ def acceptCases : List ExecCase :=
     plain "accept_plain_places" [plus, "Keeper h = Keeper{cb: f, z: 1};", "println(\"{(h.cb)(1)}\");", "h.cb = (int x) => x * 2;", "println(\"{(h.cb)(4)} {h.z}\");", "Way2[2] ws = [f, f];", "ws[0] = (int x) => x - 1;", "Way2 w0 = ws[0];", "Way2 w1 = ws[1];", "println(\"{w0(1)} {w1(1)}\");",
       "Way2[] many = [];", "many.push(f);", "println(\"{many.len()}\");", "static int*(int) kept = (int x) => x + 2;", "println(\"{kept(1)}\");", "void* p = f as void*;", "const int*(int) back = p as int*(int);", "println(\"{back(1)}\");"] ["10", "8 1", "0 10", "1", "3", "10"]
       ["typedef Way2 = int*(int);", "struct Keeper { int*(int) cb; int z; }"],
+    plain "accept_plain_assigned" ["static int*(int) kept = (int x) => x;", "g_plain_later = (int x) => x * 50;", "ns_plain_later::slot = (int x) => x * 60;", "kept = (int x) => x * 70;", "Way9 f = ns_plain_later::slot;", "println(\"{g_plain_later(1)} {f(1)} {kept(1)}\");",
+      "int*(int) g = (int x) => x * 10;", "g_plain_later = g;", "ns_plain_later::slot = g;", "kept = g;", "Way9 h = ns_plain_later::slot;", "println(\"{g_plain_later(1)} {h(2)} {kept(3)}\");"] ["50 60 70", "10 20 30"]
+      ["typedef Way9 = int*(int);", "Way9 g_plain_later = (int x) => x;", "\n".intercalate (braces "namespace ns_plain_later" ["Way9 slot = (int x) => x;"])],
     plain "accept_plain_leaks" [plus, "Agent m = Agent(f);", "const int*(Way4) h = fn_pointed_plain;", "Option<Way4> o = Option::Some(f);", "Way4 g = o.unwrap();", "Result<Way4, int> r = Result::Ok(f);", "Slack u = f;", "Way4 w = u as Way4;",
       "println(\"{m.k} {Agent::run_after(3, f)} {Agent::run((int x) => x * 3)} {h(f)} {g(1)} {r.is_ok()} {w(2)}\");"] ["11 12 6 10 10 true 11"]
       ["typedef Way4 = int*(int);", "typedef Slack = int*(int) | int;", fn "int fn_pointed_plain(int*(int) way)" ["return way(1);"], "\n".intercalate ["struct Agent { int k; }", "impl Agent {", "    self(int*(int) way) { self.k = way(2); }",
@@ -188,6 +191,16 @@ def acceptCases : List ExecCase :=
       ["10 11 12 1 13", "14", "15"]
       ["typedef Way6 = int*(int);", "typedef Loose = int*(int) | int;", "struct Rack { Way6 cb; int z; }", "struct Tray<T> { T v; }", "struct Crate { Loose e; }", "enum Chore { Work(Way6), Rest }", "enum Perhaps<T> { Has(T), Gone }",
         fn "int fn_loose_argument(Loose e)" ["Way6 v = e as Way6;", "return v(4);"]],
+    -- 宣言の初期化子と、デフォルト引数の値に書いた、何もキャプチャしないラムダ（グローバル変数を使う形は `Globals.lean` にある）
+    plain "accept_plain_defaults" ["Way8 a = g_plain_row[0];", "Way8 b = g_plain_row[1];", "Way8 c = g_plain_loose as Way8;", "Way8 d = ns_plain::slot;", "Lever t = Lever{k: 10};", "long p = 5000000000;", "string q = \"a\";",
+      "println(\"{g_plain_slot(1)} {G_PLAIN_SLOT(1)} {(g_plain_kept.cb)(1)} {a(1)} {b(1)} {c(1)} {d(1)}\");",
+      "println(\"{fn_plain_default(1)} {fn_plain_default(1, (int x) => x * 9)} {t.take(1)} {t.take(1, (int x) => x * 9)}\");",
+      "println(\"{fn_plain_middle(2)} {fn_plain_middle(2, (int x) => x * 9)} {fn_plain_generic(p)} {fn_plain_generic(q)}\");"] ["2 8 3 4 5 10 11", "6 9 17 19", "17 21 9 9"]
+      ["typedef Way8 = int*(int);", "typedef Loose8 = int*(int) | int;", "struct Kept { int*(int) cb; int z; }", "Way8 g_plain_slot = (int x) => x + 1;", "const Way8 G_PLAIN_SLOT = (int x) => x + 7;",
+        "Kept g_plain_kept = Kept{cb: (int x) => x + 2, z: 1};", "Way8[2] g_plain_row = [(int x) => x + 3, (int x) => x + 4];", "Loose8 g_plain_loose = (int x) => x + 9;", "\n".intercalate (braces "namespace ns_plain" ["Way8 slot = (int x) => x + 10;"]),
+        fn "int fn_plain_default(int v, int*(int) way = (int x) => x + 5)" ["return way(v);"], fn "int fn_plain_middle(int v, int*(int) way = (int x) => x * 7, int w = 3)" ["return way(v) + w;"],
+        fn "<T> int fn_plain_generic(T v, int*(int) way = (int x) => x + 8)" ["T w = v;", "return way(1);"], "struct Lever { int k; }",
+        "\n".intercalate (braces "impl Lever" (braces "int take(int v, int*(int) way = (int x) => x + 6)" ["return way(v) + self.k;"]))],
     plain "accept_plain_return" ["int*(int) f = fn_make();", "const Way3*() mk = () => (int x) => x + 1;", "Way3 h = mk();", "println(\"{f(1)} {h(1)}\");"] ["8 2"] ["typedef Way3 = int*(int);", fn "int*(int) fn_make()" ["return (int x) => { return x + 7; };"]] ]
 
 /-- チュートリアルの例 -/

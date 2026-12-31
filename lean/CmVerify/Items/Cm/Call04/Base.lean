@@ -192,6 +192,15 @@ def globalElement : Place :=
   { tag := "global_element", decls := fun id => [s!"Fn1[3] g_{id} = [fn_3, fn_1, fn_4];"], start := fun id e => [s!"g_{id}[1] = {e};"], expr := fun id => s!"g_{id}[1]", direct := false
     around := fun id => elementAround s!"g_{id}[0]" s!"g_{id}[2]" }
 
+/-- 名前空間の変数（外から、名前空間の名前で修飾して使う） -/
+def spaced : Place :=
+  { tag := "namespace", decls := fun id => ["\n".intercalate (braces s!"namespace ns_{id}" ["long before = 71;", "Fn1 f = fn_4;", "long after = 72;"])]
+    start := fun id e => [s!"ns_{id}::f = {e};"], expr := fun id => s!"ns_{id}::f"
+    around := fun id => ([say (hole s!"ns_{id}::before" ++ " " ++ hole s!"ns_{id}::after")], ["71 72"]) }
+
+/-- 名前空間の変数を、ローカル変数へ束ねてから呼ぶ形 -/
+def spacedBound : Place := { spaced with tag := "namespace_bound", direct := false }
+
 /-- 関数の名前を代入しても、変数の場所がメモリに残る場所かどうか（ローカル変数と仮引数のほか） -/
 def memory (p : Place) : Bool := !["local", "aliased", "param"].contains p.tag
 
@@ -199,7 +208,7 @@ end Place
 
 /-- 置き場所の全て -/
 def places : List Place :=
-  [.local', .aliased, .param, .static, .global, .field, .nested, .arrow, .element, .indexed, .elementField, .indexedField, .fieldElement, .globalField, .globalElement]
+  [.local', .aliased, .param, .static, .global, .field, .nested, .arrow, .element, .indexed, .elementField, .indexedField, .fieldElement, .globalField, .globalElement, .spaced, .spacedBound]
 
 /-- 名前で選んだ置き場所 -/
 def placesOf (tags : List String) : List Place := tags.map fun t => (places.find? (·.tag == t)).getD default

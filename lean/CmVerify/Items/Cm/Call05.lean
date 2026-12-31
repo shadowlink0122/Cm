@@ -1,6 +1,7 @@
 import CmVerify.Items.Cm.Call05.Kinds
 import CmVerify.Items.Cm.Call05.Script
 import CmVerify.Items.Cm.Call05.Rejects
+import CmVerify.Items.Cm.Call05.Globals
 
 /-!
 # CM-CALL-05 ラムダとキャプチャ
@@ -9,7 +10,7 @@ import CmVerify.Items.Cm.Call05.Rejects
 
 - キャプチャした値は、呼び出すたびに、その時点の外側の変数から写した複製である
 - 型、変数の場所、使う位置、入れ子の深さ、書き方によって、この規則は変わらない
-- チュートリアルがコンパイルエラーになると書いている形は、診断が出て、実行ファイルが作られない
+- 仕様書とチュートリアルがコンパイルエラーになると書いている形は、診断が出て、実行ファイルが作られない
 
 検査の中身は、`Call05/` の下のファイルに分けている。
 
@@ -17,6 +18,7 @@ import CmVerify.Items.Cm.Call05.Rejects
 - `Script.lean`: `CmVerify/Spec/Closure.lean` の規則から期待値を求める検査
 - `Shapes.lean`: 書き方と、使う位置ごとの検査
 - `Rejects.lean`: コンパイルエラーになる形の検査
+- `Globals.lean`: グローバル変数と、型の名前を使うラムダの検査
 
 仕様に無い点と、対象から外したものは、`docs/design/v0.18.0/lean-items/cm-call-05.md` に書いている。
 -/
@@ -32,7 +34,7 @@ def apart (cs : List ExecCase) : List Batch := cs.map fun c => { name := c.name,
 def rejectCases : List ExecCase := badRules.map (·.rejectCase) ++ assignRejects ++ escapeRejects ++ leakRejects
 
 /-- 今の `cm` で期待どおりにならない形を含む検査 -/
-def separateCases : List ExecCase := functionCases ++ primitiveSelfCases ++ firstParamCases ++ pointerIndexCases
+def separateCases : List ExecCase := functionCases ++ moduleCases ++ constructorCases ++ primitiveSelfCases ++ firstParamCases ++ pointerIndexCases
 
 def batches (level : Level) (seed : Nat) : List Batch :=
   [ { name := "capture-scalars", cases := Kind.scalars.flatMap placeCases },
@@ -44,10 +46,12 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "forms", cases := formCases ++ callCases ++ copyCases ++ selfCases },
     { name := "uses", cases := useCases ++ variableCases ++ pointerCases },
     { name := "accepts", cases := acceptCases ++ exampleCases },
+    { name := "uncaptured", cases := uncapturedCases },
+    { name := "globals", cases := globalCases },
     { name := "rejects", cases := rejectCases } ]
   ++ apart separateCases
 
-def item : Item := { id := "CM-CALL-05", minCases := 348, exec := batches }
+def item : Item := { id := "CM-CALL-05", minCases := 383, exec := batches }
 
 /-- `quick` の検査の全て -/
 private def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "default_space_method", "opt": [0, 3], "issue": 1424 },
+    { "case": "default_space_method_top", "opt": [0, 3], "issue": 1424 },
+    { "case": "default_space_method_call", "opt": [0, 3], "issue": 1424 }
+  ]
+}

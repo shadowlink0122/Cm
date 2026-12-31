@@ -3,7 +3,7 @@ import CmVerify.Items.Cm.Call05.Shapes
 /-!
 # CM-CALL-05 の、コンパイルエラーになる形の検査
 
-`docs/tutorials/ja/advanced/lambda.md` がコンパイルエラーになると書いている形を確かめる。
+`docs/design/CANONICAL_SPEC.md` の10.21節と、`docs/tutorials/ja/advanced/lambda.md` がコンパイルエラーになると書いている形を確かめる。
 
 - 文面が変数や関数の名前を含むものは、違う名前の違反を1つのプログラムに並べて、全ての文面を照合する
 - 文面が名前を含まないものは、1つのプログラムに違反を1つだけ置く
@@ -89,6 +89,10 @@ def escapeRejects : List ExecCase := [
   escapeReject "store_enum_payload" anyDiag ["Job e = Job::Work(f);", "println(\"made\");"] ["enum Job { Work(int*(int)), Rest }"],
   escapeReject "static_variable" anyDiag ["static int*(int) kept = (int x) => x + k;", "println(\"{kept(1)}\");"],
   escapeReject "assign_declared" anyDiag ["int*(int) g = (int x) => x;", "g = (int x) => x * k;", "println(\"{g(1)}\");"],
+  escapeReject "assign_global" anyDiag ["g_slot = f;", "println(\"{g_slot(1)}\");"] ["typedef Way = int*(int);", "Way g_slot = (int x) => x;"],
+  escapeReject "assign_namespace" anyDiag ["ns_slot::slot = f;", "Way g = ns_slot::slot;", "println(\"{g(1)}\");"] ["typedef Way = int*(int);", "\n".intercalate (braces "namespace ns_slot" ["Way slot = (int x) => x;"])],
+  escapeReject "assign_static" anyDiag ["static int*(int) kept = (int x) => x;", "kept = f;", "println(\"{kept(1)}\");"],
+  escapeReject "rebind_function" ["Cannot reassign variable 'f' that holds a capturing closure"] ["f = fn_twice;", "println(\"{f(1)}\");"] [fn "int fn_twice(int v)" ["return v * 2;"]],
   -- 分岐の値とキャスト
   escapeReject "branch_ternary" [branchText] ["bool c = k > 3;", "int*(int) g = c ? f : (int x) => x;", "println(\"{g(1)}\");"],
   escapeReject "branch_called" [branchText] ["bool c = k > 3;", "int b = (c ? f : f)(10);", "println(\"{b}\");"],
@@ -115,6 +119,10 @@ def leakRejects : List ExecCase :=
     escapeReject "leak_union_argument" anyDiag ["println(\"{fn_union_argument(f)}\");"] [way, either, fn "int fn_union_argument(Either e)" ["Way g = e as Way;", "return g(1);"]],
     escapeReject "leak_union_struct_literal" anyDiag ["Wrap h = Wrap{e: f};", "Way g = h.e as Way;", "println(\"{g(1)}\");"] [way, either, "struct Wrap { Either e; }"],
     escapeReject "leak_union_push" anyDiag ["Either[] es = [];", "es.push(f);", "println(\"{es.len()}\");"] [way, either],
+    -- デフォルト引数の値に書いた、ほかの仮引数と `self` を使うラムダ
+    reject "reject_leak_default_parameter" anyDiag ["println(\"{fn_default(5)}\");"] [fn "int fn_default(int n, int*(int) way = (int x) => x + n)" ["return way(1);"]],
+    reject "reject_leak_default_self" anyDiag ["Tool m = Tool{k: 5};", "println(\"{m.take(1)}\");"]
+      ["struct Tool { int k; }", "\n".intercalate (braces "impl Tool" (braces "int take(int v, int*(int) way = (int x) => x + self.k)" ["return way(v);"]))],
     -- フィールドとペイロードの型を、別名か型引数で書いた形
     escapeReject "leak_alias_struct_literal" anyDiag ["Slotted h = Slotted{cb: f, z: 1};", "println(\"{(h.cb)(1)}\");"] [way, "struct Slotted { Way cb; int z; }"],
     escapeReject "leak_generic_struct_literal" anyDiag ["Bin<Way> b = Bin<Way>{v: f};", "Way g = b.v;", "println(\"{g(1)}\");"] [way, "struct Bin<T> { T v; }"],

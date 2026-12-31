@@ -39,6 +39,9 @@
 行 クロージャ / ラムダ
 選択肢 primary.Lambda primary.LambdaWithParams
 
+行 式が作る関数ポインタの直接の呼び出し（`fs[0](1)`、`getf()(1)`）
+選択肢 called.CallOfValue match_called.CallOfValue
+
 行 async / await
 選択肢 modifiers.Async unary.Await
 
@@ -123,10 +126,3 @@
 
 行 uefi::*（Boot Services）
 構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
-
-# ---- 対応表に行が無い機能 ----
-
-表に無い機能 式が作る関数ポインタの呼び出し
-選択肢 called.CallOfValue match_called.CallOfValue
-受け付けない jit native wasm sv uefi baremetal
-理由 拒否するのが正しい動作と決まっている（呼び出しか添字の結果の関数ポインタは、変数に入れてから呼ぶ）。jsとtsは、今は受け付ける
