@@ -1,3 +1,4 @@
+import CmVerify.Items.Cm.Conv07.Branches
 import CmVerify.Items.Cm.Conv07.Places
 import CmVerify.Items.Cm.Conv07.Undecided
 import CmVerify.Spec.SliceCopy.Test
@@ -17,6 +18,7 @@ import CmVerify.Spec.SliceCopy.Test
 - 変換元の経路を変えた検査（ループで作った配列、`const`、グローバル変数、フィールド、ポインタ経由のフィールド、配列の配列の要素、関数の戻り値）
 - 配列の長さを変えた検査（1、2、40）
 - それ以外の場所の検査（`Conv07/Places.lean` の表）
+- 三項演算子と式形式の `match` の枝に書いた配列リテラル（`Conv07/Branches.lean`）
 - 受理するかどうかを文書が決めていない書き方、コンパイルエラーになる複合代入、メソッドへ渡す `double` の配列リテラル（`Conv07/Undecided.lean`）
 
 まとまりは、要素の型ごとに分ける。
@@ -64,7 +66,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   Elem.all.map (fun e => { name := s!"doc-{e.tag}", cases := documentedCases e }) ++
   sourceElems.map (fun e => { name := s!"src-{e.tag}", cases := sourceCases e }) ++
   Elem.few.map (fun e => { name := s!"len-{e.tag}", cases := lengthCases e }) ++
-  placeBatches ++
+  placeBatches ++ forkBatches ++
   [ { name := "literal-double", cases := doubleLiterals }, { name := "undecided", cases := undecidedCases }, { name := "reject", cases := compoundRejects } ]
 
 /-- `quick` の検査の数 -/
@@ -72,7 +74,7 @@ def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + �
 
 def item : Item :=
   { id := "CM-CONV-07"
-    minCases := 870
+    minCases := 1096
     exec := batches }
 
 /-- 全ての検査 -/
