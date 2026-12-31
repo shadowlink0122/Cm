@@ -35,6 +35,9 @@ def local' : Seat := { tag := "local", start := fun _ sig f => [s!"{sig} held = 
 /-- グローバル変数 -/
 def global : Seat := { tag := "global", decls := fun id sig _ f => [s!"{sig} held_{id} = {f};"], callee := fun id => s!"held_{id}" }
 
+/-- 名前空間の変数（修飾した名前で呼ぶ） -/
+def spaced : Seat := { tag := "namespace", decls := fun id sig _ f => ["\n".intercalate (braces s!"namespace held_{id}" [s!"{sig} held = {f};"])], callee := fun id => s!"held_{id}::held" }
+
 /-- `static` 変数 -/
 def static : Seat := { tag := "static", start := fun _ sig f => [s!"static {sig} held = {f};"], callee := fun _ => "held" }
 
@@ -106,7 +109,7 @@ def retParam (k : Kind) : ExecCase :=
 def argCases : List ExecCase :=
   (Kind.scalars ++ Kind.references).map argParam ++ (Kind.aggregates ++ [Kind.long, .double, .text]).map (argCase · .local') ++
   [argCase .ulong .global, argCase .text .global, argCase .ref .global, argCase .tiny .static, argCase .double .static, argCase .text .static,
-   argCase .long .element, argCase .float .element, argCase .text .element, argCase .ushort .returned, argCase .udouble .returned, argCase .text .returned]
+   argCase .long .element, argCase .float .element, argCase .text .element, argCase .ushort .returned, argCase .udouble .returned, argCase .text .returned, argCase .text .spaced]
 
 /-- 構造体や配列などを、関数ポインタの仮引数を通して値で渡す検査 -/
 def argByValueCases : List ExecCase :=
@@ -121,7 +124,7 @@ def argFieldByValueCases : List ExecCase := [argCase .single .field, argCase .pa
 def retCases : List ExecCase :=
   Kind.all.map retParam ++ (Kind.aggregates ++ [Kind.long, .double, .text]).map (retCase · .local') ++
   [retCase .ulong .global, retCase .pair .global, retCase .text .global, retCase .tiny .static, retCase .floats .static, retCase .large .static,
-   retCase .long .element, retCase .threeInts .element, retCase .shape .element, retCase .double .returned, retCase .triple .returned, retCase .ref .returned]
+   retCase .long .element, retCase .threeInts .element, retCase .shape .element, retCase .double .returned, retCase .triple .returned, retCase .ref .returned, retCase .text .spaced, retCase .pair .spaced]
 
 /-- フィールドの関数ポインタの、`int` と同じ幅の戻り値 -/
 def retFieldCases : List ExecCase := [Kind.int, .uint, .tone, .single].map (retCase · .field)

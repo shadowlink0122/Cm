@@ -83,7 +83,7 @@ def branchCase (s : Shape) (p : Place) (names : Bool) : ExecCase :=
 def nameBranches : List ExecCase :=
   (shapes.flatMap fun s => (placesOf ["local", "param", "field", "element", "global"]).map (branchCase s · true)) ++
   ((shapesOf ["if_else", "switch", "for"]).flatMap fun s =>
-    (placesOf ["aliased", "static", "nested", "arrow", "indexed", "element_field", "field_element", "global_field", "global_element"]).map (branchCase s · true))
+    (placesOf ["aliased", "static", "nested", "arrow", "indexed", "element_field", "field_element", "global_field", "global_element", "namespace_bound"]).map (branchCase s · true))
 
 /-- 実行のときに決まる値を代入する検査 -/
 def valueBranches : List ExecCase := shapes.flatMap fun s => (placesOf ["local", "param", "field"]).map (branchCase s · false)
