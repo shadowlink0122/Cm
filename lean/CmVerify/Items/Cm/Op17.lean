@@ -40,7 +40,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
 /-- 件数の下限は、証明する関数と、実行で照合する検査の合計である（内訳は、検証項目の文書にある） -/
-def item : Item := { id := "CM-OP-17", minCases := 2497, proof := proofs, exec := batches }
+def item : Item := { id := "CM-OP-17", minCases := 2502, proof := proofs, exec := batches }
 
 -- 件数の下限は、検査の数と同じである
 #guard item.minCases == proofs.length + allCases.length

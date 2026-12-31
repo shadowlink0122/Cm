@@ -86,10 +86,15 @@ def destinations : List (String × List String × List String × List String) :=
 /-- 部分ビットの式を、型を推論する位置や、別の部分ビットへの代入に使う形 -/
 def valueRows : List (String × List String × List String × List String) := [
   ("ternary", [], ["bool w = true;", "uint before = 17;", "uint y = w ? x[7:4] : x[3:0];", "uint after = 23;", "println(\"{before} {y} {after}\");"], ["17 4 23"]),
+  ("ternary_field", [trio "uint"], ["bool w = true;", "Trio_uint p = Trio_uint{before: 17, value: 0, after: 23};", "p.value = w ? x[7:4] : x[3:0];", "println(\"{p.before} {p.value} {p.after}\");"], ["17 4 23"]),
+  ("match", [], ["uint before = 17;", "int k = 1;", "uint y = match (k) { 1 => x[7:4], _ => x[3:0], };", "uint after = 23;", "println(\"{before} {k} {y} {after} {x}\");"], ["17 1 4 23 253635915"]),
+  ("match_field", [trio "uint"], ["int k = 1;", "Trio_uint p = Trio_uint{before: 17, value: 0, after: 23};", "p.value = match (k) { 1 => x[7:4], _ => x[3:0], };", "println(\"{p.before} {p.value} {p.after}\");"], ["17 4 23"]),
   ("copy", [], ["uint z = 0;", "z[7:4] = x[3:0];", "println(\"{z} {x}\");"], ["176 253635915"]),
   ("copy_self", [], ["x[3:0] = x[7:4];", "println(\"{x}\");"], ["253635908"]),
-  ("auto", [], ["auto y = x[7:4];", "println(\"{y}\");"], ["4"]),
-  ("auto_assigned", [], ["auto y = x[7:4];", "uint z = y;", "println(\"{z}\");"], ["4"]),
+  ("auto", [], ["auto y = x[7:4];", "println(\"{y} {x}\");"], ["4 253635915"]),
+  ("auto_assigned", [], ["uint before = 17;", "auto y = x[7:4];", "uint a = y;", "uint after = 23;", "uint b = y;", "println(\"{before} {a} {after} {b} {x}\");"], ["17 4 23 4 253635915"]),
+  ("auto_field", [trio "uint"], ["Trio_uint p = Trio_uint{before: 17, value: 0, after: 23};", "auto y = x[7:4];", "p.value = y;", "println(\"{p.before} {p.value} {p.after}\");"], ["17 4 23"]),
+  ("auto_compare", [], ["auto y = x[7:4];", "println(\"{y == 4} {y == 5} {x}\");"], ["true false 253635915"]),
   ("generic", ["<T> T same(T v) { return v; }"], ["uint y = same(x[7:4]);", "println(\"{y} {x}\");"], ["4 253635915"]),
   ("nested", [], ["uint y = x[15:4][7:4];", "println(\"{y}\");"], ["13"]),
   ("nested_base", [], ["uint k = 4;", "uint y = x[k[2:0] +: 4];", "println(\"{y}\");"], ["4"]) ]
