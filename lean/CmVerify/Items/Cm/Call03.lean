@@ -39,7 +39,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-03", minCases := 395, exec := batches }
+def item : Item := { id := "CM-CALL-03", minCases := 401, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")

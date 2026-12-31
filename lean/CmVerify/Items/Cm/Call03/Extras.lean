@@ -176,16 +176,24 @@ def defaultCases : List ExecCase := [
 /--
 デフォルト引数の値に `self` を書く検査。
 
-デフォルト引数の値は、仮引数を束縛する前に、呼び出した側で評価されるので、`self` は使えない。
-拒否するか、受理するなら、レシーバの値になることを確かめる（呼び出した側にも `self` があるときに、取り違えないことを含む）。
+- デフォルト引数の値は、仮引数を束縛する前に、呼び出した側で評価されるので、ほかの仮引数を参照できない
+- `self` も参照できないと読めるが、`self` を名指しした文は無いので、拒否するか、受理するなら、レシーバの値になることを確かめる
+- 呼び出した側にも `self` があるとき（別の構造体、同じ構造体の別のオブジェクト、同じオブジェクト）に、取り違えないことを含む
+- 今の `cm` は、`self` の無い関数から呼ぶと、決まらない値を使うので、値の違う2つのレシーバで呼び、偶然に一致しないようにする
 -/
 def selfDefaultCases : List ExecCase :=
-  let holder := ["struct Holder { int k; }", "impl Holder { int take(int v, int w = self.k) { return v * 100000 + w; } int inside() { return self.take(3); } }"]
+  let take := fun value => s!"int take(int v, int w = {value}) \{ return v * 100000 + w; }"
+  let holder := ["struct Holder { int k; }", "impl Holder { " ++ take "self.k" ++ " int inside() { return self.take(3); } int other(Holder o) { return o.take(1); } }"]
   let user := ["struct User { int k; }", "impl User { int run(Holder t) { return t.take(1); } }"]
-  let made := "Holder t = Holder{k: 70007};"
-  [ .undecided "default_self_main" holder [made, "int a = t.take(1);", say "{a}"] [.exact "170007"],
-    .undecided "default_self_caller" (holder ++ user) [made, "User u = User{k: 80009};", "int a = u.run(t);", say "{a}"] [.exact "170007"],
-    .undecided "default_self_inside" holder [made, "int a = t.inside();", "int b = t.take(2, 5);", say "{a} {b}"] [.exact "370007 200005"] ]
+  let shown := ["int a = m.take(1);", "int b = n.take(2);", say "{a} {b}"]
+  let made := ["Holder m = Holder{k: 70007};", "Holder n = Holder{k: 80009};"]
+  [ .undecided "default_self_main" holder (made ++ shown) [.exact "170007 280009"],
+    .undecided "default_self_caller" (holder ++ user) (made ++ ["User r = User{k: 90001};", "int a = r.run(m);", "int b = r.run(n);", say "{a} {b}"]) [.exact "170007 180009"],
+    .undecided "default_self_other" holder (made ++ ["int a = n.other(m);", "int b = m.other(n);", say "{a} {b}"]) [.exact "170007 180009"],
+    .undecided "default_self_inside" holder (made ++ ["int a = m.inside();", "int b = n.take(2, 5);", say "{a} {b}"]) [.exact "370007 200005"],
+    .undecided "default_self_interface" ["interface Takes { int take(int v, int w); }", "struct Taker { int k; }", "impl Taker for Takes { " ++ take "self.k" ++ " }"] (["Taker m = Taker{k: 70007};", "Taker n = Taker{k: 80009};"] ++ shown) [.exact "170007 280009"],
+    .undecided "default_self_primitive" ["impl int { " ++ take "self" ++ " }"] (["int m = 70007;", "int n = 80009;"] ++ shown) [.exact "170007 280009"],
+    .undecided "default_self_enum" ["enum Tone { Low = 70007, High = 80009 }", "impl Tone { " ++ take "self as int" ++ " }"] (["Tone m = Tone::Low;", "Tone n = Tone::High;"] ++ shown) [.exact "170007 280009"] ]
 
 /-- 静的メソッドとジェネリック構造体のメソッドの検査（`full` なら全ての実引数を書き、そうでなければ省く） -/
 def staticDefaultCases (full : Bool) : List ExecCase :=
@@ -267,10 +275,12 @@ def rejects : List (String × List String × List String × List String) :=
     ("signature", ["interface Foo { void bar(int x); }", "struct Sf { int n; }", "impl Sf for Foo { void bar(string s) { } }"], ["Sf s = Sf{n: 1};", "s.bar(\"a\");"], ["expected 'void bar(int)', found 'void bar(string)'"]),
     ("anonymous_argument", ["struct Pt { int x; int y; }", "struct Acc { int n; }", "impl Acc { int sum(Pt p) { return p.x + p.y; } }"], ["Acc acc = Acc{n: 1};", say "{acc.sum({x: 1, y: 2})}"], ["Cannot infer the struct type of an anonymous struct literal"]) ]
 
-/-- `private` が効いていない形 -/
+/-- 今の `cm` が、診断なしに受理する形（`private` のメソッドの呼び出し、宣言していない名前を書いたデフォルト引数の値、静的メソッドの本体の `self`） -/
 def leakyRejects : List (String × List String × List String × List String) := [
   ("private_static", ["struct Calc { int base; }", "impl Calc { private static int helper(int n) { return n * 3; } }"], [say "{Calc::helper(2)}"], located),
-  ("private_generic", ["struct Gbox<T> { T v; }", "impl<T> Gbox<T> { private T helper() { return self.v; } }"], ["Gbox<int> b = Gbox<int>{v: 4};", say "{b.helper()}"], located) ]
+  ("private_generic", ["struct Gbox<T> { T v; }", "impl<T> Gbox<T> { private T helper() { return self.v; } }"], ["Gbox<int> b = Gbox<int>{v: 4};", say "{b.helper()}"], located),
+  ("default_undeclared", ["struct Calc { int base; }", "impl Calc { int known(int a, int b = nothing) { return a + b; } }"], ["Calc c = Calc{base: 1};", say "{c.known(1)}"], located),
+  ("static_self", ["struct Calc { int base; }", "impl Calc { static int spill(int n) { return n * 100000 + self.base; } }"], [say "{Calc::spill(1)}"], located) ]
 
 def rejectCase (r : String × List String × List String × List String) : ExecCase :=
   { name := "reject_" ++ r.1, decls := r.2.1, body := r.2.2.1, expect := [], ending := .reject r.2.2.2 }
