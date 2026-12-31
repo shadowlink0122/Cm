@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Call03.Aliases
+import CmVerify.Items.Cm.Call03.Defaults
 
 /-!
 # CM-CALL-03: インスタンスメソッドと静的メソッド（プリミティブ型への実装を含む）
@@ -34,12 +35,12 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
     { name := "form", cases := formCases }, { name := "call", cases := callRows.map Row.case },
     { name := "type", cases := typeRows.map Row.case ++ boxKinds.map boxCase }, { name := "default", cases := defaultCases ++ staticDefaultCases true ++ selfDefaultCases },
     { name := "example", cases := exampleRows.map Row.case }, { name := "reject", cases := rejects.map rejectCase }, { name := "alias", cases := aliasRows.map Row.case }] ++
-  misreadBatches.map (fun (name, cases) => { name := name, cases := cases }) ++ (brokenCases ++ aliasOddRows.map Row.case).map fun c => { name := c.name.replace "_" "-", cases := [c] }
+  misreadBatches.map (fun (name, cases) => { name := name, cases := cases }) ++ chunk "default-value" 36 soundValueCases ++ argumentCases.map (fun c => { name := c.name.replace "_" "-", cases := [c] }) ++ (brokenCases ++ aliasOddRows.map Row.case).map fun c => { name := c.name.replace "_" "-", cases := [c] }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-CALL-03", minCases := 401, exec := batches }
+def item : Item := { id := "CM-CALL-03", minCases := 516, exec := batches }
 
 /-- 検査のソースの全ての行 -/
 def sourceLines (c : ExecCase) : List String := (c.decls ++ c.body).flatMap (·.splitOn "\n")

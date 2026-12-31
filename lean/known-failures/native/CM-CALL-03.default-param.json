@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "reject_default_param_cast", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_text", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_range", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_match", "opt": [0, 3], "issue": 1429 }
+  ]
+}
