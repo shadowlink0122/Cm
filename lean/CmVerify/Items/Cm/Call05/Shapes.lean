@@ -188,6 +188,16 @@ def acceptCases : List ExecCase :=
       ["10 11 12 1 13", "14", "15"]
       ["typedef Way6 = int*(int);", "typedef Loose = int*(int) | int;", "struct Rack { Way6 cb; int z; }", "struct Tray<T> { T v; }", "struct Crate { Loose e; }", "enum Chore { Work(Way6), Rest }", "enum Perhaps<T> { Has(T), Gone }",
         fn "int fn_loose_argument(Loose e)" ["Way6 v = e as Way6;", "return v(4);"]],
+    -- 宣言の初期化子と、既定の引数の値に書いた、何もキャプチャしないラムダ（グローバル変数を使う形は `Globals.lean` にある）
+    plain "accept_plain_defaults" ["Way8 a = g_plain_row[0];", "Way8 b = g_plain_row[1];", "Way8 c = g_plain_loose as Way8;", "Way8 d = ns_plain::slot;", "Lever t = Lever{k: 10};", "long p = 5000000000;", "string q = \"a\";",
+      "println(\"{g_plain_slot(1)} {G_PLAIN_SLOT(1)} {(g_plain_kept.cb)(1)} {a(1)} {b(1)} {c(1)} {d(1)}\");",
+      "println(\"{fn_plain_default(1)} {fn_plain_default(1, (int x) => x * 9)} {t.take(1)} {t.take(1, (int x) => x * 9)}\");",
+      "println(\"{fn_plain_middle(2)} {fn_plain_middle(2, (int x) => x * 9)} {fn_plain_generic(p)} {fn_plain_generic(q)}\");"] ["2 8 3 4 5 10 11", "6 9 17 19", "17 21 9 9"]
+      ["typedef Way8 = int*(int);", "typedef Loose8 = int*(int) | int;", "struct Kept { int*(int) cb; int z; }", "Way8 g_plain_slot = (int x) => x + 1;", "const Way8 G_PLAIN_SLOT = (int x) => x + 7;",
+        "Kept g_plain_kept = Kept{cb: (int x) => x + 2, z: 1};", "Way8[2] g_plain_row = [(int x) => x + 3, (int x) => x + 4];", "Loose8 g_plain_loose = (int x) => x + 9;", "\n".intercalate (braces "namespace ns_plain" ["Way8 slot = (int x) => x + 10;"]),
+        fn "int fn_plain_default(int v, int*(int) way = (int x) => x + 5)" ["return way(v);"], fn "int fn_plain_middle(int v, int*(int) way = (int x) => x * 7, int w = 3)" ["return way(v) + w;"],
+        fn "<T> int fn_plain_generic(T v, int*(int) way = (int x) => x + 8)" ["T w = v;", "return way(1);"], "struct Lever { int k; }",
+        "\n".intercalate (braces "impl Lever" (braces "int take(int v, int*(int) way = (int x) => x + 6)" ["return way(v) + self.k;"]))],
     plain "accept_plain_return" ["int*(int) f = fn_make();", "const Way3*() mk = () => (int x) => x + 1;", "Way3 h = mk();", "println(\"{f(1)} {h(1)}\");"] ["8 2"] ["typedef Way3 = int*(int);", fn "int*(int) fn_make()" ["return (int x) => { return x + 7; };"]] ]
 
 /-- チュートリアルの例 -/

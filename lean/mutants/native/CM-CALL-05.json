@@ -96,6 +96,54 @@
       "find": "fn_pass_address(&f, 1)",
       "replace": "1",
       "why": "アドレスの形で渡したキャプチャ付きクロージャが、受理される"
+    },
+    {
+      "name": "global-accepted-wrong",
+      "kind": "source",
+      "case": "undecided_global_field",
+      "find": "cb: (int x) => x + g_added",
+      "replace": "cb: (int x) => x + 1",
+      "why": "持ち出したラムダが受理され、グローバル変数の値が使われない"
+    },
+    {
+      "name": "global-default-wrong",
+      "kind": "source",
+      "case": "undecided_global_default_method",
+      "find": "x + g_added",
+      "replace": "x + 1",
+      "why": "受理された既定の引数の値が、グローバル変数の値を使わない"
+    },
+    {
+      "name": "global-kept-when-created",
+      "kind": "source",
+      "case": "undecided_global_default_method",
+      "find": "    g_added = 80005;\n",
+      "replace": "",
+      "why": "呼び出した時点の値でなく、ラムダを作った時点のグローバル変数の値が使われる"
+    },
+    {
+      "name": "default-ignores-argument",
+      "kind": "source",
+      "case": "accept_plain_defaults",
+      "find": "t.take(1, (int x) => x * 9)",
+      "replace": "t.take(1)",
+      "why": "渡したラムダでなく、既定の引数の値が使われる"
+    },
+    {
+      "name": "namespace-write-lost",
+      "kind": "source",
+      "case": "uncaptured_namespace_outside",
+      "find": "ns_out::base = ns_out::base + x;",
+      "replace": "int lost = ns_out::base + x;",
+      "why": "名前空間の変数への書き込みが、複製に行われる"
+    },
+    {
+      "name": "type-member-swapped",
+      "kind": "source",
+      "case": "uncaptured_types",
+      "find": "{p.x}{p.y}",
+      "replace": "{p.y}{p.x}",
+      "why": "ラムダの中で宣言した構造体の、フィールドが入れ替わる"
     }
   ]
 }

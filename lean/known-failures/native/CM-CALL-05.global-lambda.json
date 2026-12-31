@@ -1,0 +1,16 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "undecided_global_variable", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_const", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_union", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_namespace", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_of_const", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_of_macro", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_default", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_default_middle", "opt": [0, 3], "issue": 1412 },
+    { "case": "undecided_global_default_generic", "opt": [0, 3], "issue": 1412 },
+    { "case": "reject_leak_default_parameter", "opt": [0, 3], "issue": 1412 },
+    { "case": "reject_leak_default_self", "opt": [0, 3], "issue": 1412 }
+  ]
+}
