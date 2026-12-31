@@ -64,6 +64,22 @@
       "find": "import std::io::println;\nint twin()",
       "replace": "import std::io::println;\nint twin_other()",
       "why": "コンパイルエラーになるはずの、同じ名前の関数の定義が受理される"
+    },
+    {
+      "name": "default-value-narrowed",
+      "kind": "source",
+      "case": "default_value_call_long",
+      "find": "long w = made_long(true)",
+      "replace": "long w = (made_long(true) as int) as long",
+      "why": "デフォルト引数の値の関数の結果が、32ビットへ切り詰められてから届く"
+    },
+    {
+      "name": "default-parameter-accepted",
+      "kind": "source",
+      "case": "reject_default_param_sum",
+      "find": "int w = v + 1",
+      "replace": "int w = count + 1",
+      "why": "ほかの仮引数を書いたデフォルト引数の値が、受理される"
     }
   ]
 }

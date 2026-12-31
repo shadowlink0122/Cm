@@ -1,0 +1,16 @@
+{
+  "item": "CM-CALL-01",
+  "entries": [
+    { "case": "reject_default_param_cast", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_cast_method", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_cast_field", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_cast_argument", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_cast_element", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_text", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_range_end", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_range_base", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_match_subject", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_match_arm", "opt": [0, 3], "issue": 1429 },
+    { "case": "reject_default_param_callee", "opt": [0, 3], "issue": 1429 }
+  ]
+}
