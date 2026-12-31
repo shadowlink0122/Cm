@@ -1,4 +1,7 @@
+import CmVerify.Items.Cm.Mem02.Branches
+import CmVerify.Items.Cm.Mem02.Elements
 import CmVerify.Items.Cm.Mem02.Extras
+import CmVerify.Items.Cm.Mem02.Runtime
 import CmVerify.Items.Cm.Mem02.Unresolved
 
 /-!
@@ -20,6 +23,9 @@ import CmVerify.Items.Cm.Mem02.Unresolved
 - 続けて宣言した2つの配列（`twin_`）、呼び出しをまたぐ `static` 変数（`keep_static_`）、関数から読み書きするグローバル変数（`via_global_`）、構造体の配列の全ての要素のフィールド（`member_all_`）
 - 範囲の外の定数の添字と、要素の数の合わない取り出しがコンパイルエラーになること（`reject_index_`、`reject_sub_`）と、その対照（`control_index_`、`control_sub_`）
 - 大きさに書いた未定義の名前と、長さの違う配列の引数がコンパイルエラーになること（`reject_size_`）と、その対照（`accept_size_`）、値で受け渡す同じ形の関数の組（`paired_`）（`Mem02/Unresolved.lean`）
+- 大きさに実行時の値を書いた形（`reject_size_`、`accept_size_`）（`Mem02/Runtime.lean`）
+- 配列リテラルの要素の型（`reject_element_`、`accept_element_`）（`Mem02/Elements.lean`）
+- 三項演算子と式形式の `match` の枝に書いた配列リテラル（`branch_`、`undecided_branch_`）（`Mem02/Branches.lean`）
 - チュートリアルの例（`example_`）
 
 配列を値で受け渡す関数を持つ検査（`sub_` の一部と、`param_` から `put_`）は、要素の型の組ごとに別のまとまり（別のプログラム）にする。
@@ -347,7 +353,8 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   [ { name := "reject-line", cases := rejectLineCases },
     { name := "reject-grid", cases := rejectGridCases },
     { name := "reject-sub", cases := rejectSubCases },
-    { name := "reject-size", cases := unresolvedCases ++ resolvedCases } ]
+    { name := "reject-size", cases := unresolvedCases ++ resolvedCases } ] ++
+  runtimeBatches ++ elementBatches ++ halfBatches
 
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
@@ -356,7 +363,7 @@ def quickCount : Nat := allCases.length
 
 def item : Item :=
   { id := "CM-MEM-02"
-    minCases := 2353
+    minCases := 2793
     proof := []
     exec := batches }
 

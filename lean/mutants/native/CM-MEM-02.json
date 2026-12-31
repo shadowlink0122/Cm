@@ -72,6 +72,38 @@
       "find": "return a[2] + a.len();",
       "replace": "return a[2] + 2;",
       "why": "仮引数の長さが、宣言と違う値になる"
+    },
+    {
+      "name": "element-type-accepted",
+      "kind": "source",
+      "case": "reject_element_local_int_string",
+      "find": "[11, \"x\"]",
+      "replace": "[11, 22]",
+      "why": "合わない型の要素を、診断なしで受理する"
+    },
+    {
+      "name": "runtime-size-accepted",
+      "kind": "source",
+      "case": "reject_size_var_local",
+      "find": "int n = 2;",
+      "replace": "const int n = 2;",
+      "why": "実行時の値を書いた大きさを、診断なしで受理する"
+    },
+    {
+      "name": "branch-literals-swapped",
+      "kind": "source",
+      "case": "branch_ternary_local_int_1",
+      "find": "k == 1 ? [1, 2, 3] : [4, 5, 6]",
+      "replace": "k == 1 ? [4, 5, 6] : [1, 2, 3]",
+      "why": "選んでいない枝の配列リテラルの値になる"
+    },
+    {
+      "name": "literal-element-repeated",
+      "kind": "source",
+      "case": "accept_element_argument_string_int",
+      "find": "[\"a\", \"b\"]",
+      "replace": "[\"a\", \"a\"]",
+      "why": "実引数の配列リテラルの2つ目の要素が、1つ目の要素の値になる"
     }
   ]
 }
