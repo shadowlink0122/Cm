@@ -104,6 +104,38 @@
       "find": "find(4).is_some()",
       "replace": "(find(4).is_some() || find(4).is_none()) && find(4).is_some()",
       "why": "レシーバの関数を呼び出した回数が増える"
+    },
+    {
+      "name": "pattern-name-unknown-accepted",
+      "kind": "source",
+      "case": "refused_name_unknown_enum",
+      "find": "Colour::Red",
+      "replace": "Color::Red",
+      "why": "宣言に無いenumの名前を書いたパターンを、診断なしで受理する"
+    },
+    {
+      "name": "pattern-variant-swapped",
+      "kind": "source",
+      "case": "accepted_name_foreign_all",
+      "find": "Color::Red => \"red\"",
+      "replace": "Color::Red => \"green\"",
+      "why": "別の名前のバリアントのアームの値になる"
+    },
+    {
+      "name": "nested-block-arm-swapped",
+      "kind": "source",
+      "case": "nested_block_enum",
+      "find": "Color::Green => 2",
+      "replace": "Color::Green => 3",
+      "why": "アームの中の `match` が、別のアームの値になる"
+    },
+    {
+      "name": "nested-block-call-twice",
+      "kind": "source",
+      "case": "nested_block_int",
+      "find": "int t = twice(3);",
+      "replace": "int t = twice(3) + twice(0);",
+      "why": "アームの中の `match` の判別式を、2回評価する"
     }
   ]
 }

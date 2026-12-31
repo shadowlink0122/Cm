@@ -1,0 +1,22 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "undecided_nested_binding", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_bool", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_deep", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_each_arm", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_enum", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_guard", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_int", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_last_arm", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_method", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_option", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_outer_call", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_payload", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_range", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_result", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_string", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_sum", "opt": [0, 3], "issue": 601 },
+    { "case": "undecided_nested_text_value", "opt": [0, 3], "issue": 601 }
+  ]
+}
