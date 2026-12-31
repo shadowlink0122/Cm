@@ -1,0 +1,29 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "init_val_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "init_as_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "init_val_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "init_as_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "init_val_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "init_as_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "init_val_fs_usize_16777219", "opt": [0, 3], "issue": 1427},
+    {"case": "init_as_fs_usize_16777219", "opt": [0, 3], "issue": 1427},
+    {"case": "assign_val_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "assign_val_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "assign_val_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "assign_val_fs_usize_16777219", "opt": [0, 3], "issue": 1427},
+    {"case": "arg_val_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "arg_val_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "arg_val_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "arg_val_fs_usize_16777219", "opt": [0, 3], "issue": 1427},
+    {"case": "ret_val_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "ret_val_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "ret_val_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "ret_val_fs_usize_16777219", "opt": [0, 3], "issue": 1427},
+    {"case": "field_init_val_ds_isize_m9007199254740993", "opt": [0, 3], "issue": 1427},
+    {"case": "field_init_val_ds_usize_18446744073709551615", "opt": [0, 3], "issue": 1427},
+    {"case": "field_init_val_fs_isize_m16777217", "opt": [0, 3], "issue": 1427},
+    {"case": "field_init_val_fs_usize_16777219", "opt": [0, 3], "issue": 1427}
+  ]
+}

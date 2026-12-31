@@ -104,6 +104,14 @@
       "find": "IntOrText v = u + 1;",
       "replace": "IntOrText v = u;",
       "why": "ユニオンの値の `+` を受理したうえで、足す前の値になる"
+    },
+    {
+      "name": "signed-variant-for-unsigned",
+      "kind": "source",
+      "case": "init_val_sz_usize_12",
+      "find": "usize s = 12 as usize;",
+      "replace": "isize s = 12 as isize;",
+      "why": "usize の値を、値は同じまま isize の変種へ入れる（幅が同じで符号だけが違う変種を取り違える誤りと同じ出力にする）"
     }
   ]
 }
