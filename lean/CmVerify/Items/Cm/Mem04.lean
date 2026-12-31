@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Mem04.Checked
+import CmVerify.Items.Cm.Mem04.Owned
 
 /-!
 # CM-MEM-04: 範囲の検査（添字、`get`）
@@ -11,6 +12,7 @@ import CmVerify.Items.Cm.Mem04.Checked
 - 要素の型ごとの検査: `Mem04/Elems.lean`（読み出し、容量の中の添字、書き込み、削除、空のスライス、`get`）
 - 書き込みの形、添字の形、スライスを置く場所、`get` の使い方: `Mem04/Forms.lean`
 - `--sanitize=bounds`: `Mem04/Checked.lean`
+- `Option` を自分で宣言したプログラムの `get`: `Mem04/Owned.lean`
 
 今の `cm` で失敗する検査は、検査ごとに別のまとまり（別のプログラム）にして、他の検査を巻き込まないようにする。
 -/
@@ -25,7 +27,7 @@ def apart (cases : List ExecCase) (flags : List String := []) : List Batch :=
 def boundsFlag : List String := ["--sanitize=bounds"]
 
 /-- 全てのまとまり -/
-def batches : List Batch := [
+def batches : List Batch := ownBatches ++ [
   { name := "read", cases := readable.map readCase },
   { name := "stale", cases := readable.map staleCase },
   { name := "write", cases := elems.map writeCase },
@@ -39,7 +41,7 @@ def batches : List Batch := [
   apart (stepCases ++ sinkCases ++ [emptyTextCase]) ++ apart (checkedSteps ++ checkedRows ++ checkedUnused ++ checkedInner) boundsFlag
 
 /-- 項目の定義 -/
-def item : Item := { id := "CM-MEM-04", minCases := 318, exec := fun _ _ => batches }
+def item : Item := { id := "CM-MEM-04", minCases := 386, exec := fun _ _ => batches }
 
 -- 組み合わせの名前は重ならない
 #guard let names := batches.flatMap fun b => b.cases.map (·.name)

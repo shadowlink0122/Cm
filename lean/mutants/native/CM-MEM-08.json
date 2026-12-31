@@ -80,6 +80,22 @@
       "find": "int y = move x;",
       "replace": "int y = x;",
       "why": "借用中の変数の移動が、コンパイルエラーにならない"
+    },
+    {
+      "name": "escaped-address-allowed",
+      "kind": "source",
+      "case": "reject_escape_variable",
+      "find": "{\n    int x = 5;",
+      "replace": "int x = 5;\n    {",
+      "why": "内側のブロックの変数のアドレスを、外側のポインタ変数へ入れる形が受理される"
+    },
+    {
+      "name": "stored-address-of-other-variable",
+      "kind": "source",
+      "case": "accept_escape_field",
+      "find": "h.p = &x;",
+      "replace": "int y = 6;\nh.p = &y;",
+      "why": "フィールドへ入れたアドレスが、別の変数を指す"
     }
   ]
 }

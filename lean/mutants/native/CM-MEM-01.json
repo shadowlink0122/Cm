@@ -88,6 +88,14 @@
       "find": "__sizeof__(T)",
       "replace": "__sizeof__(long)",
       "why": "ジェネリック関数の中の `__sizeof__(T)` が、型引数によらない値になる"
+    },
+    {
+      "name": "typeof-is-int",
+      "kind": "source",
+      "case": "typeof_local_long",
+      "find": "typeof(of_long) a",
+      "replace": "int a",
+      "why": "型として書いた `typeof` が、式の型でなく `int` になる"
     }
   ]
 }

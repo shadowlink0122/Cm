@@ -59,6 +59,23 @@ def library : List ExecCase :=
       expect := lines [toString want.length, toString (Foreign.textCode want)] : ExecCase }
   [one "int" "%d/%u/%x" "-7, 3000000000 as uint, 255" "-7/3000000000/ff", one "text" "%s-%c" "\"abc\", 'z'" "abc-z", one "double" "%.3f %g" "2.125, 0.5" "2.125 0.5"]
 
+/-- ファイルを作り、作るときに渡す `flags` を返し、作られたファイルの `mode` を返すCのソース（`flags` の値はOSで違うので、Cの側で決める） -/
+def openSource : String × String := ("open.c", "\n".intercalate [
+  "#include <fcntl.h>", "#include <stdint.h>", "#include <stdlib.h>", "#include <string.h>", "#include <sys/stat.h>", "#include <unistd.h>",
+  "static char room[64];",
+  "const char* va_open_path(void) { strcpy(room, \"/tmp/cmverify-open-XXXXXX\"); int fd = mkstemp(room); if (fd >= 0) close(fd); unlink(room); umask(0); return room; }",
+  "int32_t va_open_flags(void) { return O_WRONLY | O_CREAT | O_EXCL; }",
+  "int32_t va_open_mode(int32_t fd) { struct stat st; int32_t mode = fstat(fd, &st) == 0 ? (int32_t)(st.st_mode & 0777) : -1; close(fd); unlink(room); return mode; }", ""])
+
+/-- Cライブラリの `open` は、宣言の書き方によらず、可変長引数の関数として呼び出される（`docs/tutorials/ja/advanced/ffi.md` の「可変長引数の関数」） -/
+def opens : List ExecCase :=
+  let modes := [("0x1A4", 420), ("0x1E9", 489), ("0x92", 146)]
+  let one := fun (name decl : String) =>
+    { name := s!"open_{name}", decls := [decl, "extern \"C\" string va_open_path();", "extern \"C\" int va_open_flags();", "extern \"C\" int va_open_mode(int fd);"]
+      body := modes.zipIdx.flatMap fun ((m, _), i) => [s!"int f{i} = open(va_open_path(), va_open_flags(), {m});", s!"int m{i} = va_open_mode(f{i});", s!"println(\"\{m{i}}\");"]
+      expect := modes.map fun (m, v) => .exact (toString v) s!"`mode` に {m} を渡して作ったファイルの権限" : ExecCase }
+  [one "fixed" "use libc {\n    int open(string path, int flags, int mode);\n}", one "extern" "extern \"C\" int open(string path, int flags, int mode);", one "variadic" "use libc {\n    int open(string path, int flags, ...);\n}"]
+
 /-- `extern "C"` の宣言には、`...` を書けない -/
 def refused : ExecCase :=
   { name := "extern_variadic", whole := some "extern \"C\" {\n    int dprintf(int fd, string form, ...);\n}\nint main() { return 0; }\n", expect := [], ending := .reject ["syntax error", "Expected type"] }
@@ -79,10 +96,10 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     [single "narrow" (ones narrow (List.range 5)), single "wide" (ones (wide.take 2) (List.range 5)), single "float" (ones [promoted] [1, 5]),
      single "rows" (rows plain 15), single "rows-other" (rows (narrow ++ wide ++ [promoted]) 12), single "mixes" (mixes ++ sources ++ library)] ++
     grouped "random" 15 (randomCases level seed)
-  mine.map (fun b => { b with cSources := [cSource] }) ++ [single "refused" [refused]]
+  mine.map (fun b => { b with cSources := [cSource] }) ++ opens.map (fun c => { single (c.name.replace "_" "-") [c] with cSources := [openSource] }) ++ [single "refused" [refused]]
 
 /-- 検証項目 -/
-def item : Item := { id := "NAT-ABI-04", minCases := 159, exec := batches }
+def item : Item := { id := "NAT-ABI-04", minCases := 162, exec := batches }
 
 #guard ((batches .quick 1).map (·.cases.length)).sum == item.minCases
 
