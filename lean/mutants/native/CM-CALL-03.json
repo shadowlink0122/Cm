@@ -112,6 +112,14 @@
       "find": "p.move_by(2);",
       "replace": "Point t = p;\n    t.move_by(2);",
       "why": "別名で宣言した変数のメソッドが、コピーした値の `self` を書き換える"
+    },
+    {
+      "name": "self-default-not-receiver",
+      "kind": "source",
+      "case": "undecided_default_self_inside",
+      "find": "int w = self.k",
+      "replace": "int w = 5",
+      "why": "受理された `self` のデフォルト引数の値が、レシーバの値にならない"
     }
   ]
 }
