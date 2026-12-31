@@ -1,0 +1,12 @@
+{
+  "item": "CM-OP-17",
+  "entries": [
+    {"case": "reject_const_range", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_up", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_down", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_compound", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_long", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_global", "opt": [0, 3], "issue": 1449},
+    {"case": "reject_const_parameter", "opt": [0, 3], "issue": 1449}
+  ]
+}

@@ -89,7 +89,11 @@
 行 動的配列 / スライス
 選択肢 type_suffix.Slice bracket_type.Slice
 
-行 `bit[N]` / ビットスライス
+行 `bit[N]`
+構文で決まらない `bit` は型の名前で、`bit[8]` は固定長配列と同じ構文になる
+
+# `x[7:4]` は、配列とスライスの式の切り出し（plain_callee.Slice）と同じ構文なので、入れない
+行 整数のビットスライス（`x[7:4]`、`x[i +: 4]`、`x[i -: 4]`）
 選択肢 plain_callee.PartSelectUp plain_callee.PartSelectDown
 
 # ---- 標準ライブラリ ----

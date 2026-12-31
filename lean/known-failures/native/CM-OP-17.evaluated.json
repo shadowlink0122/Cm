@@ -1,0 +1,8 @@
+{
+  "item": "CM-OP-17",
+  "entries": [
+    {"case": "effect_write_base", "opt": [0, 3], "issue": 1444},
+    {"case": "effect_write_base_down", "opt": [0, 3], "issue": 1444},
+    {"case": "effect_write_index", "opt": [0, 3], "issue": 1444}
+  ]
+}
