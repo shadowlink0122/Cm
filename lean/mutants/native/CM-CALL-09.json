@@ -128,6 +128,22 @@
       "find": "whole::gcd(6, 4)",
       "replace": "whole::lcm(6, 4)",
       "why": "別名を付けたモジュールの、違う関数を呼ぶ"
+    },
+    {
+      "name": "default-from-parameter",
+      "kind": "source",
+      "case": "default_space_function",
+      "find": "return one_t21::plain_t21(1);",
+      "replace": "return one_t21::plain_t21(1, base_t21);",
+      "why": "デフォルト引数の値の名前が、呼び出した側の仮引数を指す"
+    },
+    {
+      "name": "default-from-caller-space",
+      "kind": "source",
+      "case": "default_space_two",
+      "find": "return one_t23::plain_t23(2);",
+      "replace": "return one_t23::plain_t23(2, base_t23);",
+      "why": "デフォルト引数の値の名前が、呼び出した側の名前空間の変数を指す"
     }
   ]
 }
