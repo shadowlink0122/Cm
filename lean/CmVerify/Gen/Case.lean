@@ -38,7 +38,7 @@ def signed : VTy → Bool
   | .bool => false
 
 /-- 全ての型 -/
-def all : List VTy := IntTy.all.map .int ++ [.bool]
+def all : List VTy := (IntTy.all ++ IntTy.sized).map .int ++ [.bool]
 
 end VTy
 
@@ -216,10 +216,11 @@ end Op
 
 /-- 検査する全ての演算 -/
 def allOps : List Op :=
-  let bins := IntTy.arith.flatMap fun t =>
+  let arith := IntTy.arith ++ IntTy.sized
+  let bins := arith.flatMap fun t =>
     [BinOp.add, .sub, .mul, .div, .mod, .band, .bor, .bxor, .shl, .shr].map (Op.bin · t)
-  let cmps := IntTy.all.flatMap fun t => [CmpOp.eq, .ne, .lt, .le, .gt, .ge].map (Op.cmp · t)
-  let uns := IntTy.arith.flatMap fun t => [Op.un .neg t, Op.un .bnot t]
+  let cmps := (IntTy.all ++ IntTy.sized).flatMap fun t => [CmpOp.eq, .ne, .lt, .le, .gt, .ge].map (Op.cmp · t)
+  let uns := arith.flatMap fun t => [Op.un .neg t, Op.un .bnot t]
   let casts := VTy.all.flatMap fun s => (VTy.all.filter (· != s)).map (Op.cast s)
   bins ++ cmps ++ [Op.cmpBool false, Op.cmpBool true] ++ uns ++ [Op.lnot] ++ casts
 

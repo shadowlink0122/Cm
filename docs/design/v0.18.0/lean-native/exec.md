@@ -58,6 +58,7 @@
 ## 演算の表から作る検査
 
 整数の演算と変換の項目は、演算 × 型 × 境界の値の表から、演算ごとに1つの検査を作る。
+型は、`tiny` から `ulong` までの8個、`isize`、`usize` と、比較と変換では `char` も使う（`isize` と `usize` は、`docs/architecture/codegen-native/mir-to-llvm.md` のとおり、64ビットとする）。
 
 ```cm
 // cmverify が生成したプログラム（手で直さない）

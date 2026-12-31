@@ -69,7 +69,7 @@
   - 暗黙の変換（`CM-CONV-06`）、複合代入（`CM-OP-09`）、型の異なる数値の二項演算（`CM-OP-07`）
   - 浮動小数を文字列にした結果（`CM-BUILTIN-04`、`CM-BUILTIN-05`、`NAT-RT-FMT-02`）
 - 確かめていないもの
-  - `isize` と `usize`（`lean/CmVerify/Spec/Int.lean` の型の一覧に無い）
+  - `isize` と `usize`
   - `cast_` と `arg_` 以外の経路での、値を規定しない変換（NaNと無限大は、リテラルで書けない）
 
 ## 既知の失敗

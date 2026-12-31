@@ -512,8 +512,8 @@ def intSamples (t : IntTy) : List Sample :=
     | .ushort => 43690
     | .int => 305419896
     | .uint => 2863311530
-    | .long => 81985529216486895
-    | .ulong => 18364758544493064720
+    | .long | .isize => 81985529216486895
+    | .ulong | .usize => 18364758544493064720
     | .char => 65
   [sInt t t.minVal, sInt t t.maxVal, sInt t third]
 

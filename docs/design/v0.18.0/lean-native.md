@@ -55,7 +55,7 @@
 ```lean
 def item : Item :=
   { id := "CM-OP-02"
-    minCases := 48
+    minCases := 60
     proof := ...      -- 全ての入力について証明する関数
     exec := ...       -- 実行して照合する検査
     tool := ...       -- 道具を使う検査
