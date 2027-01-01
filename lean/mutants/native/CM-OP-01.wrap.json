@@ -1,0 +1,77 @@
+{
+  "item": "CM-OP-01",
+  "mutants": [
+    {
+      "name": "wrap-add-marked-no-overflow",
+      "kind": "ir",
+      "case": "wrap_ret_add_int",
+      "find": "= add i32",
+      "replace": "= add nsw i32",
+      "why": "加算に `nsw` が付き、符号付きのあふれが起きないものとして扱われる"
+    },
+    {
+      "name": "wrap-mul-marked-no-overflow",
+      "kind": "ir",
+      "case": "wrap_ret_mul_ulong",
+      "find": "= mul i64",
+      "replace": "= mul nuw i64",
+      "why": "乗算に `nuw` が付き、符号なしのあふれが起きないものとして扱われる"
+    },
+    {
+      "name": "wrap-less-assumes-no-overflow",
+      "kind": "source",
+      "case": "wrap_less_add_int",
+      "find": "return a + b < a;",
+      "replace": "return b < 0;",
+      "why": "あふれが起きないものとして、`a + b < a` を `b < 0` に置き換える"
+    },
+    {
+      "name": "wrap-set-stops-at-maximum",
+      "kind": "source",
+      "case": "wrap_set_add_tiny",
+      "find": "a += b;",
+      "replace": "if ((a as int) + (b as int) > 127) { a = 127; } else { a += b; }",
+      "why": "複合代入の加算が、折り返さずに最大値で止まる"
+    },
+    {
+      "name": "wrap-step-stops-at-maximum",
+      "kind": "source",
+      "case": "wrap_step_add_ushort",
+      "find": "a++;",
+      "replace": "if (a < 65535) { a++; }",
+      "why": "`++` が、折り返さずに最大値で止まる"
+    },
+    {
+      "name": "wrap-wide-computed-in-wide-type",
+      "kind": "source",
+      "case": "wrap_wide_mul_int_long",
+      "find": "long r = a * b;",
+      "replace": "long r = (a as long) * b;",
+      "why": "入れる先の `long` の幅で掛け算を行う"
+    },
+    {
+      "name": "wrap-wide-promoted-to-int",
+      "kind": "source",
+      "case": "wrap_wide_sub_utiny_int",
+      "find": "int r = a - b;",
+      "replace": "int r = (a as int) - (b as int);",
+      "why": "`utiny` の引き算を、Cのように `int` の幅で行う"
+    },
+    {
+      "name": "wrap-mix-computed-in-narrow-type",
+      "kind": "source",
+      "case": "wrap_mix_mul_tiny_int",
+      "find": "return a * b;",
+      "replace": "return a * (b as tiny);",
+      "why": "幅の違う型を混ぜた掛け算を、狭い方の型の幅で行う"
+    },
+    {
+      "name": "wrap-here-computed-in-long",
+      "kind": "source",
+      "case": "wrap_here_mul_int",
+      "find": "int_7 * int_7",
+      "replace": "(int_7 as long) * int_7",
+      "why": "出力する式の中の掛け算を、`long` の幅で行う"
+    }
+  ]
+}

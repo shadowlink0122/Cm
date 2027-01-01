@@ -1,0 +1,9 @@
+{
+  "item": "CM-CONV-04",
+  "entries": [
+    {"case": "char_high_float", "opt": [3], "issue": 419},
+    {"case": "char_high_double", "opt": [3], "issue": 419},
+    {"case": "char_high_ufloat", "opt": [3], "issue": 419},
+    {"case": "char_high_udouble", "opt": [3], "issue": 419}
+  ]
+}

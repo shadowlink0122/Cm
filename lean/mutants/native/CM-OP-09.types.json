@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-09",
+  "mutants": [
+    {
+      "name": "type-append-to-front",
+      "kind": "source",
+      "case": "accept_type_places",
+      "find": "s += \"b\";",
+      "replace": "s = \"b\" + s;",
+      "why": "文字列の `+=` で、右辺を左に連結する"
+    },
+    {
+      "name": "type-element-of-neighbor",
+      "kind": "source",
+      "case": "accept_type_places",
+      "find": "xs[0] += ys[1];",
+      "replace": "xs[1] += ys[1];",
+      "why": "配列の要素への複合代入が、隣の要素を変える"
+    }
+  ]
+}

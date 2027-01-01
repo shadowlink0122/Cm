@@ -1,0 +1,37 @@
+{
+  "item": "CM-CONV-04",
+  "mutants": [
+    {
+      "name": "char-float-wraps",
+      "kind": "source",
+      "case": "char_run_double",
+      "find": "return d as char;",
+      "replace": "return ((d as int) as utiny) as char;",
+      "why": "範囲の外の値を、端の値にせず、下位の8ビットだけを残す"
+    },
+    {
+      "name": "char-float-signed-range",
+      "kind": "source",
+      "case": "char_run_float",
+      "find": "return d as char;",
+      "replace": "return ((d as tiny) as int) as char;",
+      "why": "`char` を符号付きの8ビットとして変換するので、`200.0` が `127` になる"
+    },
+    {
+      "name": "char-float-rounds",
+      "kind": "source",
+      "case": "char_run_udouble",
+      "find": "return d as char;",
+      "replace": "return (d + 0.5) as char;",
+      "why": "小数部を切り捨てずに、四捨五入する"
+    },
+    {
+      "name": "char-to-float-signed",
+      "kind": "source",
+      "case": "char_to_double",
+      "find": "return c as double;",
+      "replace": "return ((c as int) as tiny) as double;",
+      "why": "`char` の値を、符号付きの8ビットとして変換する"
+    }
+  ]
+}

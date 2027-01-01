@@ -1,0 +1,53 @@
+{
+  "item": "CM-CONV-03",
+  "mutants": [
+    {
+      "name": "bool-float-through-int",
+      "kind": "source",
+      "case": "bool_run_double",
+      "find": "return d as bool;",
+      "replace": "return (d as int) as bool;",
+      "why": "整数へ切り捨ててから比べるので、`0.5` が偽になる"
+    },
+    {
+      "name": "bool-float-low-byte",
+      "kind": "source",
+      "case": "bool_run_float",
+      "find": "return d as bool;",
+      "replace": "return ((d as long) as utiny) as bool;",
+      "why": "下位の8ビットだけを見るので、`256.0` が偽になる"
+    },
+    {
+      "name": "bool-float-nan-false",
+      "kind": "source",
+      "case": "bool_run_udouble",
+      "find": "return d as bool;",
+      "replace": "return d > 0.0;",
+      "why": "NaNが偽になる"
+    },
+    {
+      "name": "bool-true-to-minus-one",
+      "kind": "source",
+      "case": "bool_to_double",
+      "find": "return b as double;",
+      "replace": "return b ? -1.0 : 0.0;",
+      "why": "真を、符号付きの1ビットとして変換する"
+    },
+    {
+      "name": "bool-again-keeps-number",
+      "kind": "source",
+      "case": "bool_again_double",
+      "find": "return (d as bool) as int;",
+      "replace": "return d as int;",
+      "why": "`bool` を経由する変換を消し、元の値の整数の部分を返す"
+    },
+    {
+      "name": "bool-pointer-low-bit",
+      "kind": "source",
+      "case": "bool_pointer",
+      "find": "return p as bool;",
+      "replace": "return ((p as ulong) % 2) as bool;",
+      "why": "ポインタの最下位のビットだけを見る"
+    }
+  ]
+}
