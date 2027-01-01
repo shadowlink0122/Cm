@@ -49,7 +49,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
-def item : Item := { id := "CM-CALL-09", minCases := 427, exec := batches }
+def item : Item := { id := "CM-CALL-09", minCases := 433, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

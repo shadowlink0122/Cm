@@ -144,6 +144,14 @@
       "find": "return one_t23::plain_t23(2);",
       "replace": "return one_t23::plain_t23(2, base_t23);",
       "why": "デフォルト引数の値の名前が、呼び出した側の名前空間の変数を指す"
+    },
+    {
+      "name": "default-from-caller-function",
+      "kind": "source",
+      "case": "default_form_called",
+      "find": "return plain_t1c(1);",
+      "replace": "return plain_t1c(1, other_t1c());",
+      "why": "デフォルト引数の値の関数の呼び出しが、呼び出した側の関数ポインタを呼ぶ"
     }
   ]
 }
