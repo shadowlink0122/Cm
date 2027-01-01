@@ -1,0 +1,45 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {
+      "name": "infer_above_int_as_int",
+      "kind": "source",
+      "case": "infer_auto_dec_above_int",
+      "find": "auto x = 2147483648;",
+      "replace": "int x = 2147483648;",
+      "why": "`int` の範囲を超える整数リテラルの型を、`int` とする誤り"
+    },
+    {
+      "name": "infer_above_long_as_long",
+      "kind": "source",
+      "case": "infer_var_hex_above_long",
+      "find": "var x = 0x8000000000000000;",
+      "replace": "long x = 0x8000000000000000;",
+      "why": "`long` の最大値を超える16進数のリテラルの型を、`long` とする誤り"
+    },
+    {
+      "name": "infer_small_as_long",
+      "kind": "source",
+      "case": "infer_auto_dec_int_max",
+      "find": "auto x = 2147483647;",
+      "replace": "long x = 2147483647;",
+      "why": "`int` の範囲の整数リテラルの型を、`long` とする誤り"
+    },
+    {
+      "name": "infer_generic_as_int",
+      "kind": "source",
+      "case": "infer_generic_bin_above_int",
+      "find": "auto x = same_of(",
+      "replace": "auto x = same_of<int>(",
+      "why": "リテラルの実引数から、型引数を `int` と推論する誤り"
+    },
+    {
+      "name": "infer_missing_accepted",
+      "kind": "source",
+      "case": "reject_auto_local",
+      "find": "auto x;",
+      "replace": "int x;",
+      "why": "初期化子の無い `auto` の宣言を、`int` として受理する誤り"
+    }
+  ]
+}

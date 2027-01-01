@@ -1,0 +1,29 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {
+      "name": "loop_narrow_variable",
+      "kind": "source",
+      "case": "for_array_long_int",
+      "find": "for (int e in xs)",
+      "replace": "for (short e in xs)",
+      "why": "ループ変数へ写すときに、値の幅を間違える誤り"
+    },
+    {
+      "name": "loop_float_precision",
+      "kind": "source",
+      "case": "for_slice_int_double",
+      "find": "for (double e in xs)",
+      "replace": "for (float e in xs)",
+      "why": "整数の要素を、`double` でなく `float` へ変換する誤り"
+    },
+    {
+      "name": "loop_mismatch_accepted",
+      "kind": "source",
+      "case": "reject_for_array_int_string",
+      "find": "for (string e in xs)",
+      "replace": "for (int e in xs)",
+      "why": "要素の型と合わないループ変数の宣言を受理する誤り"
+    }
+  ]
+}

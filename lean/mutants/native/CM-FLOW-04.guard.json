@@ -1,0 +1,21 @@
+{
+  "item": "CM-FLOW-04",
+  "mutants": [
+    {
+      "name": "guard_int_accepted",
+      "kind": "source",
+      "case": "reject_guard_stmt_int",
+      "find": "x if g =>",
+      "replace": "x if g != 0 =>",
+      "why": "整数のガードを、`0` でないかどうかとして受理する誤り"
+    },
+    {
+      "name": "guard_call_accepted",
+      "kind": "source",
+      "case": "reject_guard_value_call",
+      "find": "x if twice(x) =>",
+      "replace": "x if twice(x) != 0 =>",
+      "why": "整数を返す呼び出しのガードを受理する誤り"
+    }
+  ]
+}

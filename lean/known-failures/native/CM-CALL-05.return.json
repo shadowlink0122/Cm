@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    {"case": "reject_return_type_struct_literal", "opt": [0, 3], "issue": 1253}
+  ]
+}

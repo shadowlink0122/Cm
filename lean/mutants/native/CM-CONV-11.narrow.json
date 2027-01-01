@@ -1,0 +1,29 @@
+{
+  "item": "CM-CONV-11",
+  "mutants": [
+    {
+      "name": "narrow_accepted",
+      "kind": "source",
+      "case": "reject_narrow_declare_int",
+      "find": "int r = v;",
+      "replace": "int r = v as int;",
+      "why": "`is` で確かめた後のユニオンの変数を、変種の型として受理する誤り"
+    },
+    {
+      "name": "narrow_arm_accepted",
+      "kind": "source",
+      "case": "reject_narrow_arm_string",
+      "find": "string r = v;",
+      "replace": "string r = x;",
+      "why": "型パターンのアームの中で、元の変数を変種の型として受理する誤り"
+    },
+    {
+      "name": "narrow_wrong_value",
+      "kind": "source",
+      "case": "accept_narrow_double",
+      "find": "double r = (v as double);",
+      "replace": "double r = 0.0;",
+      "why": "`as` で取り出した値を使わない誤り"
+    }
+  ]
+}
