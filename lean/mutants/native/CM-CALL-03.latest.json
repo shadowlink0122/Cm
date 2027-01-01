@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-03",
+  "mutants": [
+    {"name": "latest-change-lost", "kind": "source", "case": "latest_small_static_field", "find": "v.x = 51;", "replace": "v.y = 51;", "why": "渡す前の書き換えが、渡る値に届かず、初期化したときの値になる"},
+    {"name": "latest-future-value", "kind": "source", "case": "latest_wide_function_later", "find": "int r0 = ", "replace": "v = Unit425{x: 52, y: 2, z: [7, 0, 0, 0, 0, 8]}; int r0 = ", "why": "呼び出しより後の代入の値が、先の呼び出しに渡る"},
+    {"name": "latest-other-branch", "kind": "source", "case": "latest_generic_method_ternary", "find": "(yes ? v : w)", "replace": "(yes ? w : w)", "why": "選ばれなかった側の値が渡る"},
+    {"name": "latest-swap-half", "kind": "source", "case": "latest_payload_receiver_swap", "find": "w = t;", "replace": "w = v;", "why": "入れ替えた2つの変数が、同じ値になる"},
+    {"name": "latest-copy-shared", "kind": "source", "case": "latest_small_operator_copy", "find": "w.x = 51;", "replace": "w.x = 51; v.x = 51;", "why": "写した先の書き換えが、元の変数に届く"},
+    {"name": "latest-result-reused", "kind": "source", "case": "latest_wide_generic_fixed_returned", "find": "int k = 52;", "replace": "int k = 1;", "why": "2回目の呼び出しに、1回目の値が渡る"}
+  ]
+}

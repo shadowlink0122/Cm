@@ -1,0 +1,11 @@
+{
+  "item": "CM-LIFE-05",
+  "mutants": [
+    {"name": "passed-variable-copied", "kind": "source", "case": "passed_direct_function_variable_drop", "find": "eat0(move a)", "replace": "eat0(Unit0{id: 1})", "why": "元の変数が値を持ったままになり、呼び出し先とスコープの終わりの、2回破棄される"},
+    {"name": "passed-field-not-zeroed", "kind": "source", "case": "passed_holder_method_field_give", "find": "t.eat(move b.v)", "replace": "t.eat(Unit74{n: 5, r: InnerUnit74{id: 1}})", "why": "取り出した場所に、ゼロ値でなく元の値が残る"},
+    {"name": "passed-never-dropped", "kind": "source", "case": "passed_wide_static_second_result_drop", "find": "println(\"in\"); return 5;", "replace": "println(\"in\"); Unit48[] xs = []; xs.push(move v); return 5;", "why": "引数がスライスへ移り、どこでも破棄されない"},
+    {"name": "passed-local-dropped", "kind": "source", "case": "passed_payload_lambda_variable_local", "find": "return move w;", "replace": "return Unit103::Full(InnerUnit103{id: 1});", "why": "返す値と別に、呼び出し先の変数が破棄される"},
+    {"name": "passed-constructor-copied", "kind": "source", "case": "passed_direct_constructor_variable_drop", "find": "r(move a)", "replace": "r(Unit0{id: 1})", "why": "コンストラクタへ渡した変数が、2回破棄される"},
+    {"name": "passed-result-lost", "kind": "source", "case": "passed_direct_generic_method_variable_give", "find": "Unit3 r = t.eat(move a);", "replace": "t.eat(move a);", "why": "受け取った変数が無く、値が変数のスコープの終わりに破棄されない"}
+  ]
+}
