@@ -1,0 +1,29 @@
+{
+  "item": "CM-BUILTIN-03",
+  "mutants": [
+    {
+      "name": "invalid_raw_byte",
+      "kind": "source",
+      "case": "invalid_read_1",
+      "find": "uint v = s.codepoint_at(i);",
+      "replace": "uint v = s.byte_at(i) as uint;",
+      "why": "復号せずに、先頭のバイトを返す誤り"
+    },
+    {
+      "name": "invalid_chars_bytes",
+      "kind": "source",
+      "case": "invalid_chars_0",
+      "find": "{all.len()}",
+      "replace": "{s.byte_len()}",
+      "why": "継続バイトも1つの文字と数える誤り"
+    },
+    {
+      "name": "invalid_bytes_replaced",
+      "kind": "source",
+      "case": "invalid_bytes_1",
+      "find": "int v = s.byte_at(i);",
+      "replace": "int v = s.codepoint_at(i) as int;",
+      "why": "バイトの位置を、コードポイントの位置として読む誤り"
+    }
+  ]
+}

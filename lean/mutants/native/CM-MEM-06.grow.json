@@ -1,0 +1,21 @@
+{
+  "item": "CM-MEM-06",
+  "mutants": [
+    {
+      "name": "grow_store_lost",
+      "kind": "source",
+      "case": "grow_store_element_add",
+      "find": "rows[1][0] += grow_push(&rows);",
+      "replace": "int lost = grow_push(&rows);",
+      "why": "領域が確保し直されたときに、代入が失われる誤り"
+    },
+    {
+      "name": "grow_copy_changed",
+      "kind": "source",
+      "case": "grow_first_method",
+      "find": "rows[1].add(n);",
+      "replace": "Tally copied = rows[1]; copied.add(n);",
+      "why": "要素の複製を変えて、元の要素を変えない誤り"
+    }
+  ]
+}
