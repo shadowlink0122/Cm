@@ -1,0 +1,117 @@
+// インターフェース適合性検査が正当な実装を拒否しないことの確認
+// 総称インターフェースの明示型引数・型引数の省略・総称impl・typedef別名・privateヘルパー・演算子の自動導出・動的ディスパッチを扱う
+import std::io::println;
+
+typedef Score = int;
+
+interface Holder<T> {
+    T get();
+    void put(T value);
+}
+
+interface Rated {
+    Score rating();
+    int bonus(int base);
+}
+
+interface Same<T> {
+    operator bool ==(T other);
+    operator bool !=(T other);
+}
+
+struct IntBox {
+    int v;
+}
+
+// 明示の型引数で型パラメータを束縛する
+impl IntBox for Holder<int> {
+    int get() {
+        return self.v;
+    }
+
+    void put(int value) {
+        self.v = value;
+    }
+}
+
+struct StrBox {
+    string s;
+}
+
+// 型引数を省略した場合は実装側の型で型パラメータを束縛する
+impl StrBox for Holder {
+    string get() {
+        return self.s;
+    }
+
+    void put(string value) {
+        self.s = value;
+    }
+}
+
+struct Cell<T> {
+    T item;
+}
+
+// 総称implは型パラメータ同士で一致する
+impl<T> Cell<T> for Holder<T> {
+    T get() {
+        return self.item;
+    }
+
+    void put(T value) {
+        self.item = value;
+    }
+}
+
+// typedef別名は実体の型と一致し、privateヘルパーはインターフェースのメソッドに数えない
+impl IntBox for Rated {
+    private int twice(int x) {
+        return x * 2;
+    }
+
+    int rating() {
+        return self.twice(self.v);
+    }
+
+    Score bonus(Score base) {
+        return base + self.v;
+    }
+}
+
+// != は == から自動導出されるため == の実装で要求を満たす
+impl IntBox for Same<IntBox> {
+    operator bool ==(IntBox other) {
+        return self.v == other.v;
+    }
+}
+
+int total(Rated r) {
+    return r.rating() + r.bonus(100);
+}
+
+int main() {
+    IntBox a = IntBox { v: 3 };
+    a.put(5);
+    println("{a.get()}");
+
+    StrBox s = StrBox { s: "x" };
+    s.put("hello");
+    println(s.get());
+
+    Cell<int> c = Cell<int> { item: 1 };
+    c.put(42);
+    println("{c.get()}");
+
+    println("{total(a)}");
+
+    const IntBox b = IntBox { v: 5 };
+    const IntBox d = IntBox { v: 6 };
+    if (a == b) {
+        println("a == b");
+    }
+    if (a != d) {
+        println("a != d");
+    }
+    return 0;
+}

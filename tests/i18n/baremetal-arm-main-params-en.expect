@@ -1,0 +1,4 @@
+'main' cannot take parameters with --target=baremetal-arm
+firmware-params.cm:2:5
+!LLVM module verification failed
+!compilation complete

@@ -1,0 +1,40 @@
+// return漏れ経路の配列・スライス・構造体の戻り値は全バックエンドでゼロ値（要素0・空スライス）になる
+import std::io::println;
+
+struct Pair {
+    int a;
+    string s;
+}
+
+int[3] triple(int x) {
+    if (x > 0) {
+        return [1, 2, 3];
+    }
+}
+
+int[] items(int x) {
+    if (x > 0) {
+        int[] r = [1, 2];
+        return r;
+    }
+}
+
+Pair pair(int x) {
+    if (x > 0) {
+        return Pair{a: 7, s: "seven"};
+    }
+}
+
+int main() {
+    int[3] arr = triple(-1);
+    println("arr={arr[0]},{arr[1]},{arr[2]}");
+    int[] sl = items(-1);
+    println("slice len={sl.len()}");
+    sl.push(9);
+    println("slice after push len={sl.len()} first={sl[0]}");
+    Pair p = pair(-1);
+    println("pair a={p.a} slen={p.s.length()}");
+    int[3] ok = triple(1);
+    println("ok={ok[0]},{ok[1]},{ok[2]}");
+    return 0;
+}

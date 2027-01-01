@@ -1,0 +1,42 @@
+// ジェネリック関数の中でも、型引数と同じ形の名前（大文字1文字、大文字と数字）の具体的な構造体の大きさは型引数に依存しないので、__asm__ の即値に使える
+// 型引数に依存する定数の検査が型名の形だけで判定し、具体的な構造体 P や V2 の大きさまでエラーにしていた
+import std::io::println;
+
+struct P {
+    long a;
+    long b;
+    long c;
+}
+
+struct V2 {
+    int x;
+    int y;
+}
+
+<U> long p_size(U unused) {
+    const long SZ = __sizeof__(P);
+    long r = 0;
+#ifdef __x86_64__
+    __asm__("movq ${i:SZ}, ${=r:r}");
+#else
+    __asm__("mov ${=r:r}, ${i:SZ}");
+#end
+    return r;
+}
+
+<U> long v2_double(U unused) {
+    const long SZ = __sizeof__(V2) * 2;
+    long r = 0;
+#ifdef __x86_64__
+    __asm__("movq ${i:SZ}, ${=r:r}");
+#else
+    __asm__("mov ${=r:r}, ${i:SZ}");
+#end
+    return r;
+}
+
+int main() {
+    println("p_size: {p_size(1)} {p_size(2.5)}");
+    println("v2_double: {v2_double(1)} {v2_double(true)}");
+    return 0;
+}

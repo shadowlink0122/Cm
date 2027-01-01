@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "same_as_top_inside", "opt": [0, 3], "issue": 1245 },
+    { "case": "same_as_top_result", "opt": [0, 3], "issue": 1245 }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "item": "NAT-LINK-02",
+  "entries": [
+    { "case": "libm", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_remainder", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_remainder_float", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_extern", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_extern_power", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_native", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_math_native_module", "opt": [0, 1, 2, 3], "issue": 1330, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] }
+  ]
+}

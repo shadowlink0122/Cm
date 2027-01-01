@@ -1,0 +1,20 @@
+// ヒープの無い出力先では、ループの中の変換で前の周回の値を保持したまま次の周回で変換できない
+// 変換箇所ごとの複製先は1つだけで、前の周回の値が上書きされるため、位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+int main() {
+    Shape[3] arr = [Sq{s: 0}, Sq{s: 0}, Sq{s: 0}];
+    for (int i = 0; i < 3; i++) {
+        Sq q = Sq{s: i as long};
+        arr[i] = q;
+    }
+    return (arr[0].area() + arr[2].area()) as int;
+}

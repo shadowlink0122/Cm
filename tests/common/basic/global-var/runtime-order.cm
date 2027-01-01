@@ -1,0 +1,17 @@
+// 定数だけの初期化子の値は実行時の初期化子より前に揃うため、実行時の初期化子が後で宣言したグローバル変数へ書き込んだ値は上書きされない
+import std::io::println;
+
+int setup() {
+    g_table[0] = 99;
+    g_x = 7;
+    return 1;
+}
+
+int g_a = setup();
+int[2] g_table = [1, 2];
+int g_x = 5;
+
+int main() {
+    println("{g_a} {g_table[0]} {g_table[1]} {g_x}");
+    return 0;
+}

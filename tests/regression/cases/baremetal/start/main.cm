@@ -1,0 +1,9 @@
+// mainを定義し_startを定義しないプログラム
+// ベアメタルARMでは、コンパイラが_startを合成し、.dataと.bssを初期化してからmainを呼ぶ
+uint g_data = 65;
+uint g_bss = 0;
+
+int main() {
+    g_bss = g_bss + g_data;
+    return g_bss as int;
+}

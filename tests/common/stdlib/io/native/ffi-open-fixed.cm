@@ -1,0 +1,44 @@
+//! platform: !wasm|js|sv
+// libcのopenを固定3引数で宣言したFFIでも、modeがCのプロトタイプどおり可変長引数として渡り、要求したパーミッションでファイルを作成することを検証する
+import std::io::println;
+import std::process::output;
+import std::fs::remove;
+
+use libc {
+    int open(string path, int flags, int mode);
+    int close(int fd);
+    int umask(int mask);
+    int getpid();
+}
+
+// ls -lの先頭10文字（種別とパーミッション）を返す
+string perm_of(string path) {
+    match (output("ls -l " + path)) {
+        Result::Ok(text) => {
+            return text.substring(0, 10);
+        }
+        Result::Err(e) => {
+            return "err: {e}";
+        }
+    }
+}
+
+int main() {
+    // 作成時のmodeを実行環境のumaskに左右されず検証できるよう022に固定する
+    umask(0x12);
+    const string p = "/tmp/cm-ffi-open-fixed-{getpid()}.txt";
+    remove(p);
+
+    // O_WRONLY|O_CREAT|O_TRUNC（OS別の値）とmode 0640（rw-r-----）で作成する
+    #ifdef __linux__
+        const int fd = open(p, 0x0241, 0x1A0);
+    #else
+        const int fd = open(p, 0x0601, 0x1A0);
+    #end
+    println("fd_ok={fd >= 0}");
+    close(fd);
+    println("perm={perm_of(p)}");
+
+    remove(p);
+    return 0;
+}

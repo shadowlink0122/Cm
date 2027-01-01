@@ -209,6 +209,17 @@ HirExprPtr HirLowering::lower_binary(ast::BinaryExpr& binary, TypePtr type) {
         bool lhs_is_array = lhs_type && lhs_type->kind == ast::TypeKind::Array;
         bool rhs_is_array = rhs_type && rhs_type->kind == ast::TypeKind::Array;
 
+        // SVのbitベクタ（bit[N] = Bit要素の配列）はスカラ値として比較する。
+        // cm_array_equalへ落とすとSVに存在しない関数呼び出しが出力されelaborationに失敗する
+        auto is_bit_vector = [](const ast::TypePtr& t) {
+            return t && t->kind == ast::TypeKind::Array && t->element_type &&
+                   t->element_type->kind == ast::TypeKind::Bit;
+        };
+        if (is_bit_vector(lhs_type) || is_bit_vector(rhs_type)) {
+            lhs_is_array = false;
+            rhs_is_array = false;
+        }
+
         if (lhs_is_array && rhs_is_array) {
             debug::hir::log(debug::hir::Id::BinaryExprLower, "Array/slice comparison",
                             debug::Level::Debug);

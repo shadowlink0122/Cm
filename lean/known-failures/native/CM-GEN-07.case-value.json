@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "at_case_made", "opt": [0, 3], "issue": 561 },
+    { "case": "at_case_or_made", "opt": [0, 3], "issue": 561 },
+    { "case": "at_case_range_made", "opt": [0, 3], "issue": 561 },
+    { "case": "at_case_char_bare", "opt": [0, 3], "issue": 561 },
+    { "case": "at_case_char_made", "opt": [0, 3], "issue": 561 }
+  ]
+}

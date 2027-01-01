@@ -1,0 +1,23 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    {"case": "grow_push_local", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_push_global", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_push_field", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_push_self", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_push_pointer", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_push_deep", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_local", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_global", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_field", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_self", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_pointer", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_method_deep", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_local", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_global", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_field", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_self", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_pointer", "opt": [0, 3], "issue": 1506},
+    {"case": "grow_kids_deep", "opt": [0, 3], "issue": 1506}
+  ]
+}

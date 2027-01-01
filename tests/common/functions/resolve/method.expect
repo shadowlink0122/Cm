@@ -1,0 +1,7 @@
+put_hex(3) id=1
+make_all(3)
+--
+put(5) id=1
+make(5)
+d.get(7) = 8
+keep = 200

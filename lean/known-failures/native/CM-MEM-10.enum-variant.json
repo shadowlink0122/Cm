@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-10",
+  "entries": [
+    { "case": "tag_enum", "opt": [0, 3], "issue": 1069 }
+  ]
+}

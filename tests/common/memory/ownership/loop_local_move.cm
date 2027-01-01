@@ -1,0 +1,18 @@
+// ループ本体内で宣言した変数を毎周moveするのは正当（反復ごとに新しい束縛が作られる、拒否対象外）
+import std::io::println;
+
+string take(string s) {
+    return s;
+}
+
+int main() {
+    int i = 0;
+    while (i < 2) {
+        i = i + 1;
+        string local = "v{i}";
+        const string got = take(move local);
+        println("got {got}");
+    }
+    println("done");
+    return 0;
+}

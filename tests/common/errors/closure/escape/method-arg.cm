@@ -1,0 +1,19 @@
+// ユーザー定義メソッドへのキャプチャ付きクロージャ渡しも、関数引数渡しと同じく環境を失うため診断付きで拒否する
+import std::io::println;
+
+struct Holder {
+    int v;
+}
+
+impl Holder {
+    int apply(int*(int) f) {
+        return f(self.v);
+    }
+}
+
+int main() {
+    int k = 10;
+    Holder h = Holder{v: 1};
+    println("{h.apply((int x) => { return x + k; })}");
+    return 0;
+}

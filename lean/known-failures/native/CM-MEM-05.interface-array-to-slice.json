@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-05",
+  "entries": [
+    {"case": "from_return_speak", "opt": [0, 3], "issue": 1166},
+    {"case": "from_array_speak", "opt": [0, 3], "issue": 1166},
+    {"case": "from_argument_speak", "opt": [0, 3], "issue": 1166},
+    {"case": "from_global_speak", "opt": [0, 3], "issue": 1166}
+  ]
+}

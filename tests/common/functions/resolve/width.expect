@@ -1,0 +1,21 @@
+item_array(3)
+put_hex(3)
+put_dec(3)
+fl_x(1)
+fu_x(2)
+fs_x(-2)
+fi_x(-4)
+fd_x(0.5)
+--
+item(5)
+put(10)
+fl(-4)
+fl(-2)
+fl(4)
+fu(4)
+fs(4)
+fi(-2)
+fd(4)
+fd(-4)
+uget(7) = 8
+keep = 306

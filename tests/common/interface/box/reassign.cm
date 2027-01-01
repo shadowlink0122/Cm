@@ -1,0 +1,90 @@
+import std::io::println;
+
+// 値upcastで作ったboxはインターフェース値が所有し、再代入で旧boxを、スコープ退出で現boxを破棄する（具象型のdtorが1回ずつ走る）
+
+interface Noisy {
+    int id();
+}
+
+struct Res {
+    int n;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.n}");
+    }
+}
+
+impl Res for Noisy {
+    int id() {
+        return self.n;
+    }
+}
+
+struct Other {
+    int k;
+}
+
+impl Other {
+    ~self() {
+        println("other dtor {self.k}");
+    }
+}
+
+impl Other for Noisy {
+    int id() {
+        return self.k * 10;
+    }
+}
+
+// dtorを持たない具象型はboxの解放だけを行う
+struct Plain {
+    int v;
+}
+
+impl Plain for Noisy {
+    int id() {
+        return self.v;
+    }
+}
+
+// 条件によって代入されなかった変数はboxを持たないため、スコープ退出時に何も破棄しない
+void assign_if(bool flag) {
+    Noisy c;
+    if (flag) {
+        c = Res{n: 30};
+    }
+    println("assign_if({flag})");
+}
+
+int main() {
+    {
+        Noisy a = Res{n: 1};
+        println("a={a.id()}");
+        a = Res{n: 2};
+        println("a={a.id()}");
+        // 別の具象型への再代入では旧boxの具象型のdtorが走る
+        a = Other{k: 3};
+        println("a={a.id()}");
+        a = Plain{v: 4};
+        println("a={a.id()}");
+        a = Res{n: 5};
+        println("a={a.id()}");
+    }
+    println("block end");
+
+    // ループ内の再代入は周回ごとに新しいboxを作り、旧boxを1回ずつ破棄する
+    {
+        Noisy b = Res{n: 10};
+        for (int i = 0; i < 3; i++) {
+            b = Res{n: 20 + i};
+        }
+        println("b={b.id()}");
+    }
+    println("loop end");
+
+    assign_if(true);
+    assign_if(false);
+    return 0;
+}

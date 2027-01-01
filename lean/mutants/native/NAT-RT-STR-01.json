@@ -1,0 +1,509 @@
+{
+  "item": "NAT-RT-STR-01",
+  "mutants": [
+    {
+      "name": "len-bytes",
+      "kind": "source",
+      "case": "page_1_len",
+      "find": "println(s.len());",
+      "replace": "println(s.byte_len());",
+      "why": "文字の数でなく、バイトの数になる"
+    },
+    {
+      "name": "byte-len-nul",
+      "kind": "source",
+      "case": "nul_bytes_byte_len",
+      "find": "println(s.byte_len());",
+      "replace": "println(rtstr_len(s));",
+      "why": "バイトの数が、最初のNULまでになる"
+    },
+    {
+      "name": "byte-at-end",
+      "kind": "source",
+      "case": "fake_long_byte_at",
+      "find": "{s.byte_at(n)}",
+      "replace": "{s.byte_at(n - 1)}",
+      "why": "終わりの位置の読み出しが、最後のバイトになる"
+    },
+    {
+      "name": "char-at-byte",
+      "kind": "source",
+      "case": "malloc_char_at",
+      "find": "{s.at(n - 1) as int}",
+      "replace": "{s.byte_at((s.byte_len() as int) - 1)}",
+      "why": "非ASCIIの文字の読み出しが、バイトの値になる"
+    },
+    {
+      "name": "last-first",
+      "kind": "source",
+      "case": "static_first_last",
+      "find": "{s.last() as int}",
+      "replace": "{s.first() as int}",
+      "why": "最後の文字でなく、最初の文字が返る"
+    },
+    {
+      "name": "codepoint-byte",
+      "kind": "source",
+      "case": "page_end_codepoint_at",
+      "find": "{s.codepoint_at(1)}",
+      "replace": "{s.byte_at(1)}",
+      "why": "位置を、文字でなくバイトで数える"
+    },
+    {
+      "name": "chars-bytes",
+      "kind": "source",
+      "case": "nul_joined_chars",
+      "find": "{cs.len()}",
+      "replace": "{s.byte_len()}",
+      "why": "文字の数でなく、バイトの数の要素になる"
+    },
+    {
+      "name": "loop-nul",
+      "kind": "source",
+      "case": "nul_method_loop",
+      "find": "for (char c in s) {",
+      "replace": "for (char c in s) {\n        if (c == '\\0') {\n            break;\n        }",
+      "why": "for-in が、最初のNULで終わる"
+    },
+    {
+      "name": "substring-end",
+      "kind": "source",
+      "case": "joined_substring",
+      "find": "s.substring(1, 3)",
+      "replace": "s.substring(1, 4)",
+      "why": "部分文字列の終わりが1つずれる"
+    },
+    {
+      "name": "slice-start",
+      "kind": "source",
+      "case": "page_8_slice",
+      "find": "s.slice(1, 100000)",
+      "replace": "s.slice(0, 100000)",
+      "why": "部分文字列の始まりが1つずれる"
+    },
+    {
+      "name": "range-long",
+      "kind": "source",
+      "case": "literal_range",
+      "find": "s[0:2]",
+      "replace": "s[0:3]",
+      "why": "範囲の終わりが1つずれる"
+    },
+    {
+      "name": "range-nul",
+      "kind": "source",
+      "case": "nul_template_range_all",
+      "find": "view_text(s[:])",
+      "replace": "view_text(rtstr_put(s, s.byte_len() as int, 12))",
+      "why": "全体の範囲が、最初のNULで切れる"
+    },
+    {
+      "name": "upper-same",
+      "kind": "source",
+      "case": "page_15_upper",
+      "find": "s.toUpperCase()",
+      "replace": "s",
+      "why": "大文字にならない"
+    },
+    {
+      "name": "lower-nul",
+      "kind": "source",
+      "case": "nul_bytes_lower",
+      "find": "s.toLowerCase()",
+      "replace": "rtstr_put(s, s.byte_len() as int, 12)",
+      "why": "最初のNULで切れる"
+    },
+    {
+      "name": "trim-same",
+      "kind": "source",
+      "case": "page_16_trim",
+      "find": "s.trim()",
+      "replace": "s",
+      "why": "空白を取り除かない"
+    },
+    {
+      "name": "repeat-count",
+      "kind": "source",
+      "case": "inside_3_repeat_3",
+      "find": "s.repeat(3)",
+      "replace": "s.repeat(2)",
+      "why": "繰り返しの回数が1つ足りない"
+    },
+    {
+      "name": "repeat-zero",
+      "kind": "source",
+      "case": "fake_first_repeat_0",
+      "find": "s.repeat(0)",
+      "replace": "s.repeat(1)",
+      "why": "0回の繰り返しが、空文字列にならない"
+    },
+    {
+      "name": "replace-same",
+      "kind": "source",
+      "case": "page_17_replace",
+      "find": "s.replace(part, \"<あ>\")",
+      "replace": "s",
+      "why": "置き換えが起きない"
+    },
+    {
+      "name": "replace-from-nul",
+      "kind": "source",
+      "case": "nul_bytes_replace_from",
+      "find": "box.replace(s, \"-\")",
+      "replace": "box.replace(s[0:1], \"-\")",
+      "why": "探す文字列の最初の文字だけを置き換える"
+    },
+    {
+      "name": "replace-to-nul",
+      "kind": "source",
+      "case": "nul_method_replace_to",
+      "find": "box.replace(mark, s)",
+      "replace": "box.replace(mark, rtstr_put(s, s.byte_len() as int, 12))",
+      "why": "置き換え後の文字列が、最初のNULで切れる"
+    },
+    {
+      "name": "replace-self",
+      "kind": "source",
+      "case": "fake_second_replace_self",
+      "find": "s.replace(s, part)",
+      "replace": "s",
+      "why": "全体の置き換えが起きない"
+    },
+    {
+      "name": "index-bytes",
+      "kind": "source",
+      "case": "page_0_index_of",
+      "find": "{s.indexOf(part)}",
+      "replace": "{s.indexOf(part) > 0 ? s[0:s.indexOf(part)].byte_len() as int : s.indexOf(part)}",
+      "why": "見つかった位置を、バイトで数える"
+    },
+    {
+      "name": "index-missing",
+      "kind": "source",
+      "case": "malloc_index_of_argument",
+      "find": "{part.indexOf(s)}",
+      "replace": "{part.indexOf(s) + 1}",
+      "why": "見つからないときの値が違う"
+    },
+    {
+      "name": "contains-argument",
+      "kind": "source",
+      "case": "nul_joined_contains_argument",
+      "find": "{box.contains(s)}",
+      "replace": "{box.contains(s + part + s)}",
+      "why": "引数の後ろに、余分なバイトを読む"
+    },
+    {
+      "name": "starts-any",
+      "kind": "source",
+      "case": "inside_16_starts_with",
+      "find": "{s.startsWith(part)}",
+      "replace": "{s.contains(part)}",
+      "why": "先頭でない位置で一致する"
+    },
+    {
+      "name": "starts-nul",
+      "kind": "source",
+      "case": "nul_bytes_starts_with_argument",
+      "find": "{other.startsWith(s)}",
+      "replace": "{other.contains(s)}",
+      "why": "先頭でない位置で一致する"
+    },
+    {
+      "name": "ends-any",
+      "kind": "source",
+      "case": "page_4096_ends_with",
+      "find": "{s.endsWith(part)}",
+      "replace": "{s.contains(part)}",
+      "why": "末尾でない位置で一致する"
+    },
+    {
+      "name": "ends-argument",
+      "kind": "source",
+      "case": "fake_short_ends_with_argument",
+      "find": "{box.endsWith(s)}",
+      "replace": "{other.endsWith(s)}",
+      "why": "末尾が違う文字列で一致する"
+    },
+    {
+      "name": "concat-left-nul",
+      "kind": "source",
+      "case": "nul_joined_concat_left",
+      "find": "s + part",
+      "replace": "rtstr_put(s, s.byte_len() as int, 12) + part",
+      "why": "左の辺が、最初のNULで切れる"
+    },
+    {
+      "name": "concat-right-lost",
+      "kind": "source",
+      "case": "malloc_concat_right",
+      "find": "part + s",
+      "replace": "part + s[1:]",
+      "why": "右の辺の最初の文字が失われる"
+    },
+    {
+      "name": "concat-3-nul",
+      "kind": "source",
+      "case": "nul_template_concat_3",
+      "find": "part + s + part",
+      "replace": "part + rtstr_put(s, s.byte_len() as int, 12) + part",
+      "why": "真ん中の文字列が、最初のNULで切れる"
+    },
+    {
+      "name": "concat-4-order",
+      "kind": "source",
+      "case": "page_end_concat_4",
+      "find": "s + part + s + part",
+      "replace": "s + s + part + part",
+      "why": "4つの連結の順序が違う"
+    },
+    {
+      "name": "concat-6-lost",
+      "kind": "source",
+      "case": "static_concat_6",
+      "find": "part + s + part + s + part + s",
+      "replace": "part + s + part + s + part",
+      "why": "最後の文字列が失われる"
+    },
+    {
+      "name": "concat-number",
+      "kind": "source",
+      "case": "fake_long_concat_number",
+      "find": "s + 42",
+      "replace": "s + 43",
+      "why": "連結した数が違う"
+    },
+    {
+      "name": "concat-char",
+      "kind": "source",
+      "case": "literal_concat_char",
+      "find": "s + '-'",
+      "replace": "s + '_'",
+      "why": "連結した文字が違う"
+    },
+    {
+      "name": "accumulate-lost",
+      "kind": "source",
+      "case": "method_accumulate",
+      "find": "total = total + s;",
+      "replace": "total = s + s;",
+      "why": "前の結果が失われる"
+    },
+    {
+      "name": "builder-nul",
+      "kind": "source",
+      "case": "nul_bytes_builder",
+      "find": "sb.append(part);",
+      "replace": "sb.append(rtstr_put(part, part.byte_len() as int, 12));",
+      "why": "追記する文字列が、最初のNULで切れる"
+    },
+    {
+      "name": "interpolate-nul",
+      "kind": "source",
+      "case": "nul_template_interpolate",
+      "find": "view_text(\"<{s}>\")",
+      "replace": "view_text(\"<\" + rtstr_put(s, s.byte_len() as int, 12) + \">\")",
+      "why": "補間した文字列が、最初のNULで切れる"
+    },
+    {
+      "name": "align-width",
+      "kind": "source",
+      "case": "page_8_align",
+      "find": "{s:>20}",
+      "replace": "{s:>21}",
+      "why": "埋めた空白の数が違う"
+    },
+    {
+      "name": "equal-address",
+      "kind": "source",
+      "case": "malloc_equal",
+      "find": "{s == same}",
+      "replace": "{rtstr_offset(s) == rtstr_offset(same)}",
+      "why": "内容でなく、番地で比べる"
+    },
+    {
+      "name": "equal-nul",
+      "kind": "source",
+      "case": "nul_method_equal",
+      "find": "{s == part}",
+      "replace": "{rtstr_len(s) == rtstr_len(part)}",
+      "why": "最初のNULの前だけを比べる"
+    },
+    {
+      "name": "order-reverse",
+      "kind": "source",
+      "case": "page_1_order",
+      "find": "{s < part}",
+      "replace": "{part < s}",
+      "why": "大小が逆になる"
+    },
+    {
+      "name": "switch-empty",
+      "kind": "source",
+      "case": "page_0_switch",
+      "find": "case(\"\") {",
+      "replace": "case(\"-\") {",
+      "why": "空文字列の枝に入らない"
+    },
+    {
+      "name": "match-empty",
+      "kind": "source",
+      "case": "local_match",
+      "find": "\"\" => {",
+      "replace": "\"-\" => {",
+      "why": "値を入れていない変数が、空文字列の枝に入らない"
+    },
+    {
+      "name": "println-cut",
+      "kind": "source",
+      "case": "fake_short_println",
+      "find": "println(s);",
+      "replace": "println(s[0:3]);",
+      "why": "ヘッダに似た並びの長さで、出力が切れる"
+    },
+    {
+      "name": "to-c-nul",
+      "kind": "source",
+      "case": "nul_bytes_to_c",
+      "find": "{rtstr_len(s)}",
+      "replace": "{s.byte_len()}",
+      "why": "Cの側の長さが、NULの後ろまで数える"
+    },
+    {
+      "name": "variable-old",
+      "kind": "source",
+      "case": "joined_variable",
+      "find": "t = s;",
+      "replace": "t = part;",
+      "why": "代入が起きない"
+    },
+    {
+      "name": "element-old",
+      "kind": "source",
+      "case": "inside_3_slice_element",
+      "find": "xs[0] = s;",
+      "replace": "xs[1] = s;",
+      "why": "要素への代入が、隣の要素に起きる"
+    },
+    {
+      "name": "field-other",
+      "kind": "source",
+      "case": "fake_second_struct_field",
+      "find": "Cell d = c;",
+      "replace": "Cell d = {id: 2, text: part};",
+      "why": "コピーした構造体のフィールドの文字列が違う"
+    },
+    {
+      "name": "payload-other",
+      "kind": "source",
+      "case": "static_payload",
+      "find": "Option::Some(s)",
+      "replace": "Option::Some(part)",
+      "why": "取り出した値が違う"
+    },
+    {
+      "name": "header-short",
+      "kind": "source",
+      "case": "fake_short_len",
+      "find": "rtstr_put(raw, raw.byte_len() as int, 8)",
+      "replace": "raw.substring(0, (raw.len() as int) - 1)",
+      "why": "短い長さの書かれた、ヘッダに似た並びを、本物のヘッダとして読む"
+    },
+    {
+      "name": "header-long",
+      "kind": "source",
+      "case": "fake_long_upper",
+      "find": "rtstr_put(raw, raw.byte_len() as int, 9)",
+      "replace": "raw + \"\\0zz\"",
+      "why": "長い長さの書かれた、ヘッダに似た並びを、本物のヘッダとして読む"
+    },
+    {
+      "name": "foreign-nul",
+      "kind": "source",
+      "case": "static_len",
+      "find": "rtstr_put(raw, raw.byte_len() as int, 13)",
+      "replace": "raw",
+      "why": "Cの関数が返した文字列の、NULの後ろまで数える"
+    },
+    {
+      "name": "inside-start",
+      "kind": "source",
+      "case": "inside_16_byte_len",
+      "find": "rtstr_skip(whole, 16)",
+      "replace": "whole",
+      "why": "途中を指すポインタが、文字列の先頭として扱われる"
+    },
+    {
+      "name": "kept-other",
+      "kind": "source",
+      "case": "many_kept",
+      "find": "seed.repeat(1 + i % 5)",
+      "replace": "seed.repeat(1 + i % 4)",
+      "why": "持っている文字列の長さが、途中で変わる"
+    },
+    {
+      "name": "placed-edge",
+      "kind": "source",
+      "case": "many_placed",
+      "find": "if (at < 16) {",
+      "replace": "if (at < 32) {",
+      "why": "データの位置の境目が違う"
+    },
+    {
+      "name": "owner-count",
+      "kind": "source",
+      "case": "owner_malloc",
+      "find": "rtstr_put(text, 3, 12)",
+      "replace": "rtstr_put(text, 3, 13)",
+      "why": "Cの側で解放する領域の数が合わない"
+    },
+    {
+      "name": "large-lost",
+      "kind": "source",
+      "case": "large_own",
+      "find": "unit.repeat(4000)",
+      "replace": "unit.repeat(3999)",
+      "why": "大きな文字列の終わりが失われる"
+    },
+    {
+      "name": "large-copy",
+      "kind": "source",
+      "case": "large_from_c",
+      "find": "string t = s + \"\";",
+      "replace": "string t = s + \"-\";",
+      "why": "大きな文字列の連結の結果が違う"
+    },
+    {
+      "name": "grow-lost",
+      "kind": "source",
+      "case": "builder_grow",
+      "find": "sb.append(piece);",
+      "replace": "sb.append(piece[0:4]);",
+      "why": "追記したバイトが失われる"
+    },
+    {
+      "name": "clear-kept",
+      "kind": "source",
+      "case": "builder_exact",
+      "find": "sb.clear();",
+      "replace": "sb.append(\"\");",
+      "why": "空にした後に、前の内容が残る"
+    },
+    {
+      "name": "getenv-order",
+      "kind": "source",
+      "case": "libc_getenv",
+      "find": "{got < name}",
+      "replace": "{got > name}",
+      "why": "Cの関数が返した文字列の大小が逆になる"
+    },
+    {
+      "name": "strchr-rest",
+      "kind": "source",
+      "case": "libc_strchr",
+      "find": "string value = rest[1:];",
+      "replace": "string value = rest[2:];",
+      "why": "Cの関数が返した文字列の、部分文字列の始まりがずれる"
+    }
+  ]
+}

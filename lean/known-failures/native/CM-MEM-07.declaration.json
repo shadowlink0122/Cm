@@ -1,0 +1,14 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    { "case": "declare_local_struct_array", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_local_struct_slice", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_local_struct_pointer", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_local_struct_row", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_local_enum_array", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_local_interface_array", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_global_struct_array", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_global_struct_pointer", "opt": [0, 1, 2, 3], "issue": 1067 },
+    { "case": "declare_global_int_array", "opt": [0, 1, 2, 3], "issue": 1067 }
+  ]
+}

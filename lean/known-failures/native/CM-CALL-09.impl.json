@@ -1,0 +1,18 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "generic_struct_method", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_constructor_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_constructor_space_in", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_destructor_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_destructor_space_in", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_method_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_method_space_in", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_mutate_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_mutate_space_in", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_operator_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_operator_space_in", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_static_space", "opt": [0, 3], "issue": 1101 },
+    { "case": "member_static_space_in", "opt": [0, 3], "issue": 1101 }
+  ]
+}

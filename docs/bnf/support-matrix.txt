@@ -1,0 +1,132 @@
+# バックエンドの対応表（docs/design/backend_support_matrix.md）の行と、文法の選択肢の対応づけ（説明は docs/bnf/native/README.md）
+# `行` の後ろに、対応表の行の名前（初めの欄）を、そのまま書く
+# 次の行に、その機能だけが使う選択肢を `選択肢 規則.名前 …` で書くか、選択肢で決まらない理由を `構文で決まらない 理由` で書く
+# 対応表に行が無い機能は、`表に無い機能 名前` の後ろに、`選択肢`、`受け付けない バックエンド …`、`理由` を書く
+
+# ---- 言語コア構文 ----
+
+行 制御フロー（if/while/for/match）
+選択肢 if_statement.If if_statement.IfElse if_statement.IfElseIf statement.While statement.For statement.ForIn statement.ForInTyped
+選択肢 statement.Match match_expr.Match
+
+行 関数・オーバーロード
+選択肢 top_function.Plain function_decl.Function called.Call
+
+行 struct / impl / interface
+選択肢 struct_decl.Struct impl_decl.Inherent impl_decl.Interface interface_decl.Interface plain_callee.StructLiteral called.MethodCall
+
+行 自動実装 `with` / `#[derive]`（Eq/Ord/Copy/Clone/Hash/Debug/Display/Css）
+構文で決まらない `with` は構造体の選択肢の省略できる部分で、`#[derive]` は属性の名前で決まる
+
+行 enum（タグのみ）
+選択肢 enum_decl.Enum enum_variant.Unit enum_variant.Value
+
+行 enum（ペイロード付き / tagged union）
+選択肢 enum_variant.Data match_element.VariantBinding
+
+行 等値比較 `==`/`!=`（structはEq実装必須＝未実装は型検査エラー・ペイロード付きenumはタグ+ペイロードの構造比較・インターフェース値の比較は型検査エラー／v0.18.0）
+選択肢 equality.Equal equality.NotEqual
+
+行 ネスト型宣言（struct/enum内のstruct/enum・`Outer::Inner`／v0.17.1）
+選択肢 struct_member.NestedStruct struct_member.NestedEnum enum_item.NestedStruct enum_item.NestedEnum
+
+行 C/C++スタイル単一宣言（匿名struct/enum＋宣言子 `struct {...} STR;`／v0.17.1）
+選択肢 struct_decl.Anonymous enum_decl.Anonymous declarators.Variables
+
+行 ジェネリクス
+選択肢 generic_params.Parameters top_function.Generic struct_decl.Generic enum_decl.Generic called.GenericCall generic_args.Arguments
+
+行 クロージャ / ラムダ
+選択肢 primary.Lambda primary.LambdaWithParams
+
+行 式が作る関数ポインタの直接の呼び出し（`fs[0](1)`、`getf()(1)`）
+選択肢 called.CallOfValue match_called.CallOfValue
+
+行 async / await
+選択肢 modifiers.Async unary.Await
+
+行 マクロ
+選択肢 macro_decl.Macro definition.HashMacro
+
+行 `#ifdef` 条件付きコンパイル / `-D` 定義
+構文で決まらない 字句に分ける前の書き換えと、コマンドの引数で決まる（文法は、書き換えた後の入力を読む）
+
+行 `#[target(...)]` 宣言フィルタ
+構文で決まらない 属性の名前で決まる（属性の選択肢は、どの属性にも共通である）
+
+行 `#[test]` / `cm test`
+構文で決まらない 属性の名前と、コマンドで決まる
+
+行 サニタイザ `--sanitize`
+構文で決まらない コマンドの引数で決まる
+
+行 インラインアセンブリ `__asm__`
+構文で決まらない 関数の呼び出しの形で書き、呼ぶ名前で決まる
+
+# ---- 型 ----
+
+行 整数（tiny〜ulong）
+選択肢 basic_primitive.Tiny basic_primitive.Short basic_primitive.Int basic_primitive.Long
+選択肢 basic_primitive.Utiny basic_primitive.Ushort basic_primitive.Uint basic_primitive.Ulong atom.Integer
+
+行 bool / char
+選択肢 basic_primitive.Bool basic_primitive.Char atom.True atom.False atom.Char
+
+# 小数のリテラル（atom.Float）は、SystemVerilogも定数の式の中で受け付けるので、入れない
+行 float / double
+選択肢 basic_primitive.Float basic_primitive.Double
+
+行 string
+選択肢 basic_primitive.String atom.String
+
+行 ポインタ `T*`
+選択肢 prefix_type.Pointer pointer_tail.Pointer type_suffix.Pointer unary.AddressOf unary.Dereference
+
+行 固定長配列 `T[N]`
+選択肢 type_suffix.Array bracket_type.Array
+
+# 式の切り出し（plain_callee.Slice）は、SystemVerilogのビットの切り出し（`din[15:8]`）も読むので、入れない
+行 動的配列 / スライス
+選択肢 type_suffix.Slice bracket_type.Slice
+
+行 `bit[N]`
+構文で決まらない `bit` は型の名前で、`bit[8]` は固定長配列と同じ構文になる
+
+# `x[7:4]` は、配列とスライスの式の切り出し（plain_callee.Slice）と同じ構文なので、入れない
+行 整数のビットスライス（`x[7:4]`、`x[i +: 4]`、`x[i -: 4]`）
+選択肢 plain_callee.PartSelectUp plain_callee.PartSelectDown
+
+# ---- 標準ライブラリ ----
+
+行 std::io（println等）
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 std::debug::assert
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 std::math / core / iter
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 std::collections
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 std::mem（malloc等）
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 native::thread / sync
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 native::net / http
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 native::gpu（Metal）
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 ファイルI/O
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 js::fetch / timer / console
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる
+
+行 uefi::*（Boot Services）
+構文で決まらない ライブラリのモジュールで、取り込む名前と呼ぶ関数で決まる

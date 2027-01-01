@@ -1,0 +1,25 @@
+// ループの中で変換した値を、見つけた周回でだけ外側の変数へ入れてbreakする（前の周回の値を持ったまま次の周回へ進まないため、エラーにしない）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+Shape g_default = Sq{s: 0};
+
+int main() {
+    Shape found = g_default;
+    for (long i = 1; i <= 5; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        if (t.area() > 10) {
+            found = t;
+            break;
+        }
+    }
+    return found.area() as int;
+}

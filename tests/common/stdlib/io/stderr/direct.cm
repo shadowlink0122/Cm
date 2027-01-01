@@ -1,0 +1,11 @@
+// 内部サブモジュールstd::io::console::outputを直接importしたeprint/eprintlnも組み込みの標準エラー出力へ転送され、全バックエンドで動作することを検証する
+import std::io::println;
+import std::io::console::output::{eprint, eprintln};
+
+int main() {
+    println("out1");
+    eprint("err");
+    eprintln("1");
+    println("out2");
+    return 0;
+}

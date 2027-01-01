@@ -1,0 +1,17 @@
+//! platform: !sv
+// スライスの範囲外・負添字の読みは全バックエンドで0を返す（診断が必要な場合は--sanitize=bounds）
+import std::io::println;
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    int[] s = [10, 20, 30];
+    int i3 = pass(3);
+    int im = pass(-1);
+    println("a={s[i3]}");
+    println("b={s[im]}");
+    println("len={s.len()}");
+    return 0;
+}

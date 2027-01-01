@@ -1,0 +1,16 @@
+# nativeバックエンドが受け付けるCmの構文
+# 共通の構文（common/decl.bnf）との違いだけを書く（説明と確認は docs/bnf/native/README.md）
+@grammar native.source
+@import common.decl
+
+@start program
+
+# async の関数と await の式は、nativeでは使えない（対応表の `async / await` の行の、Native が ❌）
+# 実装（src/cmd/cm/build.cpp）は、JavaScriptとSystemVerilogのほかへの出力で、最適化の後に残った async の関数と、await した呼び出しを、この診断で拒否する
+@reject modifiers.Async CliAsyncAwaitIsOnlySupported
+@reject unary.Await CliAsyncAwaitIsOnlySupported
+
+# 式が作る関数ポインタ（呼び出しか添字の結果）は、nativeでは、そのまま呼べない（未対応。変数に入れてから呼ぶ。対応表の `式が作る関数ポインタの直接の呼び出し` の行の、Native が ❌）
+# 実装（src/internal/types/checking/call/function.cpp）は、JavaScriptとTypeScriptのほかへの出力で、呼び出し先が、添字、呼び出し、メソッドの呼び出しの式である関数ポインタの呼び出しを、この診断で拒否する
+@reject called.CallOfValue TcIndirectCallExprUnsupported
+@reject match_called.CallOfValue TcIndirectCallExprUnsupported

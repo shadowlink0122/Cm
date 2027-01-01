@@ -1,0 +1,6 @@
+{
+  "item": "CM-LIFE-03",
+  "entries": [
+    { "case": "clone_init_ledger", "opt": [0, 3], "issue": 1118 }
+  ]
+}

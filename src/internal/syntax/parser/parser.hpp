@@ -122,6 +122,8 @@ class Parser {
     ast::TypePtr parse_type_with_union();
     ast::TypePtr check_array_suffix(ast::TypePtr base_type);
     void consume_gt_in_type_context();
+    // 式位置のジェネリック型引数リスト終端判定: GtGt分割で生じた仮想'>'（pending_gt_count_）も生の'>'と同様に終端として認める
+    bool at_type_args_close() { return pending_gt_count_ > 0 || check(TokenKind::Gt); }
     std::string expect_ident();
     std::string current_text() const;
     bool is_type_start();

@@ -1,0 +1,6 @@
+{
+  "item": "CM-LIFE-04",
+  "entries": [
+    { "case": "assign_primitive", "opt": [0, 3], "issue": 1202 }
+  ]
+}

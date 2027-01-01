@@ -1,0 +1,10 @@
+// mainの無いベアメタルのプログラムで、二項演算を根に持つ実行時の初期化子のエラーは初期化子の範囲を指す
+ulong compute() {
+    return 4242;
+}
+
+ulong g_sum = compute() + 1;
+
+export void start_kernel() {
+    ulong v = g_sum;
+}

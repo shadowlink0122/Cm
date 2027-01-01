@@ -1,0 +1,5 @@
+// #[target(...)] の未知の名前の警告は、書ける名前を名前の表から並べる
+#[target(native, natve)]
+int pick() { return 0; }
+
+int main() { return pick(); }

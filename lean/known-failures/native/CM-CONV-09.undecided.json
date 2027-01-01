@@ -1,0 +1,15 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "undecided_branch_ternary_interface_first", "opt": [0, 1, 2, 3], "issue": 1065 },
+    { "case": "undecided_branch_match_interface_first", "opt": [0, 1, 2, 3], "issue": 1065 },
+    { "case": "undecided_self_init", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_as", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_assign", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_arg", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_field", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_push", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_array_literal", "opt": [0, 1, 2, 3], "issue": 1066 },
+    { "case": "undecided_self_ret", "opt": [0, 1, 2, 3], "issue": 1066 }
+  ]
+}

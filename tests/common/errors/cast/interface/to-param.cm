@@ -1,0 +1,30 @@
+// インターフェース値から型パラメータへのasキャストはダウンキャストとして型検査で拒否する
+// 特殊化した型が具象構造体の場合はfat pointerのビット再解釈になるため（従来は無診断で通っていた）
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Rect {
+    int w;
+    int h;
+}
+
+impl Rect for Shape {
+    int area() {
+        return self.w * self.h;
+    }
+}
+
+<T> T down(Shape s) {
+    return s as T;
+}
+
+int main() {
+    const Rect r = Rect{w: 2, h: 3};
+    const Shape s = r;
+    const Rect back = down<Rect>(s);
+    println(back.w);
+    return 0;
+}

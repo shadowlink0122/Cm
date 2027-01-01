@@ -1,0 +1,24 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "later_arm", "opt": [0, 3], "issue": 725 },
+    { "case": "later_guard", "opt": [0, 3], "issue": 725 },
+    { "case": "later_binding_guard", "opt": [0, 3], "issue": 725 },
+    { "case": "ternary_variable", "opt": [0, 3], "issue": 725 },
+    { "case": "ternary_literal", "opt": [0, 3], "issue": 725 },
+    { "case": "step_post", "opt": [0, 3], "issue": 725 },
+    { "case": "step_pre", "opt": [0, 3], "issue": 725 },
+    { "case": "step_post_down", "opt": [0, 3], "issue": 725 },
+    { "case": "step_pre_down", "opt": [0, 3], "issue": 725 },
+    { "case": "step_add", "opt": [0, 3], "issue": 725 },
+    { "case": "step_inner", "opt": [0, 3], "issue": 725 },
+    { "case": "step_index", "opt": [0, 3], "issue": 725 },
+    { "case": "step_option", "opt": [0, 3], "issue": 725 },
+    { "case": "method_step_unwrap", "opt": [0, 3], "issue": 725 },
+    { "case": "method_step_unwrap_or", "opt": [0, 3], "issue": 725 },
+    { "case": "method_step_expect", "opt": [0, 3], "issue": 725 },
+    { "case": "method_step_unwrap_err", "opt": [0, 3], "issue": 725 },
+    { "case": "method_ternary_unwrap_or", "opt": [0, 3], "issue": 725 },
+    { "case": "method_ternary_is_some", "opt": [0, 3], "issue": 725 }
+  ]
+}

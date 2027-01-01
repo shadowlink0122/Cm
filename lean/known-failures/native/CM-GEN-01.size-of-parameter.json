@@ -1,0 +1,21 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "param_room_elem", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_k", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_low_t", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_lower", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_t", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_t1", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_tkey", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_tt", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_u", "opt": [0, 3], "issue": 926 },
+    { "case": "param_room_value", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_elem", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_low_t", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_lower", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_tkey", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_tt", "opt": [0, 3], "issue": 926 },
+    { "case": "param_size_value", "opt": [0, 3], "issue": 926 }
+  ]
+}

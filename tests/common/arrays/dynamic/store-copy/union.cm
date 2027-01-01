@@ -1,0 +1,40 @@
+// 構造体変種を持つユニオンのスライス格納（pushと要素代入）は、ペイロードを値として複製して格納する。
+// ループ内の構造体リテラルは一時を使い回すため、ペイロードを参照のまま包むと全要素が最終イテレーションの値になっていた
+import std::io::println;
+
+struct Cell {
+    int a;
+    int marker;
+}
+
+typedef CellOrInt = Cell | int;
+
+int value(CellOrInt u) {
+    if (u is Cell) {
+        Cell c = u as Cell;
+        return c.a;
+    }
+    return u as int;
+}
+
+int main() {
+    // ループ内の構造体リテラルpush
+    CellOrInt[] pushed = [];
+    for (int i = 0; i < 3; i++) {
+        pushed.push(Cell { a: i + 1, marker: 0 });
+    }
+    pushed.push(100);
+    for (int i = 0; i < 4; i++) {
+        println("pushed{i}: {value(pushed[i])}");
+    }
+
+    // ループ内の要素代入
+    CellOrInt[] assigned = [0, 0, 0];
+    for (int i = 0; i < 3; i++) {
+        assigned[i] = Cell { a: (i + 1) * 10, marker: 0 };
+    }
+    for (int i = 0; i < 3; i++) {
+        println("assigned{i}: {value(assigned[i])}");
+    }
+    return 0;
+}

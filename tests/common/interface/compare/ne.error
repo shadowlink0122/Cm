@@ -1,0 +1,1 @@
+Cannot compare values of interface type 'I' with '!=': interface values have no built-in equality or ordering (compare values obtained through the interface's methods instead)

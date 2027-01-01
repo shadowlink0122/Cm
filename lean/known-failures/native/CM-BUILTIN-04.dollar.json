@@ -1,0 +1,14 @@
+{
+  "item": "CM-BUILTIN-04",
+  "entries": [
+    { "case": "dollar_among", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_broken", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_double", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_raw_among", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_raw_around", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_raw_broken", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_raw_text", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_text", "opt": [0, 3], "issue": 1447 },
+    { "case": "dollar_two", "opt": [0, 3], "issue": 1447 }
+  ]
+}

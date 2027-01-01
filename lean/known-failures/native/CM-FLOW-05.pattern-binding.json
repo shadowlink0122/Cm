@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "refused_name_binding_none", "opt": [0, 3], "issue": 1475 },
+    { "case": "refused_name_binding_unit", "opt": [0, 3], "issue": 1475 },
+    { "case": "refused_name_binding_value", "opt": [0, 3], "issue": 1475 }
+  ]
+}

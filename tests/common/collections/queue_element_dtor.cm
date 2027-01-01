@@ -1,0 +1,27 @@
+// Queue<dtor持ちT>: front/rearポインタをVectorのdata/sizeと誤読したdtorループが
+// 挿入されゴミアドレスへdtorが走っていた回帰（修正後はループ非挿入で完走する）
+// 注: ノード内要素のdtor連鎖は集約内包dtorの対応で別途行う
+import std::io::println;
+import std::collections::Queue;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor Res {self.id}");
+    }
+}
+
+int main() {
+    {
+        Queue<Res> q;
+        Res a;
+        a.id = 1;
+        q.enqueue(move a);
+        println("len={q.len()}");
+    }
+    println("end");
+    return 0;
+}

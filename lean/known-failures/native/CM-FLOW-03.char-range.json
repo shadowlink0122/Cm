@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "cross_char", "opt": [0, 3], "issue": 419 }
+  ]
+}

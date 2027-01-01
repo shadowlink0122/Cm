@@ -1,0 +1,24 @@
+// 回帰: ジェネリック構造体のメソッドへレシーバの型引数と食い違う実引数を渡すとコンパイルエラーになる（旧: Box<int>のset("two")が無検査で通り、文字列ポインタがintとして格納されていた）
+import std::io::println;
+
+struct Box<T> {
+    T value;
+}
+
+impl<T> Box<T> {
+    void set(T v) {
+        self.value = v;
+    }
+
+    T get() {
+        return self.value;
+    }
+}
+
+int main() {
+    Box<int> b = Box<int>{value: 1};
+    b.set("two");
+    int x = b.get();
+    println("x={x}");
+    return 0;
+}

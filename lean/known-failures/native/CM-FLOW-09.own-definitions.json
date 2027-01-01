@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-09",
+  "entries": [
+    { "case": "own_option_none_first", "opt": [0, 3], "issue": 1163 },
+    { "case": "own_result_err_first", "opt": [0, 3], "issue": 1163 },
+    { "case": "own_option_plain", "opt": [0, 3], "issue": 1163 }
+  ]
+}

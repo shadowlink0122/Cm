@@ -97,7 +97,7 @@ check/lintの出力側は、メッセージ末尾の`[W001]`形式からルー�
 - check/lintは`set_enable_lint_warnings(true)`で正当性系を含むlint警告を常時有効化する（check.cpp:133）。
 - `--strict`（内部フラグは`opts.force_check`）は`set_enable_naming_check(true)`を立て（check.cpp:135-137）、確定代入（diagnostics.cpp:94-101）とreturn網羅（decl.cpp:1088-1095）がこのフラグで`warning`から`error`へ切り替わる。命名規則チェック（L001）も同フラグで有効になる。
 - use-after-moveは段階を経ず常時エラーである（所有権違反は実行時の破壊に直結するため）。
-- 通常コンパイル（`cm build`/`run`）は`--force-check`/`--strict`指定時のみ非export importの警告等を有効化する（src/cmd/cm/build.cpp:179-182）。
+- 通常コンパイル（`cm build`/`run`）は`--force-check`/`--strict`指定時のみ非export importの警告等を有効化する（src/cmd/cm/build.cpp:180-183）。
 
 ## 実装箇所
 

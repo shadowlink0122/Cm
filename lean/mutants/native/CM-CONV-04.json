@@ -1,0 +1,21 @@
+{
+  "item": "CM-CONV-04",
+  "mutants": [
+    {
+      "name": "char-sign-extended",
+      "kind": "ir",
+      "case": "cast_char_int",
+      "find": "zext i8",
+      "replace": "sext i8",
+      "why": "char を符号付きとして広げる"
+    },
+    {
+      "name": "char-through-tiny",
+      "kind": "source",
+      "case": "cast_char_short",
+      "find": "return a as short;",
+      "replace": "return a as tiny as short;",
+      "why": "char を符号付きの型を通して広げる（実行の照合で検出する）"
+    }
+  ]
+}

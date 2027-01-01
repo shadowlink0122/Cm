@@ -1,0 +1,10 @@
+// 利用者が_startを定義し、仮引数を持つmainへ自分で引数を渡すプログラム
+// コンパイラは_startを合成しないため、baremetal-armでも仮引数を持つmainを書ける
+int main(int a, int b) {
+    return a + b;
+}
+
+void _start() {
+    main(1, 2);
+    while (true) { }
+}

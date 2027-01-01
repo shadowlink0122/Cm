@@ -1,0 +1,85 @@
+{
+  "item": "CM-LIFE-07",
+  "mutants": [
+    {
+      "name": "length-kept",
+      "kind": "source",
+      "case": "call_int",
+      "find": "xs = make_int(10, 2);",
+      "replace": "xs[0] = gen_int(10); xs[1] = gen_int(11);",
+      "why": "短いスライスの再代入を、前の要素への上書きにすり替える（長さが前のままになる誤りと同じ出力にする）"
+    },
+    {
+      "name": "empty-ignored",
+      "kind": "source",
+      "case": "even_string",
+      "find": "xs = [];",
+      "replace": "xs = xs;",
+      "why": "空のスライスの再代入を、何も変えない文にすり替える（空への再代入が無視される誤りと同じ出力にする）"
+    },
+    {
+      "name": "last-element-lost",
+      "kind": "source",
+      "case": "part_double",
+      "find": "xs = ys[2:6];",
+      "replace": "xs = ys[2:5];",
+      "why": "再代入する部分スライスを1要素短くする（末尾の要素が失われる誤りと同じ出力にする）"
+    },
+    {
+      "name": "next-field-overwritten",
+      "kind": "source",
+      "case": "field_named",
+      "find": "h.items = h.items[4:];",
+      "replace": "h.items = h.items[4:]; h.tail = 2;",
+      "why": "フィールドの再代入のときに、後ろのフィールドも書き換える（ヘッダの格納が隣のフィールドへはみ出す誤りと同じ出力にする）"
+    },
+    {
+      "name": "next-slice-replaced",
+      "kind": "source",
+      "case": "value_arrayelem_long",
+      "find": "arr[1] = make_long(3, 8);",
+      "replace": "arr[1] = make_long(3, 8); arr[2] = arr[1];",
+      "why": "配列の要素の再代入のときに、隣の要素のスライスも置き換える（左辺の場所を誤るのと同じ出力にする）"
+    },
+    {
+      "name": "param-field-overwritten",
+      "kind": "source",
+      "case": "value_structparam_long",
+      "find": "h.items = make_long(3, 8);",
+      "replace": "h.items = make_long(3, 8); h.tail = 2;",
+      "why": "仮引数の構造体のフィールドの再代入のときに、後ろのフィールドも書き換える（呼び出された側の複製の中で、ヘッダの格納が隣のフィールドへはみ出す誤りと同じ出力にする）"
+    },
+    {
+      "name": "self-field-overwritten",
+      "kind": "source",
+      "case": "value_interface_long",
+      "find": "self.items = make_long(3, 8);",
+      "replace": "self.items = make_long(3, 8); self.head = 3;",
+      "why": "インターフェースの実装の中のフィールドの再代入のときに、前のフィールドも書き換える（左辺の位置を誤るのと同じ出力にする）"
+    },
+    {
+      "name": "reversed-in-place",
+      "kind": "source",
+      "case": "form_order",
+      "find": "xs = ys.reverse();",
+      "replace": "xs = ys.reverse(); ys = make_long(5, 2).reverse();",
+      "why": "逆順のスライスを代入した後で、元のスライスも逆順にする（元のスライスをその場で並べ替える誤りと同じ出力にする）"
+    },
+    {
+      "name": "written-while-read",
+      "kind": "source",
+      "case": "form_swap_long",
+      "find": "xs = [xs[2], xs[0], xs[1]];",
+      "replace": "xs[0] = xs[2]; xs[1] = xs[0]; xs[2] = xs[1];",
+      "why": "配列リテラルの要素を1つ書くたびに、次の要素を読む（右辺の全ての要素を求める前に、代入先へ書き始める誤りと同じ出力にする）"
+    },
+    {
+      "name": "global-length-kept",
+      "kind": "source",
+      "case": "flow_global",
+      "find": "int n4 = g_turn.len();",
+      "replace": "int n4 = n0;",
+      "why": "別の関数がグローバル変数へ再代入した後も、呼び出しの前に読んだ長さを使う（呼び出しをまたいで長さを使い回す誤りと同じ出力にする）"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+// i18n E2Eテスト用: インターフェース値の比較の拒否診断を検証するプログラム
+// インターフェース値そのものの==、enumのペイロード経由でインターフェース値に及ぶ==、境界なしジェネリック関数への束縛の3系統を出す
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+enum E {
+    V(I),
+    N
+}
+
+<T> bool same(T x, T y) {
+    return x == y;
+}
+
+int main() {
+    S s = S{x: 1};
+    I a = s;
+    I b = s;
+    E e1 = E::V(a);
+    E e2 = E::V(b);
+    bool direct = a == b;
+    bool nested = e1 == e2;
+    bool generic = same(a, b);
+    return 0;
+}

@@ -1,0 +1,15 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "initial_named_long_0", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_lambda_long_0", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_named_ulong_7", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_lambda_ulong_7", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_named_double_0", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_lambda_double_0", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_named_float_1p5", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_lambda_float_1p5", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_named_ufloat_1p5", "opt": [0, 1, 2, 3], "issue": 558 },
+    { "case": "initial_named_udouble_0", "opt": [0, 1, 2, 3], "issue": 558 }
+  ]
+}

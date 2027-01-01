@@ -1,0 +1,205 @@
+{
+  "item": "CM-GEN-06",
+  "mutants": [
+    {
+      "name": "equality-ignores-upper-half",
+      "kind": "source",
+      "case": "eq_int",
+      "find": "make_int(1, 0, 4294967301)",
+      "replace": "make_int(1, 0, 5)",
+      "why": "`==` が、`long` のフィールドの下位の32ビットだけを比べる"
+    },
+    {
+      "name": "equality-ignores-sign",
+      "kind": "source",
+      "case": "ne_inner",
+      "find": "make_inner(-1, 0, 5)",
+      "replace": "make_inner(1, 0, 5)",
+      "why": "`!=` が、最初のフィールドの符号の違いを見ない"
+    },
+    {
+      "name": "array-equality-stops-early",
+      "kind": "source",
+      "case": "eq_ints",
+      "find": "[1, 2, 4]",
+      "replace": "[1, 2, 3]",
+      "why": "`==` が、固定長配列のフィールドの最後の要素を比べない"
+    },
+    {
+      "name": "nested-string-by-address",
+      "kind": "source",
+      "case": "bare_text",
+      "find": "joined(\"ab\", \"c\")",
+      "replace": "joined(\"ab\", \"x\")",
+      "why": "入れ子の構造体の文字列を、内容でなくアドレスで比べる"
+    },
+    {
+      "name": "own-equality-ignored",
+      "kind": "source",
+      "case": "custom_eq",
+      "find": "return self.key == o.key;",
+      "replace": "return self.key == o.key && self.note == o.note;",
+      "why": "入れ子の構造体に自分で書いた `==` を使わず、全てのフィールドを比べる"
+    },
+    {
+      "name": "slice-length-ignored",
+      "kind": "source",
+      "case": "stale_slice",
+      "find": "y.f.push(4);",
+      "replace": "",
+      "why": "`==` が、スライスのフィールドの長さの違いを見ない"
+    },
+    {
+      "name": "union-tag-ignored",
+      "kind": "source",
+      "case": "example_box",
+      "find": "{ v: \"x\" }",
+      "replace": "{ v: 1 }",
+      "why": "`==` が、ユニオンのフィールドに入っている型の違いを見ない"
+    },
+    {
+      "name": "nan-equals-itself",
+      "kind": "source",
+      "case": "zero_nan",
+      "find": "z / z",
+      "replace": "z",
+      "why": "`==` が、NaNどうしを等しいと判定する"
+    },
+    {
+      "name": "zero-sign-compared",
+      "kind": "source",
+      "case": "zero_sign",
+      "find": "-z, f",
+      "replace": "1.0, f",
+      "why": "`==` が、`0.0` と `-0.0` を違う値と判定する"
+    },
+    {
+      "name": "order-from-last-field",
+      "kind": "source",
+      "case": "lt_long",
+      "find": "{ tiny a; long f; long b; }",
+      "replace": "{ long b; long f; tiny a; }",
+      "why": "`<` が、宣言と逆の順にフィールドを比べる"
+    },
+    {
+      "name": "order-as-unsigned",
+      "kind": "source",
+      "case": "lt_short",
+      "find": "short f;",
+      "replace": "ushort f;",
+      "why": "`<` が、負の値を取るフィールドを符号なしで比べる"
+    },
+    {
+      "name": "enum-order-by-declaration",
+      "kind": "source",
+      "case": "lt_level",
+      "find": "{ High = 30, Low = -5, Mid = 7 }",
+      "replace": "{ High = 0, Low = 1, Mid = 2 }",
+      "why": "`<` が、値だけのenumのフィールドを、値でなく宣言の順で比べる"
+    },
+    {
+      "name": "less-equal-as-less",
+      "kind": "source",
+      "case": "le_int",
+      "find": " <= ",
+      "replace": " < ",
+      "why": "`<=` が、等しい値で `false` になる"
+    },
+    {
+      "name": "own-order-ignored",
+      "kind": "source",
+      "case": "custom_ord",
+      "find": "self.key > o.key",
+      "replace": "self.key < o.key",
+      "why": "入れ子の構造体に自分で書いた `<` を使わず、フィールドの値の順で比べる"
+    },
+    {
+      "name": "bound-order-swapped",
+      "kind": "source",
+      "case": "bound_ord_ord_long",
+      "find": "return p < q;",
+      "replace": "return q < p;",
+      "why": "境界を通した `<` で、左右の値が入れ替わる"
+    },
+    {
+      "name": "hash-from-last-field",
+      "kind": "source",
+      "case": "hash_int",
+      "find": "{ tiny a; int f; long b; }",
+      "replace": "{ long b; int f; tiny a; }",
+      "why": "`hash()` が、宣言と逆の順にフィールドを混ぜる"
+    },
+    {
+      "name": "own-hash-ignored",
+      "kind": "source",
+      "case": "custom_hash",
+      "find": "self.key * 1000",
+      "replace": "self.key",
+      "why": "入れ子の構造体に自分で書いた `hash()` を使わない"
+    },
+    {
+      "name": "hash-skips-private-field",
+      "kind": "source",
+      "case": "private_hash",
+      "find": "z(1, 6, 3)",
+      "replace": "z(1, 5, 3)",
+      "why": "`hash()` が、`private` のフィールドを混ぜない"
+    },
+    {
+      "name": "debug-from-last-field",
+      "kind": "source",
+      "case": "debug_string",
+      "find": "{ tiny a; string f; long b; }",
+      "replace": "{ long b; string f; tiny a; }",
+      "why": "`debug()` が、宣言と逆の順にフィールドを並べる"
+    },
+    {
+      "name": "own-debug-ignored",
+      "kind": "source",
+      "case": "custom_debug",
+      "find": "\"<{self.key}>\"",
+      "replace": "\"{self.key}\"",
+      "why": "入れ子の構造体に自分で書いた `debug()` を使わない"
+    },
+    {
+      "name": "display-as-unsigned",
+      "kind": "source",
+      "case": "display_int",
+      "find": "int f;",
+      "replace": "uint f;",
+      "why": "`toString()` が、負の値を符号なしの値として表示する"
+    },
+    {
+      "name": "clone-shares-slice",
+      "kind": "source",
+      "case": "clone_rows_int",
+      "find": "Rows_int c = s.clone();",
+      "replace": "Rows_int c = s;",
+      "why": "`clone()` が、スライスのフィールドの要素を複製しない"
+    },
+    {
+      "name": "clone-writes-original",
+      "kind": "source",
+      "case": "clone_li",
+      "find": "c.f = gen_li(1);",
+      "replace": "s.f = gen_li(1);",
+      "why": "複製した値のフィールドへの代入が、元の値に入る"
+    },
+    {
+      "name": "clone-loses-last-field",
+      "kind": "source",
+      "case": "clone_generic_txt",
+      "find": "CopyBox<St_txt> d = s.clone();",
+      "replace": "CopyBox<St_txt> d = s.clone(); d.b = 0;",
+      "why": "ジェネリック構造体の `clone()` が、最後のフィールドを写さない"
+    },
+    {
+      "name": "unsupported-field-accepted",
+      "kind": "source",
+      "case": "reject_ord_ints",
+      "find": "int[3] v;",
+      "replace": "int v;",
+      "why": "`Ord` に対応しない型のフィールドを、拒否しない"
+    }
+  ]
+}

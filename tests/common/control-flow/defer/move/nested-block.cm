@@ -1,0 +1,17 @@
+// 外側ブロックで登録済みのdeferが参照する変数を内側の分岐でmoveしても拒否される（deferは外側ブロックの退出時、moveの後に実行される）
+import std::io::println;
+
+string take(string s) {
+    return s;
+}
+
+int main() {
+    string msg = "hello";
+    int n = 1;
+    defer println("defer sees {msg}");
+    if (n > 0) {
+        const string got = take(move msg);
+        println("got {got}");
+    }
+    return 0;
+}

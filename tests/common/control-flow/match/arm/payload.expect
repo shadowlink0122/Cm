@@ -1,0 +1,12 @@
+a=10
+b=some 5
+c=105
+stmt big 5
+expr big 5
+expr abc
+long err boom
+stmt=big circle 12 expr=big circle 12
+stmt=circle 3 expr=circle 3
+stmt=other expr=other
+int big 42
+stmt int big 42

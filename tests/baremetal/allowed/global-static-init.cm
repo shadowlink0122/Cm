@@ -1,0 +1,17 @@
+// ベアメタル正常テスト: グローバル変数の定数だけの初期化子
+// mainの無いカーネル（ブートコードがkmainを呼ぶ）でも、配列・構造体リテラル・キャスト・アドレスの初期化子はデータ領域の初期値になる
+
+struct Console {
+    ushort* buffer;
+    int column;
+}
+
+int g_column = 0;
+Console g_console = Console { buffer: 0xB8000 as ushort*, column: 2 };
+int* g_column_ptr = &g_column;
+ulong[2] g_ports = [0x3F8 as ulong, 0x2F8 as ulong];
+
+export void kmain() {
+    g_console.column = g_console.column + 1;
+    *g_column_ptr = g_console.column + (g_ports[1] as int);
+}

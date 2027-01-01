@@ -49,6 +49,17 @@ ulong spawn(void* fn);
 - **引数**: `fn` - スレッドで実行する関数（`void* fn(void*)` 型）
 - **戻り値**: スレッドハンドル
 
+### spawn_with_arg
+
+```cm
+ulong spawn_with_arg(void* fn, void* arg);
+```
+
+引数を1つ渡して新しいスレッドを生成します。
+
+- **引数**: `fn` - スレッドで実行する関数（`void* fn(void*)` 型）、`arg` - `fn` へ渡す値
+- **戻り値**: スレッドハンドル
+
 ### join
 
 ```cm
@@ -107,6 +118,39 @@ int main() {
     return 0;
 }
 ```
+
+## スレッドへ値を渡す
+
+`spawn` と `spawn_with_arg` の `fn` には、名前付き関数のほかにキャプチャしないラムダも渡せます。
+外側の変数をキャプチャするラムダは渡せません（v0.18.0。キャプチャ付きクロージャは `as void*` へキャストできず、コンパイルエラーになります）。
+
+```cm
+int value = 123;
+ulong t = spawn(((void* arg) => {
+    println("value={value}");  // value をキャプチャしている
+    return 0 as void*;
+}) as void*);  // エラー: Cannot cast a capturing closure to '*void'
+```
+
+スレッドで使う値は、`spawn_with_arg` の引数で渡します。
+
+```cm
+import native::thread::spawn_with_arg;
+import native::thread::join;
+
+int main() {
+    int value = 123;
+    ulong t = spawn_with_arg(((void* arg) => {
+        int n = arg as int;  // 値は引数で受け取る
+        println("value={n}");  // value=123
+        return 0 as void*;
+    }) as void*, value as void*);
+    join(t);
+    return 0;
+}
+```
+
+グローバル変数を使うラムダもキャプチャ付きとして扱われるため、グローバル変数を使う処理は名前付き関数に書きます（キャプチャの規則は[ラムダ式](lambda.html)を参照してください）。
 
 ## join vs detach
 

@@ -1,0 +1,59 @@
+import std::io::println;
+
+// ペイロード付きenumのユニットバリアントを変数へ束縛せずに関数・メソッド・関数ポインタの引数へ直接渡す
+enum Opt {
+    None,
+    Some(int),
+}
+
+struct Box {
+    int k;
+}
+
+struct Holder {
+    int*(Opt) f;
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int three(Opt o) {
+    return value_or(o, 3);
+}
+
+impl Box {
+    static int pick(Opt o) {
+        return value_or(o, 1);
+    }
+
+    int take(Opt o) {
+        return value_or(o, self.k);
+    }
+}
+
+int main() {
+    // 通常関数（ペイロード付きバリアントの直接引数と同じく受理される）
+    int fn_none = value_or(Opt::None, 7);
+    int fn_some = value_or(Opt::Some(5), 7);
+    println("fn={fn_none} some={fn_some}");
+
+    // 静的メソッドとインスタンスメソッド（三項の枝として渡す場合を含む）
+    Box b = Box{k: 2};
+    bool c = true;
+    int st = Box::pick(Opt::None);
+    int me = b.take(Opt::None);
+    int me_tern = b.take(c ? Opt::None : Opt::Some(1));
+    println("static={st} method={me} {me_tern}");
+
+    // 関数ポインタ変数と関数型フィールド
+    int*(Opt) fp = three;
+    Holder h = Holder{f: three};
+    int via_fp = fp(Opt::None);
+    int via_field = h.f(Opt::None);
+    println("fnptr={via_fp} field={via_field}");
+    return 0;
+}

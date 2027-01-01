@@ -1,0 +1,73 @@
+// ポインタ型の仮引数に添字を付けた読み出し（p[i]）が、要素型の大きさを刻みとしてi番目の要素を読むことを検証する
+// 従来は本体で代入しない仮引数のp[i]が要素型に関係なく4バイト刻みで計算され、longやutinyなどの要素で別の位置を読んでいた
+import std::io::println;
+
+long long_at(long* p, int i) {
+    return p[i];
+}
+
+int byte_at(utiny* p, int i) {
+    return p[i] as int;
+}
+
+int short_at(short* p, int i) {
+    return p[i] as int;
+}
+
+double double_at(double* p, int i) {
+    return p[i];
+}
+
+int int_at(int* p, int i) {
+    return p[i];
+}
+
+bool bool_at(bool* p, int i) {
+    return p[i];
+}
+
+long long_sum(long* p, int n) {
+    long s = 0;
+    for (int i = 0; i < n; i++) {
+        s += p[i];
+    }
+    return s;
+}
+
+// 0の要素までの個数を数える（Cのstrlenと同じ形）
+int count_until_zero(utiny* p) {
+    int n = 0;
+    while (p[n] != 0) {
+        n++;
+    }
+    return n;
+}
+
+// 仮引数をローカルのポインタへ写した形と、ポインタ演算とデリファレンスで読む形も同じ値になる
+long long_at_via_local(long* p, int i) {
+    long* q = p;
+    return q[i];
+}
+
+long long_at_via_deref(long* p, int i) {
+    return *(p + i);
+}
+
+int main() {
+    long[4] la = [10, 20, 30, 40];
+    utiny[16] ba = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    short[8] sa = [1, 2, 3, 4, 5, 6, 7, 8];
+    double[4] da = [1.5, 2.5, 3.5, 4.5];
+    int[4] ia = [100, 200, 300, 400];
+    bool[4] flags = [false, false, true, false];
+
+    println("long[2]={long_at(&la[0], 2)} utiny[2]={byte_at(&ba[0], 2)} short[2]={short_at(&sa[0], 2)}");
+    println("double[2]={double_at(&da[0], 2)} int[2]={int_at(&ia[0], 2)} bool[2]={bool_at(&flags[0], 2)}");
+    println("long sum={long_sum(&la[0], 4)}");
+    println("via local={long_at_via_local(&la[0], 2)} via deref={long_at_via_deref(&la[0], 2)}");
+
+    // 4要素の配列でも配列の外を読まずに止まる
+    utiny[4] text = [1, 2, 3, 0];
+    println("count={count_until_zero(&text[0])}");
+    return 0;
+}

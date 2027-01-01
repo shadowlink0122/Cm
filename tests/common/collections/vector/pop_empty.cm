@@ -1,0 +1,75 @@
+//! platform: !js|sv
+// 空のVectorに対するpopは要素型のゼロ値を返して長さ0を保ち、後続のpushと要素デストラクタを壊さない
+import std::io::println;
+import std::collections::vector::*;
+
+struct Tracked {
+    int id;
+}
+
+impl Tracked {
+    ~self() {
+        println("dtor id={self.id}");
+    }
+}
+
+// 直後に呼ぶ関数のスタック領域を非ゼロ値で埋め、ゼロ初期化の欠落を検出しやすくする
+int scrub(int seed) {
+    int[64] junk;
+    for (int i = 0; i < 64; i++) {
+        junk[i] = 0x5A5A5A5A + seed + i;
+    }
+    return junk[seed % 64];
+}
+
+int main() {
+    // バッファ未確保のまま空pop
+    Vector<int> fresh();
+    scrub(1);
+    const int z = fresh.pop();
+    println("fresh pop={z} len={fresh.len()} empty={fresh.is_empty()}");
+
+    // 確保済みバッファで空を越えてpopしても長さは負にならず、後続のpushが正しく積まれる
+    Vector<int> v();
+    v.push(10);
+    const int a = v.pop();
+    scrub(2);
+    const int b = v.pop();
+    scrub(3);
+    const int c = v.pop();
+    println("a={a} b={b} c={c} len={v.len()}");
+    v.push(42);
+    println("after push len={v.len()} empty={v.is_empty()} v0={*v.get(0)}");
+    v.push(77);
+    println("len={v.len()} v0={*v.get(0)} v1={*v.get(1)}");
+
+    // 整数以外の要素型でも型ごとのゼロ値を返す
+    Vector<string> s();
+    scrub(4);
+    const string sp = s.pop();
+    Vector<double> d();
+    scrub(5);
+    const double dp = d.pop();
+    Vector<bool> f();
+    scrub(6);
+    const bool fp = f.pop();
+    println("string=[{sp}] double={dp} bool={fp} len={s.len()} {d.len()} {f.len()}");
+
+    // デストラクタ付き要素: 空popの後も破棄時の要素デストラクタは残っている要素に1回ずつだけ走る
+    {
+        Vector<Tracked> t();
+        t.push(Tracked { id: 1 });
+        {
+            const Tracked p = t.pop();
+            println("popped id={p.id}");
+        }
+        {
+            const Tracked e = t.pop();
+            println("empty pop id={e.id} len={t.len()}");
+        }
+        t.push(Tracked { id: 2 });
+        println("scope end len={t.len()}");
+    }
+    println("end");
+    return 0;
+}

@@ -1,0 +1,141 @@
+{
+  "item": "CM-GEN-04",
+  "mutants": [
+    {
+      "name": "captured-other-parameter",
+      "kind": "source",
+      "case": "outer_double",
+      "find": "() => b;",
+      "replace": "() => a;",
+      "why": "外側の2つ目の仮引数のキャプチャが、1つ目の値になる"
+    },
+    {
+      "name": "condition-reversed",
+      "kind": "source",
+      "case": "choose_int",
+      "find": "(c ? y : b)",
+      "replace": "(c ? b : y)",
+      "why": "ラムダの中の `bool` のキャプチャの真偽が、逆になる"
+    },
+    {
+      "name": "captured-update-lost",
+      "kind": "source",
+      "case": "later_li",
+      "find": "    w = b;\n",
+      "replace": "    w = a;\n",
+      "why": "ラムダの宣言の後の代入が、キャプチャした変数に届かない"
+    },
+    {
+      "name": "inner-local-overwritten",
+      "kind": "source",
+      "case": "inner_box_int",
+      "find": "t = (c ? s : t);",
+      "replace": "t = s;",
+      "why": "ラムダの本体のローカル変数が、いつも別のローカル変数の値になる"
+    },
+    {
+      "name": "arguments-swapped",
+      "kind": "source",
+      "case": "order_shape",
+      "find": "return f(a, b);",
+      "replace": "return f(b, a);",
+      "why": "ラムダへ渡す2つの実引数の順序が、入れ替わる"
+    },
+    {
+      "name": "outer-lambda-parameter-lost",
+      "kind": "source",
+      "case": "depth_tone",
+      "find": "(c ? y : b)",
+      "replace": "b",
+      "why": "内側のラムダが、外側のラムダの仮引数をキャプチャしない"
+    },
+    {
+      "name": "method-store-lost",
+      "kind": "source",
+      "case": "method_store_either",
+      "find": "self.v = f(x);",
+      "replace": "U t = f(x);",
+      "why": "メソッドの中のラムダの結果が、フィールドへ代入されない"
+    },
+    {
+      "name": "static-result-zero",
+      "kind": "source",
+      "case": "static_echo_li",
+      "find": "return f(x);",
+      "replace": "U t; return t;",
+      "why": "静的メソッドの中のラムダの結果が、ゼロ値になる"
+    },
+    {
+      "name": "pointer-choice-reversed",
+      "kind": "source",
+      "case": "choose_string_string",
+      "find": "c ? a : b",
+      "replace": "c ? b : a",
+      "why": "関数ポインタの型引数で、三項演算子の選ぶ側が逆になる"
+    },
+    {
+      "name": "pointer-array-order",
+      "kind": "source",
+      "case": "twin_long_long",
+      "find": "[a, b]",
+      "replace": "[b, a]",
+      "why": "戻り値の配列の中で、2つの関数ポインタの位置が入れ替わる"
+    },
+    {
+      "name": "pointer-copy-shared",
+      "kind": "source",
+      "case": "whole_double_two",
+      "find": "    d.v = double_two_2;\n",
+      "replace": "    d.v = double_two_2;\n    c.v = double_two_2;\n",
+      "why": "写した構造体の関数ポインタへの代入が、元の構造体にも届く"
+    },
+    {
+      "name": "payload-pointer-lost",
+      "kind": "source",
+      "case": "payload_bool_mixed",
+      "find": "Option::Some(v) => { return v; },",
+      "replace": "Option::Some(v) => { return other; },",
+      "why": "ペイロードから取り出した関数ポインタが、別の関数になる"
+    },
+    {
+      "name": "map-first-element",
+      "kind": "source",
+      "case": "map_string",
+      "find": "f(xs[i])",
+      "replace": "f(xs[0])",
+      "why": "スライスへの適用で、いつも最初の要素を渡す"
+    },
+    {
+      "name": "fold-forgets",
+      "kind": "source",
+      "case": "fold_int",
+      "find": "f(acc, xs[i])",
+      "replace": "f(start, xs[i])",
+      "why": "畳み込みで、途中の結果を渡さない"
+    },
+    {
+      "name": "repeat-once-more",
+      "kind": "source",
+      "case": "repeat_double",
+      "find": "i < n",
+      "replace": "i <= n",
+      "why": "渡した関数を、指定した回数より1回多く呼ぶ"
+    },
+    {
+      "name": "functions-swapped",
+      "kind": "source",
+      "case": "one_of_tone",
+      "find": "f(v) : g(v)",
+      "replace": "g(v) : f(v)",
+      "why": "2つの関数ポインタの仮引数を、取り違える"
+    },
+    {
+      "name": "field-pointer-ignored",
+      "kind": "source",
+      "case": "step_char",
+      "find": "self.last = g(v);",
+      "replace": "self.last = v;",
+      "why": "フィールドの関数ポインタを呼ばずに、実引数をそのまま使う"
+    }
+  ]
+}

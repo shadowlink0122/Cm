@@ -159,21 +159,30 @@ bool TypeChecker::type_implements_operator(const ast::TypePtr& t, const std::str
         return true;
     }
     // 型パラメータは境界（where T: Ord / <T: Eq>等）で受理する（総称derive合成の比較本体で使用）
-    {
-        const std::string tname = ast::type_to_string(*t);
-        if (generic_context_.has_type_param(tname)) {
-            if (const auto* tp = generic_context_.get_type_param(tname)) {
-                for (const auto& b : tp->bounds) {
-                    if (b == iface_name) {
-                        return true;
-                    }
-                }
-            }
-        }
+    if (type_param_has_bound(t, iface_name)) {
+        return true;
     }
     // derive/withによる自動実装はメソッド表へ演算子を書かないため集合員判定へフォールバック
     auto it = impl_interfaces_.find(t->name);
     return it != impl_interfaces_.end() && it->second.count(iface_name) > 0;
+}
+
+bool TypeChecker::type_param_has_bound(const ast::TypePtr& t, const std::string& iface_name) {
+    if (!t) {
+        return false;
+    }
+    const std::string tname = ast::type_to_string(*t);
+    if (!generic_context_.has_type_param(tname)) {
+        return false;
+    }
+    if (const auto* tp = generic_context_.get_type_param(tname)) {
+        for (const auto& b : tp->bounds) {
+            if (b == iface_name) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
@@ -244,11 +253,38 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
             if (res->via == MethodResolution::Via::GenericDef) {
                 // 引数へ型を注釈する（typed-hir-single-source）。期待型は型引数を代入したパラメータ型
                 // （無名リテラルの型決定にも必要）
+                std::vector<ast::TypePtr> arg_types;
                 for (size_t i = 0; i < member.args.size(); ++i) {
                     ast::TypePtr expected = (i < method_info.param_types.size())
                                                 ? substitute(method_info.param_types[i])
                                                 : nullptr;
-                    infer_type_expecting(*member.args[i], expected);
+                    arg_types.push_back(infer_type_expecting(*member.args[i], expected));
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
+                }
+                // 個数検査と、レシーバ型の型引数で置換したパラメータ型との整合検査（従来は無検査で、Box<int>のset("two")が文字列ポインタをintとして格納しゴミ値になっていた）。
+                // 型パラメータへ直接渡る実引数の暗黙変換は自由関数の総称呼び出しと同じ規則で変換Castを挿入する
+                std::string arity_err =
+                    method_arity_error(member.member, member.args.size(), method_info);
+                if (!arity_err.empty()) {
+                    error(current_span_, arity_err);
+                } else {
+                    // 構造体の型パラメータはレシーバ型の型引数で確定し、メソッド自身の型パラメータは実引数から推論する
+                    std::vector<std::string> type_params = res->generic_params;
+                    type_params.insert(type_params.end(), method_info.generic_params.begin(),
+                                       method_info.generic_params.end());
+                    GenericBinding binding;
+                    for (size_t j = 0; j < res->generic_params.size() && j < res->type_args.size();
+                         ++j) {
+                        binding.types[res->generic_params[j]] = res->type_args[j];
+                        binding.sources[res->generic_params[j]] = -1;
+                    }
+                    std::vector<bool> diagnosed;
+                    infer_generic_bindings(member.member, /*is_method=*/true, type_params,
+                                           method_info.param_types, member.args, arg_types, binding,
+                                           diagnosed);
+                    check_generic_call_args(member.member, /*is_method=*/true, type_params,
+                                            method_info.param_types, member.args, arg_types,
+                                            binding, diagnosed);
                 }
                 ast::TypePtr return_type = substitute(method_info.return_type);
                 debug::tc::log(debug::tc::Id::Resolved,
@@ -265,14 +301,19 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                 error(current_span_, arity_err);
             } else {
                 for (size_t i = 0; i < member.args.size(); ++i) {
-                    auto arg_type = infer_type(*member.args[i]);
                     auto expected_type = substitute(method_info.param_types[i]);
+                    // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                    type_unit_variants_expecting(*member.args[i], expected_type);
+                    auto arg_type = infer_type(*member.args[i]);
                     if (!types_compatible(expected_type, arg_type)) {
                         error(current_span_,
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
                                          member.member, ast::type_to_string(*expected_type),
                                          ast::type_to_string(*arg_type)));
                     }
+                    // dtor持ち型の値渡し引数の暗黙コピー診断
+                    check_dtor_copy_policy(arg_type, member.args[i].get(), member.args[i]->span);
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
                 }
             }
 
@@ -327,6 +368,8 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                         return ast::make_error();
                     }
                     for (size_t i = 0; i < member.args.size(); ++i) {
+                        // ユニットバリアント（Opt::None等）の引数は関数ポインタ変数の呼び出しと同じくパラメータのenum型で型付けする
+                        type_unit_variants_expecting(*member.args[i], field_type->param_types[i]);
                         auto arg_type = infer_type(*member.args[i]);
                         if (!types_compatible(field_type->param_types[i], arg_type)) {
                             error(current_span_,
@@ -335,6 +378,7 @@ ast::TypePtr TypeChecker::infer_member(ast::MemberExpr& member) {
                                              ast::type_to_string(*field_type->param_types[i]),
                                              ast::type_to_string(*arg_type)));
                         }
+                        reject_capturing_closure_arg(*member.args[i], i, member.member);
                     }
                     return field_type->return_type ? field_type->return_type : ast::make_void();
                 }
@@ -805,7 +849,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
         opt->type_args.push_back(obj_type->element_type ? obj_type->element_type : ast::make_int());
         return opt;
     }
-    // first/lastは多次元（配列要素）が添字アクセスへ脱糖され、スライスのポインタ・文字列要素は_ptr変種があるため、それらは全ターゲットで許可する
+    // first/lastは多次元（配列要素）が添字アクセスへ脱糖され、スライスのポインタ・文字列要素は値返却の_ptrval変種があるため、それらは全ターゲットで許可する
     auto first_last_elem_supported = [&]() -> bool {
         auto elem = obj_type->element_type ? resolve_typedef(obj_type->element_type) : nullptr;
         if (elem && elem->kind == ast::TypeKind::Array) {
@@ -875,6 +919,8 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                 error(current_span_, arity_err);
             } else {
                 for (size_t i = 0; i < member.args.size(); ++i) {
+                    // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                    type_unit_variants_expecting(*member.args[i], method_info.param_types[i]);
                     auto arg_type = infer_type(*member.args[i]);
                     if (!types_compatible(method_info.param_types[i], arg_type)) {
                         std::string expected = ast::type_to_string(*method_info.param_types[i]);
@@ -883,6 +929,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                               i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
                                          member.member, expected, actual));
                     }
+                    reject_capturing_closure_arg(*member.args[i], i, member.member);
                 }
             }
             debug::tc::log(debug::tc::Id::Resolved,
@@ -908,6 +955,8 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                     error(current_span_, arity_err);
                 } else {
                     for (size_t i = 0; i < member.args.size(); ++i) {
+                        // ユニットバリアント（Opt::None等）の引数は関数引数と同じくパラメータのenum型で型付けする
+                        type_unit_variants_expecting(*member.args[i], method_info.param_types[i]);
                         auto arg_type = infer_type(*member.args[i]);
                         if (!types_compatible(method_info.param_types[i], arg_type)) {
                             std::string expected = ast::type_to_string(*method_info.param_types[i]);
@@ -916,6 +965,7 @@ ast::TypePtr TypeChecker::infer_array_method(ast::MemberExpr& member, ast::TypeP
                                   i18n::msgf(i18n::MsgId::TcArgumentTypeMismatchMethodCall,
                                              member.member, expected, actual));
                         }
+                        reject_capturing_closure_arg(*member.args[i], i, member.member);
                     }
                 }
                 debug::tc::log(debug::tc::Id::Resolved,

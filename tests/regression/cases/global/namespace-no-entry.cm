@@ -1,0 +1,19 @@
+// 入口の関数が無いOS無しの出力先で、別の名前空間にある同名の変数の実行時の初期化子は、それぞれの位置でエラーになる
+// （同じ変数が修飾名でも登録されたときの重複だけを除き、同名の別の変数のエラーは除かない）
+ulong probe() {
+    return 7;
+}
+
+namespace inner {
+    ulong level = probe();
+}
+
+namespace outer {
+    ulong level = probe() + 1;
+}
+
+ulong level = probe() + 2;
+
+export void start_kernel() {
+    ulong v = level + inner::level + outer::level;
+}

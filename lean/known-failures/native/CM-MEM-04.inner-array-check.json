@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "checked_array_field", "opt": [0, 3], "issue": 1146 },
+    { "case": "checked_array_grid_inner", "opt": [0, 3], "issue": 1146 }
+  ]
+}

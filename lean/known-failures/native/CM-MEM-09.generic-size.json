@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-09",
+  "entries": [
+    {"case": "agree_optint", "opt": [0, 3], "issue": 403},
+    {"case": "agree_optbig", "opt": [0, 3], "issue": 403},
+    {"case": "vector_optint", "opt": [0, 3], "issue": 403}
+  ]
+}

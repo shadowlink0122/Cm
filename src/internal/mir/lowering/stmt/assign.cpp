@@ -1,6 +1,8 @@
 // MIR lowering - 代入文（左辺値の解決と代入の展開）
 
 #include "internal/base/debug.hpp"
+#include "internal/mir/lowering/drop/overwrite.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/stmt.hpp"
 #include "internal/mir/passes/scalar/const_eval.hpp"
 
@@ -20,7 +22,7 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
         return;
     }
 
-    // Bug#14修正: 右辺が配列リテラルの場合、temp経由のcopyを避けて
+    // 右辺が配列リテラルの場合、temp経由のcopyを避けて
     // 直接ターゲット変数の各インデックスに要素を書き込む。
     // temp経由copyでは構造体要素の配列で正しくコピーされない問題がある。
     if (auto* arr_lit_ptr =
@@ -28,9 +30,16 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
         const auto& arr_lit = **arr_lit_ptr;
 
         // 配列リテラルの要素を直接ターゲットに書き込むヘルパー
+        // 要素を全て評価してから旧値を破棄して書き込む（右辺が旧要素を読む場合も書き込み前の値を使う）
         auto lower_array_literal_to_place = [&](MirPlace base_place) {
-            for (size_t i = 0; i < arr_lit.elements.size(); ++i) {
-                LocalId elem_value = expr_lowering->lower_expression(*arr_lit.elements[i], ctx);
+            std::vector<LocalId> elem_values;
+            elem_values.reserve(arr_lit.elements.size());
+            for (const auto& element : arr_lit.elements) {
+                elem_values.push_back(expr_lowering->lower_expression(*element, ctx));
+            }
+            drop::drop_before_overwrite(ctx, base_place, nullptr);
+            for (size_t i = 0; i < elem_values.size(); ++i) {
+                LocalId elem_value = elem_values[i];
 
                 // インデックス用の定数を変数に格納
                 LocalId idx_local = ctx.new_temp(hir::make_int());
@@ -121,8 +130,13 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
             // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する
             (void)rhs_type;
             rhs_value = ctx.coerce_to_expected(rhs_value, lhs_type);
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{*lhs_opt}, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
+            // インターフェース値の所有者候補は所有中の旧boxを破棄してから書き込み、新しいboxの所有を記録する
+            if (!iface::assign_owner(ctx, *lhs_opt, rhs_value, assign.value.get(), true)) {
+                // 右辺の評価後・書き込み前に旧値を破棄する（所有中の変数のみ）
+                drop::drop_before_overwrite(ctx, MirPlace{*lhs_opt}, lhs_type);
+                ctx.push_statement(MirStatement::assign(
+                    MirPlace{*lhs_opt}, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
+            }
         }
     } else if (std::get_if<std::unique_ptr<hir::HirMember>>(&assign.target->kind) ||
                std::get_if<std::unique_ptr<hir::HirIndex>>(&assign.target->kind) ||
@@ -135,6 +149,8 @@ void StmtLowering::lower_assign(const hir::HirAssign& assign, LoweringContext& c
         if (build_lvalue_place(assign.target.get(), place, current_type)) {
             // 変換統一ドライバ第1段: メンバ/添字/deref代入もcoerce_to_expected 1系統へ（従来はnumericのみでユニオンフィールドへの変種代入がタグ未構築だった）
             rhs_value = ctx.coerce_to_expected(rhs_value, current_type);
+            // 所有中の変数・selfのフィールド/要素は右辺の評価後・書き込み前に旧値を破棄する
+            drop::drop_before_overwrite(ctx, place, current_type);
             ctx.push_statement(
                 MirStatement::assign(place, MirRvalue::use(MirOperand::copy(MirPlace{rhs_value}))));
         }

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "generic_function_inside", "opt": [0, 3], "issue": 1246 },
+    { "case": "generic_struct_inside", "opt": [0, 3], "issue": 1246 }
+  ]
+}

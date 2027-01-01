@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "reject_body_method", "opt": [0, 3], "issue": 430 },
+    { "case": "reject_body_undeclared", "opt": [0, 3], "issue": 430 }
+  ]
+}

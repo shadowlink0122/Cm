@@ -78,8 +78,13 @@ export impl<T> Vector<T> {
         return self.cap;
     }
 
-    // 末尾削除
+    // 末尾削除（空のときはTのゼロ値を返し、長さ0を保つ。組み込みスライスの空popと同じ規約）
     T pop() {
+        if (self.size <= 0) {
+            // sizeを負にすると次のpushがdata[-1]へ書き、dtorの要素ループも負の長さを巨大な回数と誤読するため減らさない
+            T zero;
+            return zero;
+        }
         self.size = self.size - 1;
         return self.data[self.size];
     }

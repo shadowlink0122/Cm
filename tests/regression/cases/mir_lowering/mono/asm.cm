@@ -1,0 +1,104 @@
+// 単相化の各経路で __asm__ の文が特殊化した関数へ複製されることの検証用
+// MIRの段階ではasmの命令列を解釈しないため、命令の代わりに経路の名前を書く
+
+// 比較の基準: ジェネリックでない関数のasm
+ulong answer_plain() {
+    ulong r = 0;
+    __asm__("plain ${=r:r}");
+    return r;
+}
+
+// ジェネリック関数（型引数ごとに特殊化される）
+<T> ulong answer_generic(T unused) {
+    ulong r = 0;
+    __asm__("generic ${=r:r}");
+    return r;
+}
+
+// ジェネリック関数から呼ぶジェネリック関数（answer_generic<double>は単相化の2回目以降の反復で特殊化される）
+<T> ulong answer_chain(T tag) {
+    ulong r = 0;
+    __asm__("chain ${=r:r}");
+    return r + answer_generic(tag);
+}
+
+// 型パラメータの型を持つオペランド（特殊化した関数ではオペランドが指すローカル変数の型が置き換わる）
+<T> T twice(T x) {
+    T v = x;
+    __asm__("twice ${+r:v}");
+    return v;
+}
+
+// must{} の中のasm（最適化禁止フラグも引き継ぐ）
+<T> ulong guarded(T unused) {
+    ulong r = 0;
+    must {
+        __asm__("guarded ${=r:r}");
+    }
+    return r;
+}
+
+struct Box<T> {
+    T v;
+    ulong n;
+}
+
+// ジェネリック構造体のコンストラクタ、デストラクタ、メソッド
+impl<T> Box<T> {
+    self() {
+        ulong r = 0;
+        __asm__("ctor ${=r:r}");
+        self.n = r;
+    }
+
+    ~self() {
+        ulong r = 0;
+        __asm__("dtor ${=r:r}");
+        self.n = r;
+    }
+
+    ulong method() {
+        ulong r = 0;
+        __asm__("method ${=r:r}");
+        return r;
+    }
+}
+
+interface Answer {
+    ulong answer();
+}
+
+// ジェネリック構造体へのインターフェースの実装
+impl<T> Box<T> for Answer {
+    ulong answer() {
+        ulong r = 0;
+        __asm__("iface ${=r:r}");
+        return r;
+    }
+}
+
+// ジェネリック構造体への演算子の実装（構造体の特殊化を起点に特殊化される）
+impl Box<T> for Eq {
+    operator bool ==(Box<T> other) {
+        ulong r = 0;
+        __asm__("op_eq ${=r:r}");
+        return r == 1;
+    }
+}
+
+int main() {
+    ulong a = answer_plain();
+    ulong g1 = answer_generic(1);
+    ulong g2 = answer_generic("s");
+    ulong c = answer_chain(1.5);
+    int t1 = twice(21);
+    long big = 3000000000;
+    long t2 = twice(big);
+    ulong m = guarded(true);
+    Box<int> b;
+    Box<int> other;
+    ulong x = b.method();
+    ulong y = b.answer();
+    bool same = b == other;
+    return 0;
+}

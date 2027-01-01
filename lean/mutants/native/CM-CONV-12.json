@@ -1,0 +1,85 @@
+{
+  "item": "CM-CONV-12",
+  "mutants": [
+    {
+      "name": "args-swapped",
+      "kind": "source",
+      "case": "shape_02_decl_2_lit",
+      "find": "Sh02 x(11, 22);",
+      "replace": "Sh02 x(22, 11);",
+      "why": "2つの実引数が、入れ替わって仮引数に届く"
+    },
+    {
+      "name": "first-defined-constructor-called",
+      "kind": "source",
+      "case": "shape_31_decl_1_lit",
+      "find": "Sh31 x(11);",
+      "replace": "Sh31 x(11, -200, -300);",
+      "why": "実引数の個数に合うコンストラクタでなく、先に定義したコンストラクタが呼ばれる（フィールドの値は同じで、コンストラクタの目印だけが違う）"
+    },
+    {
+      "name": "default-constructor-skipped",
+      "kind": "source",
+      "case": "shape_0_bare",
+      "find": "Sh0 x;",
+      "replace": "Sh0 x = Sh0{mark: 0, p0: 0, p1: 0, p2: 0};",
+      "why": "初期化子の無い宣言で、引数なしのコンストラクタが呼ばれずに、ゼロ値のままになる"
+    },
+    {
+      "name": "constructor-called-on-bare-declaration",
+      "kind": "source",
+      "case": "shape_1_bare",
+      "find": "Sh1 x;",
+      "replace": "Sh1 x(0);",
+      "why": "引数なしのコンストラクタが無い構造体の、初期化子の無い宣言で、引数付きのコンストラクタが呼ばれる"
+    },
+    {
+      "name": "long-argument-truncated",
+      "kind": "source",
+      "case": "kind_long_decl_var",
+      "find": "self.v = a1;",
+      "replace": "self.v = (a1 as int) as long;",
+      "why": "`long` の実引数の上位32ビットが、仮引数に届かない"
+    },
+    {
+      "name": "late-argument-misread",
+      "kind": "source",
+      "case": "place_wide_decl",
+      "find": "self.f13 = a13;",
+      "replace": "self.f13 = a4;",
+      "why": "16個の仮引数のうち、後ろの方の仮引数が、別の実引数の値で読まれる"
+    },
+    {
+      "name": "widening-zero-extended",
+      "kind": "source",
+      "case": "widen_int_long_decl",
+      "find": "Kd_long x0(131, src0, 231);",
+      "replace": "Kd_long x0(131, (src0 as uint) as long, 231);",
+      "why": "`int` の実引数を `long` の仮引数へ渡すときに、符号拡張でなくゼロ拡張される"
+    },
+    {
+      "name": "loop-argument-not-reevaluated",
+      "kind": "source",
+      "case": "place_loop",
+      "find": "Pl r(i, i * 10);",
+      "replace": "Pl r(0, i * 10);",
+      "why": "ループの本体のコンストラクタの呼び出しで、最初の実引数が、反復ごとに評価し直されない"
+    },
+    {
+      "name": "mismatched-argument-accepted",
+      "kind": "source",
+      "case": "reject_control_function_int_string",
+      "find": "ctl_take(\"x\")",
+      "replace": "ctl_take(5)",
+      "why": "型の合わない実引数を書いた呼び出しが、コンパイルエラーにならずに受理される"
+    },
+    {
+      "name": "type-parameter-declaration-constructed",
+      "kind": "source",
+      "case": "generic_param_bare",
+      "find": "T z; return z;",
+      "replace": "T z = sample; return z;",
+      "why": "型パラメータそのものを型にした、初期化子の無い宣言で、引数なしのコンストラクタで作った値と同じ値になる（ゼロ値にならない）"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+// スライス引数・構造体フィールドのスライスから取った要素ポインタ経由の書き込みと、self・構造体ポインタ・値渡し構造体経由の要素の場所を検証する
+import std::io::println;
+
+struct Holder {
+    int tag;
+    int[] vals;
+}
+
+impl Holder {
+    void bump_first() {
+        self.vals[0]++;
+    }
+
+    int read_via_ptr(int i) {
+        int* p = &self.vals[i];
+        return *p;
+    }
+}
+
+// 先頭要素へのポインタから添字で書き込む（read(fd, &buf[0], n)と同じ形）
+void fill_bytes(utiny[] buf, utiny start) {
+    utiny* p = &buf[0];
+    for (int i = 0; i < buf.len() as int; i++) {
+        p[i] = ((start as int) + i) as utiny;
+    }
+}
+
+void struct_ptr_arg(Holder* h) {
+    int* p = &h->vals[0];
+    *p = *p + 100;
+    h->vals[1]++;
+}
+
+int struct_value_arg(Holder h) {
+    int* p = &h.vals[2];
+    h.vals[1]++;
+    return *p + h.vals[1];
+}
+
+int main() {
+    utiny[] bytes = [11, 22, 33];
+    fill_bytes(bytes, 65 as utiny);
+    println("fill: {bytes[0]},{bytes[1]},{bytes[2]}");
+
+    Holder h;
+    h.tag = 1;
+    h.vals = [1, 2, 3];
+    h.bump_first();
+    println("self: {h.vals[0]} via={h.read_via_ptr(2)}");
+    struct_ptr_arg(&h);
+    println("struct ptr: {h.vals[0]},{h.vals[1]},{h.vals[2]}");
+    println("struct value: {struct_value_arg(h)}");
+    return 0;
+}

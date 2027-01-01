@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "sink_alias", "opt": [0, 3], "issue": 1154 },
+    { "case": "sink_alias_compound", "opt": [0, 3], "issue": 1154 },
+    { "case": "sink_repeat", "opt": [0, 3], "issue": 1154 }
+  ]
+}

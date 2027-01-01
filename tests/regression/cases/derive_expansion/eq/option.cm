@@ -1,0 +1,8 @@
+// 組み込みOptionフィールドのEq導出は型検査・展開とも拒否する（展開側だけが受理するとcm checkとcm compileの判定が食い違う）
+struct Item with Eq {
+    Option<int> label;
+}
+
+int main() {
+    return 0;
+}

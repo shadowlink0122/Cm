@@ -1,0 +1,32 @@
+// 標準ライブラリの総称コレクションを括弧なしの宣言（HashMap<string, int> m;）で使えることを検証する
+// 引数なしコンストラクタが暗黙に呼ばれず、HashMap・HashSetはゼロ除算で異常終了し、StringMapは挿入した値を見失い、TreeMapはSIGSEGVしていた回帰
+import std::io::println;
+import std::collections::hashmap::*;
+import std::collections::hashset::*;
+import std::collections::strmap::*;
+import std::collections::treemap::*;
+
+int main() {
+    HashMap<string, int> m;
+    m.insert("a", 1);
+    m.insert("b", 2);
+    const int b = m.get_or("b", 0);
+    println("hashmap len={m.len()} b={b}");
+
+    HashSet<int> s;
+    s.insert(3);
+    s.insert(3);
+    println("hashset len={s.len()}");
+
+    StringMap<int> sm;
+    sm.insert("x", 10);
+    const int x = sm.get_or("x", 0);
+    println("strmap len={sm.len()} x={x}");
+
+    TreeMap<int, int> tm;
+    tm.put(2, 20);
+    tm.put(1, 10);
+    const int first = tm.get_or(1, 0);
+    println("treemap size={tm.size()} first={first}");
+    return 0;
+}

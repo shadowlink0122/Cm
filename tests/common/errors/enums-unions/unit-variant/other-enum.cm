@@ -1,0 +1,25 @@
+import std::io::println;
+
+// 別のenumのユニットバリアントは期待型のenumとして型付けされず、引数の型不一致として拒否される
+enum Opt {
+    None,
+    Some(int),
+}
+
+enum Other {
+    None,
+    Value(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int main() {
+    int v = value_or(Other::None, 1);
+    println("{v}");
+    return 0;
+}

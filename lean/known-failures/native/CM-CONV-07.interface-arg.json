@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "iface_arg_param_int", "opt": [0, 3], "issue": 454 },
+    { "case": "iface_arg_lit_int", "opt": [0, 3], "issue": 454 }
+  ]
+}

@@ -1,0 +1,6 @@
+// mainの無いベアメタルのプログラムが、実行時の初期化子を持つ変数をexportしたモジュールをimportする
+import ./drv;
+
+export void start_kernel() {
+    ulong v = g_dev;
+}

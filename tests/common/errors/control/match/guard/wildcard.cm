@@ -1,0 +1,12 @@
+// 全ての値を覆うアームがガード付きの _ だけのmatchは、ガードが偽になる値を取りこぼすため網羅的でない
+// 従来は網羅的と判定され、ガードが偽の値では何も実行されなかった
+import std::io::println;
+
+int main() {
+    int v = 3;
+    match (v) {
+        1 => { println("one"); }
+        _ if v > 100 => { println("big"); }
+    }
+    return 0;
+}

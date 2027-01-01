@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "reject_single_in_enum", "opt": [0, 3], "issue": 438 }
+  ]
+}

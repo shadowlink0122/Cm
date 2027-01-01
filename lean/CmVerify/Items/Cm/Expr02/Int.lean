@@ -1,0 +1,178 @@
+import CmVerify.Items.Cm.Expr02.Basic
+
+/-!
+# 値が `int` の式
+
+どの形の値も `5` である。
+-/
+
+namespace CmVerify.Items.Cm.Expr02
+
+/-- 式の形と書く場所が使う宣言 -/
+def shared : List String :=
+  [ "int calls_made = 0;",
+    "struct Pair { int n; int m; }",
+    "struct Outer { int k; Pair inner; int[3] data; }",
+    "struct Box<T> { T v; }",
+    "enum Level { Low = 1, High = 5 }",
+    "enum Shape { Dot(int), Word(string), Empty }",
+    "typedef Num = int | string;",
+    "interface Adder { int more(int x); }",
+    "impl Pair {\n    self(int n, int m) { self.n = n; self.m = m; }\n    int get() { calls_made++; return self.n; }\n    Pair twin() { return self; }\n    int plus(int x) { return self.n + x; }\n    static int five() { calls_made++; return 5; }\n    static int echo(int x) { calls_made++; return x; }\n}",
+    "impl Pair for Adder { int more(int x) { return self.n + x; } }",
+    "namespace tools { int five() { calls_made++; return 5; } }",
+    "int five() { calls_made++; return 5; }",
+    "int echo(int x) { calls_made++; return x; }",
+    "<T> T same(T x) { calls_made++; return x; }" ]
+
+def intForms : List Form :=
+  [ { tag := "literal", expr := "5" },
+    { tag := "name", expr := "a", setup := ["int a = 5;"] },
+    { tag := "constant", expr := "a", setup := ["const int a = 5;"] },
+    { tag := "global", expr := "stored" },
+    { tag := "global_constant", expr := "FIXED" },
+    { tag := "paren", expr := "(a)", setup := ["int a = 5;"] },
+    { tag := "field", expr := "s.n", setup := ["Pair s = Pair{n: 5, m: 7};"] },
+    { tag := "field_field", expr := "o.inner.n", setup := ["Outer o = Outer{k: 1, inner: Pair{n: 5, m: 7}, data: [1, 2, 3]};"] },
+    { tag := "field_index", expr := "o.data[1]", setup := ["Outer o = Outer{k: 1, inner: Pair{n: 2, m: 7}, data: [1, 5, 3]};"] },
+    { tag := "arrow", expr := "p->n", setup := ["Pair s = Pair{n: 5, m: 7};", "Pair* p = &s;"] },
+    { tag := "arrow_field", expr := "p->inner.n", setup := ["Outer o = Outer{k: 1, inner: Pair{n: 5, m: 7}, data: [1, 2, 3]};", "Outer* p = &o;"] },
+    { tag := "index", expr := "xs[1]", setup := ["int[3] xs = [4, 5, 6];"] },
+    { tag := "index_index", expr := "g[1][0]", setup := ["int[2][2] g = [[1, 2], [5, 6]];"] },
+    { tag := "index_field", expr := "ps[1].n", setup := ["Pair[2] ps = [Pair{n: 1, m: 2}, Pair{n: 5, m: 7}];"] },
+    { tag := "slice_index", expr := "v[1]", setup := ["int[] v = [4, 5, 6];"] },
+    { tag := "slice_index_index", expr := "r[1][0]", setup := ["int[][] r = [];", "int[] r0 = [1, 2];", "int[] r1 = [5, 6];", "r.push(r0);", "r.push(r1);"] },
+    { tag := "slice_index_field", expr := "ps[1].n", setup := ["Pair[] ps = [Pair{n: 1, m: 2}, Pair{n: 5, m: 7}];"] },
+    { tag := "pointer_index", expr := "p[1]", setup := ["int[3] xs = [4, 5, 6];", "int* p = &xs[0];"] },
+    { tag := "deref", expr := "*p", setup := ["int a = 5;", "int* p = &a;"], level := 1 },
+    { tag := "deref_deref", expr := "**q", setup := ["int a = 5;", "int* p = &a;", "int** q = &p;"], level := 1 },
+    { tag := "call", expr := "five()", calls := 1 },
+    { tag := "call_call", expr := "echo(echo(5))", calls := 2 },
+    { tag := "generic_call", expr := "same(5)", calls := 1 },
+    { tag := "generic_call_named", expr := "same<int>(5)", calls := 1 },
+    { tag := "namespace_call", expr := "tools::five()", calls := 1 },
+    { tag := "static_call", expr := "Pair::five()", calls := 1 },
+    { tag := "method", expr := "s.get()", setup := ["Pair s = Pair{n: 5, m: 7};"], calls := 1 },
+    { tag := "method_method", expr := "s.twin().get()", setup := ["Pair s = Pair{n: 5, m: 7};"], calls := 1 },
+    { tag := "pointer_call", expr := "f(5)", setup := ["int*(int) f = echo;"], calls := 1 },
+    { tag := "lambda_call", expr := "h(5)", setup := ["auto h = (int x) => { return Pair::echo(x); };"], calls := 1 },
+    { tag := "unwrap", expr := "w.unwrap()", setup := ["Option<int> w = Option::Some(5);"] },
+    { tag := "unwrap_or", expr := "w.unwrap_or(5)", setup := ["Option<int> w = Option::None;"] },
+    { tag := "post_increment", expr := "a++", setup := ["int a = 5;"], after := some ("a", "6") },
+    { tag := "pre_increment", expr := "++a", setup := ["int a = 4;"], level := 1, after := some ("a", "5") },
+    { tag := "negative", expr := "-a", setup := ["int a = -5;"], level := 1 },
+    { tag := "complement", expr := "~a", setup := ["int a = -6;"], level := 1 },
+    { tag := "cast", expr := "b as int", setup := ["long b = 5;"], level := 2 },
+    { tag := "cast_enum", expr := "l as int", setup := ["Level l = Level::High;"], level := 2 },
+    { tag := "length", expr := "v.len() as int", setup := ["int[] v = [1, 2, 3, 4, 5];"], level := 2 },
+    { tag := "add", expr := "a + 1", setup := ["int a = 4;"], level := 3 },
+    { tag := "multiply_add", expr := "a * 2 + 1", setup := ["int a = 2;"], level := 3 },
+    { tag := "subtract_calls", expr := "echo(8) - echo(3)", calls := 2, level := 3 },
+    { tag := "ternary", expr := "c ? 5 : 6", setup := ["bool c = true;"], level := 4 },
+    { tag := "ternary_call", expr := "c ? echo(6) : echo(5)", setup := ["bool c = false;"], calls := 1, level := 4 },
+    { tag := "match", expr := "match (a) { 1 => 5, _ => 6, }", setup := ["int a = 1;"], level := 4 },
+    { tag := "match_call", expr := "match (a) { 1 => echo(6), _ => echo(5), }", setup := ["int a = 2;"], calls := 1, level := 4 } ]
+
+private def one (e : String) : List String := [s!"println(\"\{{e}}\");"]
+
+def intPlaces : List Place :=
+  [ -- 宣言と代入
+    { tag := "declare", body := ["int result = #E;"] ++ one "result", want := ["5"] },
+    { tag := "declare_auto", body := ["auto result = #E;"] ++ one "result", want := ["5"] },
+    { tag := "declare_const", body := ["const int result = #E;"] ++ one "result", want := ["5"] },
+    { tag := "declare_long", body := ["long result = #E;"] ++ one "result", want := ["5"] },
+    { tag := "declare_union", body := ["Num result = #E;"] ++ one "result as int", want := ["5"] },
+    { tag := "assign", body := ["int result = 0;", "result = #E;"] ++ one "result", want := ["5"] },
+    { tag := "assign_global", decls := ["int kept = 0;"], body := ["kept = #E;"] ++ one "kept", want := ["5"] },
+    { tag := "assign_add", body := ["int result = 1;", "result += #E;"] ++ one "result", want := ["6"] },
+    { tag := "assign_shift", body := ["int result = 1;", "result <<= #E;"] ++ one "result", want := ["32"] },
+    { tag := "assign_field", body := ["Pair target = Pair{n: 0, m: 1};", "target.n = #E;"] ++ one "target.n", want := ["5"] },
+    { tag := "assign_field_add", body := ["Pair target = Pair{n: 1, m: 1};", "target.n += #E;"] ++ one "target.n", want := ["6"] },
+    { tag := "assign_arrow", body := ["Pair target = Pair{n: 0, m: 1};", "Pair* link = &target;", "link->n = #E;"] ++ one "target.n", want := ["5"] },
+    { tag := "assign_element", body := ["int[2] target = [0, 1];", "target[1] = #E;"] ++ one "target[1]", want := ["5"] },
+    { tag := "assign_element_add", body := ["int[2] target = [0, 1];", "target[1] += #E;"] ++ one "target[1]", want := ["6"] },
+    { tag := "assign_slice_element", body := ["int[] target = [0, 1];", "target[1] = #E;"] ++ one "target[1]", want := ["5"] },
+    { tag := "assign_deref", body := ["int target = 0;", "int* link = &target;", "*link = #E;"] ++ one "*link", want := ["5"] },
+    -- 実引数
+    { tag := "argument", decls := ["int take(int x) { return x; }"], body := ["int result = take(#E);"] ++ one "result", want := ["5"] },
+    { tag := "argument_second", decls := ["int pick(int x, int y) { return x * 10 + y; }"], body := ["int result = pick(1, #E);"] ++ one "result", want := ["15"] },
+    { tag := "argument_first", decls := ["int pick(int x, int y) { return x * 10 + y; }"], body := ["int result = pick(#E, 1);"] ++ one "result", want := ["51"] },
+    { tag := "argument_long", decls := ["long widen(long x) { return x; }"], body := ["long result = widen(#E);"] ++ one "result", want := ["5"] },
+    { tag := "argument_argument", decls := ["int take(int x) { return x; }"], body := ["int result = take(take(#E));"] ++ one "result", want := ["5"] },
+    { tag := "argument_method", body := ["Pair target = Pair{n: 1, m: 2};", "int result = target.plus(#E);"] ++ one "result", want := ["6"] },
+    { tag := "argument_interface", body := ["Adder target = Pair{n: 1, m: 2};", "int result = target.more(#E);"] ++ one "result", want := ["6"] },
+    { tag := "argument_pointer", decls := ["int take(int x) { return x; }"], body := ["int*(int) target = take;", "int result = target(#E);"] ++ one "result", want := ["5"] },
+    { tag := "argument_lambda", body := ["auto target = (int x) => { return x + 1; };", "int result = target(#E);"] ++ one "result", want := ["6"] },
+    { tag := "argument_generic", decls := ["<T> T keep(T x) { return x; }"], body := ["int result = keep(#E);"] ++ one "result", want := ["5"] },
+    { tag := "argument_constructor", body := ["Pair target(#E, 1);"] ++ one "target.n", want := ["5"] },
+    { tag := "argument_literal", decls := ["int total(int[] list) { int sum = 0; for (x in list) { sum += x; } return sum; }"], body := ["int result = total([1, #E]);"] ++ one "result", want := ["6"] },
+    { tag := "argument_struct", decls := ["int both(Pair x) { return x.n + x.m; }"], body := ["int result = both(Pair{n: #E, m: 1});"] ++ one "result", want := ["6"] },
+    { tag := "argument_push", body := ["int[] target = [1];", "target.push(#E);"] ++ one "target[1]", want := ["5"] },
+    { tag := "argument_print", body := ["println(#E);"], want := ["5"] },
+    -- 値の組み立て
+    { tag := "element", body := ["int[2] target = [1, #E];"] ++ one "target[1]", want := ["5"] },
+    { tag := "element_slice", body := ["int[] target = [1, #E];"] ++ one "target[1]", want := ["5"] },
+    { tag := "element_element", body := ["int[2][2] target = [[1, 2], [3, #E]];"] ++ one "target[1][1]", want := ["5"] },
+    { tag := "member", body := ["Pair target = Pair{n: #E, m: 1};"] ++ one "target.n", want := ["5"] },
+    { tag := "member_member", body := ["Outer target = Outer{k: 1, inner: Pair{n: #E, m: 1}, data: [1, 2, 3]};"] ++ one "target.inner.n", want := ["5"] },
+    { tag := "member_element", body := ["Outer target = Outer{k: 1, inner: Pair{n: 1, m: 1}, data: [1, 2, #E]};"] ++ one "target.data[2]", want := ["5"] },
+    { tag := "member_generic", body := ["Box<int> target = Box<int>{v: #E};"] ++ one "target.v", want := ["5"] },
+    { tag := "payload", body := ["Shape target = Shape::Dot(#E);", "match (target) { Shape::Dot(x) => { println(\"{x}\"); } _ => { println(\"other\"); } }"], want := ["5"] },
+    { tag := "payload_option", body := ["Option<int> target = Option::Some(#E);"] ++ one "target.unwrap_or(0)", want := ["5"] },
+    { tag := "payload_result", body := ["Result<int, string> target = Result::Ok(#E);"] ++ one "target.unwrap_or(0)", want := ["5"] },
+    -- 添字とポインタの加算
+    { tag := "subscript", body := ["int[6] table = [10, 11, 12, 13, 14, 15];", "int result = table[#E];"] ++ one "result", want := ["15"] },
+    { tag := "subscript_slice", body := ["int[] table = [10, 11, 12, 13, 14, 15];", "int result = table[#E];"] ++ one "result", want := ["15"] },
+    { tag := "subscript_string", body := ["string table = \"abcdef\";", "char result = table[#E];"] ++ one "result", want := ["f"] },
+    { tag := "subscript_write", body := ["int[6] table = [10, 11, 12, 13, 14, 15];", "table[#E] = 7;"] ++ one "table[5]", want := ["7"] },
+    { tag := "subscript_write_add", body := ["int[6] table = [10, 11, 12, 13, 14, 15];", "table[#E] += 7;"] ++ one "table[5]", want := ["22"] },
+    { tag := "offset", body := ["int[6] table = [10, 11, 12, 13, 14, 15];", "int* start = &table[0];", "int result = *(start + #P);"] ++ one "result", want := ["15"] },
+    -- 演算
+    { tag := "operand_left", body := ["int result = #P + 1;"] ++ one "result", want := ["6"] },
+    { tag := "operand_right", body := ["int result = 9 - #P;"] ++ one "result", want := ["4"] },
+    { tag := "operand_multiply", body := ["int result = #P * 3;"] ++ one "result", want := ["15"] },
+    { tag := "operand_divide", body := ["int result = 17 / #P;"] ++ one "result", want := ["3"] },
+    { tag := "operand_shift", body := ["int result = 64 >> #P;"] ++ one "result", want := ["2"] },
+    { tag := "operand_long", body := ["long big = 4294967296;", "long result = big + #P;"] ++ one "result", want := ["4294967301"] },
+    { tag := "operand_double", body := ["double half = 0.5;", "double result = half * (#P as double);"] ++ one "result", want := ["2.5"] },
+    { tag := "operand_negate", body := ["int result = -#P;"] ++ one "result", want := ["-5"] },
+    { tag := "operand_complement", body := ["int result = ~#P;"] ++ one "result", want := ["-6"] },
+    { tag := "operand_cast", body := ["long result = #P as long;"] ++ one "result", want := ["5"] },
+    { tag := "operand_equal", body := ["bool result = #P == 5;"] ++ one "result", want := ["true"] },
+    { tag := "operand_less", body := ["bool result = 4 < #P;"] ++ one "result", want := ["true"] },
+    { tag := "operand_and", body := ["bool yes = true;", "bool result = yes && #P == 5;"] ++ one "result", want := ["true"] },
+    { tag := "operand_skipped", body := ["bool no = false;", "bool result = no && #P == 5;"] ++ one "result", want := ["false"], times := 0 },
+    { tag := "branch_then", body := ["bool yes = true;", "int result = yes ? #T : 0;"] ++ one "result", want := ["5"] },
+    { tag := "branch_else", body := ["bool no = false;", "int result = no ? 0 : #T;"] ++ one "result", want := ["5"] },
+    { tag := "branch_skipped", body := ["bool yes = true;", "int result = yes ? 7 : #T;"] ++ one "result", want := ["7"], times := 0 },
+    { tag := "branch_condition", body := ["int result = #P == 5 ? 1 : 2;"] ++ one "result", want := ["1"] },
+    -- 制御の構文
+    { tag := "if", body := ["if (#P == 5) { println(\"yes\"); } else { println(\"no\"); }"], want := ["yes"] },
+    { tag := "else_if", body := ["bool no = false;", "if (no) { println(\"first\"); } else if (#P == 5) { println(\"yes\"); } else { println(\"no\"); }"], want := ["yes"] },
+    { tag := "while", body := ["int count = 0;", "while (count < #P) { count = count + 1; }"] ++ one "count", want := ["5"], times := 6 },
+    { tag := "for_start", body := ["for (int i = #E; i < 7; i++) { println(\"{i}\"); }"], want := ["5", "6"] },
+    { tag := "for_limit", body := ["int count = 0;", "for (int i = 0; i < #P; i++) { count = count + 2; }"] ++ one "count", want := ["10"], times := 6 },
+    { tag := "for_step", body := ["for (int i = 0; i < 10; i += #E) { println(\"{i}\"); }"], want := ["0", "5"], times := 2 },
+    { tag := "for_in", body := ["for (x in [1, #E]) { println(\"{x}\"); }"], want := ["1", "5"] },
+    { tag := "switch", body := ["switch (#E) { case (5) { println(\"five\"); } else { println(\"other\"); } }"], want := ["five"] },
+    { tag := "match", body := ["match (#E) { 5 => { println(\"five\"); } _ => { println(\"other\"); } }"], want := ["five"] },
+    { tag := "match_bound", body := ["match (#E) { x => { println(\"{x}\"); } }"], want := ["5"] },
+    { tag := "match_value", body := ["int result = match (#E) { 4 => 1, 5 => 2, _ => 3, };"] ++ one "result", want := ["2"] },
+    { tag := "match_value_bound", body := ["int result = match (#E) { 4 => 1, x => x + 1, };"] ++ one "result", want := ["6"] },
+    { tag := "match_guard", body := ["int key = 1;", "match (key) { x if #P == 5 => { println(\"yes\"); } _ => { println(\"no\"); } }"], want := ["yes"] },
+    { tag := "match_arm", body := ["int key = 1;", "int result = match (key) { 1 => #E, _ => 0, };"] ++ one "result", want := ["5"] },
+    { tag := "match_arm_skipped", body := ["int key = 1;", "int result = match (key) { 1 => 7, _ => #E, };"] ++ one "result", want := ["7"], times := 0 },
+    { tag := "block", body := ["int result = 0;", "{ int inner = #E; result = inner; }"] ++ one "result", want := ["5"] },
+    { tag := "defer", body := ["int result = 0;", "{ defer { result = #E; } result = 1; }"] ++ one "result", want := ["5"] },
+    -- 戻り値と文字列の補間
+    { tag := "return", inside := some ("int", ["return #E;"]), body := ["int result = #R();"] ++ one "result", want := ["5"] },
+    { tag := "return_long", inside := some ("long", ["return #E;"]), body := ["long result = #R();"] ++ one "result", want := ["5"] },
+    { tag := "return_union", inside := some ("Num", ["return #E;"]), body := ["Num result = #R();"] ++ one "result as int", want := ["5"] },
+    { tag := "text", body := ["println(\"[{#E}]\");"], want := ["[5]"], inText := true },
+    { tag := "text_format", body := ["println(\"[{#P:b}]\");"], want := ["[101]"], inText := true } ]
+
+def intKind : Kind := { tag := "int", prelude := shared ++ ["int stored = 5;", "const int FIXED = 5;"], forms := intForms, places := intPlaces }
+
+def intGroups : List (String × List ExecCase) := [group intKind]
+
+end CmVerify.Items.Cm.Expr02

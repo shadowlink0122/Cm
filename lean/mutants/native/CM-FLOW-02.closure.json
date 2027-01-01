@@ -1,0 +1,21 @@
+{
+  "item": "CM-FLOW-02",
+  "mutants": [
+    {
+      "name": "closure_old_value",
+      "kind": "source",
+      "case": "closure_reduce_slice_1",
+      "find": "int v0 = i % 2;",
+      "replace": "int v0 = (i + 1) % 2 * 2;",
+      "why": "外の変数の、前の反復の値を使う誤り"
+    },
+    {
+      "name": "closure_call_changed",
+      "kind": "source",
+      "case": "closure_call_2",
+      "find": "acc = acc + f(3);",
+      "replace": "acc = acc + f(2);",
+      "why": "ラムダの実引数を取り違える誤り"
+    }
+  ]
+}

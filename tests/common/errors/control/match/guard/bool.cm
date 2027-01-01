@@ -1,0 +1,12 @@
+// boolのtrue/falseを覆うアームにガードが付いていると、ガードが偽の値を取りこぼすため網羅的でない
+import std::io::println;
+
+int main() {
+    bool b = true;
+    int n = 0;
+    match (b) {
+        true if n > 0 => { println("positive"); }
+        false => { println("false"); }
+    }
+    return 0;
+}

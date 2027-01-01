@@ -1,0 +1,15 @@
+// withによる自動実装が提供しないメソッドを宣言する同名インターフェースはコンパイルエラー（実装漏れ）
+interface Display {
+    string toString();
+    string pretty();
+}
+
+struct Pt with Display {
+    int x;
+}
+
+int main() {
+    Pt a = Pt { x: 1 };
+    println(a.toString());
+    return 0;
+}

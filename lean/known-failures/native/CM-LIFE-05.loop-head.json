@@ -1,0 +1,10 @@
+{
+  "item": "CM-LIFE-05",
+  "entries": [
+    { "case": "reject_loop_while_condition", "opt": [0, 3], "issue": 1216 },
+    { "case": "reject_loop_while_condition_inner", "opt": [0, 3], "issue": 1216 },
+    { "case": "reject_loop_head", "opt": [0, 3], "issue": 1216 },
+    { "case": "reject_loop_head_string", "opt": [0, 3], "issue": 1216 },
+    { "case": "reject_loop_head_counter", "opt": [0, 3], "issue": 1216 }
+  ]
+}

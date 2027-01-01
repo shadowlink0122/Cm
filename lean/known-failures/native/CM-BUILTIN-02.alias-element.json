@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "alias_filter", "opt": [0, 3], "issue": 1121 },
+    { "case": "alias_find", "opt": [0, 3], "issue": 1121 }
+  ]
+}

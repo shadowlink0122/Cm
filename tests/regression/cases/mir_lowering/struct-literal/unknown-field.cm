@@ -1,0 +1,10 @@
+// 定義に無いフィールド名を含む構造体リテラル（型検査を経ずにloweringし、MIR側の防御を確かめる）
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P p = P{x: 1, nope: 2, y: 3};
+    return p.x;
+}

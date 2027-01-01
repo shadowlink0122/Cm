@@ -1,0 +1,4 @@
+w=true r=native io テスト
+perm=-rw-r--r--
+owner_rw=true owner_x=false
+w2=true r2=second

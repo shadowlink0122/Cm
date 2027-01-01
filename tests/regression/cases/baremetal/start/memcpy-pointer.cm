@@ -1,0 +1,9 @@
+// 合成した_startが呼ぶmemcpyを、ポインタを受ける位置に整数を受ける形でCmに定義したプログラム
+// 整数の幅は合わせられるが、ポインタと整数は合わせられないため、期待する形を示すエラーにする
+export int memcpy(int dst, int src, uint n) {
+    return dst + src;
+}
+
+int main() {
+    return 0;
+}

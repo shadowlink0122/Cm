@@ -1,0 +1,320 @@
+name: OSごとのビルドとテスト
+
+# 1つのOSについて、ビルドと、ビルドの結果を使うテストを全て行う（ci.yml が、OSごとに1回ずつ呼ぶ）
+# 呼び出しどうしは待ち合わせないので、片方のOSの遅れや失敗は、もう片方のOSのジョブを止めない
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: ランナーのイメージ
+        required: true
+        type: string
+      arch:
+        description: cm をビルドするアーキテクチャ（x86_64 か arm64）
+        required: true
+        type: string
+      verify-jobs:
+        description: Leanによる検証で、同時に動かす数
+        required: true
+        type: number
+      tests:
+        description: テストのジョブの一覧（JSON。name がジョブの名前、run が順に動かすテストの名前）
+        required: true
+        type: string
+
+# GITHUB_TOKENは読み取り専用で十分（最小権限の原則）
+permissions:
+  contents: read
+
+# 呼び出し元（ci.yml）の env は引き継がれないので、ここで決める
+env:
+  BUILD_TYPE: Debug
+  # LLVMはactions/cacheで保存しない（ubuntuはランナーイメージ導入済みのroot所有の/usr/lib/llvm-17へ非rootのtarが展開できず復元が毎回失敗し、macOSはopt配下のシンボリックリンクしか保存されないため）
+  LLVM_VERSION: "17"
+
+jobs:
+  # ========================================
+  # Build - 全テスト共通（1回のみ。時間が一番かかり、成否はLintと独立なので、Lintを待たずに始める）
+  # ========================================
+  build:
+    name: Build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # テストのジョブへの分け方に抜けがあると、そのテストが動かないまま成功するので、ビルドの前に確かめる
+      - name: Check test jobs
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: scripts/ci/tests/check.sh ${{ inputs.os }} "$TESTS"
+
+      - name: Install LLVM
+        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
+
+      # C++の再コンパイルをOS別キャッシュで短縮する（cmakeはCMAKE_*_COMPILER_LAUNCHER環境変数をconfigure時に取り込む）
+      # 保存するのは、このビルドで使った分（ubuntuで約450MB、macOSで約280MB）だけにする（古いソースの分を残すと、ビルドのたびに増えて、復元と保存に時間がかかる）
+      # 上限は、使った分の2倍より大きくする（ビルドの途中で上限に達すると、まだ使う分まで消される）
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: cm-ci-${{ inputs.os }}
+          max-size: 1GB
+          evict-old-files: job
+
+      - name: Build compiler
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: scripts/ci/build_compiler.sh ${{ env.BUILD_TYPE }} ${{ inputs.arch }} --testing
+
+      - name: Build runtime libraries
+        run: make libs
+
+      - name: Verify build
+        run: scripts/ci/verify_build.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: cm-build-${{ inputs.os }}
+          path: |
+            build/bin/
+            build/lib/
+            cm
+          # 後の日に失敗したジョブだけを再実行しても使えるように、テストのログと同じ日数だけ残す
+          retention-days: 7
+
+  # ========================================
+  # テスト（ビルド共有。C++のテスト、ビルドした cm に対するバックエンドごとの統合テスト、ツール群のE2E、配布物の作成、UEFIとベアメタルのコンパイル、ベンチマーク）
+  # どのテストをどのジョブで動かすかは ci.yml の tests が、それぞれのコマンドは scripts/ci/tests/list.txt が決める
+  # ========================================
+  test:
+    name: ${{ matrix.test.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(inputs.tests) }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cm-build-${{ inputs.os }}
+
+      - run: chmod +x build/bin/* cm 2>/dev/null || true
+
+      - name: Install LLVM
+        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
+
+      # JSのテストと、npx でtypescript（tsc）を取得して型検査まで行うTypeScriptのE2Eと、配布物に入れるVSCode拡張の作成に使う
+      - name: Setup Node.js
+        if: contains(join(matrix.test.run), 'js-') || contains(matrix.test.run, 'ts') || contains(matrix.test.run, 'dist')
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # WASMのテストと、サニタイザのE2EのWASMの部分に使う（インストールと検証を1つのスクリプトで行い、wasmtimeが無いまま、テストが検証されずに飛ばされるのを防ぐ）
+      - name: Install wasmtime
+        if: contains(join(matrix.test.run), 'wasm-') || contains(matrix.test.run, 'sanitize')
+        run: scripts/ci/install_wasmtime.sh
+
+      # SVのテストと、cm test のE2EのSVの部分に使う
+      - name: Install SV tools
+        if: contains(join(matrix.test.run), 'sv-') || contains(matrix.test.run, 'cm-test')
+        run: scripts/ci/install_sv_tools.sh
+
+      # native O3の一部のテスト（parse_option_test と sync_basic）が、特定のランナーでだけSIGILLになることがあるので、CPUの種類と cm が選んだターゲットを記録する（ローカルのarm64と、x86_64のqemuでは再現しない）
+      - name: Log runner CPU
+        run: |
+          lscpu 2>/dev/null | grep -E "Model name" || sysctl -n machdep.cpu.brand_string || true
+          (grep -m1 flags /proc/cpuinfo | tr " " "\n" | grep -E "fp16|amx|avx" | sort -u | tr "\n" " "; echo) 2>/dev/null || true
+          echo 'int main() { return 0; }' > /tmp/cpu_probe.cm
+          CM_DUMP_TARGET=1 ./cm compile /tmp/cpu_probe.cm -o /tmp/cpu_probe.out 2>&1 | grep "CM_TARGET" || true
+
+      - name: Run tests
+        env:
+          CM_TEST_MAX_JOBS: "2"
+        run: scripts/ci/tests/run.sh ${{ join(matrix.test.run, ' ') }}
+
+      # ログを残せなくても、テストの結果は変わらないので、ジョブを失敗にしない
+      - name: Upload test logs
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ join(matrix.test.run, '+') }}-${{ inputs.os }}
+          path: .tmp/ci-tests/
+          include-hidden-files: true
+          retention-days: 7
+
+  # ========================================
+  # Leanによる検証のビルド（1回のみ。cm を使わないので cm のビルドを待たず、Lintも待たない）
+  # ========================================
+  lean-build:
+    name: Leanのビルド
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check shards of lean-verify
+        run: scripts/ci/lean/shards.sh
+
+      # elanを固定したバージョンで入れ、lean/lean-toolchain の版のLeanを入れて動くことを確かめる
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      # 仕様書の例の証明と、検証の仕組みの規則の検査も、ここで1回だけ行う
+      - name: Build Lean verification
+        run: make verify-proofs
+
+      - name: Check BNF grammars
+        run: make verify-bnf
+
+      - name: Pack Lean build
+        run: scripts/ci/lean/pack.sh lean-build.tar.gz
+
+      - name: Upload Lean build
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-build-${{ inputs.os }}
+          path: lean-build.tar.gz
+          if-no-files-found: error
+          # 中身は圧縮してあるので、もう一度は圧縮しない
+          compression-level: 0
+          retention-days: 7
+
+  # ========================================
+  # Leanの証明の外部の検査（Linuxだけ。lake check と lake comparator は、コードを隔離する仕組みがLinuxにしか無い）
+  # ビルドの結果は、ビルドの記録ごと渡さないと使い回せず、渡すと作り直すのと変わらない時間がかかるので、ここでもう1度ビルドする（他のジョブは、このジョブを待たない）
+  # ========================================
+  lean-check:
+    name: Leanの証明の外部の検査
+    if: startsWith(inputs.os, 'ubuntu')
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      - name: Enable sandbox
+        run: scripts/ci/lean/sandbox.sh
+
+      # 全ての宣言をカーネルで確かめ直し（lake check）、証明した定理の命題を lean/Challenge/ と照合する（lake comparator）
+      - name: Check proofs
+        env:
+          LEAN_GATE: require
+        run: make verify-proofs
+
+      # 許可していない公理と、弱めた命題が、不合格になることを確かめる
+      - name: Check that broken proofs are rejected
+        env:
+          LEAN_GATE: require
+        run: scripts/lean/gate/selftest.sh
+
+  # ========================================
+  # Leanによる検証（cm とLeanのビルド共有、nativeバックエンドの O0/O3 × 検証項目の組）
+  # cm が出したLLVM IRを全ての入力について証明し、生成したプログラムの実行の結果をLeanの意味論の期待値と照合する
+  # 件数にまとめた概要はジョブのサマリーに、報告（合格した組み合わせと根拠を含む）はアーティファクトに出す
+  # ========================================
+  lean-verify:
+    name: Leanによる検証 native ${{ matrix.shard }}/${{ matrix.shards }}
+    needs: [build, lean-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        # 組の数を変えるときは、shard の並び（1 から組の数まで）と shards（組の数）の2つを一緒に直す（そろっていなければ、lean-build の scripts/ci/lean/shards.sh が失敗にする。どの項目がどの組に入るかは、cmverify が重さから決める）
+        shard: [1, 2, 3, 4]
+        shards: [4]
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    # 既知の失敗が閉じたissueを指していないかを gh で確かめるため、issueの読み取りを許す
+    permissions:
+      contents: read
+      issues: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: cm-build-${{ inputs.os }}
+
+      - run: chmod +x cm 2>/dev/null || true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: lean-build-${{ inputs.os }}
+
+      - name: Install LLVM
+        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
+
+      # 証明は lean で確かめるので、ビルドしない検証のジョブにもLeanのツールチェーンが要る
+      - name: Install Lean
+        run: scripts/ci/install_lean.sh
+
+      - name: Unpack Lean build
+        run: scripts/ci/lean/unpack.sh lean-build.tar.gz
+
+      # 文法の選択肢ごとの最小のプログラムを、cm が構文エラーにしないことと、nativeの文法の @reject の選択肢だけを cm compile が拒否することを確かめる（組に分けないので、1番目の組でだけ動かす）
+      - name: Check minimal programs of BNF grammars
+        if: matrix.shard == 1
+        env:
+          VERIFY_JOBS: ${{ inputs.verify-jobs }}
+        run: make verify-bnf-programs
+
+      # cm が最適化なしで出力するLLVM IRが、出力の文法に合い、文法の形が全て現れることを確かめる（組に分けないので、1番目の組でだけ動かす）
+      - name: Check LLVM IR output against BNF grammars
+        if: matrix.shard == 1
+        env:
+          VERIFY_JOBS: ${{ inputs.verify-jobs }}
+        run: make verify-bnf-output
+
+      - name: Run Lean verification (native)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_JOBS: ${{ inputs.verify-jobs }}
+          VERIFY_FLAGS: "--check-issues"
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+          # ジョブの上限（60分）で打ち切られると報告が残らないので、準備（1分ほど）と、動いているものの終わり（証明は1ファイルで最長10分余り）を待って報告を出す時間を引いた値にする
+          # 一番長い組は、macOSで25分ほどかかる（ランナーの速さによって変わるので、余裕を持たせる）
+          VERIFY_LIMIT: 45
+        run: make verify-native-run
+
+      # ジョブのサマリーは1つのステップで1MiBまでなので、件数にまとめた概要を出す（組み合わせごとの一覧は、アーティファクトの report.md にある）
+      - name: Write summary to job summary
+        if: always()
+        run: |
+          if [ -f .tmp/verify/native/summary.md ]; then
+            cat .tmp/verify/native/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # 報告と、証明に使ったIR・定理、生成したプログラム（実行ファイルは除く）を残す（残せなくても、検証の結果は変わらないので、ジョブを失敗にしない）
+      - name: Upload verification report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-verify-native-${{ inputs.os }}-${{ matrix.shard }}
+          path: |
+            .tmp/verify/native/report.md
+            .tmp/verify/native/summary.md
+            .tmp/verify/native/*/proof/**/*.ll
+            .tmp/verify/native/*/proof/**/*.lean
+            .tmp/verify/native/*/proof/*.cm
+            .tmp/verify/native/*/exec-O*/*.cm
+            .tmp/verify/native/*/mutant-O*/*.cm
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

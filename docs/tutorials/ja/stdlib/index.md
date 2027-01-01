@@ -21,7 +21,7 @@ Cm標準ライブラリのモジュール群です。
 | `std::io` | 入出力 (println, input) | [入出力](io.html) |
 | `std::fs` | ファイルシステム操作 (read_file/write_file・Result API) | [入出力](io.html) |
 | `std::mem` | メモリ管理 (alloc, size_of, Allocator, スマートポインタ, Arena) | [メモリ管理](mem.html) |
-| `std::math` | 数学関数 (sin, sqrt, PI, gcd等) | [数学関数](math.html) |
+| `std::math` / `native::math` | 数学関数 (`std::math` は abs, gcd 等の純Cm実装、`native::math` は sin, sqrt, PI 等のlibm呼び出し) | [数学関数](math.html) |
 | `std::core` | ユーティリティ (min, max, clamp, 型エイリアス) | [コア](core-utils.html) |
 | `std::env` / `std::process` | 環境変数・args・サブプロセス (Native/JIT) | [OS連携](os.html) |
 | `std::path` / `std::bytes` | パス操作・バイト詰め (純Cm・全バックエンド) | [OS連携](os.html) |

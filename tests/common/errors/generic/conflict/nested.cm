@@ -1,0 +1,18 @@
+// 回帰: Tへの束縛が配列の要素型の位置で食い違う呼び出しはコンパイルエラーになる（ネスト位置は暗黙変換が起きないため同一型が必要）
+import std::io::println;
+
+<T> int count_eq(T x, T[] xs) {
+    int n = 0;
+    for (int i = 0; i < xs.len(); i++) {
+        n = n + 1;
+    }
+    return n;
+}
+
+int main() {
+    int key = 1;
+    string[] words = ["a", "b"];
+    int n = count_eq(key, words);
+    println("n={n}");
+    return 0;
+}

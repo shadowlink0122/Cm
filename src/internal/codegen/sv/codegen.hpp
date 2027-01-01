@@ -136,9 +136,18 @@ class SVCodeGen : public BufferedCodeGenerator {
     std::unordered_map<mir::LocalId, SVExprPtr> temp_trees_;
     // データ構造体の定義（名前→MirStruct）。フィールドをメンバ名で出力するために使用
     std::unordered_map<std::string, const mir::MirStruct*> struct_defs_;
-    // typedef enum として出力される値enum名の集合（type'(expr) キャスト出力の判定に使用。SV-N8）
-    std::unordered_set<std::string> enum_typedef_names_;
+    // typedef enum として出力される値enumの定義（enum名→MirEnum）。type'(expr) キャスト出力の判定（SV-N8）と、enum型信号へ代入する値のメンバ名出力に使用する
+    std::unordered_map<std::string, const mir::MirEnum*> enum_typedefs_;
+    // モジュールレベル信号のCm宣言型（SV信号名→宣言型）。
+    // MIRのローカル型はenumをintへ解決済みのため、代入先がtypedef enum型で宣言された信号かどうかはこの宣言型で判定する
+    std::unordered_map<std::string, hir::TypePtr> signal_decl_types_;
+    // 出力中のinitialブロックでlet宣言したローカル変数の宣言型（変数名→宣言型）。同名のモジュールレベル信号より優先して引く
+    std::unordered_map<std::string, hir::TypePtr> initial_local_types_;
+    // 出力中の関数でtypedef enum型の代入先として出力した左辺テキスト→enum定義（両分岐の単一代入を三項演算子へ畳む際に型名キャストを付けるために使用）
+    std::unordered_map<std::string, const mir::MirEnum*> enum_assign_targets_;
     std::unordered_set<mir::LocalId> single_def_temps_;
+    // 整数定数だけを代入した単一定義テンポラリの値（シフト量のマスク要否の判定に使う）
+    std::unordered_map<mir::LocalId, int64_t> temp_const_values_;
 
     // 現在出力中の関数のループヘッダ→ラッチ一覧（DominatorTree構築は高コストのため関数ごとに1回だけ計算してキャッシュ）
     std::unordered_map<size_t, std::vector<size_t>> current_loop_latches_;
@@ -214,6 +223,11 @@ class SVCodeGen : public BufferedCodeGenerator {
                               int target_width = 0);
     SVExprPtr buildOperandTree(const mir::MirOperand& op, const mir::MirFunction& func,
                                int target_width = 0);
+    // 単一定義テンポラリの記録済みツリーをスプライス用に返す（ツリー化済みテンポラリでなければnullptr）。
+    // 非Atomツリーは宣言型の幅でサイズキャストし、MIRの評価幅境界を保存する（全てのスプライス箇所が共有する）
+    SVExprPtr spliceTempTree(mir::LocalId local, const mir::MirFunction& func) const;
+    // オペランドが[0, width)に収まる整数定数か（直接の定数、または定数だけを代入した単一定義テンポラリ）
+    bool isIntConstantBelow(const mir::MirOperand& op, int width) const;
 
     // 関数内で1回だけ代入されるコンパイラ生成テンポラリ（_tNNN）を収集する
     void collectSingleDefTemps(const mir::MirFunction& func);
@@ -327,6 +341,22 @@ class SVCodeGen : public BufferedCodeGenerator {
     // === 定数リテラル ===
     std::string emitConstant(const mir::MirConstant& constant, const hir::TypePtr& type,
                              int target_width = 0);
+
+    // === typedef enum型への値の型合わせ（codegen/enum.cpp） ===
+    // SVのenumは強い型付けで、整数値をenum型の変数へ代入するとiverilog/Verilatorが拒否するため、enum型の代入先へ出す値はメンバ名か型名キャストにする
+    // 型がtypedef enumとして宣言される値enumならその定義を返す（それ以外はnullptr）
+    const mir::MirEnum* enumTypedefOf(const hir::TypePtr& type) const;
+    // enum型の定数値をSV式にする（一致するメンバがあればメンバ名、無ければ型名キャスト）
+    std::string enumValueText(const mir::MirEnum& e, int64_t value) const;
+    // 代入先placeのSV宣言型（モジュールレベル信号はCmの宣言型、配列添字は要素型を辿る）
+    hir::TypePtr placeDeclType(const mir::MirPlace& place, const mir::MirFunction& func) const;
+    // enum型の代入先へ右辺値を合わせる（定数はメンバ名、同じenum型の値はそのまま、それ以外は型名キャスト）
+    std::string coerceRvalueToEnum(const mir::MirEnum& e, const mir::MirRvalue* rvalue,
+                                   const std::string& rhs, const mir::MirFunction& func) const;
+    // HIRの変数参照が指す変数（initialブロックのローカル変数かモジュールレベル信号）のSV宣言型（HIRの式の型は値enumをenum名付きのintへ解決済みで、initialブロックの式には型が付かないため、宣言型の判定には使えない）
+    hir::TypePtr hirSignalDeclType(const hir::HirExpr& expr) const;
+    // HIR式を代入先の宣言型へ合わせて出力する（宣言型がenum型ならメンバ名・型名キャストにする。initialブロック・assign文・配列初期値用）
+    std::string emitHirValueFor(const hir::HirExpr& expr, const hir::TypePtr& dest_type);
 
     // === HIR式/文（assign文、initial block用） ===
     std::string emitHirExpr(const hir::HirExpr& expr);

@@ -1,0 +1,10 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "convert_int_long", "opt": [0, 3], "issue": 454 },
+    { "case": "convert_int_double", "opt": [0, 3], "issue": 454 },
+    { "case": "convert_float_double", "opt": [0, 3], "issue": 454 },
+    { "case": "convert_array_slice", "opt": [0, 3], "issue": 454 },
+    { "case": "convert_struct_iface", "opt": [0, 3], "issue": 454 }
+  ]
+}

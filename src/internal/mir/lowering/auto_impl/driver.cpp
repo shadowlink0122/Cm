@@ -119,7 +119,7 @@ void MirLowering::lower_functions(const hir::HirProgram& hir_program) {
 
     for (const auto& decl : hir_program.declarations) {
         if (auto* func = std::get_if<std::unique_ptr<hir::HirFunction>>(&decl->kind)) {
-            if (auto mir_func = lower_function(**func)) {
+            if (auto mir_func = lower_function(**func, /*is_top_level=*/true)) {
                 // ソースファイル情報を設定（モジュール分割用）
                 mir_func->source_file = resolve_source_file(decl->span.start);
                 // HIR関数の参照を保存
@@ -176,7 +176,7 @@ void MirLowering::lower_impl_methods(const hir::HirProgram& hir_program) {
 
 // モノモーフィゼーションを実行
 void MirLowering::perform_monomorphization() {
-    monomorphizer.monomorphize(mir_program, hir_functions, struct_defs);
+    monomorphizer.monomorphize(mir_program, hir_functions, struct_defs, interface_names);
 
     // 特殊化した総称演算子impl（impl<T> Foo<T> for Eq { operator ... }）をimpl_infoへ登録する。
     // これによりPass 6のrewrite_struct_comparison_operatorsが特殊化構造体の==/<等を特殊化演算子関数の

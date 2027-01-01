@@ -1,0 +1,48 @@
+// キャプチャしないラムダはただの関数ポインタなので、フィールド・配列要素への代入、三項演算子・match・キャスト、配列リテラル、メソッド引数で従来どおり使える
+import std::io::println;
+
+struct Holder {
+    int*(int) f;
+}
+
+impl Holder {
+    int apply(int*(int) g, int v) {
+        return g(v);
+    }
+}
+
+int id(int x) {
+    return x;
+}
+
+int main() {
+    Holder h = Holder{f: id};
+    h.f = (int x) => { return x * 2; };
+    println("{h.f(5)}");
+
+    int*(int)[2] fs = [id, id];
+    fs[1] = (int x) => { return x + 100; };
+    int*(int) second = fs[1];
+    println("{second(5)}");
+
+    bool cond = false;
+    int*(int) picked = cond ? ((int x) => x + 1) : ((int x) => x - 1);
+    println("{picked(5)}");
+
+    int n = 2;
+    int*(int) matched = match (n) {
+        1 => (int x) => x * 10,
+        _ => (int x) => x * 20,
+    };
+    println("{matched(5)}");
+
+    int*(int) casted = ((int x) => x + 7) as int*(int);
+    println("{casted(5)}");
+
+    int*(int)[2] lits = [(int x) => x + 3, id];
+    int*(int) first = lits[0];
+    println("{first(5)}");
+
+    println("{h.apply((int x) => x * 3, 5)}");
+    return 0;
+}

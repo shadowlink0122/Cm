@@ -1,0 +1,33 @@
+C1
+made
+D1
+--
+no payload
+--
+C2
+got 2
+again 2
+after match
+D2
+--
+C3
+peek 3
+after peek
+D3
+--
+C4
+taken 4
+D4
+D0
+--
+C5
+consume 5
+D5
+after move
+D0
+--
+C6
+variable pattern
+after variable
+D6
+end

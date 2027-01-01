@@ -1,0 +1,18 @@
+//! platform: uefi
+// ラベル名や注釈に ret という語があるだけの __asm__ だけの関数は、プロローグ無しの関数にならず、末尾で呼び出し元へ戻る通常の関数として出力される
+export void label_ret_skip() {
+    __asm__("jmp ret_skip; nop; ret_skip: nop");
+}
+
+export void comment_ret() {
+    __asm__("nop # no ret here");
+}
+
+// 命令の位置にある ret（ラベルの後ろ・rep 接頭辞つき）は戻り命令として扱う
+export void real_ret_after_label() {
+    __asm__("jmp done; nop; done: ret");
+}
+
+export void rep_ret() {
+    __asm__("xorl %eax, %eax; rep ret");
+}

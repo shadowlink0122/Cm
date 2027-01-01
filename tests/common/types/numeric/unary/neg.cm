@@ -1,0 +1,47 @@
+// 単項マイナスが被演算子の型幅の2の補数でラップすることを検証する（-INT_MIN・-LONG_MINは自身へ戻り、符号なしは2^Nを法として折り返す）
+import std::io::println;
+
+typedef I32 = int;
+
+// 関数境界越しの実行時経路（定数畳み込みが効かない形）で全ての整数幅を確認する
+void runtime(int imin, uint u, long lmin, ulong ul, isize smin, usize us, I32 amin) {
+    const int ni = -imin;
+    println("{ni} {ni < 0}");
+    const uint nu = -u;
+    println("{nu} {nu > 4294967290}");
+    const long nl = -lmin;
+    println("{nl} {nl < 0} {nl as double}");
+    const ulong nul = -ul;
+    println("{nul}");
+    const isize ns = -smin;
+    const usize nus = -us;
+    println("{ns} {ns < 0} {nus}");
+    const I32 na = -amin;
+    println("{na} {na < 0}");
+    // 負号の連続は元の値へ戻る
+    const int dd = -(-imin);
+    const long dl = -(-lmin);
+    println("{dd} {dl}");
+}
+
+// 8/16bit整数も被演算子の型幅で折り返す
+void narrow(tiny t, short s, utiny ut, ushort us) {
+    const tiny nt = -t;
+    const short ns = -s;
+    const utiny nut = -ut;
+    const ushort nus = -us;
+    println("{nt} {ns} {nut} {nus}");
+}
+
+int main() {
+    const long lmin = -9223372036854775807 - 1;
+    runtime(-2147483648, 5 as uint, lmin, 5 as ulong, lmin as isize, 5 as usize, -2147483648);
+    narrow(-128 as tiny, -32768 as short, 5 as utiny, 5 as ushort);
+    // リテラル・ローカル変数経路（-O0は実行時のNeg、-O3はMIR定数畳み込みになり、両者が一致すること）
+    const long x = -9223372036854775808;
+    println("{x / 2} {x as double}");
+    const int y = -2147483648;
+    const int z = -y;
+    println("{z} {z < 0}");
+    return 0;
+}

@@ -1,0 +1,50 @@
+// 本体が __asm__ だけで ret を含む関数（プロローグ無しで出力される）でも、オペランドは出現順ではなく、変数名が指す仮引数の引数レジスタになる
+// 仮引数の型の幅に合わせたレジスタ名（32bitの値は x86_64 の %e.. や AArch64 の w..）になり、定数のオペランドは即値として埋め込む
+import std::io::println;
+
+const ulong MAGIC = 99;
+
+#ifdef __x86_64__
+// dst が指す場所へ val を書く（オペランドを仮引数と逆の順で書く）
+void store_reversed(ulong* dst, ulong val) {
+    __asm__("movq ${r:val}, (${r:dst}); ret");
+}
+
+// 第2・第3引数だけを使う
+void store_int_second(ulong unused, uint* dst, uint v) {
+    __asm__("movl ${r:v}, (${r:dst}); ret");
+}
+
+void store_const(ulong* dst) {
+    __asm__("movq ${i:MAGIC}, (${r:dst}); ret");
+}
+#else
+void store_reversed(ulong* dst, ulong val) {
+    __asm__("str ${r:val}, [${r:dst}]\nret");
+}
+
+void store_int_second(ulong unused, uint* dst, uint v) {
+    __asm__("str ${r:v}, [${r:dst}]\nret");
+}
+
+void store_const(ulong* dst) {
+    __asm__("mov x9, ${i:MAGIC}\nstr x9, [${r:dst}]\nret");
+}
+#end
+
+int main() {
+    ulong cell = 0;
+    store_reversed(&cell, 51);
+    println("store_reversed: {cell}");
+    store_reversed(&cell, 52);
+    println("store_reversed: {cell}");
+
+    uint icell = 0;
+    store_int_second(7, &icell, 77);
+    println("store_int_second: {icell}");
+
+    ulong ccell = 0;
+    store_const(&ccell);
+    println("store_const: {ccell}");
+    return 0;
+}

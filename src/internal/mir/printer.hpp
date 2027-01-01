@@ -38,6 +38,9 @@ class MirPrinter {
     // 型を安全に文字列化する公開ラッパ（構造体レイアウト等のシリアライズ用）
     std::string type_to_string(const hir::TypePtr& type) const { return safe_type_to_string(type); }
 
+    // グローバル変数の初期値（スカラのinit_valueと静的な初期値）を値が一意に決まる形で文字列化する（モジュールキャッシュキーの内容ハッシュ用）
+    static std::string global_init_to_string(const MirGlobalVar& gv);
+
     // MIRプログラムを出力
     void print(const MirProgram& program, std::ostream& out);
 

@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "at_set_m_long", "opt": [0, 3], "issue": 1271 },
+    { "case": "at_set_o_int", "opt": [0, 3], "issue": 1271 },
+    { "case": "at_set_r_int_string", "opt": [0, 3], "issue": 1271 },
+    { "case": "inside_bag_o_int", "opt": [0, 3], "issue": 1271 }
+  ]
+}

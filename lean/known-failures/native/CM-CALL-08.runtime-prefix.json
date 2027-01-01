@@ -1,0 +1,13 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "fn_cm_io_port", "opt": [0, 3], "issue": 872 },
+    { "case": "fn_cm_file_count", "opt": [0, 3], "issue": 872 },
+    { "case": "fn_cm_read_reg", "opt": [0, 3], "issue": 872 },
+    { "case": "exact_cm_strlen_int", "opt": [0, 3], "issue": 872 },
+    { "case": "exact_cm_string_concat", "opt": [0, 3], "issue": 872 },
+    { "case": "exact_cm_int_to_string", "opt": [0, 3], "issue": 872 },
+    { "case": "exact_cm_println_string", "opt": [0, 3], "issue": 872 },
+    { "case": "exact_cm_println_int", "opt": [0, 3], "issue": 872 }
+  ]
+}

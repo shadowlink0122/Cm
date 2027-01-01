@@ -1,0 +1,15 @@
+// 関数の無いプログラムでも、構造体とジェネリック構造体の配列の初期化子は、それぞれの構造体のレイアウトで静的な初期値になる
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef IntPair = Pair<int>;
+
+struct Console {
+    ushort* buffer;
+    int column;
+}
+
+IntPair[2] g_pairs = [IntPair { first: 5, second: 6 }, IntPair { first: 7, second: 8 }];
+Console g_console = Console { buffer: 0xB8000 as ushort*, column: 2 };

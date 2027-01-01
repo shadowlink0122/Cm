@@ -1,0 +1,4 @@
+hashmap len=2 b=2
+hashset len=1
+strmap len=1 x=10
+treemap size=2 first=10

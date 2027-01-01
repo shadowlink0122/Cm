@@ -1,0 +1,6 @@
+addr_of_param: true
+inout_param: true
+mem_of_param: true
+load_from: true
+mem_of_int_param: 42
+addr_of_struct_param: true

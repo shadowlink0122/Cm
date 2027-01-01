@@ -1,6 +1,8 @@
 // MIR lowering - 構築式（構造体リテラル・配列リテラル・enum構築/ペイロード抽出）
 
 #include "internal/base/debug.hpp"
+#include "internal/base/i18n.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
 #include "internal/mir/lowering/expr.hpp"
 
 #include <memory>
@@ -39,15 +41,12 @@ LocalId ExprLowering::lower_struct_literal(const hir::HirStructLiteral& lit,
     // 各フィールドを初期化（名前付き初期化のみ）
     for (const auto& field : lit.fields) {
         // フィールドインデックスを名前から検索
-        size_t field_idx = 0;
+        std::optional<FieldId> field_idx;
         hir::TypePtr field_type = nullptr;
         if (struct_def) {
-            auto idx = ctx.get_field_index(lit.type_name, field.name);
-            if (idx) {
-                field_idx = *idx;
-                if (*idx < struct_def->fields.size()) {
-                    field_type = struct_def->fields[*idx].type;
-                }
+            field_idx = ctx.get_field_index(lit.type_name, field.name);
+            if (field_idx && *field_idx < struct_def->fields.size()) {
+                field_type = struct_def->fields[*field_idx].type;
             }
         }
 
@@ -90,9 +89,23 @@ LocalId ExprLowering::lower_struct_literal(const hir::HirStructLiteral& lit,
         // 変換統一ドライバ第1段: numeric/ユニオン構築/固定長配列→スライスをcoerce_to_expected 1系統で挿入する（B2/Y1）
         field_value = ctx.coerce_to_expected(field_value, field_type);
 
+        // 格納先を名前から引けないフィールドは値の評価だけ行い代入を生成しない（仮の位置へ書くと先頭フィールドを黙って上書きする）
+        if (!field_idx) {
+            if (struct_def) {
+                // 型検査で拒否済みの想定だが、漏れてきた場合も黙殺せずエラー診断としてcodegen前に停止する
+                report_error(
+                    field.value ? field.value->span : Span{},
+                    i18n::msgf(i18n::MsgId::TcUnknownFieldStruct, field.name, lit.type_name));
+            } else {
+                debug_msg("MIR", "Struct literal type unresolved: '" + lit.type_name +
+                                     "' (field '" + field.name + "' is not stored)");
+            }
+            continue;
+        }
+
         // フィールドへの代入を生成
         MirPlace place{result};
-        place.projections.push_back(PlaceProjection::field(field_idx));
+        place.projections.push_back(PlaceProjection::field(*field_idx));
 
         ctx.push_statement(
             MirStatement::assign(place, MirRvalue::use(MirOperand::copy(MirPlace{field_value}))));
@@ -193,7 +206,8 @@ LocalId ExprLowering::lower_array_literal(const hir::HirArrayLiteral& lit,
 // enumバリアントコンストラクタのlowering
 // Tagged Union: {tag, payload}構造体を生成
 // field[0] = タグ値（i32）、field[1] = ペイロード（型に応じて）
-LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx) {
+LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, LoweringContext& ctx,
+                                           const hir::TypePtr& expr_type) {
     debug_msg("MIR", "Lowering enum construct: " + ec.enum_name + "::" + ec.variant_name);
 
     // Tagged Union型（2フィールド構造体）を作成
@@ -201,6 +215,11 @@ LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, Lowe
     std::string tagged_union_name = "__TaggedUnion_" + ec.enum_name;
     hir::TypePtr union_type = std::make_shared<hir::Type>(hir::TypeKind::Struct);
     union_type->name = tagged_union_name;
+    // HIR式型が持つ総称enumの型引数を結果tempの型へ保持する
+    // （MIRのletはこのtempを変数ローカルとして再利用するため、==の深い比較でのペイロード型具象化に必要）
+    if (expr_type && !expr_type->type_args.empty()) {
+        union_type->type_args = expr_type->type_args;
+    }
 
     // 結果用の変数を作成
     LocalId result = ctx.new_temp(union_type);
@@ -244,6 +263,12 @@ LocalId ExprLowering::lower_enum_construct(const hir::HirEnumConstruct& ec, Lowe
 LocalId ExprLowering::lower_enum_payload(const hir::HirEnumPayload& ep, LoweringContext& ctx) {
     debug_msg("MIR", "Lowering enum payload extract for variant: " + ep.variant_name);
 
+    if (ep.is_moved_from) {
+        if (auto moved = lower_moved_payload(ep, ctx)) {
+            return *moved;
+        }
+    }
+
     // scrutineeをlowering
     LocalId scrutinee_local = lower_expression(*ep.scrutinee, ctx);
 
@@ -263,6 +288,43 @@ LocalId ExprLowering::lower_enum_payload(const hir::HirEnumPayload& ep, Lowering
     ctx.push_statement(
         MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(payload_place))));
 
+    return result;
+}
+
+// match式の腕が束縛をそのまま返す・move式で取り出すときのペイロードの取り出し。
+// 照合対象の場所から直接読み、照合対象の所有者が破棄時に同じペイロードを再び破棄しないよう取り出し元をゼロ値へ戻す
+std::optional<LocalId> ExprLowering::lower_moved_payload(const hir::HirEnumPayload& ep,
+                                                         LoweringContext& ctx) {
+    if (!ep.scrutinee || !drop::drop_name_of(ctx, ep.payload_type) ||
+        !drop::is_place_chain(*ep.scrutinee)) {
+        return std::nullopt;
+    }
+    // 破棄グルーの対象外のenum（総称enum等）は所有者が破棄しないため、従来どおりの取り出しにする（場所化の前に判定し、添字式を二重に評価しない）
+    hir::TypePtr union_type =
+        ep.scrutinee->type ? ctx.resolve_typedef(ep.scrutinee->type) : nullptr;
+    if (union_type && union_type->kind == hir::TypeKind::Pointer) {
+        union_type =
+            union_type->element_type ? ctx.resolve_typedef(union_type->element_type) : nullptr;
+    }
+    if (!drop::drop_name_of(ctx, union_type)) {
+        return std::nullopt;
+    }
+    MirPlace scrutinee_place{0};
+    hir::TypePtr scrutinee_type;
+    if (!lower_place(ep.scrutinee.get(), ctx, scrutinee_place, scrutinee_type)) {
+        return std::nullopt;
+    }
+    // selfポインタ経由のmatchはderefしてからペイロードを射影する
+    hir::TypePtr place_type = scrutinee_type ? ctx.resolve_typedef(scrutinee_type) : nullptr;
+    if (place_type && place_type->kind == hir::TypeKind::Pointer) {
+        scrutinee_place.projections.push_back(PlaceProjection::deref());
+    }
+    MirPlace payload_place = scrutinee_place;
+    payload_place.projections.push_back(PlaceProjection::field(1));
+    LocalId result = ctx.new_temp(ep.payload_type);
+    ctx.push_statement(
+        MirStatement::assign(MirPlace{result}, MirRvalue::use(MirOperand::copy(payload_place))));
+    drop::reset_to_zero(ctx, payload_place, ep.payload_type);
     return result;
 }
 

@@ -1,0 +1,15 @@
+// match_called.CallOfValue の例: match の対象に、関数が返した関数ポインタの呼び出しを、かっこで包まずに書く
+int inc(int x) {
+    return x + 1;
+}
+
+int*(int) getf() {
+    return inc;
+}
+
+int main() {
+    return match getf()(1) {
+        2 => 0,
+        _ => 1,
+    };
+}

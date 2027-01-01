@@ -1,0 +1,8 @@
+//! platform: bm-x86
+// --target の別名 bm-x86 も //! platform: に書け、baremetal-x86 と同じターゲットに一致する（#807）
+// テストランナーはディレクティブが許す baremetal-x86 だけでコンパイルする
+
+int main() {
+    const int x = 7;
+    return x;
+}

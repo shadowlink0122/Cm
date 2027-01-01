@@ -8,7 +8,7 @@ Cmの全構文について、O3でLLVM IRへ変換される過程と実際の出
 |---|---|
 | [変数宣言](declarations/var-decl.md) | `int a;`（allocaのみ・読み出しundef）、`int a = 1 + 1;`（O3で`ret i32 2`へ畳み込み）、const・auto、集約ローカルのalloca+memset |
 | [代入と複合代入](declarations/assignment.md) | `=`、複合代入10種の命令対応（`/=`のゼロ除算ガード含む）、`a++`/`--a`の`add ..., 1`化と式値の差 |
-| [グローバル宣言](declarations/global-decl.md) | internal/外部linkage、`constant`とO3即値化、非定数初期化子のmain先頭store方式 |
+| [グローバル宣言](declarations/global-decl.md) | internal/外部linkage、`constant`とO3即値化、定数の初期化子のinitializer埋め込み、実行時の初期化子の初期化関数 |
 | [typedefとマクロ](declarations/typedef-macro.md) | typedefのIR完全透過、定数マクロのインライン置換、関数マクロの実関数化 |
 
 ## literals — リテラル

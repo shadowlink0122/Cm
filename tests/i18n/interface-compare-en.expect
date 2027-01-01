@@ -1,0 +1,3 @@
+error: Cannot compare values of interface type 'I' with '==': interface values have no built-in equality or ordering (compare values obtained through the interface's methods instead)
+error: Cannot compare values of type 'E' with '==': the comparison reaches a value of interface type 'I', which has no built-in equality
+error: Cannot use 'I' as type parameter 'T' of 'same': 'same' compares 'T' values with '==', but values of interface type 'I' have no built-in equality or ordering

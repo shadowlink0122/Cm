@@ -1,0 +1,18 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "field_bool_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "field_ref_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "field_ulong_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "field_ushort_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "method_bool_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "method_ref_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "method_string_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "method_ulong_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "method_ushort_alias1", "opt": [0, 3], "issue": 1109 },
+    { "case": "same_bool", "opt": [0, 3], "issue": 1109 },
+    { "case": "same_ref", "opt": [0, 3], "issue": 1109 },
+    { "case": "same_ulong", "opt": [0, 3], "issue": 1109 },
+    { "case": "same_ushort", "opt": [0, 3], "issue": 1109 }
+  ]
+}

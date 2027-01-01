@@ -1,0 +1,15 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "kind_is_ss_slice_three", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_is_ss_texts_two", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_is_pp_ptr_int", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_is_pp_ptr_long", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_is_aa_array_two", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_is_aa_array_three", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_panic_ss_texts_two_as_slice_int", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_panic_pp_ptr_long_as_ptr_int", "opt": [0, 3], "issue": 1077},
+    {"case": "kind_panic_aa_array_two_as_array3_int", "opt": [0, 3], "issue": 1077},
+    {"case": "match_kind_pp_ptr_long", "opt": [0, 3], "issue": 1077}
+  ]
+}

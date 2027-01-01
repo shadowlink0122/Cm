@@ -1,0 +1,12 @@
+{
+  "item": "CM-OP-12",
+  "entries": [
+    { "case": "reject_mixed_eq_text_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_ne_text_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_eq_int_text", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_lt_text_int", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_ge_int_text", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_eq_text_double", "opt": [0, 1, 2, 3], "issue": 533 },
+    { "case": "reject_mixed_eq_text_bool", "opt": [0, 1, 2, 3], "issue": 533 }
+  ]
+}

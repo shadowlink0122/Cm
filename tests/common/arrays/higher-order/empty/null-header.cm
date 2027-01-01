@@ -1,0 +1,30 @@
+//! platform: !sv
+// 多次元スライスの範囲外読みが返す空の内側スライスにHOFを適用しても、クラッシュせず空入力の値を返す
+import std::io::println;
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    int[][] rows = [[1, 2], [3]];
+    int[] r = rows[pass(5)];
+    int[] m = r.map((int x) => { return x * 2; });
+    int[] f = r.filter((int x) => { return x > 0; });
+    int s = r.reduce((int acc, int x) => { return acc + x; }, 9);
+    println("len={r.len()} map={m.len()} filter={f.len()} reduce={s}");
+    bool any = r.some((int x) => { return x > 0; });
+    bool all = r.every((int x) => { return x > 0; });
+    int idx = r.findIndex((int x) => { return x > 0; });
+    println("some={any} every={all} findIndex={idx} indexOf={r.indexOf(1)}");
+    int[] sb = r.sortBy((int a, int b) => { return a - b; });
+    println("sortBy={sb.len()} eq={r == m}");
+
+    // 文字列要素の検索も空入力として扱う
+    string[][] names = [["a", "b"], ["c"]];
+    string[] n = names[pass(4)];
+    int ni = n.indexOf("a");
+    bool nb = n.includes("b");
+    println("str indexOf={ni} includes={nb} len={n.len()}");
+    return 0;
+}

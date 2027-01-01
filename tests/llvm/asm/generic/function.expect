@@ -1,0 +1,7 @@
+answer: int=42 string=42 double=42
+answer_via: 43
+twice: int=42 long=6000000000
+pair_answer: 7
+count_up: 10
+guarded: 9
+size_in_register: tiny=1 int=4 triple=24

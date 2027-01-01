@@ -1,0 +1,15 @@
+// i18n E2Eテスト用: グローバル変数と同じ名前のローカルの宣言の警告を検証するプログラム
+// エラーにはならず、宣言した箇所の警告と、隠されるグローバル変数の宣言の位置の注記が出て、実行結果は宣言の有効範囲どおりになることを確かめる
+import std::io::println;
+
+int limit = 10;
+
+int read_limit() {
+    return limit;
+}
+
+int main() {
+    const int limit = limit + 3;
+    println("local={limit} global={read_limit()}");
+    return 0;
+}

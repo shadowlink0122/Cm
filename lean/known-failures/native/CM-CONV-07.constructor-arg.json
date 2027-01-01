@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "ctor_arg1_param_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg1_lit_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg2_param_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg2_lit_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_param_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_lit_int", "opt": [0, 3], "issue": 392 }
+  ]
+}

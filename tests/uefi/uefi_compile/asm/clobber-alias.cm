@@ -1,0 +1,12 @@
+//! platform: uefi
+// 直書きのレジスタは、オペランドの無い __asm__ や 32bit・8bit の別名でもクロバーとして扱われる
+export ulong sum_noop(ulong a, ulong b, ulong c) {
+    __asm__("xorl %ecx, %ecx; xorl %edx, %edx; xorb %r8b, %r8b");
+    return a + b + c;
+}
+
+export ulong sum_r9d(ulong v, ulong k1, ulong k2, ulong k3) {
+    ulong res = 0;
+    __asm__("movq ${r:v}, ${=r:res}; xorl %r9d, %r9d");
+    return res + k1 + k2 + k3;
+}

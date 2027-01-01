@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "method_either_alias1", "opt": [0, 3], "issue": 1108 },
+    { "case": "method_long_alias2", "opt": [0, 3], "issue": 1108 },
+    { "case": "method_string_alias2", "opt": [0, 3], "issue": 1108 },
+    { "case": "method_tone_alias1", "opt": [0, 3], "issue": 1108 }
+  ]
+}

@@ -97,4 +97,4 @@ wasmtime program.wasm
 ---
 
 <!-- nav -->
-← Prev: [UEFI Bare-Metal Development Tutorial](../native/uefi.html) | [Contents](../index.html) | Next: [Compiling Cm to JavaScript](../js/index.html) →
+← Prev: [Bare-Metal Development Tutorial](../native/baremetal.html) | [Contents](../index.html) | Next: [Compiling Cm to JavaScript](../js/index.html) →

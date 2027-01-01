@@ -1,0 +1,24 @@
+// 要素数の少ない配列リテラルで初期化したグローバル変数の固定長配列は、省いた末尾の要素がゼロになる
+// 定数だけの初期化子はデータ領域の初期値になり、省いた要素はゼロで埋まる
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+int[5] g_partial = [1, 2];
+Point[3] g_points = [Point { x: 4, y: 5 }];
+int[3][2] g_rows = [[7]];
+
+int main() {
+    println(g_partial[0] + g_partial[1]);
+    println(g_partial[4]);
+    println(g_points[0].y);
+    println(g_points[2].x + g_points[2].y);
+    println(g_rows[0][0]);
+    println(g_rows[0][2] + g_rows[1][0]);
+    g_partial[4] = 9;
+    println(g_partial[4]);
+    return 0;
+}

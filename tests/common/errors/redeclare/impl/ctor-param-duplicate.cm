@@ -1,0 +1,20 @@
+// コンストラクタでも同名の引数を重複して宣言するとコンパイルエラーになる
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+impl Point {
+    self(int x, int x) {
+        self.x = x;
+        self.y = x;
+    }
+}
+
+int main() {
+    Point p(1, 2);
+    println("p=({p.x}, {p.y})");
+    return 0;
+}

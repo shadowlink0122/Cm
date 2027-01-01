@@ -1,0 +1,32 @@
+// 呼び出す関数がグローバル変数のポインタを呼び出し元のローカルのポインタへ書き込み、その指す先へ関数の中で変換した値を格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Holder g_h = Holder{sh: Sq{s: 1}, k: 0};
+Holder* g_ptr = &g_h;
+
+void getp(Holder** out) {
+    *out = g_ptr;
+}
+
+void fill(long n) {
+    Holder local = Holder{sh: Sq{s: 0}, k: 0};
+    Holder* p = &local;
+    getp(&p);
+    Sq q = Sq{s: n};
+    p->sh = q;  // <- 検出位置
+}
+
+int main() {
+    fill(5);
+    return g_h.sh.area() as int;
+}

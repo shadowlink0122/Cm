@@ -1,0 +1,21 @@
+// 関数の中で変換した値を、関数の中のstatic変数へ格納する（エラー。メッセージではstatic変数と呼ぶ）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+long keep(long n) {
+    static Shape s_keep = Sq{s: 1};
+    Sq q = Sq{s: n};
+    s_keep = q;  // <- 検出位置
+    return s_keep.area();
+}
+
+int main() {
+    return keep(3) as int;
+}

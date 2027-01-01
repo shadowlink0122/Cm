@@ -1,0 +1,66 @@
+// ネストしたラムダの内側だけが外側の変数を使う場合も、外側ラムダが推移的にキャプチャして全バックエンドで正しい値になる回帰
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+int main() {
+    // 内側ラムダだけが外側関数の変数を使う（外側ラムダがキャプチャしないと内側クロージャへ値を渡せず、LLVM系はリンクできずjsは誤値になる）
+    int a = 5;
+    int*() outer = () => {
+        int*() inner = () => { return a + 1; };
+        return inner();
+    };
+    println("outer={outer()}");
+
+    // 外側ラムダのパラメータ・ローカルと外側関数の変数を合わせて使う
+    int*(int) mixed = (int p) => {
+        int loc = p + 1;
+        int*(int) inner = (int q) => { return a + loc + q; };
+        return inner(100);
+    };
+    println("mixed={mixed(10)}");
+
+    // 式ボディの内側ラムダ
+    int*() expr_body = () => {
+        int*() inner = () => a * 3;
+        return inner();
+    };
+    println("expr_body={expr_body()}");
+
+    // 別々の変数を使う兄弟の内側ラムダと、外側ラムダ自身も同じ変数を使う場合
+    int b = 2;
+    int*(int) siblings = (int x) => {
+        int*() fa = () => { return a * 10; };
+        int*(int) fb = (int y) => { return b * 100 + y; };
+        return fa() + fb(x) + a;
+    };
+    println("siblings={siblings(7)}");
+
+    // 3段のネストで最内だけが外側関数の変数を使う
+    int*() l1 = () => {
+        int*() l2 = () => {
+            int*() l3 = () => { return a * b; };
+            return l3() + 1;
+        };
+        return l2() + 1;
+    };
+    println("deep={l1()}");
+
+    // 文字列・構造体のキャプチャ
+    string name = "cm";
+    string*() greet = () => {
+        string*() inner = () => { return name + "!"; };
+        return inner();
+    };
+    println("greet={greet()}");
+    Point pt = Point { x: 3, y: 4 };
+    int*() area = () => {
+        int*() inner = () => { return pt.x * pt.y; };
+        return inner();
+    };
+    println("area={area()}");
+    return 0;
+}

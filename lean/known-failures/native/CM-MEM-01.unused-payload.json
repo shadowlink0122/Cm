@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "consistent_unused_payload", "opt": [0, 3], "issue": 1075 }
+  ]
+}

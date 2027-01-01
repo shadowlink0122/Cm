@@ -1,0 +1,10 @@
+{
+  "item": "CM-FLOW-09",
+  "entries": [
+    { "case": "refused_error_string_as_int", "opt": [0, 3], "issue": 757 },
+    { "case": "refused_error_int_as_string", "opt": [0, 3], "issue": 757 },
+    { "case": "refused_error_enum_as_enum", "opt": [0, 3], "issue": 757 },
+    { "case": "refused_error_int_as_struct", "opt": [0, 3], "issue": 757 },
+    { "case": "refused_error_string_as_struct", "opt": [0, 3], "issue": 757 }
+  ]
+}

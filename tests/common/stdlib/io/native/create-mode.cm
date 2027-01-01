@@ -1,0 +1,46 @@
+//! platform: !wasm|js|sv
+// native::io::write_fileが新規ファイルを要求どおりのパーミッション0644で作成し、書いた内容を読み戻して上書きもできることを検証する
+import std::io::println;
+import std::process::output;
+import std::fs::remove;
+import native::io::{read_file, write_file};
+
+use libc {
+    int umask(int mask);
+    int access(string path, int mode);
+    int getpid();
+}
+
+// ls -lの先頭10文字（種別とパーミッション）を返す
+string perm_of(string path) {
+    match (output("ls -l " + path)) {
+        Result::Ok(text) => {
+            return text.substring(0, 10);
+        }
+        Result::Err(e) => {
+            return "err: {e}";
+        }
+    }
+}
+
+int main() {
+    // 作成時のmodeを実行環境のumaskに左右されず検証できるよう022に固定する
+    umask(0x12);
+    const string p = "/tmp/cm-native-io-create-mode-{getpid()}.txt";
+    remove(p);
+
+    // 新規作成はmode 0644（rw-r--r--）になり、書いた内容をそのまま読み戻せる
+    const bool w = write_file(p, "native io テスト");
+    println("w={w} r={read_file(p)}");
+    println("perm={perm_of(p)}");
+
+    // 所有者は読み書きでき、実行はできない（R_OK|W_OK = 6、X_OK = 1）
+    println("owner_rw={access(p, 6) == 0} owner_x={access(p, 1) == 0}");
+
+    // 所有者の書き込み権限があるので既存ファイルをO_TRUNCで開き直して上書きできる
+    const bool w2 = write_file(p, "second");
+    println("w2={w2} r2={read_file(p)}");
+
+    remove(p);
+    return 0;
+}

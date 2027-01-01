@@ -60,7 +60,10 @@ int main() {
 }
 ```
 
-> **Since v0.11.0**: bounds checking is enabled. Out-of-range access stops the program safely (panic).
+> **Out-of-bounds access (v0.18.0)**:
+> - An out-of-range constant index into a fixed-size array (including negative values) is a compile error
+> - Out-of-range access through a runtime index can be detected with `--sanitize=bounds` (effective at every optimization level)
+> - For the default out-of-bounds behavior of slices, see [Slices](../advanced/slices.html)
 
 ## Method Reference
 
@@ -265,6 +268,8 @@ int main() {
     return 0;
 }
 ```
+
+As a function argument, a fixed-size array parameter (`int[5] xs`) receives a copy of the whole array (pass by value), while a pointer parameter (`int* p`) receives the address of the first element (see "Fixed-Size Array Arguments" in [Functions](functions.html)).
 
 ## for-in Loops
 

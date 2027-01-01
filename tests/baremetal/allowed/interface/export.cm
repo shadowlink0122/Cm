@@ -1,0 +1,24 @@
+// ヒープの無い出力先でも、引数を呼び出し元のポインタの指す先へ格納するexport関数を、プログラムの中から呼び出し元のローカルに対して呼ぶものはコンパイルできる
+// exportした関数も、プログラムの中の呼び出しは呼び出し元で実引数ごとに判定する
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; long k; }
+
+export void attach(Kernel* k, Shape d) {
+    k->dev = d;
+}
+
+int main() {
+    Sq q = Sq{s: 3};
+    Kernel k = Kernel{dev: Sq{s: 1}, k: 0};
+    attach(&k, q);
+    return k.dev.area() as int;
+}

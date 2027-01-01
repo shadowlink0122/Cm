@@ -96,6 +96,7 @@ bool JSCodeGen::structArgNeedsClone(const mir::MirOperand& arg, size_t argIndex,
         return false;
     }
     hir::TypePtr type = getOperandType(arg, func);
+    // 固定長配列はMIRが変数実引数を先頭アドレス（*T）へdecayして渡すため実引数の型では判定できず、呼び出し先の入口コピー（emitFixedArrayParamCopies）で値渡しを保証する
     if (!type || type->kind != TypeKind::Struct) {
         return false;
     }
@@ -159,6 +160,29 @@ void JSCodeGen::emitStatement(const mir::MirStatement& stmt, const mir::MirFunct
             }
 
             std::string rvalue = emitRvalue(*data.rvalue, func);
+            // *Struct→Structの暗黙デリファレンスコピー: MIRはselfのような構造体ポインタからの読みを
+            // Deref射影なしのcopy/moveで表すため、宛先が構造体値のときは型駆動コピーを適用する
+            // （素通りするとJSではエイリアスになり、clone()合成のcloneResult = selfがselfを書き換えていた）
+            if (data.place.projections.empty() && target_local < func.locals.size() &&
+                data.rvalue->kind == mir::MirRvalue::Use) {
+                const auto& dest_type = func.locals[target_local].type;
+                if (dest_type && dest_type->kind == ast::TypeKind::Struct &&
+                    !structIsForeignObject(dest_type->name)) {
+                    const auto& useData = std::get<mir::MirRvalue::UseData>(data.rvalue->data);
+                    if (useData.operand && (useData.operand->kind == mir::MirOperand::Copy ||
+                                            useData.operand->kind == mir::MirOperand::Move)) {
+                        const auto& src_place = std::get<mir::MirPlace>(useData.operand->data);
+                        if (src_place.projections.empty() && src_place.local < func.locals.size()) {
+                            const auto& src_type = func.locals[src_place.local].type;
+                            if (src_type && src_type->kind == ast::TypeKind::Pointer &&
+                                src_type->element_type &&
+                                src_type->element_type->kind == ast::TypeKind::Struct) {
+                                rvalue = structCopyExprFor(src_type->element_type, rvalue);
+                            }
+                        }
+                    }
+                }
+            }
             if (data.place.projections.empty() && target_local < func.locals.size()) {
                 // 32bit以下の整数スロットへwide64静的型の値を代入する場合はNumber化する（H5）。
                 // MIRはlong型定数を無キャストでuint等へ流すことがあり、BigIntのまま漏れると後続のNumber演算でTypeErrorになる
@@ -325,7 +349,10 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
 
             // 引数
             std::vector<std::string> args;
-            bool isFormatFunc = (funcName == "cm_println_format" || funcName == "cm_print_format");
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める
+            bool isFormatFunc =
+                (funcName == "cm_println_format" || funcName == "cm_print_format" ||
+                 funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
 
             // 呼び出し先関数を取得
             const mir::MirFunction* calleeFunc = nullptr;
@@ -405,6 +432,8 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                             // char型は文字に変換（定数畳み込み済みの文字列リテラルはそのまま）
                             argStr = "String.fromCharCode(" + argStr + ")";
                         }
+                        // 浮動小数引数は静的型でタグ付けする（float系は__cm_formatのspec無し表示をf32最短表現にし、double系は整数値でも精度・指数指定を適用する）
+                        argStr = tagFormatFloatArg(*arg, func, argStr);
                     }
 
                     // H5: ランタイムスライスビルトインの値引数境界（callee情報が無いため名前で判定）。
@@ -427,6 +456,10 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                             argStr = "__cm_big(" + argStr + ")";
                         }
                     }
+                    // 集約要素のスライス格納（blob・内側スライスのpush）は参照でなく値コピーを格納する
+                    if (i == 1) {
+                        argStr = sliceStoreValueExpr(funcName, *arg, argStr, func);
+                    }
 
                     // N7: 書式化関数へ渡すwide64型の値はBigIntへ正規化する。
                     // 定数畳み込みでlong定数がNumberリテラルになると基数書式（{x:x}）の
@@ -443,7 +476,14 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                                                  aft->kind == ast::TypeKind::ISize ||
                                                  aft->kind == ast::TypeKind::USize);
                         if (w64) {
-                            argStr = "__cm_big(" + argStr + ")";
+                            // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
+                            // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
+                            // 18446744073709551615が-1と表示される。js補間経路）
+                            const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
+                                                      aft->kind == ast::TypeKind::USize;
+                            argStr = std::string("BigInt.") +
+                                     (w64_unsigned ? "asUintN" : "asIntN") + "(64, __cm_big(" +
+                                     argStr + "))";
                         }
                     }
 
@@ -485,7 +525,8 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        argStr = "__cm_clone(" + argStr + ")";
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
+                        argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 
                     args.push_back(argStr);
@@ -495,6 +536,7 @@ void JSCodeGen::emitTerminator(const mir::MirTerminator& term, const mir::MirFun
             // 組み込み関数のチェック
             std::string callExpr;
             if (isBuiltinFunction(funcName)) {
+                attachSliceElemZeroThunk(funcName, data, func, args);
                 callExpr = emitBuiltinCall(funcName, args);
             } else if (data.is_virtual && !args.empty()) {
                 // 仮想ディスパッチ: receiver.vtable.method(receiver.data, ...)
@@ -638,7 +680,10 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
 
             // 引数
             std::vector<std::string> args;
-            bool isFormatFunc = (funcName == "cm_println_format" || funcName == "cm_print_format");
+            // cm_format_string系（文字列補間の値変換）もprintln/print系と同じchar→文字変換・wide64正規化の対象に含める
+            bool isFormatFunc =
+                (funcName == "cm_println_format" || funcName == "cm_print_format" ||
+                 funcName == "cm_format_string" || funcName.find("cm_format_string_") == 0);
 
             // 呼び出し先関数を取得
             const mir::MirFunction* calleeFunc = nullptr;
@@ -724,6 +769,8 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                             // 定数畳み込み済みの文字列リテラルはそのまま使う
                             argStr = "String.fromCharCode(" + argStr + ")";
                         }
+                        // 浮動小数引数は静的型でタグ付けする（float系は__cm_formatのspec無し表示をf32最短表現にし、double系は整数値でも精度・指数指定を適用する）
+                        argStr = tagFormatFloatArg(*arg, func, argStr);
 
                         // ユニオン型（タグ付き {field0, field1}）はペイロードへアンラップ
                         {
@@ -757,6 +804,10 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                             argStr = "__cm_big(" + argStr + ")";
                         }
                     }
+                    // 集約要素のスライス格納（blob・内側スライスのpush）は参照でなく値コピーを格納する
+                    if (i == 1) {
+                        argStr = sliceStoreValueExpr(funcName, *arg, argStr, func);
+                    }
 
                     // N7: 書式化関数へ渡すwide64型の値はBigIntへ正規化する。
                     // 定数畳み込みでlong定数がNumberリテラルになると基数書式（{x:x}）の
@@ -773,7 +824,14 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                                                  aft->kind == ast::TypeKind::ISize ||
                                                  aft->kind == ast::TypeKind::USize);
                         if (w64) {
-                            argStr = "__cm_big(" + argStr + ")";
+                            // 符号なし64bit（ulong/usize）は符号なし再解釈してから書式化する
+                            // （スロット上は2の補数の負BigIntで保持されるため、素通しだと
+                            // 18446744073709551615が-1と表示される。js補間経路）
+                            const bool w64_unsigned = aft->kind == ast::TypeKind::ULong ||
+                                                      aft->kind == ast::TypeKind::USize;
+                            argStr = std::string("BigInt.") +
+                                     (w64_unsigned ? "asUintN" : "asIntN") + "(64, __cm_big(" +
+                                     argStr + "))";
                         }
                     }
 
@@ -815,7 +873,8 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
                     // 従来は参照が渡り、呼び出し先での変更が呼び出し元へ漏れていた）
                     if (!interfaceWrapped &&
                         structArgNeedsClone(*arg, i, funcName, data.is_virtual, func)) {
-                        argStr = "__cm_clone(" + argStr + ")";
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
+                        argStr = structCopyExprFor(getOperandType(*arg, func), argStr);
                     }
 
                     args.push_back(argStr);
@@ -825,6 +884,7 @@ void JSCodeGen::emitLinearTerminator(const mir::MirTerminator& term, const mir::
             // 組み込み関数のチェック
             std::string callExpr;
             if (isBuiltinFunction(funcName)) {
+                attachSliceElemZeroThunk(funcName, data, func, args);
                 callExpr = emitBuiltinCall(funcName, args);
             } else if (data.is_virtual && !args.empty()) {
                 // 仮想ディスパッチ: receiver.vtable.method(receiver.data, ...)

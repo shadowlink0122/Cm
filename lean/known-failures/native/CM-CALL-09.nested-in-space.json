@@ -1,0 +1,13 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "member_method_both", "opt": [0, 3], "issue": 1248 },
+    { "case": "member_static_both", "opt": [0, 3], "issue": 1248 },
+    { "case": "partial_in_space", "opt": [0, 3], "issue": 1248 },
+    { "case": "struct_field_both_in", "opt": [0, 3], "issue": 1248 },
+    { "case": "struct_generic_both_in", "opt": [0, 3], "issue": 1248 },
+    { "case": "struct_literal_both_in", "opt": [0, 3], "issue": 1248 },
+    { "case": "struct_pass_both_in", "opt": [0, 3], "issue": 1248 },
+    { "case": "struct_pointer_both_in", "opt": [0, 3], "issue": 1248 }
+  ]
+}

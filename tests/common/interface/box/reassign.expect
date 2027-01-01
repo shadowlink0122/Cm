@@ -1,0 +1,19 @@
+a=1
+dtor 1
+a=2
+dtor 2
+a=30
+other dtor 3
+a=4
+a=5
+dtor 5
+block end
+dtor 10
+dtor 20
+dtor 21
+b=22
+dtor 22
+loop end
+assign_if(true)
+dtor 30
+assign_if(false)

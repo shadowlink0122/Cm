@@ -1,0 +1,15 @@
+{
+  "item": "CM-CONV-06",
+  "entries": [
+    {"case": "static_arg1_uint_double", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_uint_double_lit", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_ulong_float", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_ulong_float_lit", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_double_int", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_double_int_lit", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_float_long", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_float_long_lit", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_double_uint", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_double_uint_lit", "opt": [0, 3], "issue": 455}
+  ]
+}

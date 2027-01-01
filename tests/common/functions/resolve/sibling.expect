@@ -1,0 +1,8 @@
+show_text(abc)
+show_flag(true)
+item_view(9, 8)
+--
+show(7)
+show(7)
+item(3)
+item(5)

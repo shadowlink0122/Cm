@@ -1,0 +1,44 @@
+// dtor持ちの値を内包する集約（構造体フィールド・enumペイロード・固定長配列）の値キャプチャも、明示dtor持ちの型と同じ暗黙コピーとして警告される
+struct Res {
+    int* p;
+}
+
+impl Res {
+    ~self() {
+        self.p = 0 as int*;
+    }
+}
+
+struct Holder {
+    Res r;
+}
+
+enum Slot {
+    Empty,
+    Full(Res)
+}
+
+int main() {
+    Holder h;
+    Slot s = Slot::Empty;
+    Res[2] arr;
+    int*() f = () => {
+        int n = 0;
+        if (h.r.p == 0 as int*) {
+            n = n + 1;
+        }
+        match (s) {
+            Slot::Empty => {
+                n = n + 1;
+            }
+            Slot::Full(r) => {
+                n = n + 2;
+            }
+        }
+        if (arr[0].p == 0 as int*) {
+            n = n + 1;
+        }
+        return n;
+    };
+    return f();
+}

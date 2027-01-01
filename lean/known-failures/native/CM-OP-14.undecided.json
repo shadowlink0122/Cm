@@ -1,0 +1,9 @@
+{
+  "item": "CM-OP-14",
+  "entries": [
+    { "case": "undecided_order_enum_less", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_enum_greater", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_enum_less_equal", "opt": [0, 1, 2, 3], "issue": 959 },
+    { "case": "undecided_order_enum_greater_equal", "opt": [0, 1, 2, 3], "issue": 959 }
+  ]
+}

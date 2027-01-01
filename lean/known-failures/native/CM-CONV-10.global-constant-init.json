@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "global_init_lit_tri_text_hello", "opt": [0, 3], "issue": 883},
+    {"case": "global_init_lit_tri_int_42", "opt": [0, 3], "issue": 883},
+    {"case": "global_init_lit_ds_double_2p5", "opt": [0, 3], "issue": 883}
+  ]
+}

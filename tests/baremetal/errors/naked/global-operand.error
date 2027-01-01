@@ -1,0 +1,1 @@
+Inline asm operand '${r:g_val}' in function 'load_global' must be a parameter: a function whose body is only __asm__ containing a return instruction is emitted without a prologue, and its operands are replaced with the argument registers

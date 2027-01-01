@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "enum_payload_field_space_in", "opt": [0, 3], "issue": 780 },
+    { "case": "enum_payload_method_space_in", "opt": [0, 3], "issue": 780 },
+    { "case": "enum_payload_pass_space_in", "opt": [0, 3], "issue": 780 },
+    { "case": "enum_payload_space_in", "opt": [0, 3], "issue": 780 },
+    { "case": "struct_payload_deep_in", "opt": [0, 3], "issue": 780 },
+    { "case": "struct_payload_space_in", "opt": [0, 3], "issue": 780 }
+  ]
+}

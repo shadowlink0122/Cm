@@ -1,0 +1,685 @@
+{
+  "item": "CM-BUILTIN-05",
+  "mutants": [
+    {
+      "name": "int-low-bits",
+      "kind": "source",
+      "case": "direct_long_0",
+      "find": "println(v);",
+      "replace": "println(v as int);",
+      "why": "`long` の値が、下位の32ビットだけになる"
+    },
+    {
+      "name": "tiny-as-unsigned",
+      "kind": "source",
+      "case": "direct_tiny_0",
+      "find": "    println(v);",
+      "replace": "    println(v as utiny);",
+      "why": "`tiny` の負の値が、符号なしの数になる"
+    },
+    {
+      "name": "uint-as-signed",
+      "kind": "source",
+      "case": "direct_uint_1",
+      "find": "println(v);",
+      "replace": "println(v as int);",
+      "why": "`uint` の大きい値が、負の数になる"
+    },
+    {
+      "name": "ulong-as-signed",
+      "kind": "source",
+      "case": "direct_ulong_1",
+      "find": "println(v);",
+      "replace": "println(v as long);",
+      "why": "`ulong` の最大の値が、`-1` になる"
+    },
+    {
+      "name": "usize-low-bits",
+      "kind": "source",
+      "case": "direct_usize_1",
+      "find": "println(v);",
+      "replace": "println(v as uint);",
+      "why": "`usize` の値が、下位の32ビットだけになる"
+    },
+    {
+      "name": "float-widened",
+      "kind": "source",
+      "case": "direct_float_3",
+      "find": "println(v);",
+      "replace": "println(v as double);",
+      "why": "`float` の値が、`double` に広げた桁数で出る"
+    },
+    {
+      "name": "double-short",
+      "kind": "source",
+      "case": "direct_double_4",
+      "find": "println(v);",
+      "replace": "println(\"{v:.6}\");",
+      "why": "`double` の値が、小数点以下6桁で切られる"
+    },
+    {
+      "name": "whole-with-point",
+      "kind": "source",
+      "case": "direct_double_5",
+      "find": "println(v);",
+      "replace": "println(\"{v:.1}\");",
+      "why": "整数の値の `double` に、`.0` が付く"
+    },
+    {
+      "name": "minus-zero-sign",
+      "kind": "source",
+      "case": "direct_special_double_3",
+      "find": "println(v);",
+      "replace": "println(\"-0\");",
+      "why": "`-0.0` が `-0` と出る"
+    },
+    {
+      "name": "infinity-sign",
+      "kind": "source",
+      "case": "direct_special_float_1",
+      "find": "println(v);",
+      "replace": "println(0.0 - (v as double));",
+      "why": "負の無限大の符号が消える"
+    },
+    {
+      "name": "bool-as-number",
+      "kind": "source",
+      "case": "direct_bool_0",
+      "find": "println(v);",
+      "replace": "println(v as int);",
+      "why": "`bool` が `1` と出る"
+    },
+    {
+      "name": "char-as-code",
+      "kind": "source",
+      "case": "direct_char_0",
+      "find": "println(v);",
+      "replace": "println(v as int);",
+      "why": "`char` が文字コードで出る"
+    },
+    {
+      "name": "enum-as-position",
+      "kind": "source",
+      "case": "direct_enum_1",
+      "find": "println(v);",
+      "replace": "println(1);",
+      "why": "enumの値が、宣言の順の番号になる"
+    },
+    {
+      "name": "percent-expanded",
+      "kind": "source",
+      "case": "direct_string_3",
+      "find": "println(v);",
+      "replace": "println(\"100\");",
+      "why": "`%` から後ろが、書式の指定として消える"
+    },
+    {
+      "name": "brace-doubled",
+      "kind": "source",
+      "case": "direct_string_4",
+      "find": "println(v);",
+      "replace": "println(v + \"}\");",
+      "why": "文字列の値の波括弧が、補間の区切りとして数え直される"
+    },
+    {
+      "name": "alias-signed",
+      "kind": "source",
+      "case": "direct_alias_uint_0",
+      "find": "println(v);",
+      "replace": "println(v as int);",
+      "why": "符号なし整数の型の別名が、符号つきの数として出る"
+    },
+    {
+      "name": "literal-type-number",
+      "kind": "source",
+      "case": "direct_literal_text_1",
+      "find": "println(v);",
+      "replace": "println(1);",
+      "why": "文字列のリテラル型が、数になる"
+    },
+    {
+      "name": "print-adds-newline",
+      "kind": "source",
+      "case": "direct_int_2",
+      "find": "    print(v);\n    print(v);",
+      "replace": "    println(v);\n    print(v);",
+      "why": "`print` の後ろに、改行が付く"
+    },
+    {
+      "name": "println-no-newline",
+      "kind": "source",
+      "case": "direct_short_2",
+      "find": "println(v);",
+      "replace": "print(v);",
+      "why": "`println` の後ろに、改行が付かない"
+    },
+    {
+      "name": "unsigned-float-shift",
+      "kind": "source",
+      "case": "print_udouble",
+      "find": "    print(v);",
+      "replace": "    print(v * (2.0 as udouble));",
+      "why": "`udouble` の値が違う"
+    },
+    {
+      "name": "digit-lost",
+      "kind": "source",
+      "case": "many_long",
+      "find": "println(v);",
+      "replace": "string q = \"{v}\"; println(q.substring(0, 5));",
+      "why": "桁の多い整数の、後ろの桁が消える"
+    },
+    {
+      "name": "last-char",
+      "kind": "source",
+      "case": "many_char",
+      "find": "i < 127; i++) {\n        print(",
+      "replace": "i < 126; i++) {\n        print(",
+      "why": "ASCIIの最後の文字が出ない"
+    },
+    {
+      "name": "long-text-cut",
+      "kind": "source",
+      "case": "many_text",
+      "find": "println(row);",
+      "replace": "println(row.substring(0, 4096));",
+      "why": "長い文字列が、4096文字で切られる"
+    },
+    {
+      "name": "local-swapped",
+      "kind": "source",
+      "case": "form_local_string",
+      "find": "println(x);",
+      "replace": "println(y);",
+      "why": "変数を取り違える"
+    },
+    {
+      "name": "static-stale",
+      "kind": "source",
+      "case": "form_static_ulong",
+      "find": "print(y);",
+      "replace": "print(x);",
+      "why": "`static` の変数を取り違える"
+    },
+    {
+      "name": "global-width",
+      "kind": "source",
+      "case": "form_global_long",
+      "find": "println(g_long);",
+      "replace": "println(g_long as int);",
+      "why": "グローバル変数の `long` が、32ビットで読まれる"
+    },
+    {
+      "name": "field-order",
+      "kind": "source",
+      "case": "form_field_enum",
+      "find": "println(h.v);",
+      "replace": "println(h.n);",
+      "why": "フィールドの位置を取り違える"
+    },
+    {
+      "name": "arrow-order",
+      "kind": "source",
+      "case": "form_arrow_float",
+      "find": "println(q->v);",
+      "replace": "println(q->w);",
+      "why": "ポインタを通したフィールドを取り違える"
+    },
+    {
+      "name": "element-position",
+      "kind": "source",
+      "case": "form_array_ushort",
+      "find": "print(row[1]);",
+      "replace": "print(row[0]);",
+      "why": "配列の2番目の要素が、先頭の要素になる"
+    },
+    {
+      "name": "slice-position",
+      "kind": "source",
+      "case": "form_slice_string",
+      "find": "println(row[last - 1]);",
+      "replace": "println(row[last]);",
+      "why": "スライスの添字の計算を間違える"
+    },
+    {
+      "name": "deref-signed",
+      "kind": "source",
+      "case": "form_deref_ulong",
+      "find": "print(*q);",
+      "replace": "print(*q as long);",
+      "why": "ポインタの先の `ulong` を、符号つきで読む"
+    },
+    {
+      "name": "call-branch",
+      "kind": "source",
+      "case": "form_call_char",
+      "find": "println(made_char(true));",
+      "replace": "println(made_char(false));",
+      "why": "関数の戻り値を取り違える"
+    },
+    {
+      "name": "method-width",
+      "kind": "source",
+      "case": "form_method_long",
+      "find": "println(h.first());",
+      "replace": "println(h.first() as int);",
+      "why": "メソッドの戻り値の `long` が、32ビットに切り詰められる"
+    },
+    {
+      "name": "ternary-swapped",
+      "kind": "source",
+      "case": "form_ternary_double",
+      "find": "println(yes ? x : y);",
+      "replace": "println(yes ? y : x);",
+      "why": "三項演算子の、選ぶ側を取り違える"
+    },
+    {
+      "name": "loop-first",
+      "kind": "source",
+      "case": "form_loop_short",
+      "find": "        println(x);",
+      "replace": "        println(row[0]);",
+      "why": "for-inの変数が、いつも先頭の要素になる"
+    },
+    {
+      "name": "payload-width",
+      "kind": "source",
+      "case": "form_match_ulong",
+      "find": "            println(x);",
+      "replace": "            println(x as uint);",
+      "why": "`match` で取り出した `ulong` が、32ビットになる"
+    },
+    {
+      "name": "capture-replaced",
+      "kind": "source",
+      "case": "form_lambda_int",
+      "find": "println(kept);",
+      "replace": "println(x);",
+      "why": "ラムダがキャプチャした変数が、仮引数の値になる"
+    },
+    {
+      "name": "literal-long",
+      "kind": "source",
+      "case": "literal_long",
+      "find": "println(5000000000);",
+      "replace": "println(705032704);",
+      "why": "大きい整数のリテラルが、下位の32ビットになる"
+    },
+    {
+      "name": "fold-double",
+      "kind": "source",
+      "case": "literal_fold_double",
+      "find": "println(7.0 / 2.0);",
+      "replace": "println(7 / 2);",
+      "why": "定数の小数の割り算が、整数の割り算になる"
+    },
+    {
+      "name": "raw-escape",
+      "kind": "source",
+      "case": "literal_text_raw",
+      "find": "println(`C:\\new {x}`);",
+      "replace": "println(\"C:\\new \\{x\\}\");",
+      "why": "raw文字列の `\\n` が、改行になる"
+    },
+    {
+      "name": "const-other",
+      "kind": "source",
+      "case": "literal_const_text",
+      "find": "println(TITLE);",
+      "replace": "println(LIMIT);",
+      "why": "グローバルの `const` を取り違える"
+    },
+    {
+      "name": "condition-inverted",
+      "kind": "source",
+      "case": "expr_less",
+      "find": "println(n < m);",
+      "replace": "println(n > m);",
+      "why": "比較の向きが逆になる"
+    },
+    {
+      "name": "sum-narrow",
+      "kind": "source",
+      "case": "expr_long",
+      "find": "println(far * 2);",
+      "replace": "println((far * 2) as int);",
+      "why": "`long` の計算の結果が、`int` として出る"
+    },
+    {
+      "name": "compare-as-int",
+      "kind": "source",
+      "case": "expr_text_equal",
+      "find": "println(s == t);",
+      "replace": "println((s == t) as int);",
+      "why": "文字列の比較の結果が、数になる"
+    },
+    {
+      "name": "cast-ignored",
+      "kind": "source",
+      "case": "expr_cast_code",
+      "find": "println(c as int);",
+      "replace": "println(c);",
+      "why": "`as int` が無視されて、文字のまま出る"
+    },
+    {
+      "name": "method-number",
+      "kind": "source",
+      "case": "expr_method",
+      "find": "println(p.sum());",
+      "replace": "println(p.sum() as int);",
+      "why": "メソッドの戻り値の上位のビットが消える"
+    },
+    {
+      "name": "inner-output-order",
+      "kind": "source",
+      "case": "order_argument",
+      "find": "println(inner(5));",
+      "replace": "println(6); inner(5);",
+      "why": "引数の中の出力が、引数の値より後に出る"
+    },
+    {
+      "name": "lambda-output-lost",
+      "kind": "source",
+      "case": "call_lambda",
+      "find": "    print(\"v=\");\n",
+      "replace": "",
+      "why": "ラムダの本体の、最初の出力が消える"
+    },
+    {
+      "name": "each-order",
+      "kind": "source",
+      "case": "call_each",
+      "find": "[3, 4]",
+      "replace": "[4, 3]",
+      "why": "`forEach` の中の出力の順が逆になる"
+    },
+    {
+      "name": "defer-early",
+      "kind": "source",
+      "case": "call_defer",
+      "find": "defer println(n);\n    print(\"in \");",
+      "replace": "println(n);\n    print(\"in \");",
+      "why": "`defer` の出力が、先に出る"
+    },
+    {
+      "name": "module-print-newline",
+      "kind": "source",
+      "case": "call_qualified",
+      "find": "io::print(s);",
+      "replace": "io::println(s);",
+      "why": "名前空間を付けた `print` に、改行が付く"
+    },
+    {
+      "name": "crlf",
+      "kind": "source",
+      "case": "bytes_newline",
+      "find": "println(\"a\");",
+      "replace": "print(\"a\\r\\n\");",
+      "why": "改行が2バイトになる"
+    },
+    {
+      "name": "blank-with-space",
+      "kind": "source",
+      "case": "bytes_newline",
+      "find": "println();",
+      "replace": "println(\" \");",
+      "why": "引数の無い `println()` が、空白を出力する"
+    },
+    {
+      "name": "nul-cut",
+      "kind": "source",
+      "case": "bytes_nul",
+      "find": "print(a);",
+      "replace": "print(\"A\");",
+      "why": "埋め込みのNULで、出力が打ち切られる"
+    },
+    {
+      "name": "nul-at-end",
+      "kind": "source",
+      "case": "bytes_nul",
+      "find": "println(c);",
+      "replace": "println(\"C\");",
+      "why": "最後のNULが出力されない"
+    },
+    {
+      "name": "nul-joined",
+      "kind": "source",
+      "case": "bytes_nul_joined",
+      "find": "println(s + s);",
+      "replace": "println(s);",
+      "why": "連結した文字列が、NULで打ち切られる"
+    },
+    {
+      "name": "nul-literal-cut",
+      "kind": "source",
+      "case": "bytes_nul_literal",
+      "find": "\\0",
+      "replace": "",
+      "why": "リテラルの中のNULが消える"
+    },
+    {
+      "name": "control-as-space",
+      "kind": "source",
+      "case": "bytes_control",
+      "find": "\\x7f\\t",
+      "replace": "\\x7f ",
+      "why": "制御文字が、空白に置き換わる"
+    },
+    {
+      "name": "char-nul-dropped",
+      "kind": "source",
+      "case": "bytes_char_variables",
+      "find": "print(zero);",
+      "replace": "print(\"\");",
+      "why": "`char` のNULが出力されない"
+    },
+    {
+      "name": "high-byte-escaped",
+      "kind": "source",
+      "case": "bytes_raw_bytes",
+      "find": "\\xc3",
+      "replace": "Ã",
+      "why": "0x80以上のバイトが、文字に変換される"
+    },
+    {
+      "name": "wide-dropped",
+      "kind": "source",
+      "case": "bytes_wide",
+      "find": "é日😀",
+      "replace": "é日",
+      "why": "4バイトの文字が消える"
+    },
+    {
+      "name": "newline-added-at-end",
+      "kind": "source",
+      "case": "bytes_no_last_newline",
+      "find": "print(\"second\");",
+      "replace": "println(\"second\");",
+      "why": "最後の `print` に、改行が付く"
+    },
+    {
+      "name": "long-cut",
+      "kind": "source",
+      "case": "bytes_long",
+      "find": "print(base.repeat(4097));",
+      "replace": "print(base.repeat(4096));",
+      "why": "長い出力の最後が欠ける"
+    },
+    {
+      "name": "one-call-lost",
+      "kind": "source",
+      "case": "bytes_many_calls",
+      "find": "i < 6000;",
+      "replace": "i < 5999;",
+      "why": "続けて呼んだ `print` の、最後の1回が欠ける"
+    },
+    {
+      "name": "stderr-to-stdout",
+      "kind": "source",
+      "case": "stderr_text",
+      "find": "eprintln(\"e2\");",
+      "replace": "println(\"e2\");",
+      "why": "`eprintln` の出力が、標準出力に出る"
+    },
+    {
+      "name": "stdout-to-stderr",
+      "kind": "source",
+      "case": "stderr_stdout_only",
+      "find": "println(\"o\");",
+      "replace": "eprintln(\"o\");",
+      "why": "`println` の出力が、標準エラー出力に出る"
+    },
+    {
+      "name": "stderr-no-newline",
+      "kind": "source",
+      "case": "stderr_interpolated",
+      "find": "eprintln(\"code={code}\");",
+      "replace": "eprint(\"code={code}\");",
+      "why": "`eprintln` に改行が付かない"
+    },
+    {
+      "name": "stderr-nul-cut",
+      "kind": "source",
+      "case": "stderr_bytes",
+      "find": "eprint(s);",
+      "replace": "eprint(\"\");",
+      "why": "標準エラー出力が、NULで打ち切られる"
+    },
+    {
+      "name": "recursion-order",
+      "kind": "source",
+      "case": "order_recursion",
+      "find": "print(\">\");\n    nested(n - 1);",
+      "replace": "nested(n - 1);\n    print(\">\");",
+      "why": "再帰の前の出力が、後に出る"
+    },
+    {
+      "name": "defer-order",
+      "kind": "source",
+      "case": "order_defer",
+      "find": "defer println(\"first\");\n",
+      "replace": "",
+      "why": "`defer` の1つが実行されない"
+    },
+    {
+      "name": "destructor-order",
+      "kind": "source",
+      "case": "order_destructor",
+      "find": "println(\"block\");",
+      "replace": "println(\"\");",
+      "why": "ブロックの中の出力が欠ける"
+    },
+    {
+      "name": "loop-count",
+      "kind": "source",
+      "case": "count_lines",
+      "find": "i < 3000;",
+      "replace": "i < 2999;",
+      "why": "多くの行の、最後の1行が欠ける"
+    },
+    {
+      "name": "empty-lines-merged",
+      "kind": "source",
+      "case": "count_empty",
+      "find": "i < 500;",
+      "replace": "i < 499;",
+      "why": "空の行が1つ減る"
+    },
+    {
+      "name": "partial-lost",
+      "kind": "source",
+      "case": "end_print",
+      "find": "print(\"last\");",
+      "replace": "print(\"\");",
+      "why": "改行で終わらない出力が、プログラムの終わりに捨てられる"
+    },
+    {
+      "name": "partial-lost-code",
+      "kind": "source",
+      "case": "end_code",
+      "find": "print(\"partial\");",
+      "replace": "print(\"\");",
+      "why": "0以外の戻り値で終わるときに、改行で終わらない出力が捨てられる"
+    },
+    {
+      "name": "exit-partial-lost",
+      "kind": "source",
+      "case": "stop_exit",
+      "find": "print(\"partial\");",
+      "replace": "print(\"\");",
+      "why": "`exit` で終わるときに、改行で終わらない出力が捨てられる"
+    },
+    {
+      "name": "stop-output-lost",
+      "kind": "source",
+      "case": "stop_divide_open",
+      "find": "print(\"partial\");",
+      "replace": "print(\"\");",
+      "why": "ゼロ除算で止まるときに、改行で終わらない出力が捨てられる"
+    },
+    {
+      "name": "stop-lines-lost",
+      "kind": "source",
+      "case": "stop_divide_many",
+      "find": "i < 5000;",
+      "replace": "i < 4096;",
+      "why": "ゼロ除算で止まるときに、それまでの出力の一部が欠ける"
+    },
+    {
+      "name": "array-accepted",
+      "kind": "source",
+      "case": "reject_array",
+      "find": "println(xs);",
+      "replace": "println(xs[0]);",
+      "why": "固定長配列を渡す呼び出しが、受け付けられる"
+    },
+    {
+      "name": "struct-accepted",
+      "kind": "source",
+      "case": "reject_struct_print",
+      "find": "print(p);",
+      "replace": "print(p.x);",
+      "why": "構造体を渡す呼び出しが、受け付けられる"
+    },
+    {
+      "name": "second-ignored",
+      "kind": "source",
+      "case": "reject_two",
+      "find": "println(n, s);",
+      "replace": "println(n);",
+      "why": "2個目の引数が、黙って無視される"
+    },
+    {
+      "name": "stderr-number",
+      "kind": "source",
+      "case": "reject_eprintln_int",
+      "find": "eprintln(n);",
+      "replace": "eprintln(\"{n}\");",
+      "why": "`eprintln` へ渡した数が、受け付けられる"
+    },
+    {
+      "name": "generic-result-int",
+      "kind": "source",
+      "case": "generic_result_long",
+      "find": "println(same(v));",
+      "replace": "println(same(v) as int);",
+      "why": "ジェネリック関数の戻り値が、`int` として出る"
+    },
+    {
+      "name": "generic-print-int",
+      "kind": "source",
+      "case": "generic_print_bool",
+      "find": "    print(v);",
+      "replace": "    print(1);",
+      "why": "ジェネリックの本体で、`bool` が数になる"
+    },
+    {
+      "name": "example-answer",
+      "kind": "source",
+      "case": "example_answer",
+      "find": "const int x = 42;",
+      "replace": "const int x = 41;",
+      "why": "文書の例の値が違う"
+    }
+  ]
+}

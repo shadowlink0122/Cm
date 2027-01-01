@@ -1,0 +1,16 @@
+{
+  "item": "CM-CALL-02",
+  "entries": [
+    { "case": "pair_int_color", "opt": [0, 3], "issue": 422 },
+    { "case": "pair_color_int", "opt": [0, 3], "issue": 422 },
+    { "case": "pair_color_shape", "opt": [0, 3], "issue": 422 },
+    { "case": "pair_union_union2", "opt": [0, 3], "issue": 422 },
+    { "case": "pair_pointer_const_pointer", "opt": [0, 3], "issue": 422 },
+    { "case": "pair_slice_colors", "opt": [0, 3], "issue": 422 },
+    { "case": "repeat_int", "opt": [0, 3], "issue": 422 },
+    { "case": "repeat_first_bare", "opt": [0, 3], "issue": 422 },
+    { "case": "repeat_two", "opt": [0, 3], "issue": 422 },
+    { "case": "repeat_default", "opt": [0, 3], "issue": 422 },
+    { "case": "repeat_alias", "opt": [0, 3], "issue": 422 }
+  ]
+}

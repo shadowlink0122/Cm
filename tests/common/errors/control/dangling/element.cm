@@ -1,0 +1,14 @@
+// ダングリングポインタ：ローカル固定長配列の要素への参照を返す
+import std::io::println;
+
+int* bad() {
+    int[3] arr;
+    arr[0] = 42;
+    return &arr[0];
+}
+
+int main() {
+    int* q = bad();
+    println("deref={*q}");
+    return 0;
+}

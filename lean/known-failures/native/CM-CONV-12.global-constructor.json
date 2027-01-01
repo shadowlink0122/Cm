@@ -1,0 +1,6 @@
+{
+  "item": "CM-CONV-12",
+  "entries": [
+    { "case": "global_init", "opt": [0, 3], "issue": 1082 }
+  ]
+}

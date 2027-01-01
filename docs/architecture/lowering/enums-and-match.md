@@ -35,7 +35,7 @@ struct HirEnumPayload {
 };
 ```
 
-MIR側の定義は `MirEnumMember` / `MirEnum`（`src/internal/mir/nodes.hpp:505-527`、`is_tagged_union()` と `max_payload_size()` を持つ）である。
+MIR側の定義は `MirEnumMember` / `MirEnum`（`src/internal/mir/nodes.hpp:509-531`、`is_tagged_union()` と `max_payload_size()` を持つ）である。
 バリアントの登録は型検査の `TypeChecker::register_enum`（`src/internal/types/checking/decl.cpp:896`）が行い、`"Enum::Variant"` の完全名でタグ値を `enum_values_` に登録し（`decl.cpp:934-939`）、ペイロード付きバリアントはコンストラクタ関数としてグローバルスコープへ登録する（`decl.cpp:961`）。
 組み込みの `Result`（Ok=0/Err=1）と `Option`（Some=0/None=1）は `register_builtin_types`（`src/internal/types/checking/auto_impl.cpp:416-479`）が同じ `enum_values_` / `generic_enums_` へ登録する。
 
@@ -56,7 +56,7 @@ structType->setBody(fieldTypes);
 
 タグは常に `i32` でオフセット0、ペイロードは `i8` 配列で全バリアントが同じ領域を共有する。
 `Result__int__string` のような単相化名はベースenumの `__TaggedUnion_` 型へ正規化され、同一レイアウトを共有する（`types.cpp:385-402`）。
-なおMIR自体はサイズ・オフセットを一切保持せず、LLVMのDataLayoutを唯一の情報源とする（`src/internal/mir/nodes.hpp:481-483` の方針コメント）。
+なおMIR自体はサイズ・オフセットを一切保持せず、LLVMのDataLayoutを唯一の情報源とする（`src/internal/mir/nodes.hpp:485-487` の方針コメント）。
 
 ### enum構築とペイロード抽出のMIR lowering
 
@@ -71,7 +71,7 @@ match式はHIR lowering段で脱糖され、MIRにmatch専用ノードは存在�
 式形式は `HirLowering::lower_match`（`src/internal/hir/lowering/expr_match.cpp:19`）がarmを逆順に走査し、`build_match_condition` で条件式を作って `HirTernary` をネストさせる（ワイルドカード/変数armはデフォルト値、`expr_match.cpp:65-82`）。
 タグ判定は、tagged unionなら `enum_values_` からタグ値を整数リテラルとして直接生成し（`expr_match.cpp:291-298`、enum構築式を作ると構造体型になり `__tag` との比較で型不一致になるためというコメント付き）、`scrutinee.__tag` を `HirMember` で抽出して比較する（`expr_match.cpp:305-311`）。
 バインディング付きパターン（`Some(x) => ...`）は `HirEnumPayload` を生成してarm本体の束縛変数に接続し、ペイロード型はenum定義の該当メンバから解決する（`expr_match.cpp:121-138`、ガード内の置換は `lower_guard_with_binding`）。
-文形式は `lower_match_as_stmt`（`src/internal/hir/lowering/stmt.cpp:634`）がscrutineeを一時変数 `__match_scrutinee_N` に束縛し（`stmt.cpp:670-671`）、if-elseチェーンへ変換して、バインディングは `HirEnumPayload` + `HirLet` で導入する（`stmt.cpp:722-773`、ジェネリックenumのペイロード型具体化は `stmt.cpp:745-753`）。
+文形式は `lower_match_as_stmt`（`src/internal/hir/lowering/stmt.cpp:792`）がscrutineeを一時変数 `__match_scrutinee_N` に束縛し（`stmt.cpp:815-827`）、if-elseチェーンへ変換して、バインディングは `HirEnumPayload` + `HirLet` で導入する（`stmt.cpp:845-857`、束縛の収集は `src/internal/hir/lowering/expr/match.cpp:173-216`、ジェネリックenumのペイロード型具体化は `expr/match.cpp:140-170`）。
 以降はMIRの通常の `SwitchInt`/`Goto` 終端命令と構造体フィールドアクセスに落ち、LLVMでは汎用のフィールドGEP（`CreateGEP(structType, addr, {0, field_id})`、`src/internal/codegen/llvm/core/operand.cpp:729-734`）としてnative/jit共通の `MIRToLLVM` が処理する。
 union型キャスト経路（typedef union）ではペイロードの格納・抽出を `CreateStructGEP(structTy, alloca, 1, ...)` + memcpy/bitcastで行い（`src/internal/codegen/llvm/core/rvalue.cpp:260-287`、抽出は `rvalue.cpp:412-422`）、期待タグとの実行時照合に失敗すると `invalid union cast` のpanicを生成する（`rvalue.cpp:298-351`）。
 
@@ -93,7 +93,7 @@ enum/match系の診断コードはE500番台としてカタログに定義され
 | 網羅性検査（型検査段） | `src/internal/types/checking/expr/match.cpp:23,158,169-296` |
 | E500番台の診断定義 | `src/internal/diagnostics/definitions/errors.hpp:82-96`, `src/internal/base/messages/messages.cpp:442-456` |
 | HIRのenum構築/抽出ノード | `src/internal/hir/nodes.hpp:176-200` |
-| match脱糖（式形式/文形式） | `src/internal/hir/lowering/expr_match.cpp`, `src/internal/hir/lowering/stmt.cpp:634-` |
+| match脱糖（式形式/文形式） | `src/internal/hir/lowering/expr/match.cpp`, `src/internal/hir/lowering/stmt.cpp:792-928` |
 | enum構築/抽出のMIR lowering | `src/internal/mir/lowering/expr/construct.cpp:323-385` |
 | __tag/__payload → field射影 | `src/internal/mir/lowering/expr/access.cpp:69-140` |
 | __TaggedUnion_レイアウト生成（LLVM） | `src/internal/codegen/llvm/core/types.cpp:385-487` |
@@ -103,7 +103,7 @@ enum/match系の診断コードはE500番台としてカタログに定義され
 
 - `__tag` = field(0) / `__payload` = field(1) という仮想フィールド名は、HIR脱糖（`expr_match.cpp`）とMIRアクセスlowering（`access.cpp:134-140`）の間の契約である。どちらか一方だけ変更するとタグ比較が別フィールドを読む静かな誤答になるため、必ず両側を同期させること。
 - タグ判定の比較値は必ず整数リテラルで生成する（`expr_match.cpp:291-294`）。パターン式を普通にlowerすると `HirEnumConstruct`（構造体型）が返り、`__tag`（int）との比較で型不一致になる。この規約が「構造体と整数の比較」という型崩れのバグのクラスを防いでいる。
-- ペイロード領域のサイズはLLVM DataLayoutの `getTypeAllocSize`（パディング込み）で計算する（`types.cpp:431-434`）。手計算のサイズ表を持ち込むと、アラインメントの差でペイロードが切り詰められるバグを再導入する。レイアウト情報はMIRに持たせない方針（`mir/nodes.hpp:481-483`）を維持すること。
+- ペイロード領域のサイズはLLVM DataLayoutの `getTypeAllocSize`（パディング込み）で計算する（`types.cpp:431-434`）。手計算のサイズ表を持ち込むと、アラインメントの差でペイロードが切り詰められるバグを再導入する。レイアウト情報はMIRに持たせない方針（`mir/nodes.hpp:485-487`）を維持すること。
 - 単相化されたenum名（`Result__int__string` 等）はベースの `__TaggedUnion_` 型へ正規化される（`types.cpp:385-402`）。型キャッシュのキーを変更する場合、同一enumの単相化インスタンス同士でレイアウトが分裂しないことを確認する。
 - ペイロードを持たない単純enumは整数表現のままであり、tagged unionの構造体レイアウトを仮定してはならない（`access.cpp:69-106` の恒等アクセス経路）。enum関連の処理を追加するときは `is_tagged_union` 判定（型名 `__TaggedUnion_` 接頭辞または `enum_defs` 登録、`access.cpp:127-132`）を通すこと。
 - match本体のペイロード抽出（`lower_enum_payload`）自体はタグを再検査しない。安全性は「タグ比較で分岐した後のarmでのみ抽出される」という脱糖の構造に依存しているため、arm条件と抽出の対応を崩す変更をしてはならない（一方、unionキャスト経路は実行時タグ照合とpanicを持つ: `rvalue.cpp:298-351`）。

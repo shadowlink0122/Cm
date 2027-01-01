@@ -1,0 +1,45 @@
+//! platform: !sv
+// ペイロード付きenum要素スライスの範囲外読みは全バックエンドでタグ0の変種とそのペイロードのゼロ値を返す
+import std::io::println;
+
+struct NumLit {
+    long value;
+}
+
+struct BinaryOp {
+    int lhs;
+    int rhs;
+    int op;
+}
+
+enum Expr {
+    Num(NumLit),
+    Binary(BinaryOp)
+}
+
+int pass(int v) {
+    return v;
+}
+
+string describe(Expr e) {
+    match (e) {
+        Expr::Num(n) => {
+            return "num {n.value}";
+        }
+        Expr::Binary(b) => {
+            return "bin {b.lhs} {b.rhs} {b.op}";
+        }
+    }
+    return "?";
+}
+
+int main() {
+    Expr[] arena = [];
+    arena.push(Expr::Binary(BinaryOp { lhs: 1, rhs: 2, op: 3 }));
+    int i5 = pass(5);
+    int im = pass(-1);
+    Expr e = arena[i5];
+    println("oob: {describe(e)} neg: {describe(arena[im])} len={arena.len()}");
+    println("in range: {describe(arena[0])}");
+    return 0;
+}

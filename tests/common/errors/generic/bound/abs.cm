@@ -1,0 +1,7 @@
+// std::math::absへ数値でない型（string）を渡すと、呼び出し側で境界Ord + Negを満たさないコンパイルエラーになる
+import std::math::abs;
+
+int main() {
+    const string s = abs("text");
+    return 0;
+}

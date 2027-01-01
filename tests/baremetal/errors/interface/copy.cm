@@ -1,0 +1,33 @@
+// ヒープの無い出力先では、関数の外のインターフェース値を引数の指す先へ写す関数に、グローバル変数のアドレスを渡せない
+// 変換した値を持つローカルのアドレスを関数の外へ置いている間は、写した値がスタックフレームの中の複製を指したまま関数の外に残るため、位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+Box g_box = Box{sh: Sq{s: 1}};
+long g_addr = 0;
+
+void copy_to(Box* dst) {
+    Box* p = g_addr as Box*;
+    dst->sh = p->sh;
+}
+
+void share(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    g_addr = &local as long;
+    copy_to(&g_box);
+}
+
+int main() {
+    share(7);
+    return g_box.sh.area() as int;
+}

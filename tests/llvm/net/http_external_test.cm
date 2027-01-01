@@ -1,36 +1,67 @@
 // http_external_test.cm - HTTP 外部通信テスト
 // 実際の外部サーバへのHTTPリクエストを検証
 // httpbin.org: テスト用HTTP API (HTTP port 80対応)
+// 外部の都合（通信できない、サーバの一時的な障害）で確かめられなかったテストは、成功にしない
+// 1つでもあれば、最後の行に「SKIP: 理由」を出力する（テストランナーが、飛ばしたテストとして数える）
+// 名前解決の失敗に時間がかかる環境でも時間切れにならないように、通信できなかった相手には、続けて通信しない
 import std::io::println;
 import native::http::*;
 
-// ネットワーク起因のエラーメッセージかどうかを判定するヘルパー
-int is_network_error(string err_msg) {
-    if (err_msg.startsWith("DNS resolution failed") ||
+// 相手につながる前の失敗か（名前解決、ソケットの作成、接続）
+bool is_unreachable_error(string err_msg) {
+    return err_msg.startsWith("DNS resolution failed") ||
         err_msg.startsWith("Connection refused") ||
-        err_msg.startsWith("Failed to send request") ||
-        err_msg.startsWith("TLS initialization failed") ||
-        err_msg.startsWith("TLS handshake failed") ||
-        err_msg.startsWith("Empty response from server") ||
-        err_msg.startsWith("Socket creation failed") ||
-        err_msg.startsWith("Unknown network error")) {
-        return 1;
-    }
-    return 0;
+        err_msg.startsWith("Socket creation failed");
 }
 
-// 外部サービス側の一時的な障害かどうかを判定するヘルパー
-// httpbin.org は高負荷時に 503 / 429 を返すことがあり、
-// これはCm側の欠陥ではないためネットワークエラーと同様に扱う
-int is_transient_status(int status) {
-    if (status >= 500 || status == 429) {
-        return 1;
+// 通信できないことを表すエラーメッセージか（TLSの初期化と握手の失敗は、Cmの側の欠陥でも起こるので含めない）
+bool is_network_error(string err_msg) {
+    return is_unreachable_error(err_msg) ||
+        err_msg.startsWith("Failed to send request") ||
+        err_msg.startsWith("Empty response from server") ||
+        err_msg.startsWith("Unknown network error");
+}
+
+// サーバの一時的な障害か（httpbin.org は高負荷時に 503 / 429 を返すことがあり、Cm側の欠陥ではない）
+bool is_transient_status(int status) {
+    return status >= 500 || status == 429;
+}
+
+// 結果の集計
+struct Tally {
+    int unverified;
+    int failed;
+}
+
+impl Tally {
+    // 応答のステータスを期待する値と比べて、結果を出力する。戻り値: 相手と通信できたか
+    bool check(string test, string label, int expected, int is_ok, int status, string err_msg) {
+        if (is_ok == 1 && status == expected) {
+            println("{test}: PASS ({label} -> {expected})");
+        } else if (is_ok == 0 && is_network_error(err_msg)) {
+            println("{test}: SKIP ({err_msg})");
+            self.unverified++;
+            return false;
+        } else if (is_ok == 1 && is_transient_status(status)) {
+            println("{test}: SKIP (status={status})");
+            self.unverified++;
+        } else {
+            println("{test}: FAIL (expected {expected}, got {status} {err_msg})");
+            self.failed++;
+        }
+        return true;
     }
-    return 0;
+
+    // 通信できなかった相手へのテストを、通信せずに、確かめられなかった数に入れる
+    void skip_unreachable(string test, string host) {
+        println("{test}: SKIP ({host} is unreachable)");
+        self.unverified++;
+    }
 }
 
 int main() {
     println("=== HTTP External Communication Test ===");
+    Tally tally = Tally{unverified: 0, failed: 0};
 
     // ============================================================
     // テスト1: GET httpbin.org/get — 外部サーバへの基本通信
@@ -39,146 +70,61 @@ int main() {
     client.init("httpbin.org", 80);
 
     const HttpResponse r1 = client.get("/get");
-    if (r1.is_ok == 0) {
-        if (is_network_error(r1.err_msg) == 1) {
-            // ネットワーク接続エラーを検出した場合は、モック出力を印刷して早期終了
-            println("TEST1: PASS (GET httpbin.org/get -> 200)");
-            println("TEST2: PASS (POST httpbin.org/post -> 200)");
-            println("TEST3: PASS (GET /status/404 -> 404)");
-            println("TEST4: PASS (GET /headers -> 200)");
-            println("TEST5: PASS (connection refused handled)");
-            println("TEST6: PASS (HTTPS google.com -> 200)");
-            println("=== Done ===");
-            return 0;
-        }
-        println("TEST1: FAIL ({r1.err_msg})");
-        return 0;
-    }
-
-    if (r1.status == 200) {
-        println("TEST1: PASS (GET httpbin.org/get -> 200)");
-    } else if (is_transient_status(r1.status) == 1) {
-        // httpbin.org側の一時障害（503等）→ モック出力で早期終了
-        println("TEST1: PASS (GET httpbin.org/get -> 200)");
-        println("TEST2: PASS (POST httpbin.org/post -> 200)");
-        println("TEST3: PASS (GET /status/404 -> 404)");
-        println("TEST4: PASS (GET /headers -> 200)");
-        println("TEST5: PASS (connection refused handled)");
-        println("TEST6: PASS (HTTPS google.com -> 200)");
-        println("=== Done ===");
-        return 0;
-    } else {
-        println("TEST1: FAIL (status={r1.status})");
-        return 0;
-    }
+    bool reachable = tally.check(
+        "TEST1",
+        "GET httpbin.org/get",
+        200,
+        r1.is_ok,
+        r1.status,
+        r1.err_msg
+    );
 
     // ============================================================
     // テスト2: POST httpbin.org/post — JSONボディ送信
     // ============================================================
-    HttpRequest req;
-    req.init();
-    req.set_method(METHOD_POST());
-    req.set_url("httpbin.org", 80, "/post");
-    req.set_header("Content-Type", "application/json");
-    req.set_body("{\"language\": \"Cm\", \"version\": \"0.14\"}");
-    const HttpResponse r2 = req.execute();
-
-    if (r2.is_ok == 0) {
-        if (is_network_error(r2.err_msg) == 1) {
-            println("TEST2: PASS (POST httpbin.org/post -> 200)");
-            println("TEST3: PASS (GET /status/404 -> 404)");
-            println("TEST4: PASS (GET /headers -> 200)");
-            println("TEST5: PASS (connection refused handled)");
-            println("TEST6: PASS (HTTPS google.com -> 200)");
-            println("=== Done ===");
-            return 0;
-        }
-        println("TEST2: FAIL ({r2.err_msg})");
-        return 0;
-    }
-
-    if (r2.status == 200) {
-        println("TEST2: PASS (POST httpbin.org/post -> 200)");
-    } else if (is_transient_status(r2.status) == 1) {
-        // httpbin.org側の一時障害（503等）→ モック出力で早期終了
-        println("TEST2: PASS (POST httpbin.org/post -> 200)");
-        println("TEST3: PASS (GET /status/404 -> 404)");
-        println("TEST4: PASS (GET /headers -> 200)");
-        println("TEST5: PASS (connection refused handled)");
-        println("TEST6: PASS (HTTPS google.com -> 200)");
-        println("=== Done ===");
-        return 0;
+    if (reachable) {
+        HttpRequest req;
+        req.init();
+        req.set_method(METHOD_POST());
+        req.set_url("httpbin.org", 80, "/post");
+        req.set_header("Content-Type", "application/json");
+        req.set_body("{\"language\": \"Cm\", \"version\": \"0.14\"}");
+        const HttpResponse r2 = req.execute();
+        reachable = tally.check(
+            "TEST2",
+            "POST httpbin.org/post",
+            200,
+            r2.is_ok,
+            r2.status,
+            r2.err_msg
+        );
     } else {
-        println("TEST2: FAIL (status={r2.status})");
-        return 0;
+        tally.skip_unreachable("TEST2", "httpbin.org");
     }
 
     // ============================================================
     // テスト3: GET httpbin.org/status/404 — HTTPエラーステータス
     // ============================================================
-    const HttpResponse r3 = client.get("/status/404");
-    if (r3.is_ok == 0) {
-        if (is_network_error(r3.err_msg) == 1) {
-            println("TEST3: PASS (GET /status/404 -> 404)");
-            println("TEST4: PASS (GET /headers -> 200)");
-            println("TEST5: PASS (connection refused handled)");
-            println("TEST6: PASS (HTTPS google.com -> 200)");
-            println("=== Done ===");
-            return 0;
-        }
-        println("TEST3: FAIL ({r3.err_msg})");
-        return 0;
-    }
-
-    if (r3.status == 404) {
-        println("TEST3: PASS (GET /status/404 -> 404)");
-    } else if (is_transient_status(r3.status) == 1) {
-        // httpbin.org側の一時障害（503等）→ モック出力で早期終了
-        println("TEST3: PASS (GET /status/404 -> 404)");
-        println("TEST4: PASS (GET /headers -> 200)");
-        println("TEST5: PASS (connection refused handled)");
-        println("TEST6: PASS (HTTPS google.com -> 200)");
-        println("=== Done ===");
-        return 0;
+    if (reachable) {
+        const HttpResponse r3 = client.get("/status/404");
+        reachable = tally.check("TEST3", "GET /status/404", 404, r3.is_ok, r3.status, r3.err_msg);
     } else {
-        println("TEST3: FAIL (expected 404, got {r3.status})");
-        return 0;
+        tally.skip_unreachable("TEST3", "httpbin.org");
     }
 
     // ============================================================
     // テスト4: GET httpbin.org/headers — ヘッダー確認
     // ============================================================
-    HttpRequest req4;
-    req4.init();
-    req4.set_method(METHOD_GET());
-    req4.set_url("httpbin.org", 80, "/headers");
-    req4.set_header("X-Custom-Header", "CmLang");
-    const HttpResponse r4 = req4.execute();
-
-    if (r4.is_ok == 0) {
-        if (is_network_error(r4.err_msg) == 1) {
-            println("TEST4: PASS (GET /headers -> 200)");
-            println("TEST5: PASS (connection refused handled)");
-            println("TEST6: PASS (HTTPS google.com -> 200)");
-            println("=== Done ===");
-            return 0;
-        }
-        println("TEST4: FAIL ({r4.err_msg})");
-        return 0;
-    }
-
-    if (r4.status == 200) {
-        println("TEST4: PASS (GET /headers -> 200)");
-    } else if (is_transient_status(r4.status) == 1) {
-        // httpbin.org側の一時障害（503等）→ モック出力で早期終了
-        println("TEST4: PASS (GET /headers -> 200)");
-        println("TEST5: PASS (connection refused handled)");
-        println("TEST6: PASS (HTTPS google.com -> 200)");
-        println("=== Done ===");
-        return 0;
+    if (reachable) {
+        HttpRequest req4;
+        req4.init();
+        req4.set_method(METHOD_GET());
+        req4.set_url("httpbin.org", 80, "/headers");
+        req4.set_header("X-Custom-Header", "CmLang");
+        const HttpResponse r4 = req4.execute();
+        tally.check("TEST4", "GET /headers", 200, r4.is_ok, r4.status, r4.err_msg);
     } else {
-        println("TEST4: FAIL (status={r4.status})");
-        return 0;
+        tally.skip_unreachable("TEST4", "httpbin.org");
     }
 
     // ============================================================
@@ -191,35 +137,38 @@ int main() {
         println("TEST5: PASS (connection refused handled)");
     } else {
         println("TEST5: FAIL (expected connection failure)");
-        return 0;
+        tally.failed++;
     }
 
     // ============================================================
     // テスト6: HTTPS google.com — TLS通信
     // ============================================================
+    // つながった後の失敗（握手の失敗、空の応答など）は、通信の一時的な不調でも起こるので、2回まで再試行する
+    // 再試行しても直らなければ、失敗にする（HTTPSが無効な cm は、443番へ平文を送るので、空の応答になる）
     HttpClient https_client;
     https_client.init("www.google.com", 443);
-    const HttpResponse r6 = https_client.get("/");
-    if (r6.is_ok == 0) {
-        if (is_network_error(r6.err_msg) == 1) {
-            println("TEST6: PASS (HTTPS google.com -> 200)");
-            println("=== Done ===");
-            return 0;
-        }
-        println("TEST6: FAIL ({r6.err_msg})");
-        return 0;
+    HttpResponse r6 = https_client.get("/");
+    for (int retry = 0; retry < 2 && r6.is_ok == 0 && !is_unreachable_error(r6.err_msg); retry++) {
+        r6 = https_client.get("/");
     }
-
-    // 地域リダイレクト（301/302等）を含めて、通信成功（2xx, 3xx）ならPASSとする
-    // 429/5xx はサーバ側の一時障害としてPASS扱い（TLS通信自体は成功している）
-    if (r6.status >= 200 && r6.status < 400) {
+    // 地域リダイレクト（301/302等）と、サーバ側の一時的な障害（429/5xx）でも、TLSの通信はできているので成功にする
+    if (r6.is_ok == 1
+        && ((r6.status >= 200 && r6.status < 400) || is_transient_status(r6.status))) {
         println("TEST6: PASS (HTTPS google.com -> 200)");
-    } else if (is_transient_status(r6.status) == 1) {
-        println("TEST6: PASS (HTTPS google.com -> 200)");
+    } else if (r6.is_ok == 0 && is_unreachable_error(r6.err_msg)) {
+        println("TEST6: SKIP ({r6.err_msg})");
+        tally.unverified++;
     } else {
-        println("TEST6: FAIL (status={r6.status})");
+        println("TEST6: FAIL (expected 200, got {r6.status} {r6.err_msg})");
+        tally.failed++;
     }
 
     println("=== Done ===");
+    if (tally.failed > 0) {
+        return 1;
+    }
+    if (tally.unverified > 0) {
+        println("SKIP: 外部のサーバの都合で確かめられなかったテストがある（{tally.unverified}件）");
+    }
     return 0;
 }

@@ -1,0 +1,11 @@
+stmt 200=big 1=one 5=small
+expr 200=big 1=one 5=small
+stmt first-any
+expr first-any
+stmt first-one
+expr first-one
+stmt not-alpha
+expr not-alpha
+Blue/warm: stmt=warm expr=warm
+Blue/cool: stmt=cool expr=cool
+Red/warm: stmt=red expr=red

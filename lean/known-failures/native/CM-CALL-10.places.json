@@ -1,0 +1,14 @@
+{
+  "item": "CM-CALL-10",
+  "entries": [
+    {"case": "state_twice_two_aliases", "opt": [0, 3], "issue": 885},
+    {"case": "state_exported_select_alias", "opt": [0, 3], "issue": 885},
+    {"case": "state_exported_whole_plain", "opt": [0, 3], "issue": 885},
+    {"case": "state_initializer_whole", "opt": [0, 3], "issue": 885},
+    {"case": "default_select_own_variable", "opt": [0, 3], "issue": 1421},
+    {"case": "default_star_own_variable", "opt": [0, 3], "issue": 1421},
+    {"case": "default_whole_own_function", "opt": [0, 3], "issue": 1421},
+    {"case": "default_alias_own_function", "opt": [0, 3], "issue": 1421},
+    {"case": "place_twin_hidden", "opt": [0, 3], "issue": 1433}
+  ]
+}

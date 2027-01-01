@@ -1,0 +1,77 @@
+{
+  "item": "CM-FLOW-01",
+  "mutants": [
+    {
+      "name": "boundary-moved",
+      "kind": "source",
+      "case": "example_grade",
+      "find": "score >= 90",
+      "replace": "score > 90",
+      "why": "連鎖の先頭の条件が、境界の値だけで偽になる"
+    },
+    {
+      "name": "inner-else-attached-to-outer",
+      "kind": "source",
+      "case": "tree_5",
+      "find": "if (b != 0)",
+      "replace": "if (a != 0)",
+      "why": "入れ子の内側の条件として、外側の条件を使う"
+    },
+    {
+      "name": "later-branch-wins",
+      "kind": "source",
+      "case": "fixed_repeated",
+      "find": "first",
+      "replace": "never",
+      "why": "条件が重なるときに、先の枝ではなく後の枝を実行する"
+    },
+    {
+      "name": "deep-condition-shifted",
+      "kind": "source",
+      "case": "chain_60",
+      "find": "x == 59",
+      "replace": "x == 58",
+      "why": "深い連鎖の、最後の段の条件だけが違う"
+    },
+    {
+      "name": "deep-else-dropped",
+      "kind": "source",
+      "case": "nest_60",
+      "find": "r = 409;",
+      "replace": "r = 0;",
+      "why": "深い入れ子の、最も内側の近くの else の代入が無くなる"
+    },
+    {
+      "name": "deep-count-skips-one",
+      "kind": "source",
+      "case": "count_60",
+      "find": "if (x > 43)",
+      "replace": "if (x > 42)",
+      "why": "深い入れ子の途中の1段の条件が、1つ手前の値で真になる"
+    },
+    {
+      "name": "ternary-branches-swapped",
+      "kind": "source",
+      "case": "example_ternary",
+      "find": "(a > b) ? a : b",
+      "replace": "(a > b) ? b : a",
+      "why": "三項演算子の2つの枝が入れ替わる"
+    },
+    {
+      "name": "later-condition-first",
+      "kind": "source",
+      "case": "order_chain",
+      "find": "if (say(1, x) == 0) {",
+      "replace": "say(2, x);\n    if (say(1, x) == 0) {",
+      "why": "先頭の条件を調べる前に、2つ目の条件を評価する"
+    },
+    {
+      "name": "condition-evaluated-twice",
+      "kind": "source",
+      "case": "order_count",
+      "find": "int order_count(int x) {",
+      "replace": "int order_count(int x) {\n    bump(1);",
+      "why": "先頭の条件を2回評価する"
+    }
+  ]
+}

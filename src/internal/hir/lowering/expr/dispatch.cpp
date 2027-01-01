@@ -26,6 +26,13 @@ HirExprPtr HirLowering::lower_expr(ast::Expr& expr) {
     } else if (auto* ident = expr.as<ast::IdentExpr>()) {
         debug::hir::log(debug::hir::Id::IdentifierLower, ident->name, debug::Level::Debug);
 
+        // matchのパターン束縛（ガード・式形式アーム本体から参照される）は束縛値の複製へ置換する（内側の束縛を優先）
+        for (auto it = match_binding_scope_.rbegin(); it != match_binding_scope_.rend(); ++it) {
+            if (it->first == ident->name) {
+                return clone_hir_expr(*it->second);
+            }
+        }
+
         // enum値アクセスかチェック
         auto it = enum_values_.find(ident->name);
         if (it != enum_values_.end()) {
@@ -75,6 +82,10 @@ HirExprPtr HirLowering::lower_expr(ast::Expr& expr) {
 
                 auto tagged_union_type = std::make_shared<ast::Type>(ast::TypeKind::Struct);
                 tagged_union_type->name = "__TaggedUnion_" + enum_name;
+                // checkerが解決した総称enumの型引数を結果型へ保持する（==の深い比較でのペイロード型具象化に使用）
+                if (expr.type && !expr.type->type_args.empty()) {
+                    tagged_union_type->type_args = expr.type->type_args;
+                }
 
                 return std::make_unique<HirExpr>(std::move(enum_construct), tagged_union_type);
             }
@@ -317,6 +328,17 @@ HirExprPtr HirLowering::lower_expr(ast::Expr& expr) {
             if (auto* var_ref = std::get_if<std::unique_ptr<HirVarRef>>(&moved->kind)) {
                 if (*var_ref)
                     (*var_ref)->is_moved_from = true;
+            } else if (auto* member = std::get_if<std::unique_ptr<HirMember>>(&moved->kind)) {
+                // フィールド・要素からのmoveは取り出し元をゼロ値へ戻させる（所有者の破棄と二重にならないようにする）
+                if (*member)
+                    (*member)->is_moved_from = true;
+            } else if (auto* index = std::get_if<std::unique_ptr<HirIndex>>(&moved->kind)) {
+                if (*index)
+                    (*index)->is_moved_from = true;
+            } else if (auto* payload = std::get_if<std::unique_ptr<HirEnumPayload>>(&moved->kind)) {
+                // match式の腕で束縛（ペイロード式へ置換済み）をmoveした場合も照合対象のペイロードをゼロ値へ戻させる
+                if (*payload)
+                    (*payload)->is_moved_from = true;
             }
         }
         return moved;

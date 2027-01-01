@@ -1,0 +1,17 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "size_arr_double2", "opt": [0, 3], "issue": 404 },
+    { "case": "size_arr_int3", "opt": [0, 3], "issue": 404 },
+    { "case": "size_arr_rec2", "opt": [0, 3], "issue": 404 },
+    { "case": "size_arr_text2", "opt": [0, 3], "issue": 404 },
+    { "case": "size_arr_tiny5", "opt": [0, 3], "issue": 404 },
+    { "case": "size_grid", "opt": [0, 3], "issue": 404 },
+    { "case": "value_arr_double2", "opt": [0, 3], "issue": 404 },
+    { "case": "value_arr_int3", "opt": [0, 3], "issue": 404 },
+    { "case": "value_arr_rec2", "opt": [0, 3], "issue": 404 },
+    { "case": "value_arr_text2", "opt": [0, 3], "issue": 404 },
+    { "case": "value_arr_tiny5", "opt": [0, 3], "issue": 404 },
+    { "case": "value_grid", "opt": [0, 3], "issue": 404 }
+  ]
+}

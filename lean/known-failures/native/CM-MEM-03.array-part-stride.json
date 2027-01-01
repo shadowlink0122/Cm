@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-03",
+  "entries": [
+    { "case": "part_array_tri_int", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_tri_long", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_wide_int", "opt": [0, 3], "issue": 1145 },
+    { "case": "part_array_wide_long", "opt": [0, 3], "issue": 1145 }
+  ]
+}

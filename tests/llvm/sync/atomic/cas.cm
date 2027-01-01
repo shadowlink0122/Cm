@@ -1,0 +1,54 @@
+// compare_exchangeは一致時に交換してtrueを返し、不一致時はfalseを返してexpectedへ現在値を書き戻すことを検証する
+// 構造体API（AtomicLong・AtomicInt）と直接API（native::sync::atomic）の64bit版・32bit版を同じ観点で確かめる
+import std::io::println;
+import native::sync::{AtomicInt, AtomicLong};
+import native::sync::atomic::{compare_exchange_i32, compare_exchange_i64};
+
+int main() {
+    // AtomicLong: 一致時は交換してtrueを返し、expectedは変えない
+    AtomicLong b = AtomicLong::new(100);
+    long exp64 = 100;
+    const bool ok1 = b.compare_exchange(&exp64, 200);
+    println("long match: ok={ok1} now={b.load()} expected={exp64}");
+
+    // 不一致時はfalseを返し、expectedへ現在値を書き戻す
+    long stale64 = 999;
+    const bool ok2 = b.compare_exchange(&stale64, 300);
+    println("long mismatch: ok={ok2} now={b.load()} expected={stale64}");
+
+    // 書き戻された値で再試行すると交換できる
+    const bool ok3 = b.compare_exchange(&stale64, 300);
+    println("long retry: ok={ok3} now={b.load()} expected={stale64}");
+
+    // 下位32bitだけ一致する値は不一致として扱う（64bit全幅で比較する）
+    AtomicLong wide = AtomicLong::new(4294967297);
+    long low = 1;
+    const bool ok4 = wide.compare_exchange(&low, 7);
+    println("long wide: ok={ok4} now={wide.load()} expected={low}");
+
+    // AtomicInt: 同じ契約
+    AtomicInt a = AtomicInt::new(10);
+    int exp32 = 10;
+    const bool ok5 = a.compare_exchange(&exp32, 20);
+    int stale32 = 11;
+    const bool ok6 = a.compare_exchange(&stale32, 30);
+    println("int: match={ok5} mismatch={ok6} now={a.load()} expected={stale32}");
+
+    // 直接API: 64bit版
+    long cell64 = -5;
+    long e64 = -5;
+    const bool ok7 = compare_exchange_i64(&cell64, &e64, 8);
+    long s64 = 0;
+    const bool ok8 = compare_exchange_i64(&cell64, &s64, 9);
+    println("direct i64: match={ok7} mismatch={ok8} now={cell64} expected={s64}");
+
+    // 直接API: 32bit版
+    int cell32 = 1;
+    int e32 = 1;
+    const bool ok9 = compare_exchange_i32(&cell32, &e32, 2);
+    int s32 = 0;
+    const bool ok10 = compare_exchange_i32(&cell32, &s32, 3);
+    println("direct i32: match={ok9} mismatch={ok10} now={cell32} expected={s32}");
+
+    return 0;
+}

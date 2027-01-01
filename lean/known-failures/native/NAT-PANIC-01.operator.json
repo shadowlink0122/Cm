@@ -1,0 +1,6 @@
+{
+  "item": "NAT-PANIC-01",
+  "entries": [
+    { "case": "operator_direct", "opt": [0, 3], "issue": 1316 }
+  ]
+}

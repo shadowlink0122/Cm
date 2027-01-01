@@ -1,0 +1,43 @@
+// 型パラメータへの単項演算子（-と~）を境界<T: Neg>・<T: BitNot>で受理し、数値型の実引数で単相化した結果を検証する
+// ジェネリック構造体のimplでも、impl側で宣言した境界でフィールドへの単項演算子を受理する
+import std::io::println;
+
+<T: Neg> T negate(T x) {
+    return -x;
+}
+
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+struct Cell<T> {
+    T v;
+}
+
+impl<T: Neg> Cell<T> {
+    T flipped() {
+        return -self.v;
+    }
+}
+
+int main() {
+    println("{negate(5)} {negate(-3)} {negate(2.5)}");
+
+    const long l = 5000000000;
+    println("{negate(l)}");
+
+    const float f = 0.5;
+    const short s = 300;
+    println("{negate(f)} {negate(s)}");
+
+    println("{invert(0)} {invert(5)}");
+
+    const long m = 255;
+    const short n = 7;
+    println("{invert(m)} {invert(n)}");
+
+    Cell<int> ci = Cell<int>{v: 9};
+    Cell<double> cd = Cell<double>{v: -1.25};
+    println("{ci.flipped()} {cd.flipped()}");
+    return 0;
+}

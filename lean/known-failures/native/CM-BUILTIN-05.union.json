@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "direct_union_0", "opt": [0, 3], "issue": 564 },
+    { "case": "direct_union_1", "opt": [0, 3], "issue": 564 }
+  ]
+}

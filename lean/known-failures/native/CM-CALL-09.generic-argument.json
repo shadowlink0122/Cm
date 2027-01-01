@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "generic_argument_method_nested", "opt": [0, 3], "issue": 1103 },
+    { "case": "generic_argument_method_space", "opt": [0, 3], "issue": 1103 }
+  ]
+}

@@ -1,0 +1,33 @@
+// メソッドと静的メソッドの呼び出しで実引数の型が仮引数の型と違っても、名前が「メソッド名_」で始まる別のメソッドではなく、名前が一致するメソッドを呼ぶこと
+import std::io::println;
+
+struct Dev {
+    int id;
+}
+
+impl Dev {
+    void put(ulong a) { println("put({a}) id={self.id}"); }
+    void put_hex(ulong a) { println("put_hex({a}) id={self.id}"); }
+    long get(long a) { return a + self.id as long; }
+    long get_all(long a) { return a * 100; }
+    static void make(ulong a) { println("make({a})"); }
+    static void make_all(ulong a) { println("make_all({a})"); }
+}
+
+int main() {
+    Dev d = Dev{id: 1};
+    ulong u = 3;
+    long l = 2;
+
+    // 「メソッド名_」で始まるメソッドもそれぞれ1回呼んでおく
+    d.put_hex(u);
+    Dev::make_all(u);
+    long keep = d.get_all(l);
+
+    println("--");
+    d.put(5);
+    Dev::make(5);
+    println("d.get(7) = {d.get(7)}");
+    println("keep = {keep}");
+    return 0;
+}

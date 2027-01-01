@@ -1,0 +1,12 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "acc_same_short", "opt": [1, 2, 3], "issue": 559 },
+    { "case": "acc_same_utiny", "opt": [1, 2, 3], "issue": 559 },
+    { "case": "acc_same_init", "opt": [0, 3], "issue": 559 },
+    { "case": "initial_named_tiny_1", "opt": [1, 2, 3], "issue": 559 },
+    { "case": "initial_named_utiny_1", "opt": [1, 2, 3], "issue": 559 },
+    { "case": "initial_named_short_1", "opt": [1, 2, 3], "issue": 559 },
+    { "case": "initial_named_ushort_1", "opt": [1, 2, 3], "issue": 559 }
+  ]
+}

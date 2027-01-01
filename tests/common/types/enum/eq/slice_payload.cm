@@ -1,0 +1,30 @@
+import std::io::println;
+
+// スライスペイロードenumの==は内容比較（同内容・異内容・異長）
+typedef Ints = int[];
+enum E { Non, Sl(Ints) }
+
+int main() {
+    Ints a = [];
+    a.push(1);
+    a.push(2);
+    Ints b = [];
+    b.push(1);
+    b.push(2);
+    E x = E::Sl(a);
+    E y = E::Sl(b);
+    println("same={x == y}");
+
+    Ints c = [];
+    c.push(1);
+    c.push(3);
+    E z = E::Sl(c);
+    println("diff={x == z}");
+
+    Ints d = [];
+    d.push(1);
+    E w = E::Sl(d);
+    println("len={x == w}");
+    println("ne={x != y},{x != z}");
+    return 0;
+}

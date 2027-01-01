@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "checked_nested_outer_take", "opt": [0, 3], "issue": 1155 },
+    { "case": "checked_nested_outer_read", "opt": [0, 3], "issue": 1155 }
+  ]
+}

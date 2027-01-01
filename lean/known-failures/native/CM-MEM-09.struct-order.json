@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-09",
+  "entries": [
+    {"case": "order_payload", "opt": [0, 3], "issue": 1134},
+    {"case": "order_inner", "opt": [0, 3], "issue": 1134},
+    {"case": "order_array", "opt": [0, 3], "issue": 1134},
+    {"case": "special_boxes", "opt": [0, 3], "issue": 1134}
+  ]
+}

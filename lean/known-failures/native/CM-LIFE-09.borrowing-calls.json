@@ -1,0 +1,30 @@
+{
+  "item": "CM-LIFE-09",
+  "entries": [
+    { "case": "print_concat", "opt": [0, 3], "issue": 1223 },
+    { "case": "print_int", "opt": [0, 3], "issue": 1223 },
+    { "case": "eprint_concat", "opt": [0, 3], "issue": 1223 },
+    { "case": "eprintln_concat", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_tiny", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_tiny", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_utiny", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_utiny", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_short", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_short", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_ushort", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_ushort", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_float", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_float", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_double", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_double", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_char", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_char", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_bool", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_last_bool", "opt": [0, 3], "issue": 1223 },
+    { "case": "edge_first_filter", "opt": [0, 3], "issue": 1223 },
+    { "case": "equal_left", "opt": [0, 3], "issue": 1223 },
+    { "case": "equal_right", "opt": [0, 3], "issue": 1223 },
+    { "case": "equal_not", "opt": [0, 3], "issue": 1223 },
+    { "case": "equal_both", "opt": [0, 3], "issue": 1223 }
+  ]
+}

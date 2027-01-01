@@ -1,0 +1,35 @@
+//! platform: !sv
+// derive Cloneのclone()はスライスフィールドを1段複製し、clone後の変更が独立する。
+// 従来はreturn self（集約コピー）合成でヘッダ共有のままになり、clone先への書き込みが元へ波及していた
+import std::io::println;
+
+#[derive(Clone)]
+struct Holder {
+    int[] data;
+    int id;
+}
+
+#[derive(Clone)]
+struct Box<T> {
+    T[] items;
+}
+
+int main() {
+    Holder a;
+    a.data = [1, 2, 3];
+    a.id = 5;
+
+    Holder b = a.clone();
+    b.data[0] = 99;
+    b.id = 6;
+    println("a0={a.data[0]} b0={b.data[0]}");
+    println("aid={a.id} bid={b.id}");
+    println("alen={a.data.len()} blen={b.data.len()}");
+
+    Box<int> g;
+    g.items = [10, 20];
+    Box<int> h = g.clone();
+    h.items[1] = 77;
+    println("g1={g.items[1]} h1={h.items[1]}");
+    return 0;
+}

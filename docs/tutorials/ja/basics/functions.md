@@ -50,6 +50,31 @@ void print_hello() {
 }
 ```
 
+### returnの書き忘れ（v0.18.0）
+
+戻り値のある関数に、`return` せずに末尾へ到達する経路があると警告になります。
+この警告は `cm check` に加えて `cm run`・`cm compile` でも表示されます（`cm check --strict` ではエラー）。
+
+```cm
+int sign(int x) {
+    if (x > 0) {
+        return 1;
+    }
+    // x <= 0 の経路にreturnが無い
+}
+// 警告: non-void function 'sign' has a path that falls off the end without returning a value
+
+int main() {
+    println("{sign(-1)}");  // 0
+    return 0;
+}
+```
+
+`return` の無い経路の戻り値は、戻り値の型のゼロ値になります（`int` は `0`、`bool` は `false`、`string` は `""`）。
+このゼロ値は初期化子なしで宣言した変数と同じ値で（[変数と型](variables.html)を参照）、全バックエンドで共通です。
+意図しない値を返さないよう、全ての経路に `return` を書いてください。
+`impl` のメソッドでは `return` の書き忘れは警告されませんが、戻り値がゼロ値になる点は同じです。
+
 ---
 
 ## パラメータ（引数）
@@ -84,6 +109,31 @@ int main() {
     int x = 10;  // 可変変数（変更するのでconstは使えない）
     increment(&x);
     println("{x}");  // 11（変更される）
+    return 0;
+}
+```
+
+### 固定長配列の引数
+
+固定長配列（`int[3]` など）の引数も値渡しで、配列全体がコピーされます。
+呼び出し先で要素を書き換えても、呼び出し元の配列は変わりません（全バックエンド共通。v0.18.0でjs/tsも値渡しに統一されました）。
+呼び出し元の配列を書き換えるには、ポインタの仮引数（`int*`）で受け取ります。
+
+```cm
+void fill_copy(int[3] xs) {
+    xs[0] = 777;  // コピーを変更（呼び出し元には影響なし）
+}
+
+void fill_ptr(int* xs) {
+    xs[0] = 777;  // ポインタ経由で呼び出し元の配列を変更
+}
+
+int main() {
+    int[3] a = [1, 2, 3];
+    fill_copy(a);
+    println("{a[0]}");  // 1（変更されない）
+    fill_ptr(a);
+    println("{a[0]}");  // 777（変更される）
     return 0;
 }
 ```
@@ -167,6 +217,18 @@ int foo(int x) { return x; }
 ```
 
 型ごとに別名を付けてください（例: `foo_int` / `foo_double`）。コンストラクタは `overload self(...)` で多重定義できます（[構造体](../types/structs.html) 参照）。
+
+### ❌ 同じシグネチャの関数を重複して定義する
+
+シグネチャが同じ関数を2回定義した場合もコンパイルエラーになります（v0.18.0。従来は診断が出ず、最初の定義が使われていました）。
+
+```cm
+int answer() { return 1; }
+// int answer() { return 2; }
+// エラー: function 'answer' is already defined (duplicate definition; remove one of them or rename it)
+```
+
+どちらかの定義を削除するか、別の名前を付けてください。
 
 ---
 

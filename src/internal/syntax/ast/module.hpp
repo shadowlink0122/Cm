@@ -197,6 +197,7 @@ struct MacroDecl {
 // ============================================================
 struct FFIFunctionDecl {
     std::string name;                                     // 関数名
+    Span name_span{};                                     // 関数名の位置
     TypePtr return_type;                                  // 戻り値型
     std::vector<std::pair<std::string, TypePtr>> params;  // パラメータ
     bool is_variadic = false;                             // 可変引数（...）

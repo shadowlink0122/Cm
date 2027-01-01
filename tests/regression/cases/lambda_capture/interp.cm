@@ -1,0 +1,9 @@
+// 補間プレースホルダ内でだけ外側変数を参照するラムダ
+int main() {
+    int x = 42;
+    string*() f = () => {
+        string s = "x={x}";
+        return s;
+    };
+    return 0;
+}

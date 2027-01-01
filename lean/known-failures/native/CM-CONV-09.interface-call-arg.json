@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "iface_arg_val_low", "opt": [0, 3], "issue": 454 },
+    { "case": "iface_arg_ptr_low", "opt": [0, 3], "issue": 454 }
+  ]
+}

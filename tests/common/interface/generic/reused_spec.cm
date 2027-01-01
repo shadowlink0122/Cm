@@ -1,0 +1,64 @@
+// 総称関数の特殊化本体から生成済みの総称メソッド特殊化を呼ぶ場合も、インターフェイスパラメータへ渡す具象値にfat pointer upcastが挿入されることを検証する
+// （生成済みの特殊化への呼び出しが書き換え対象から外れてupcastが挿入されず、生の具象値がfat pointerとして誤読されてjit・native・wasmがクラッシュしていた）
+import std::io::println;
+
+interface Greeter {
+    int id();
+}
+
+struct En {
+    int base;
+}
+
+impl En for Greeter {
+    int id() {
+        return self.base;
+    }
+}
+
+struct Ja {
+    int base;
+    int offset;
+}
+
+impl Ja for Greeter {
+    int id() {
+        return self.base + self.offset;
+    }
+}
+
+struct Slot<V> {
+    V item;
+    int n;
+}
+
+impl<V> Slot<V> {
+    void put(V x) {
+        self.item = x;
+        self.n = self.n + 1;
+    }
+
+    V take() {
+        return self.item;
+    }
+}
+
+<U> int storeJa(U tag) {
+    Slot<Greeter> s;
+    Ja j = Ja{base: 5, offset: 2};
+    s.put(j);
+    return s.take().id();
+}
+
+int main() {
+    // mainでSlot<Greeter>のputとtakeの特殊化を先に生成する
+    Slot<Greeter> s;
+    En e = En{base: 3};
+    s.put(e);
+    println("a={s.take().id()}");
+
+    // 生成済みの特殊化を総称関数の特殊化本体から呼ぶ
+    println("b={storeJa(0)}");
+    println("c={storeJa(1.5)}");
+    return 0;
+}

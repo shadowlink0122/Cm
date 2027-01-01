@@ -1,0 +1,23 @@
+// ユニオン型を直接書いたフィールドのEq導出は、typedef経由と同じくタグ+ペイロードで比較する
+// 従来は型検査を通るのに展開されず、MIR loweringの内部エラーでコンパイルできなかった
+import std::io::println;
+
+#[derive(Eq)]
+struct Holder {
+    int id;
+    int | string v;
+}
+
+string bang(string s) {
+    return s + "!";
+}
+
+int main() {
+    Holder a = { id: 1, v: 5 };
+    Holder b = { id: 1, v: 5 };
+    Holder c = { id: 1, v: 6 };
+    Holder s1 = { id: 1, v: bang("x") };
+    Holder s2 = { id: 1, v: bang("x") };
+    println("same={a == b} value={a == c} variant={a == s1} str={s1 == s2} ne={a != c}");
+    return 0;
+}

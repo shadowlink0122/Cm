@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "enum_payload_lit_int", "opt": [0, 3], "issue": 386 },
+    { "case": "option_some_lit_int", "opt": [0, 3], "issue": 386 },
+    { "case": "result_ok_lit_int", "opt": [0, 3], "issue": 386 },
+    { "case": "generic_bound_lit_int", "opt": [0, 3], "issue": 386 },
+    { "case": "generic_explicit_lit_int", "opt": [0, 3], "issue": 386 },
+    { "case": "generic_method_lit_int", "opt": [0, 3], "issue": 386 }
+  ]
+}

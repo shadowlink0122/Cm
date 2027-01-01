@@ -1,0 +1,43 @@
+// for初期化宣言の有効範囲はfor文の中だけで、ループの後は同じ名前を別の変数として宣言できることの回帰テスト
+// 旧: 初期化宣言が囲いスコープへ直接登録され、ループ後の同名の参照が初期化宣言の変数（ループ終了時の値）へ解決されていた
+// for文の外側のスコープに同名の変数がある初期化宣言はコンパイルエラーになる（tests/common/errors/redeclare/for 配下で検証する）
+import std::io::println;
+
+int main() {
+    // 同名の初期化宣言を持つforを続けて書いても、互いに独立したループ変数になる
+    for (int i = 0; i < 2; i++) {
+        println(i);
+    }
+    for (int i = 10; i < 12; i++) {
+        println(i);
+    }
+
+    // ループの後で初期化宣言と同じ名前を宣言できる（初期化宣言の有効範囲はfor文の中だけ）
+    for (int j = 0; j < 3; j++) {
+    }
+    int j = 99;
+    println(j);
+
+    // continue・breakで抜けた後も、同じ名前を別の変数として宣言できる
+    for (int k = 0; k < 10; k++) {
+        if (k == 1) {
+            continue;
+        }
+        if (k == 3) {
+            break;
+        }
+        println(k);
+    }
+    string k = "after";
+    println(k);
+
+    // 入れ子のブロックの中のforも、ブロックの後に影響しない
+    if (j > 0) {
+        for (int s = 0; s < 2; s++) {
+            println(s);
+        }
+    }
+    string s = "outer";
+    println(s);
+    return 0;
+}

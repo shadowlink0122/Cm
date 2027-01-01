@@ -1,0 +1,53 @@
+{
+  "item": "CM-MEM-05",
+  "mutants": [
+    {
+      "name": "upper-half-lost",
+      "kind": "source",
+      "case": "push_long",
+      "find": "xs.push(gen_long(i11));",
+      "replace": "xs.push((gen_long(i11) as int) as long);",
+      "why": "`push` する `long` の値を、下位の32ビットだけにする（要素を4バイトの整数として格納する誤りと同じ出力にする）"
+    },
+    {
+      "name": "write-hits-neighbor",
+      "kind": "source",
+      "case": "write_mixed",
+      "find": "xs[3] = ",
+      "replace": "xs[4] = ",
+      "why": "1つの位置への代入を、隣の要素への代入にすり替える（要素の間隔を誤って、隣の要素へ書く誤りと同じ出力にする）"
+    },
+    {
+      "name": "field-reads-next-element",
+      "kind": "source",
+      "case": "field_wide",
+      "find": "show_wide(xs[i])",
+      "replace": "show_wide(xs[(i + 1) % n])",
+      "why": "フィールドに置いたスライスの全ての読み出しを、1つ後ろの要素にずらす（読み出しの要素の間隔を誤るのと同じ出力にする）"
+    },
+    {
+      "name": "pop-keeps-element",
+      "kind": "source",
+      "case": "pop_string",
+      "find": "string v1 = xs.pop();",
+      "replace": "string v1 = xs[xs.len() - 1];",
+      "why": "`pop` を、末尾の要素の読み出しにすり替える（取り出した要素が取り除かれない誤りと同じ出力にする）"
+    },
+    {
+      "name": "growth-drops-element",
+      "kind": "source",
+      "case": "push_cmd",
+      "find": "xs.push(gen_cmd(i11));",
+      "replace": "if (i11 != 64) { xs.push(gen_cmd(i11)); }",
+      "why": "容量の拡張のときの `push` を1回捨てる（拡張のときに要素が失われる誤りと同じ出力にする）"
+    },
+    {
+      "name": "wrong-variant",
+      "kind": "source",
+      "case": "each_value",
+      "find": "println(show_value(v1));",
+      "replace": "println(show_value(xs[0]));",
+      "why": "`for-in` の全ての反復で、先頭の要素を出力する（反復の変数が先頭の要素を指したままになる誤りと同じ出力にする）"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "ctor_decl_val_low", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_decl_ptr_low", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_val_low", "opt": [0, 3], "issue": 392 }
+  ]
+}

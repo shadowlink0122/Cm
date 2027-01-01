@@ -1,0 +1,20 @@
+//! platform: !sv
+// スライスの範囲外書き込みは無害なno-op（長さ不変・クラッシュしない・疎成長しない）
+import std::io::println;
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    int[] s = [10, 20, 30];
+    int i5 = pass(5);
+    int im = pass(-2);
+    s[i5] = 99;
+    s[im] = 77;
+    println("len={s.len()}");
+    int i0 = pass(0);
+    println("a={s[i0]}");
+    println("done");
+    return 0;
+}

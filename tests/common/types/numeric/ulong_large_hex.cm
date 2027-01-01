@@ -1,4 +1,4 @@
-// Bug#6修正テスト: 大きな16進リテラルがstoll範囲外でクラッシュしないことを確認
+// 修正テスト: 大きな16進リテラルがstoll範囲外でクラッシュしないことを確認
 // std::stoll → std::stoull変更の回帰テスト
 import std::io::println;
 

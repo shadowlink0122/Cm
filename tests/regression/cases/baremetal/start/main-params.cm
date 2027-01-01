@@ -1,0 +1,5 @@
+// 仮引数を持つmainを定義し、_startを定義しないプログラム
+// baremetal-armでは、コンパイラが合成する_startがmainを引数なしで呼ぶため、mainの名前の位置でエラーにする
+int main(int argc, int argv) {
+    return argc + argv;
+}

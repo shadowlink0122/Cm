@@ -1,0 +1,25 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "assign_empty_lit_int", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_empty_lit_tiny", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_empty_lit_long", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_empty_lit_string", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_short_lit_int", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_short_lit_tiny", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_short_lit_long", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_short_lit_string", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_long_lit_int", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_long_lit_tiny", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_long_lit_long", "opt": [0, 3], "issue": 390 },
+    { "case": "assign_long_lit_string", "opt": [0, 3], "issue": 390 },
+    { "case": "global_assign_lit_int", "opt": [0, 3], "issue": 390 },
+    { "case": "global_assign_lit_tiny", "opt": [0, 3], "issue": 390 },
+    { "case": "global_assign_lit_long", "opt": [0, 3], "issue": 390 },
+    { "case": "global_assign_lit_string", "opt": [0, 3], "issue": 390 },
+    { "case": "static_assign_lit_int", "opt": [0, 3], "issue": 390 },
+    { "case": "static_assign_lit_tiny", "opt": [0, 3], "issue": 390 },
+    { "case": "static_assign_lit_long", "opt": [0, 3], "issue": 390 },
+    { "case": "static_assign_lit_string", "opt": [0, 3], "issue": 390 }
+  ]
+}

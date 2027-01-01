@@ -1,0 +1,12 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "step_ss_inc", "opt": [0, 3], "issue": 749 },
+    { "case": "step_ss_dec", "opt": [0, 3], "issue": 749 },
+    { "case": "step_ss_value", "opt": [0, 3], "issue": 749 },
+    { "case": "step_ss_field", "opt": [0, 3], "issue": 749 },
+    { "case": "step_ss_field_array", "opt": [0, 3], "issue": 749 },
+    { "case": "step_ssa2", "opt": [0, 3], "issue": 749 },
+    { "case": "address_ss", "opt": [0, 3], "issue": 749 }
+  ]
+}

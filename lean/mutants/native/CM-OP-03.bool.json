@@ -1,0 +1,37 @@
+{
+  "item": "CM-OP-03",
+  "mutants": [
+    {
+      "name": "bool-set-or-to-and",
+      "kind": "ir",
+      "case": "bool_set_or",
+      "find": "= or i8",
+      "replace": "= and i8",
+      "why": "`bool` の `|=` を、論理積に取り違える"
+    },
+    {
+      "name": "bool-set-and-to-or",
+      "kind": "source",
+      "case": "bool_set_and",
+      "find": "a &= b;",
+      "replace": "a |= b;",
+      "why": "`bool` の `&=` を、論理和に取り違える"
+    },
+    {
+      "name": "bool-set-xor-to-or",
+      "kind": "source",
+      "case": "bool_set_xor",
+      "find": "a ^= b;",
+      "replace": "a |= b;",
+      "why": "`bool` の `^=` を、論理和に取り違える（両方が真のときだけ値が違う）"
+    },
+    {
+      "name": "bool-set-element-of-neighbor",
+      "kind": "source",
+      "case": "bool_set_places",
+      "find": "xs[2] &= xs[0];",
+      "replace": "xs[2] &= xs[1];",
+      "why": "配列の要素への複合代入で、右辺に隣の要素を読む"
+    }
+  ]
+}

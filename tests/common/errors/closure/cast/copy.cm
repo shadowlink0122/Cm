@@ -1,0 +1,11 @@
+// キャプチャ付きクロージャをコピーした変数のキャストも拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    const int*(int) f = (int x) => x + base;
+    const int*(int) g = f;
+    void* p = g as void*;
+    println("{p != null}");
+    return 0;
+}

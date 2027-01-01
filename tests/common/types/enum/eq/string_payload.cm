@@ -1,0 +1,27 @@
+import std::io::println;
+
+// stringペイロードenumの==/!=は内容比較（リテラル同士・実行時構築同士・タグ不一致）
+enum S { Non, Txt(string) }
+
+int main() {
+    S a = S::Txt("abc");
+    S b = S::Txt("abc");
+    println("lit={a == b}");
+
+    string p1 = "ab";
+    string p2 = "c";
+    S c = S::Txt(p1 + p2);
+    println("built={a == c}");
+
+    S d = S::Txt("a" + "bc");
+    println("built2={c == d}");
+
+    S e = S::Txt("abd");
+    println("diff={a == e}");
+
+    S n = S::Non;
+    S n2 = S::Non;
+    println("tag={a == n},{n == n2}");
+    println("ne={a != c},{a != e}");
+    return 0;
+}

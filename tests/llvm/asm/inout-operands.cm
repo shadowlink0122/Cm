@@ -1,0 +1,46 @@
+// 読み書きのオペランド（+r）と読み取りのオペランド（r）を混ぜて書いても、それぞれが変数名どおりの値を使う
+// 読み書きのオペランドは内部で出力と入力の2個になるが、後ろのオペランドの番号がずれて別の変数を読むことはない
+import std::io::println;
+
+#ifdef __x86_64__
+long add_into(long acc, long value) {
+    __asm__("addq ${r:value}, ${+r:acc}");
+    return acc;
+}
+
+long sub_into(long acc, long value, long b) {
+    __asm__("addq ${r:value}, ${+r:acc}; subq ${r:b}, ${+r:acc}");
+    return acc;
+}
+
+long add_twice(long value) {
+    long acc = 0;
+    long out = 0;
+    __asm__("addq ${r:value}, ${+r:acc}; addq ${r:value}, ${+r:acc}; movq ${+r:acc}, ${=r:out}");
+    return out;
+}
+#else
+long add_into(long acc, long value) {
+    __asm__("add ${+r:acc}, ${+r:acc}, ${r:value}");
+    return acc;
+}
+
+long sub_into(long acc, long value, long b) {
+    __asm__("add ${+r:acc}, ${+r:acc}, ${r:value}\nsub ${+r:acc}, ${+r:acc}, ${r:b}");
+    return acc;
+}
+
+long add_twice(long value) {
+    long acc = 0;
+    long out = 0;
+    __asm__("add ${+r:acc}, ${+r:acc}, ${r:value}\nadd ${+r:acc}, ${+r:acc}, ${r:value}\nmov ${=r:out}, ${+r:acc}");
+    return out;
+}
+#end
+
+int main() {
+    println("add_into: {add_into(100, 5)}");
+    println("sub_into: {sub_into(100, 5, 30)}");
+    println("add_twice: {add_twice(21)}");
+    return 0;
+}

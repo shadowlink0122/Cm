@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "hash_alias_int_only", "opt": [0, 3], "issue": 603 },
+    { "case": "hash_alias_ints_only", "opt": [0, 3], "issue": 603 },
+    { "case": "debug_alias_level_only", "opt": [0, 3], "issue": 603 },
+    { "case": "debug_alias_string_only", "opt": [0, 3], "issue": 603 },
+    { "case": "display_alias_char_only", "opt": [0, 3], "issue": 603 },
+    { "case": "display_alias_double_only", "opt": [0, 3], "issue": 603 },
+    { "case": "reject_ord_alias_union", "opt": [0, 3], "issue": 603 }
+  ]
+}

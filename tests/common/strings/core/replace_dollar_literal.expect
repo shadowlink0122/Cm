@@ -1,0 +1,5 @@
+r1=hello $& there
+r2=pr$$9.99
+r3=a$'c
+r4=a-bXc
+r5=abc

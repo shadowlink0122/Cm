@@ -1,0 +1,19 @@
+// ユーザー定義のstep関数がSVテストベンチ組み込みに横取りされない回帰。
+// 従来はシンボル解決より前に無条件でvoidビルトイン化され、戻り値が'void'扱いになって全ターゲットでコンパイル失敗していた
+import std::io::println;
+
+int step(int x) {
+    return x * 10;
+}
+
+int main() {
+    const int a = step(4);
+    println("a={a}");
+    int i = 0;
+    while (i < 2) {
+        const int b = step(i);
+        println("b={b}");
+        i = i + 1;
+    }
+    return 0;
+}

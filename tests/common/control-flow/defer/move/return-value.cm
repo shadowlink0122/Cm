@@ -1,0 +1,28 @@
+// return moveでも登録済みのdeferは戻り値の評価（move）の後に実行されるため、deferが参照する変数のmoveは拒否される
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+R make() {
+    R a(7);
+    defer println("defer sees {a.id}");
+    return move a;
+}
+
+int main() {
+    R r = make();
+    println("got {r.id}");
+    return 0;
+}

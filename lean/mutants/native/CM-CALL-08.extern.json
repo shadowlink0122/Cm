@@ -1,0 +1,29 @@
+{
+  "item": "CM-CALL-08",
+  "mutants": [
+    {
+      "name": "extern-arguments-swapped",
+      "kind": "source",
+      "case": "again_prefix_prefix",
+      "find": "again_prefix_prefix(3, 4)",
+      "replace": "again_prefix_prefix(4, 3)",
+      "why": "2回宣言した関数へ、実引数を逆の順に渡す"
+    },
+    {
+      "name": "extern-argument-truncated",
+      "kind": "source",
+      "case": "types_long_int",
+      "find": "types_long_int(4294967298)",
+      "replace": "types_long_int((4294967298 as int) as long)",
+      "why": "2つ目の宣言の `int` の幅で、実引数を渡す"
+    },
+    {
+      "name": "extern-exit-code-lost",
+      "kind": "source",
+      "case": "plain_exit",
+      "find": "exit(3);",
+      "replace": "exit(0);",
+      "why": "宣言を書かない `exit` へ、実引数を渡さない"
+    }
+  ]
+}

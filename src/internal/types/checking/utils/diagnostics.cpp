@@ -23,6 +23,10 @@ void TypeChecker::warning(Span span, const std::string& msg) {
     diagnostics_.emplace_back(DiagKind::Warning, span, msg);
 }
 
+void TypeChecker::note(Span span, const std::string& msg) {
+    diagnostics_.emplace_back(DiagKind::Note, span, msg);
+}
+
 // 変数が変更されたことをマーク
 void TypeChecker::mark_variable_modified(const std::string& name) {
     modified_variables_.insert(name);

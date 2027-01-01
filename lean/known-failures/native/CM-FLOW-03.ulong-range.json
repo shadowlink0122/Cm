@@ -1,0 +1,7 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "give_ulong_half", "opt": [0, 3], "issue": 1182 },
+    { "case": "pass_ulong_half", "opt": [0, 3], "issue": 1182 }
+  ]
+}

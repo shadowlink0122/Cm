@@ -1,0 +1,12 @@
+// ベアメタルエラーテスト: 入口の関数が無いプログラムの実行時の初期化子
+// mainの無いプログラムでは関数呼び出しの初期化子を評価する場所が無いため、黙って0のままにせずエラーにする
+
+ulong compute() {
+    return 4242;
+}
+
+ulong g_value = compute();
+
+export void start_kernel() {
+    ulong v = g_value;
+}

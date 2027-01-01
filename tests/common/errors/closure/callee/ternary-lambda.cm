@@ -1,0 +1,11 @@
+// 三項演算子の分岐で生まれたキャプチャ付きクロージャの直接呼び出しを拒否する
+// 値としては環境を持たない関数ポインタしか残らず、キャプチャ値が失われて誤値になっていた
+import std::io::println;
+
+int main() {
+    int a = 7;
+    bool c = true;
+    int v = (c ? (int x) => x + a : (int x) => x - a)(10);
+    println("v={v}");
+    return 0;
+}

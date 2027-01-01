@@ -25,6 +25,10 @@ struct Options {
     bool emit_llvm = false;
     bool emit_js = false;  // JavaScript生成
     bool emit_memfile = false;  // SV: 配列リテラル初期値を.hexファイルとして書き出す
+    // baremetal-arm: リンカスクリプトの雛形を書き出す（既存のファイルは上書きしない）
+    bool emit_linker_script = false;
+    // --emit-linker-script=PATH の書き出し先（空なら出力ファイルの隣へ拡張子 .ld で書き出す）
+    std::string linker_script_path;
     std::string target = "";      // ターゲット (native, wasm, js, web)
     bool run_after_emit = false;  // 生成後に実行
     int optimization_level = 3;   // デフォルト最適化レベル3

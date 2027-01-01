@@ -1,0 +1,31 @@
+// ヒープの無い出力先では、インターフェース値をペイロードに持つ列挙型の値もインターフェース値を含む値として扱う
+// 関数の中で変換した値を入れた列挙型の値をreturnすると位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+enum Slot {
+    Empty,
+    Full(Shape)
+}
+
+Slot make(long n) {
+    Sq q = Sq{s: n};
+    Shape sh = q;
+    return Slot::Full(sh);
+}
+
+int main() {
+    Slot s = make(7);
+    match (s) {
+        Slot::Full(x) => { return x.area() as int; }
+        Slot::Empty => { return 0; }
+    }
+    return 0;
+}

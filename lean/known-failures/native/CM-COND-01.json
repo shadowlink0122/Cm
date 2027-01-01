@@ -1,0 +1,24 @@
+{
+  "item": "CM-COND-01",
+  "entries": [
+    { "case": "kind_extern_inner_first", "opt": [0, 3], "issue": 1520 },
+    { "case": "kind_extern_inner_last", "opt": [0, 3], "issue": 1520 },
+    { "case": "kind_use_inner_first", "opt": [0, 3], "issue": 1520 },
+    { "case": "kind_use_inner_last", "opt": [0, 3], "issue": 1520 },
+    { "case": "kind_macro_first", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_macro_absent", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_constexpr_first", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_constexpr_last", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_constexpr_absent", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_namespace_first", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_namespace_last", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_namespace_absent", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_operator_last", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_declarator_first", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_declarator_last", "opt": [0, 3], "issue": 1525 },
+    { "case": "kind_declarator_absent", "opt": [0, 3], "issue": 1525 },
+    { "case": "reject_kind_macro", "opt": [0, 3], "issue": 1525 },
+    { "case": "reject_kind_constexpr", "opt": [0, 3], "issue": 1525 },
+    { "case": "reject_kind_namespace", "opt": [0, 3], "issue": 1525 }
+  ]
+}

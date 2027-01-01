@@ -1,0 +1,77 @@
+// ポインタへのポインタ（int**・long**・構造体**・int***）の加減算と添字が、ポインタの大きさを刻みとしてi番目のポインタを指すことを検証する
+// 従来は最も内側の型の大きさで刻んでおり（int**は4バイト、long**は8バイト）、ポインタの大きさと異なるターゲットで別の位置を読んでいた
+import std::io::println;
+
+struct Big {
+    long a;
+    long b;
+    long c;
+}
+
+typedef BigRef = Big*;
+
+// 仮引数のポインタへのポインタも同じ刻みになる
+int second_by_index(int** pp) {
+    int* q = pp[1];
+    return *q;
+}
+
+int second_by_add(int** pp) {
+    int* q = *(pp + 1);
+    return *q;
+}
+
+int main() {
+    int a = 10;
+    int b = 20;
+    int c = 30;
+    int d = 40;
+    int*[4] table = [&a, &b, &c, &d];
+    int** pp = &table[0];
+
+    bool add_same = (pp + 1) == &table[1];
+    int* via_add = *(pp + 2);
+    int* via_index = pp[1];
+    println("int**: pp + 1 == &table[1]: {add_same}, **(pp + 2)={*via_add}, *pp[1]={*via_index}");
+
+    int** last = &table[3];
+    int* via_sub = *(last - 2);
+    long count = last - pp;
+    println("int**: *(last - 2)={*via_sub}, last - pp={count}");
+
+    // ポインタの表を先頭から順にたどる
+    int sum = 0;
+    for (int i = 0; i < 4; i++) {
+        int* cur = pp[i];
+        sum = sum + *cur;
+    }
+    println("int**: sum={sum}");
+    println("param: pp[1]={second_by_index(pp)}, *(pp + 1)={second_by_add(pp)}");
+
+    long x = 100;
+    long y = 200;
+    long z = 300;
+    long*[3] lt = [&x, &y, &z];
+    long** lp = &lt[0];
+    long* l1 = *(lp + 1);
+    long* l2 = lp[2];
+    println("long**: **(lp + 1)={*l1}, *lp[2]={*l2}");
+
+    Big b0 = Big{a: 1, b: 2, c: 3};
+    Big b1 = Big{a: 4, b: 5, c: 6};
+    BigRef[2] bt = [&b0, &b1];
+    BigRef* bp = &bt[0];
+    Big* bq = bp[1];
+    Big* br = *(bp + 1);
+    println("BigRef*: bp[1]->c={bq->c}, (*(bp + 1))->a={br->a}");
+
+    int** row0 = &table[0];
+    int** row2 = &table[2];
+    int**[2] rows = [row0, row2];
+    int*** ppp = &rows[0];
+    int** r1 = ppp[1];
+    int* deepest = r1[1];
+    bool ppp_same = (ppp + 1) == &rows[1];
+    println("int***: ppp + 1 == &rows[1]: {ppp_same}, *ppp[1][1]={*deepest}");
+    return 0;
+}

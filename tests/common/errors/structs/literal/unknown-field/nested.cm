@@ -1,0 +1,18 @@
+// 外側のリテラルからフィールド型を受け取る入れ子の無名構造体リテラルでも未知のフィールド名はコンパイルエラーになる
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+struct Outer {
+    P inner;
+    int k;
+}
+
+int main() {
+    Outer o = Outer{inner: {x: 1, nope: 2}, k: 3};
+    println("x={o.inner.x} y={o.inner.y} k={o.k}");
+    return 0;
+}

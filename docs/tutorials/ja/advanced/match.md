@@ -43,6 +43,7 @@ int main() {
 - `match (式) { パターン => 本体, ... }`
 - `_` はワイルドカード（すべてにマッチ）
 - 各パターンは `,` で区切る
+- アームは上から順に評価され、最初に一致したアームだけが実行される
 
 ### ブロック本体
 
@@ -159,9 +160,9 @@ void classify_color(int c) {
 ```cm
 int classify(int n) {
     match (n) {
-        n if n < 0 => println("Negative"),
-        n if n == 0 => println("Zero"),
-        n if n > 0 => println("Positive"),
+        v if v < 0 => println("Negative"),
+        v if v == 0 => println("Zero"),
+        _ => println("Positive"),
     }
     return 0;
 }
@@ -169,11 +170,37 @@ int classify(int n) {
 
 **構文:** `パターン if 条件式 => 本体`
 
+### 評価順と束縛
+
+matchのアームは、次の規則で評価されます（文形式と式形式で同じです。v0.18.0）。
+
+- アームは上から順に評価され、最初に一致したアームだけが選ばれます。
+- パターンが一致してもガードが偽なら、そのアームは選ばれず、次のアームへ進みます。
+- パターンで束縛した名前（変数束縛と、Enumのペイロードの束縛）は、ガードとアーム本体の両方から参照できます。
+- ガード付きのアームは網羅性に数えられないため、ガードの無いアーム（`_` など）が必要です（後述の「網羅性チェック」を参照）。
+
+```cm
+int clamp(Option<int> o) {
+    return match (o) {
+        Option::Some(v) if v > 100 => 100,  // ガードが偽なら次のアームへ進む
+        Option::Some(v) => v,
+        Option::None => 0,
+    };
+}
+
+int main() {
+    println("{clamp(Option::Some(250))}");  // 100
+    println("{clamp(Option::Some(42))}");   // 42
+    println("{clamp(Option::None)}");       // 0
+    return 0;
+}
+```
+
 ### 複雑な条件
 
 ```cm
-int analyze(int x) {
-    match (x) {
+int analyze(int n) {
+    match (n) {
         x if x % 2 == 0 && x > 0 => println("Positive even"),
         x if x % 2 == 0 && x < 0 => println("Negative even"),
         x if x % 2 != 0 && x > 0 => println("Positive odd"),
@@ -226,11 +253,17 @@ string classify(int x) {
 int describe(int n) {
     match (n) {
         x if x % 2 == 0 => println("{x} is even"),
-        x if x % 2 == 1 => println("{x} is odd"),
+        x => println("{x} is odd"),
     }
     return 0;
 }
 ```
+
+束縛の名前には、次の規則があります（v0.18.0）。
+
+- 同じ関数の中で既に見えている変数や引数と同じ名前は使えません。
+  - 上の例で束縛を `n` にすると、`Variable 'n' is already declared in an enclosing scope (a variable cannot be redeclared in a nested scope of the same function; use a different name)` のコンパイルエラーになります。
+- 別々のアームで同じ名前を使うことはできます。
 
 ### 計算に使用
 
@@ -251,6 +284,12 @@ int main() {
     return 0;
 }
 ```
+
+### 束縛と所有権
+
+パターンの束縛（変数束縛と、Enumのペイロードの束縛）は、照合対象の値を参照するだけで、値を所有しません（v0.18.0）。
+デストラクタを持つ値を束縛しても、その値はアームの終わりでは破棄されず、照合対象の所有者がスコープを抜けるときに1回だけ破棄されます。
+詳しくは[所有権](../types/ownership.html)を参照してください。
 
 ---
 
@@ -299,6 +338,33 @@ void with_default(int light) {
         TrafficLight::Yellow => println("Caution"),
         _ => println("Go or other"),
         // ワイルドカードで残りをカバー
+    }
+}
+```
+
+### ガード付きのアームと網羅性
+
+ガード付きのアームは、ガードが偽になる値を取りこぼすため、網羅性に数えられません（v0.18.0）。
+ガード付きのアームだけで値を覆ったmatchは、`Non-exhaustive match: arms with a guard do not count toward exhaustiveness because the guard may be false (add an arm without a guard, such as '_')` のコンパイルエラーになります。
+
+```cm
+// コンパイルエラー: ガード付きのアームだけでは網羅にならない
+/*
+void check(int v) {
+    match (v) {
+        1 => println("one"),
+        _ if v > 100 => println("big"),
+        // ガードの無いアームが無い！
+    }
+}
+*/
+
+// ガードの無いアームを足す
+void check(int v) {
+    match (v) {
+        1 => println("one"),
+        _ if v > 100 => println("big"),
+        _ => println("other"),
     }
 }
 ```
@@ -404,11 +470,11 @@ void update_game(int state) {
 void classify_number(int n) {
     match (n) {
         0 => println("Zero"),
-        n if n > 0 && n < 10 => println("Small positive: {n}"),
-        n if n >= 10 && n < 100 => println("Medium positive: {n}"),
-        n if n >= 100 => println("Large positive: {n}"),
-        n if n < 0 && n > -10 => println("Small negative: {n}"),
-        n if n <= -10 => println("Large negative: {n}"),
+        v if v > 0 && v < 10 => println("Small positive: {v}"),
+        v if v >= 10 && v < 100 => println("Medium positive: {v}"),
+        v if v >= 100 => println("Large positive: {v}"),
+        v if v < 0 && v > -10 => println("Small negative: {v}"),
+        v => println("Large negative: {v}"),
     }
 }
 ```

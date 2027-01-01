@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "alias_use_result", "opt": [0, 1, 2, 3], "issue": 812 }
+  ]
+}

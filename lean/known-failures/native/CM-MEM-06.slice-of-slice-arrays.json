@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "stride_sa2s_push", "opt": [0, 3], "issue": 1173 },
+    { "case": "stride_sa2s_loop", "opt": [0, 3], "issue": 1173 }
+  ]
+}

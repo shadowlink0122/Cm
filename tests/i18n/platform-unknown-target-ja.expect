@@ -1,0 +1,4 @@
+エラー: 不明なターゲット 'jit'
+valid targets: native, wasm, js, ts, web, bm, bm-x86, baremetal-arm, baremetal-x86, uefi
+!このファイルはプラットフォーム
+!現在: jit

@@ -1,0 +1,92 @@
+//! platform: !wasm|js|sv
+// バイト転送API（Stdout/Stderr.write_bytes・Stdin.read_bytes・BufWriterの直接書き込み）が引数スライスの先頭要素ポインタで実データを転送することを検証する
+// パイプの両端をストリームのfdに差し替え、書いたバイト列をそのまま読み戻して照合する
+import std::io::println;
+import native::io::{Stdin, Stdout, Stderr, stdin, stdout, stderr, BufWriter, IoResult};
+
+use libc {
+    int pipe(int* fds);
+    int close(int fd);
+}
+
+int unwrap(IoResult<int> r) {
+    match (r) {
+        IoResult::Ok(n) => {
+            return n;
+        }
+        IoResult::Err(e) => {
+            println("err={e.message}");
+            return -1;
+        }
+    }
+}
+
+int sum_bytes(utiny[] buf, int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) {
+        total = total + (buf[i] as int);
+    }
+    return total;
+}
+
+int main() {
+    int[2] fds;
+    if (pipe(&fds[0]) != 0) {
+        println("pipe failed");
+        return 1;
+    }
+
+    Stdout out = stdout();
+    out._fd = fds[1];
+    Stderr err = stderr();
+    err._fd = fds[1];
+    Stdin input = stdin();
+    input._fd = fds[0];
+
+    utiny[] msg = [72, 105, 33];
+    const int w1 = unwrap(out.write_bytes(msg));
+    println("stdout write_bytes: {w1}");
+    utiny[] more = [1, 2, 3, 4];
+    const int w2 = unwrap(err.write_bytes(more));
+    println("stderr write_bytes: {w2}");
+
+    // 書き込みに失敗した場合は空のパイプを読んでブロックしないよう読み戻しを省く
+    if (w1 <= 0 || w2 <= 0) {
+        return 1;
+    }
+    utiny[] got = [0, 0, 0, 0, 0, 0, 0, 0];
+    const int n = unwrap(input.read_bytes(got));
+    println("read_bytes: n={n} head={got[0]},{got[1]},{got[2]} tail={got[3]},{got[6]} sum={sum_bytes(got, n)}");
+
+    // バッファ容量（4096バイト）以上はBufWriterが内部バッファを経由せず引数スライスから直接書き込む
+    utiny[] big = [];
+    for (int i = 0; i < 5000; i++) {
+        big.push((i % 251) as utiny);
+    }
+    BufWriter w = BufWriter::from_fd(fds[1]);
+    const int w3 = unwrap(w.write(big));
+    println("bufwriter direct: {w3}");
+    if (w3 <= 0) {
+        return 1;
+    }
+
+    utiny[] back = [];
+    for (int i = 0; i < 8192; i++) {
+        back.push(0 as utiny);
+    }
+    int total = 0;
+    int checksum = 0;
+    while (total < 5000) {
+        const int r = unwrap(input.read_bytes(back));
+        if (r <= 0) {
+            break;
+        }
+        total = total + r;
+        checksum = checksum + sum_bytes(back, r);
+    }
+    println("bufwriter read back: {total} sum={checksum}");
+
+    close(fds[0]);
+    close(fds[1]);
+    return 0;
+}

@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "convert_udouble", "opt": [0, 3], "issue": 1046 },
+    { "case": "convert_ufloat", "opt": [0, 3], "issue": 1046 },
+    { "case": "given_udouble", "opt": [0, 3], "issue": 1046 },
+    { "case": "given_ufloat", "opt": [0, 3], "issue": 1046 }
+  ]
+}

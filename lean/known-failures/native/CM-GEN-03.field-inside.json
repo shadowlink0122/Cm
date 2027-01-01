@@ -1,0 +1,20 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "slot_open_ask_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_open_choose_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_open_expect_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_open_other_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_open_take_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_ask_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_ask_result_string", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_choose_maybe_string", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_choose_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_expect_option_double", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_expect_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_other_option_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_other_result_tiny", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_take_fixed_int", "opt": [0], "issue": 1466 },
+    { "case": "slot_self_take_option_int", "opt": [0], "issue": 1466 }
+  ]
+}

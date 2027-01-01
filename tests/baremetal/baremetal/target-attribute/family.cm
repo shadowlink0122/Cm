@@ -1,0 +1,18 @@
+// #[target(baremetal)] はベアメタルの全ターゲットで選ばれ、#[target(native)] の宣言は除かれる
+// （従来は baremetal を名前として認識せずnativeとみなしていたため、どちらの pick も残らなかった）
+// native 版が残ると、println の使用がベアメタルの検査でエラーになる
+
+#[target(native)]
+int pick() {
+    println("native");
+    return 1;
+}
+
+#[target(baremetal)]
+int pick() {
+    return 2;
+}
+
+int main() {
+    return pick();
+}

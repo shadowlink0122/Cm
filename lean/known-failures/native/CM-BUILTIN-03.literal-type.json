@@ -1,0 +1,6 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    { "case": "literal_type", "opt": [0, 3], "issue": 766 }
+  ]
+}

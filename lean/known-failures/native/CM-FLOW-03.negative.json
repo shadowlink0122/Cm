@@ -1,0 +1,9 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "negative_one", "opt": [0, 3], "issue": 522 },
+    { "case": "negative_or", "opt": [0, 3], "issue": 522 },
+    { "case": "negative_range", "opt": [0, 3], "issue": 522 },
+    { "case": "negative_to_positive", "opt": [0, 3], "issue": 522 }
+  ]
+}

@@ -1,6 +1,7 @@
 /// @file dispatch.cpp
 /// @brief メソッド呼び出しディスパッチ（インターフェース動的/静的ディスパッチとプリミティブimpl呼び出し）
 
+#include "internal/codegen/llvm/core/abi/extension.hpp"
 #include "internal/codegen/llvm/core/mir_to_llvm.hpp"
 
 #include <iostream>
@@ -47,6 +48,15 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
                                 dataPtr = builder->CreateExtractValue(receiverValue, 0, "data_ptr");
                                 vtablePtr =
                                     builder->CreateExtractValue(receiverValue, 1, "vtable_ptr");
+                            }
+
+                            // インターフェース値が所有するboxの破棄（vtable末尾の破棄スロットを使う予約メソッド）
+                            if (callData.method_name == mir::kInterfaceBoxDropMethod) {
+                                generateInterfaceBoxDrop(actualTypeName, dataPtr, vtablePtr);
+                                if (callData.success != mir::INVALID_BLOCK) {
+                                    builder->CreateBr(blocks[callData.success]);
+                                }
+                                return true;
                             }
 
                             // インターフェース宣言からメソッド位置とシグネチャを取得
@@ -117,7 +127,10 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
                         } else {
                             // 静的ディスパッチ
                             std::string implFuncName = actualTypeName + "__" + callData.method_name;
-                            llvm::Function* implFunc = functions[implFuncName];
+                            llvm::Function* implFunc = nullptr;
+                            if (auto it = functions.find(implFuncName); it != functions.end()) {
+                                implFunc = it->second;
+                            }
                             if (!implFunc) {
                                 implFunc = declareExternalFunction(implFuncName);
                             }
@@ -147,6 +160,7 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
                                 }
 
                                 auto result = builder->CreateCall(implFunc, args);
+                                abi::copyExtensionAttrs(*result, *implFunc);
                                 if (callData.destination) {
                                     auto destLocal = callData.destination->local;
                                     if (allocatedLocals.count(destLocal) > 0 && locals[destLocal]) {
@@ -216,7 +230,10 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
 
                             // impl関数名を生成 (例: int__abs)
                             std::string implFuncName = primTypeName + "__" + callData.method_name;
-                            llvm::Function* implFunc = functions[implFuncName];
+                            llvm::Function* implFunc = nullptr;
+                            if (auto it = functions.find(implFuncName); it != functions.end()) {
+                                implFunc = it->second;
+                            }
                             if (!implFunc) {
                                 implFunc = declareExternalFunction(implFuncName);
                             }
@@ -244,6 +261,7 @@ bool MIRToLLVM::generateMethodCallDispatch(const mir::MirTerminator::CallData& c
                                 }
 
                                 auto result = builder->CreateCall(implFunc, args);
+                                abi::copyExtensionAttrs(*result, *implFunc);
                                 if (callData.destination) {
                                     auto destLocal = callData.destination->local;
                                     if (allocatedLocals.count(destLocal) > 0 && locals[destLocal]) {

@@ -1,0 +1,28 @@
+// 固定長配列へのポインタの仮引数を経由した要素の読み書き（(*out)[1] = v、(*out)[1][2] = v）が、その要素を指すことを検証する
+// 従来は本体で代入しない仮引数の(*out)[i]の最初の添字が4バイト刻みで計算され、先頭の要素の上位32bitや別の行の要素へ書き込んでいた
+import std::io::println;
+
+void set_long(long[4]* out) {
+    (*out)[1] = 7;
+    (*out)[3] = 9;
+}
+
+void set_cell(int[3][2]* out) {
+    (*out)[1][2] = 7;
+}
+
+long get_long(long[4]* src, int i) {
+    return (*src)[i];
+}
+
+int main() {
+    long[4] la = [10, 20, 30, 40];
+    set_long(&la);
+    println("long[4]: {la[0]} {la[1]} {la[2]} {la[3]}");
+    println("get_long: {get_long(&la, 1)} {get_long(&la, 2)}");
+
+    int[3][2] m = [[1, 2, 3], [4, 5, 6]];
+    set_cell(&m);
+    println("int[3][2]: {m[0][0]} {m[0][1]} {m[0][2]} {m[1][0]} {m[1][1]} {m[1][2]}");
+    return 0;
+}

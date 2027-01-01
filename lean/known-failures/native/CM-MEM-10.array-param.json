@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-10",
+  "entries": [
+    { "case": "param_array", "opt": [0], "issue": 958, "platform": ["macos-arm64"] }
+  ]
+}

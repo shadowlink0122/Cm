@@ -87,6 +87,36 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
 
             auto sourceType = value->getType();
 
+            // as boolは数値変換ではなく真偽への正規化（x != 0）として評価し、結果を常に0/1にする。
+            // MIR定数畳み込み（Int -> Bool）・jsバックエンドと同じ意味論であり、truncの下位bit切り出しやfptoui_satでは256 as boolや0.5 as boolがfalseになり、格納された生値がbool as intへ漏れる。
+            // boolはメモリ上i8のため、tiny/char等の同幅ソースが下の同型早期returnで素通りする前にここで正規化する。
+            // is演算子（check_only）とユニオンからの取り出し（ソースが集約型・ユニオンalloca）は対象外で、下の専用経路が扱う
+            if (!castData.check_only) {
+                auto boolTarget = resolveTypeAlias(castData.target_type);
+                auto srcHir = resolveTypeAlias(getOperandType(*castData.operand));
+                // bool同士は格納値が0/1に正規化済みのため変換しない（下の同型早期returnで素通しする）
+                const bool srcIsBool = srcHir && srcHir->kind == hir::TypeKind::Bool;
+                if (boolTarget && boolTarget->kind == hir::TypeKind::Bool && !srcIsBool) {
+                    llvm::Value* truth = nullptr;
+                    if (sourceType->isIntegerTy()) {
+                        truth = builder->CreateICmpNE(value, llvm::ConstantInt::get(sourceType, 0),
+                                                      "tobool");
+                    } else if (sourceType->isFloatingPointTy()) {
+                        // Cmの浮動小数の!=と同じ非順序比較（NaNは0と等しくないためtrue、-0.0はfalse）
+                        truth = builder->CreateFCmpUNE(
+                            value, llvm::ConstantFP::get(sourceType, 0.0), "tobool");
+                    } else if (sourceType->isPointerTy() && srcHir && srcHir->is_pointer_like()) {
+                        // ポインタはnullとの比較（ptrtointの下位8bitでは256バイト境界のアドレスがfalseになる）
+                        auto* nullPtr = llvm::ConstantPointerNull::get(
+                            llvm::cast<llvm::PointerType>(sourceType));
+                        truth = builder->CreateICmpNE(value, nullPtr, "tobool");
+                    }
+                    if (truth) {
+                        return builder->CreateZExt(truth, targetType, "booltmp");
+                    }
+                }
+            }
+
             // 同じ型なら変換不要
             // ただし、ポインタ同士（ptr == ptr）の場合でもunion alloca→string等の抽出が必要なケースがあるためスキップする
             if (sourceType == targetType) {
@@ -137,13 +167,13 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
             if (sourceType->isFloatingPointTy() && targetType->isIntegerTy()) {
                 // M9: 生のfptosiは範囲外がpoison（ターゲット依存でINT_MIN/トラップに分裂）のため、
                 // 飽和intrinsicへ統一する（範囲外は型の最大/最小へclamp、NaNは0。全ターゲット共通）
+                // boolターゲットは数値変換でないため上の真偽正規化が扱い、ここには到達しない
                 bool target_unsigned = false;
                 if (castData.target_type) {
                     auto k = castData.target_type->kind;
                     target_unsigned = (k == hir::TypeKind::UTiny || k == hir::TypeKind::UShort ||
                                        k == hir::TypeKind::UInt || k == hir::TypeKind::ULong ||
-                                       k == hir::TypeKind::USize || k == hir::TypeKind::Bool ||
-                                       k == hir::TypeKind::Char);
+                                       k == hir::TypeKind::USize || k == hir::TypeKind::Char);
                 }
                 llvm::Intrinsic::ID sat_id =
                     target_unsigned ? llvm::Intrinsic::fptoui_sat : llvm::Intrinsic::fptosi_sat;
@@ -191,10 +221,6 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
                     auto* elem0 = structTy->getElementType(0);
                     auto* elem1 = structTy->getElementType(1);
                     if (elem0->isIntegerTy(32) && elem1->isArrayTy()) {
-                        // タグ付きユニオンへのキャスト
-                        // 1. 一時allocaを作成
-                        auto* alloca = builder->CreateAlloca(structTy, nullptr, "union_temp");
-
                         // ソースのHIR型を取得（構造体バリアントの判別に必要。
                         // 構造体値はLLVMレベルではポインタで届くためLLVM型では判別できない）
                         hir::TypePtr sourceHirType = nullptr;
@@ -210,6 +236,21 @@ llvm::Value* MIRToLLVM::convertRvalue(const mir::MirRvalue& rvalue) {
                         if (!sourceHirType && castData.operand) {
                             sourceHirType = castData.operand->type;
                         }
+
+                        // 同一タグ付きユニオンへの自己キャスト（Opt::None as Opt等）は表現が同一のため素通しする。
+                        // 従来はユニオン梱包経路へ入り、タグを0で上書きしペイロードへ元値のポインタを格納した壊れた値を生成していた
+                        if (sourceHirType && convertType(sourceHirType) == structTy) {
+                            if (value->getType()->isPointerTy()) {
+                                return builder->CreateLoad(structTy, value, "union_self_cast");
+                            }
+                            if (value->getType() == structTy) {
+                                return value;
+                            }
+                        }
+
+                        // タグ付きユニオンへのキャスト
+                        // 1. 一時allocaを作成
+                        auto* alloca = builder->CreateAlloca(structTy, nullptr, "union_temp");
 
                         // 2.
                         // タグを設定（バリアントインデックスを計算）
@@ -696,12 +737,14 @@ llvm::Value* MIRToLLVM::convertFormatConvert(llvm::Value* value, const std::stri
         return builder->CreateCall(formatFunc, {value, precisionVal});
     } else {
         // デフォルト：toString相当
-        if (valueType->isDoubleTy() || valueType->isFloatTy()) {
+        if (valueType->isFloatTy()) {
+            // float値はdoubleへ昇格させずfloat精度の整形関数へ渡す
+            formatFunc = module->getOrInsertFunction(
+                "cm_format_float", llvm::FunctionType::get(stringType, {ctx.getF32Type()}, false));
+            return builder->CreateCall(formatFunc, {value});
+        } else if (valueType->isDoubleTy()) {
             formatFunc = module->getOrInsertFunction(
                 "cm_format_double", llvm::FunctionType::get(stringType, {ctx.getF64Type()}, false));
-            if (valueType->isFloatTy()) {
-                value = builder->CreateFPExt(value, ctx.getF64Type());
-            }
             return builder->CreateCall(formatFunc, {value});
         } else if (valueType->isIntegerTy()) {
             formatFunc = module->getOrInsertFunction(

@@ -3,7 +3,10 @@
 #include "internal/base/mangle.hpp"
 #include "internal/base/target.hpp"
 #include "internal/hir/slice_dispatch.hpp"
+#include "internal/mir/lowering/drop/glue.hpp"
+#include "internal/mir/lowering/iface/ownership.hpp"
 #include "internal/mir/lowering/layout.hpp"
+#include "internal/syntax/ast/typekey.hpp"
 #include "lowering.hpp"
 
 #include <memory>
@@ -15,8 +18,9 @@
 namespace cm::mir {
 
 // 演算子実装のlowering
-std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorImpl& op_impl,
-                                                         const std::string& type_name) {
+std::unique_ptr<MirFunction> MirLowering::lower_operator(
+    const hir::HirOperatorImpl& op_impl, const std::string& type_name,
+    const std::vector<hir::HirGenericParam>& generic_params) {
     std::string op_name;
     switch (op_impl.op) {
         case hir::HirOperatorKind::Eq:
@@ -96,7 +100,12 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     ctx.hir_func_defs = &hir_functions;
     ctx.interface_method_returns = &interface_method_returns_;
     ctx.tagged_union_names = &tagged_union_names;
+    ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称演算子implの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // selfパラメータを登録（値型として - 呼び出し側が参照を渡す）。
     // ジェネリックimpl（type_name="Wrap<T>"等）は基底名で型付けする。型引数付きの名前のままだと
@@ -130,35 +139,24 @@ std::unique_ptr<MirFunction> MirLowering::lower_operator(const hir::HirOperatorI
     // デフォルトのreturn
     auto* current = ctx.get_current_block();
     if (current && !current->terminator) {
-        // 戻り値がvoid、構造体、配列（動的スライス含む）型でない場合のみデフォルト値を設定
-        if (resolved_return_type && resolved_return_type->kind != hir::TypeKind::Void &&
-            resolved_return_type->kind != hir::TypeKind::Struct &&
-            resolved_return_type->kind != hir::TypeKind::Array) {
-            MirConstant default_return;
-            default_return.type = resolved_return_type;
-            if (resolved_return_type->is_floating()) {
-                default_return.value = 0.0;
-            } else {
-                // すべての型で整数0を使用（LLVMコード生成側で適切に変換）
-                default_return.value = int64_t(0);
-            }
-
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{0}, MirRvalue::use(MirOperand::constant(default_return))));
-        }
+        emit_falloff_return_value(ctx, resolved_return_type);
         ctx.set_terminator(MirTerminator::return_value());
     }
+
+    // インターフェース値が所有するboxの所有を確定する（受け手以外へコピーした変数は破棄しない）
+    iface::finalize(ctx);
 
     return mir_func;
 }
 
 // 関数のlowering - モジュラーコンポーネントを使用
-std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction& func) {
+std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction& func,
+                                                         bool is_top_level) {
     debug::log(debug::Stage::Mir, debug::Level::Info, "Lowering function: " + func.name);
 
     // MirFunctionを作成
     auto mir_func = std::make_unique<MirFunction>();
-    // Bug#45修正: モジュール修飾名 (e.g. "kmalloc::heap_size_to_class") を単純名 (e.g. "heap_size_to_class") に正規化する。
+    // モジュール修飾名 (e.g. "kmalloc::heap_size_to_class") を単純名 (e.g. "heap_size_to_class") に正規化する。
     // ただし、current_module_pathと一致するプレフィックスのみを剥がす。
     // 他モジュールのnamespace修飾は保持し、シンボル衝突を防止する。
     std::string func_name = func.name;
@@ -224,7 +222,12 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     ctx.hir_func_defs = &hir_functions;
     ctx.interface_method_returns = &interface_method_returns_;
     ctx.tagged_union_names = &tagged_union_names;
+    ctx.mir_enums = &mir_program.enums;
     ctx.global_const_values = &global_const_values;
+    // 総称関数・総称implメソッドの型パラメータ名（初期化子なしのTローカルを単相化でゼロ初期化するために使う）
+    for (const auto& gp : func.generic_params) {
+        ctx.generic_param_names.insert(gp.name);
+    }
 
     // デストラクタを持つ型の情報をコンテキストに渡す
     for (const auto& type_name : types_with_destructor) {
@@ -240,6 +243,23 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         LocalId param_id = ctx.new_local(param.name, resolved_param_type, false);
         mir_func->arg_locals.push_back(param_id);
         ctx.register_variable(param.name, param_id);
+
+        // 値渡しのdtor持ちパラメータをcallee所有として関数ルートスコープへ登録する（
+        // 呼び出し側はmove引数で登録解除するため、calleeが破棄しないと誰も破棄せずリークしていた。
+        // 本体がmove paramで格納・返却すれば既存のis_moved_from経路で解除され1回破棄が保たれる。
+        // selfはポインタ渡し（enum値selfも呼び出し側所有）のため対象外。
+        // ラムダのキャプチャ由来のパラメータは外側の変数の借用で所有者は外側のスコープのため対象外（登録するとクロージャ呼び出しごとに生存中の資源のdtorが走る）。
+        // 総称パラメータ（T）はlowering時点でdtor有無が確定しないためここでは登録せず、単相化が特殊化ごとに破棄の可否を判定して挿入する（mono/ownership.cpp）
+        if (!param.is_capture && param.name != "self" && resolved_param_type &&
+            resolved_param_type->kind == hir::TypeKind::Struct) {
+            std::string param_type_name = resolved_param_type->name;
+            if (!resolved_param_type->type_args.empty()) {
+                param_type_name = ast::typekey::fn_prefix_from_tree(*resolved_param_type);
+            }
+            if (ctx.has_destructor(param_type_name)) {
+                ctx.register_destructor_var(param_id, param_type_name);
+            }
+        }
 
         debug::log(
             debug::Stage::Mir, debug::Level::Debug,
@@ -258,76 +278,8 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         ctx.register_variable(gv->name, gv_id);
     }
 
-    // mainのエントリでグローバル変数の非定数初期化子を評価する。
-    // 定数評価できない初期化子（関数呼び出し・構造体リテラル・スライスリテラル等）は
-    // 従来コード生成で黙って捨てられ、グローバルがゼロ値のままになっていた
-    // R1: #[test]関数はテストモードでmainを経由せず直接JITエントリになる（関数ごとに独立JITで状態隔離）ため、同じ初期化列を各テスト関数のエントリにも注入する（従来はスライス等の非定数グローバルがnullのままでテストのみSIGSEGVしていた）
-    bool inject_global_inits = (func.name == "main");
-    if (!inject_global_inits) {
-        for (const auto& fn_attr : func.attributes) {
-            if (fn_attr == "test") {
-                inject_global_inits = true;
-                break;
-            }
-        }
-    }
-    if (inject_global_inits) {
-        for (const auto& gv : mir_program.global_vars) {
-            if (!gv || !gv->type) {
-                continue;
-            }
-            auto gtype = resolve_typedef(gv->type);
-            auto gid_opt = ctx.resolve_variable(gv->name);
-            if (!gid_opt) {
-                continue;
-            }
-            const LocalId gid = *gid_opt;
-            if (!gv->init_expr) {
-                continue;
-            }
-            // 型名なしの構造体リテラル（JsonArena arena = { count: 0 }; 等）は
-            // 無名構造体一時の型解決ができずコード生成が壊れるため、フィールド単位の代入へ分解する
-            if (gtype && gtype->kind == hir::TypeKind::Struct) {
-                if (auto* lit_ptr =
-                        std::get_if<std::unique_ptr<hir::HirStructLiteral>>(&gv->init_expr->kind)) {
-                    if (*lit_ptr && (*lit_ptr)->type_name.empty()) {
-                        for (const auto& field : (*lit_ptr)->fields) {
-                            if (!field.value) {
-                                continue;
-                            }
-                            auto fidx = ctx.get_field_index(gtype->name, field.name);
-                            if (!fidx) {
-                                continue;
-                            }
-                            LocalId fval = expr_lowering.lower_expression(*field.value, ctx);
-                            MirPlace fplace{gid};
-                            fplace.projections.push_back(PlaceProjection::field(*fidx));
-                            ctx.push_statement(MirStatement::assign(
-                                fplace, MirRvalue::use(MirOperand::copy(MirPlace{fval}))));
-                        }
-                        continue;
-                    }
-                }
-            }
-            LocalId init_val = expr_lowering.lower_expression(*gv->init_expr, ctx);
-            hir::TypePtr vt =
-                (init_val < ctx.func->locals.size()) ? ctx.func->locals[init_val].type : nullptr;
-            if (vt) {
-                vt = ctx.resolve_typedef(vt);
-            }
-            const bool gtype_is_slice =
-                gtype && gtype->kind == hir::TypeKind::Array && !gtype->array_size.has_value();
-            if (gtype_is_slice && vt && vt->kind == hir::TypeKind::Array &&
-                vt->array_size.has_value()) {
-                // スライス型グローバルへ固定長配列で実体化された初期化子は
-                // cm_array_to_sliceでヒープスライスへ変換して格納（正準ヘルパへ委譲）
-                ctx.materialize_array_to_slice(MirPlace{init_val}, vt, gtype, MirPlace{gid});
-            } else {
-                ctx.push_statement(MirStatement::assign(
-                    MirPlace{gid}, MirRvalue::use(MirOperand::copy(MirPlace{init_val}))));
-            }
-        }
-    }
+    // 入口の関数（出力先の入口と#[test]関数）は、本体の前で実行時にしか決まらないグローバル変数の初期化子を評価する初期化関数を呼ぶ
+    emit_global_init_call(func, ctx, is_top_level);
 
     // 文を処理（モジュラーコンポーネントを使用）
     for (const auto& stmt : func.body) {
@@ -348,32 +300,12 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
         // デストラクタを呼び出す（defer逆順→dtor逆順の規約を維持）
         emit_destructors(ctx);
 
-        // 構造体、void、配列（動的スライス含む）型はデフォルト値代入をスキップ
-        bool skip_default_assign = false;
-        auto resolved_return_type = resolve_typedef(func.return_type);
-        if (resolved_return_type) {
-            if (resolved_return_type->kind == hir::TypeKind::Struct ||
-                resolved_return_type->kind == hir::TypeKind::Void ||
-                resolved_return_type->kind == hir::TypeKind::Array) {
-                skip_default_assign = true;
-            }
-        }
-
-        if (!skip_default_assign) {
-            MirConstant default_return;
-            default_return.type = resolved_return_type;
-            // 型に応じたデフォルト値を設定
-            if (resolved_return_type && resolved_return_type->is_floating()) {
-                default_return.value = 0.0;
-            } else {
-                default_return.value = int64_t(0);
-            }
-
-            ctx.push_statement(MirStatement::assign(
-                MirPlace{0}, MirRvalue::use(MirOperand::constant(default_return))));
-        }
+        emit_falloff_return_value(ctx, resolved_return_type);
         ctx.set_terminator(MirTerminator::return_value());
     }
+
+    // インターフェース値が所有するboxの所有を確定する（受け手以外へコピーした変数は破棄しない）
+    iface::finalize(ctx);
 
     // デバッグ: 最終的なbb0の内容を確認
     if (mir_func->name == "main" && !mir_func->basic_blocks.empty()) {
@@ -395,48 +327,52 @@ std::unique_ptr<MirFunction> MirLowering::lower_function(const hir::HirFunction&
     return mir_func;
 }
 
-// デストラクタ呼び出しを生成
+// デストラクタ呼び出しを生成（暗黙の関数終端。明示returnと同じくselfを参照渡しする共通実装を使う）
 void MirLowering::emit_destructors(LoweringContext& ctx) {
-    auto destructor_vars = ctx.get_all_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
-        // ネストジェネリック型名の正規化（Vector<int> → Vector__int）
-        std::string normalized_name = type_name;
-        if (normalized_name.find('<') != std::string::npos) {
-            std::string result;
-            for (char c : normalized_name) {
-                if (c == '<' || c == '>') {
-                    if (c == '<')
-                        result += "__";
-                } else if (c == ',' || c == ' ') {
-                    // カンマと空白は省略
-                } else {
-                    result += c;
-                }
-            }
-            normalized_name = result;
+    for (const auto& [local_id, type_name] : ctx.get_all_destructor_vars()) {
+        // インターフェース値が所有するboxは所有フラグを確かめてから破棄する
+        if (iface::emit_scope_drop(ctx, local_id)) {
+            continue;
         }
-        std::string dtor_name = normalized_name + "__dtor";
-
-        // デストラクタ呼び出しを生成
-        std::vector<MirOperandPtr> args;
-        args.push_back(MirOperand::copy(MirPlace{local_id}));
-
-        BlockId success_block = ctx.new_block();
-
-        auto func_operand = MirOperand::function_ref(dtor_name);
-        auto call_term = std::make_unique<MirTerminator>();
-        call_term->kind = MirTerminator::Call;
-        call_term->data = MirTerminator::CallData{std::move(func_operand),
-                                                  std::move(args),
-                                                  std::nullopt,  // void戻り値
-                                                  success_block,
-                                                  std::nullopt,
-                                                  "",
-                                                  "",
-                                                  false};  // 通常の関数呼び出し
-        ctx.set_terminator(std::move(call_term));
-        ctx.switch_to_block(success_block);
+        drop::emit_drop_registered(ctx, local_id, type_name);
     }
+}
+
+// 暗黙return（return漏れ経路）の戻り値。全バックエンドが戻り型のゼロ値を返すよう、型に合った値を戻り値ローカルへ格納する。
+// 集約型以外へ一律に整数0を代入すると、string戻りがLLVM系でnull文字列（""と不一致）、jsで数値0（文字列演算でTypeError）になり、bool戻りもjsで0と表示されて分裂する
+void MirLowering::emit_falloff_return_value(LoweringContext& ctx,
+                                            const hir::TypePtr& resolved_return_type) {
+    if (!resolved_return_type || resolved_return_type->kind == hir::TypeKind::Void) {
+        return;
+    }
+    // スカラ・文字列は初期化子なしのlet宣言と同一の型付きゼロ定数（文字列は空文字列、boolはfalse）
+    if (auto zero = LoweringContext::zero_constant_for(resolved_return_type)) {
+        ctx.push_statement(MirStatement::assign(
+            MirPlace{0}, MirRvalue::use(MirOperand::constant(std::move(*zero)))));
+        return;
+    }
+    // スライスは初期化子なしのスライス型letと同じく容量0の空スライスを確保する（未初期化のままではnativeが不正なポインタを返す）
+    if (resolved_return_type->kind == hir::TypeKind::Array &&
+        !resolved_return_type->array_size.has_value()) {
+        expr_lowering.materialize_slice_literal({}, resolved_return_type, ctx, MirPlace{0});
+        return;
+    }
+    // 構造体・固定長配列は各バックエンドが戻り値スロットをゼロ初期化する。
+    // 総称型パラメータ（T）はここではゼロ値を決められないため、暗黙returnのブロックを記録して単相化で具体型のゼロ値を補う
+    if (resolved_return_type->kind == hir::TypeKind::Struct ||
+        resolved_return_type->kind == hir::TypeKind::Array ||
+        resolved_return_type->kind == hir::TypeKind::Generic) {
+        if (auto* current = ctx.get_current_block()) {
+            ctx.func->falloff_block = current->id;
+        }
+        return;
+    }
+    // その他（ユニオン・SV固有型等）は従来どおり整数0を格納する
+    MirConstant default_return;
+    default_return.type = resolved_return_type;
+    default_return.value = int64_t(0);
+    ctx.push_statement(MirStatement::assign(
+        MirPlace{0}, MirRvalue::use(MirOperand::constant(std::move(default_return)))));
 }
 
 // impl内のメソッドをlowering
@@ -483,7 +419,7 @@ void MirLowering::lower_impl(const hir::HirImpl& impl) {
             continue;
 
         // 専用のlowering関数を使用
-        auto mir_func = lower_operator(*op_impl, type_name);
+        auto mir_func = lower_operator(*op_impl, type_name, impl.generic_params);
         if (mir_func) {
             debug_msg("MIR", "Lowered operator: " + mir_func->name);
 

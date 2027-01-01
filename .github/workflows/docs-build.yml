@@ -23,7 +23,10 @@ concurrency:
 
 jobs:
   jekyll-build:
+    # このリポジトリのブランチは、pushのときに確かめているので、PRでは、フォークからのPRだけを確かめる（同じコミットを2回ビルドしない）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7

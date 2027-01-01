@@ -1,0 +1,5 @@
+// System V の呼び出し規約では第7引数がスタックで渡されるため、プロローグ無しで出力される関数（本体が __asm__ だけで ret を含む関数）のオペランドには書けない
+// 置き換え先の引数レジスタが無いので、無関係なレジスタへ置き換えずにコンパイルエラーにする
+export void sum_seven(ulong a, ulong b, ulong c, ulong d, ulong e, ulong f, ulong g) {
+    __asm__("movq ${r:a}, %rax; addq ${r:f}, %rax; addq ${r:g}, %rax; ret");
+}

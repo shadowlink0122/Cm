@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "release_global_init", "opt": [0, 3], "issue": 891 }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "where_and", "opt": [0, 3], "issue": 530 },
+    { "case": "where_one", "opt": [0, 3], "issue": 530 },
+    { "case": "where_two", "opt": [0, 3], "issue": 530 }
+  ]
+}

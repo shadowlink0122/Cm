@@ -1,0 +1,16 @@
+// Cm定義と同名のuseブロック（FFI宣言）の併記もエラー
+import std::io::println;
+
+double tan(double x) {
+    return 3.75;
+}
+
+use libm {
+    double tan(double x);
+}
+
+int main() {
+    double r = tan(0.5);
+    println("r={r}");
+    return 0;
+}

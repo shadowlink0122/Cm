@@ -1,0 +1,16 @@
+// ダングリングポインタ：三項演算子の片方の腕でローカル固定長配列の要素への参照を返す
+import std::io::println;
+
+int g = 7;
+
+int* bad(bool use_global) {
+    int[2] arr;
+    arr[0] = 42;
+    return use_global ? (&g) : (&arr[0]);
+}
+
+int main() {
+    int* q = bad(false);
+    println("deref={*q}");
+    return 0;
+}

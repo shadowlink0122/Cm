@@ -1,0 +1,40 @@
+// 関数の外のインターフェース値を引数の指す先へ写す関数を、グローバル変数のアドレスで呼ぶ関数を呼ぶ（エラー）
+// （中継する関数の要約が、関数の外へ写すことを呼び出し元へ伝える）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+Box g_box = Box{sh: Sq{s: 1}};
+Box* g_bp = null;
+
+void expose(Box* b) {
+    g_bp = b;
+}
+
+void copy_to(Box* dst) {
+    dst->sh = g_bp->sh;
+}
+
+void publish() {
+    copy_to(&g_box);
+}
+
+void share(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    expose(&local);
+    publish();  // <- 検出位置
+}
+
+int main() {
+    share(7);
+    return g_box.sh.area() as int;
+}

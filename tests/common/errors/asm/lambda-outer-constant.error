@@ -1,0 +1,1 @@
+'OUTER_K' in '${i:OUTER_K}' is declared outside the lambda: __asm__ in a lambda can embed or pass as an immediate only constants declared inside the lambda or at global scope (declare the constant inside the lambda, or pass the value in a register operand such as '${r:OUTER_K}')

@@ -1,0 +1,7 @@
+{
+  "item": "CM-OP-09",
+  "entries": [
+    {"case": "neighbor_global_short_int", "opt": [0], "issue": 682},
+    {"case": "neighbor_global_field_short_int", "opt": [0, 3], "issue": 682}
+  ]
+}

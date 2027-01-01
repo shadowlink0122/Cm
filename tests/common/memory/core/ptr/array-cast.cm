@@ -1,5 +1,5 @@
 // テスト: 配列→ポインタキャスト（array-to-pointer decay）
-// Bug#9修正: &b as void* でスタック破壊が発生していた問題の回帰テスト
+// &b as void* でスタック破壊が発生していた問題の回帰テスト
 //
 // 検証パターン:
 //   1. array as void* → array-to-pointer decay（暗黙的Ref）

@@ -1,0 +1,44 @@
+// isize・usize・ufloat・udoubleの演算と、ジェネリック構造体・集約を選ぶ三項演算子は、mainの無いプログラムでも静的な初期値になる
+struct Region {
+    usize start;
+    usize size;
+}
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef IntPair = Pair<int>;
+typedef WidePair = Pair<ulong>;
+
+const usize PAGE = 4096;
+const isize OFF = -8;
+const usize KIB = (64 as usize) * 1024;
+const ufloat SCALE = 1.5;
+const IntPair ORIGIN = IntPair { first: 1, second: 2 };
+const int K = 3;
+
+Region g_region = Region { start: PAGE, size: PAGE * 4 };
+usize[2] g_pages = [PAGE * 2, KIB + PAGE];
+isize[3] g_offsets = [OFF * 2, OFF / 3, OFF >> 1];
+usize[3] g_left_int = [2 * PAGE, 3 + PAGE, 1 - PAGE];
+usize[2] g_shift = [PAGE << 20, PAGE >> 3];
+bool[2] g_size_cmp = [PAGE > 4000, OFF < 0];
+isize[2] g_unary = [-(PAGE as isize), ~OFF];
+ufloat[2] g_ufloat = [SCALE * 2.0, SCALE / 3.0];
+udouble[1] g_udouble = [(0.25 as udouble) + (0.5 as udouble)];
+IntPair g_pair = IntPair { first: 3, second: -4 };
+IntPair g_pair_copy = ORIGIN;
+WidePair g_wide = WidePair { first: 0xFFFFFFFF as ulong, second: 1 as ulong };
+IntPair[2] g_pairs = [IntPair { second: 6 }, ORIGIN];
+int[2] g_pick = K > 2 ? [1, 2] : [3, 4];
+IntPair g_pick_pair = K > 5 ? ORIGIN : IntPair { first: 7, second: 8 };
+int g_base = 1;
+int* g_pick_ptr = K > 2 ? (&g_base) : (null as int*);
+bool[4] g_chars = ['a' < 'b', 'z' == 'z', 'a' > 'b', true != false];
+double[2] g_float_ops = [7.5 % 2.0, 1.0 / 0.0];
+
+export void kmain() {
+    g_pick[0] = g_pick[0] + 1;
+}

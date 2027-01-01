@@ -1,0 +1,93 @@
+{
+  "item": "CM-FLOW-06",
+  "mutants": [
+    {
+      "name": "right-side-evaluated-first",
+      "kind": "source",
+      "case": "at_init",
+      "find": "bool r = ask(1,",
+      "replace": "bool b = ask(2, x & 2);\n    bool r = ask(1,",
+      "why": "右側を評価した行が、いつも出る"
+    },
+    {
+      "name": "and-becomes-or",
+      "kind": "source",
+      "case": "at_if",
+      "find": "&& ask(2",
+      "replace": "|| ask(2",
+      "why": "左側が偽のときに右側を評価し、真のときに評価しない"
+    },
+    {
+      "name": "left-side-dropped",
+      "kind": "source",
+      "case": "effect_constant_right",
+      "find": "num(2, x) > 0 || true",
+      "replace": "true",
+      "why": "値がコンパイルのときに決まる `||` の、左側の副作用が消える"
+    },
+    {
+      "name": "other-branch-evaluated",
+      "kind": "source",
+      "case": "type_int",
+      "find": "int v = x > 1 ?",
+      "replace": "make_int(2);\n    int v = x > 1 ?",
+      "why": "選ばれなかった枝の関数も呼ばれる"
+    },
+    {
+      "name": "branches-swapped",
+      "kind": "source",
+      "case": "effect_void",
+      "find": "hello(1) : hello(2)",
+      "replace": "hello(2) : hello(1)",
+      "why": "条件と逆の枝が選ばれる"
+    },
+    {
+      "name": "right-side-evaluated-twice",
+      "kind": "source",
+      "case": "effect_global",
+      "find": "more(1) > 0",
+      "replace": "more(1) + more(1) > 0",
+      "why": "右側を2回評価する"
+    },
+    {
+      "name": "step-lost",
+      "kind": "source",
+      "case": "effect_step",
+      "find": "x > 0 && i++ > 0",
+      "replace": "x > 0 && i > 0",
+      "why": "右側の `++` が変数に届かない"
+    },
+    {
+      "name": "guard-dropped",
+      "kind": "source",
+      "case": "effect_guard",
+      "find": "b != 0 && a / b > 1",
+      "replace": "a / b > 1",
+      "why": "左側で避けるはずの、0で割る計算をする"
+    },
+    {
+      "name": "condition-evaluated-twice",
+      "kind": "source",
+      "case": "effect_option_condition",
+      "find": "find(x).is_none() ?",
+      "replace": "find(x).is_none() && find(x).is_none() ?",
+      "why": "条件の呼び出しの回数が増える"
+    },
+    {
+      "name": "deep-term-dropped",
+      "kind": "source",
+      "case": "deep_and_60",
+      "find": " && (above(x, 58) != 0)",
+      "replace": "",
+      "why": "60個の項のうち、1つを評価しない"
+    },
+    {
+      "name": "tree-term-reordered",
+      "kind": "source",
+      "case": "tree_3_1",
+      "find": "say(2, x2)",
+      "replace": "say(3, x2)",
+      "why": "右側の1つ目の葉を評価した行の番号が変わる"
+    }
+  ]
+}

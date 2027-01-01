@@ -215,7 +215,7 @@ llvm::Function* MIRToLLVM::declareSystemRuntimeFunction(const std::string& name)
         auto func = module->getOrInsertFunction(name, funcType);
         return llvm::cast<llvm::Function>(func.getCallee());
     }
-    // i64: compare_exchange(ptr, i64, i64) → int
+    // i64: compare_exchange(ptr, ptr, i64) → int
     else if (name == "cm_atomic_compare_exchange_i64" || name == "atomic_compare_exchange_i64") {
         auto funcType = llvm::FunctionType::get(
             ctx.getI32Type(), {ctx.getPtrType(), ctx.getPtrType(), ctx.getI64Type()}, false);

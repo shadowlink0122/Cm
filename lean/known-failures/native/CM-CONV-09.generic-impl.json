@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "generic_impl_init", "opt": [0, 3], "issue": 492 },
+    { "case": "generic_impl_as", "opt": [0, 3], "issue": 492 },
+    { "case": "generic_impl_literal", "opt": [0, 3], "issue": 492 }
+  ]
+}

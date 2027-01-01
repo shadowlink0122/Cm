@@ -1,0 +1,7 @@
+whole x=0 y=0 len=1
+neg x=0 y=0
+member y=0 sum=0
+nested a=0 b=0 c=0 f=false name=[] nlen=0
+nested member a=0 c=0
+generic in=1,2 oob=0,0
+in range x=1 y=2

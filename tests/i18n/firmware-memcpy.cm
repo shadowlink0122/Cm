@@ -1,0 +1,8 @@
+// 長さを8bit（utiny）で受けるmemcpy（baremetal-armでは、コンパイラが生成する_startが.dataの大きさを切り詰めずに渡せないためエラーになることの検証用）
+export void* memcpy(void* d, void* s, utiny n) {
+    return d;
+}
+
+int main() {
+    return 0;
+}

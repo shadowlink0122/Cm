@@ -1,0 +1,28 @@
+// インターフェース経由の呼び出しが、実装するメソッドと名前が「メソッド名_」で始まる通常のメソッドを取り違えないこと
+// vtableへ入れる実装関数を名前の前方一致で探すと、s.size()がsize_all()の結果を返していた
+import std::io::println;
+
+interface Sized {
+    int size();
+}
+
+struct Box {
+    int n;
+}
+
+impl Box {
+    int size_all() { return self.n * 100; }
+}
+
+impl Box for Sized {
+    int size() { return self.n; }
+}
+
+int main() {
+    Box b = Box{n: 3};
+    Sized s = b;
+    println("b.size() = {b.size()}");
+    println("b.size_all() = {b.size_all()}");
+    println("s.size() = {s.size()}");
+    return 0;
+}

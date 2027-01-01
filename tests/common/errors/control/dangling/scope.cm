@@ -1,0 +1,17 @@
+// スコープ外への参照漏れ：内側ブロックの構造体フィールドへの参照を外側のポインタへ格納する
+import std::io::println;
+
+struct P {
+    int x;
+}
+
+int main() {
+    int* p;
+    {
+        P inner;
+        inner.x = 42;
+        p = &inner.x;
+    }
+    println("deref={*p}");
+    return 0;
+}

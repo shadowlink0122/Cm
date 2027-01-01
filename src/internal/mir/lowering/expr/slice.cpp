@@ -178,11 +178,13 @@ std::optional<LocalId> ExprLowering::try_lower_slice_builtin(const hir::HirCall&
                 MirRvalue::binary(MirBinaryOp::Sub, MirOperand::copy(MirPlace{len_local}),
                                   MirOperand::constant(one_const), hir::make_long())));
 
+            // 空スライスは添字-1の範囲外になり、要素ポインタがゼロ埋め領域を指すためスカラ要素のpopと同じくゼロ値を返す
             LocalId elem_ptr = ctx.new_temp(hir::make_pointer(result_elem));
             std::vector<MirOperandPtr> ptr_args;
             ptr_args.push_back(MirOperand::copy(slice_place));
             ptr_args.push_back(MirOperand::copy(MirPlace{idx_local}));
-            emit_call(ctx, "cm_slice_get_element_ptr", std::move(ptr_args), MirPlace{elem_ptr});
+            ptr_args.push_back(layout::slice_elem_size_operand(ctx, result_elem));
+            emit_call(ctx, "cm_slice_elem_ptr_for_load", std::move(ptr_args), MirPlace{elem_ptr});
 
             LocalId blob_result = ctx.new_temp(result_elem);
             ctx.push_statement(MirStatement::assign(

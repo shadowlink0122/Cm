@@ -267,6 +267,14 @@ bool LoopInvariantCodeMotion::is_invariant(const MirOperand& operand,
 }
 
 bool LoopInvariantCodeMotion::has_memory_access(const MirRvalue& rvalue) {
+    if (rvalue.kind == MirRvalue::Cast) {
+        // boxedな値upcastは評価ごとに新しいboxをヒープへ確保する。
+        // 巻き上げると周回間で同じboxを共有し、所有者の破棄後に解放済みのboxを使ってしまう
+        const auto& cast = std::get<MirRvalue::CastData>(rvalue.data);
+        if (!cast.iface_concrete.empty() && cast.iface_boxed) {
+            return true;
+        }
+    }
     return rvalue.kind == MirRvalue::Ref;
 }
 

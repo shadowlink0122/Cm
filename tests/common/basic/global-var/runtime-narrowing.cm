@@ -1,0 +1,16 @@
+// 宣言型より広い整数の値になる実行時の初期化子は、宣言型へ変換してから格納する
+// （tinyのg_cへusizeの値をそのまま格納すると、後ろに置かれた静的な初期値の配列g_zeroを上書きしていた）
+import std::io::println;
+
+int base() {
+    return -1;
+}
+
+tiny g_c = (base() as tiny) | (0 as usize);
+ushort[2] g_zero = [0, 0];
+ushort g_tail = 9;
+
+int main() {
+    println("g_c={g_c} g_zero={g_zero[0]},{g_zero[1]} g_tail={g_tail}");
+    return 0;
+}

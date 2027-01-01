@@ -1,0 +1,7 @@
+// キャプチャ付きクロージャのキャストは環境を持たない関数ポインタ値を生むため診断付きで拒否される
+int main() {
+    int base = 7;
+    const int*(int) f = (int x) => x + base;
+    void* p = f as void*;
+    return 0;
+}

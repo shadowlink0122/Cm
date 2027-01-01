@@ -44,7 +44,7 @@ Cmの条件付きコンパイルは、字句解析より前に走る行ベース
 | ポインタ幅 | `__64BIT__` / `__32BIT__` | `__LP64__` / `_WIN64` の有無で排他 |
 | デバッグ | `__DEBUG__` | `NDEBUG` 未定義（＝cmバイナリ自体がデバッグビルド）のとき |
 
-これに加えて、CLI側（`build.cpp`）が状況に応じてシンボルを注入する。`-D NAME` / `-DNAME` / `--define=NAME`（`options.cpp` でパースされ `opts.defines` に蓄積）は `conditional.define(def)` でそのまま登録される。`cm test` / `--test` のテストモードでは `TEST` が自動定義され、`#[test]` 属性と連動するテスト補助コードを `#ifdef TEST` で書ける。ターゲットがベアメタル系（`baremetal-arm` / `bm` / `baremetal-x86` / `bm-x86`）なら `__NO_STD__` と `__BAREMETAL__`、UEFI（`uefi`）ならさらに `__UEFI__` / `__EFI__` が定義される。つまり「ベアメタル/UEFIか否か」だけは `--target` に追従するが、アーキテクチャ・OS・ビット幅のシンボルはホスト固定である（後述の落とし穴を参照）。
+これに加えて、CLI側（`build.cpp`）が状況に応じてシンボルを注入する。`-D NAME` / `-DNAME` / `--define=NAME`（`options.cpp` でパースされ `opts.defines` に蓄積）は `conditional.define(def)` でそのまま登録される。`cm test` / `--test` のテストモードでは `TEST` が自動定義され、`#[test]` 属性と連動するテスト補助コードを `#ifdef TEST` で書ける。ターゲットがベアメタル系（`baremetal-arm` / `bm` / `baremetal-x86` / `bm-x86`）なら `__NO_STD__` と `__BAREMETAL__`、UEFI（`uefi`）ならさらに `__UEFI__` / `__EFI__` が定義される（別名は後述の名前の表で正規化する。注入箇所は `src/internal/module/graph.cpp` の `apply_conditional`）。つまり「ベアメタル/UEFIか否か」だけは `--target` に追従するが、アーキテクチャ・OS・ビット幅のシンボルはホスト固定である（後述の落とし穴を参照）。
 
 ### 走査アルゴリズムとネスト
 
@@ -89,7 +89,34 @@ int main() {
 
 条件分岐にはもう1系統、パース直後にASTへ適用される `TargetFilteringVisitor`（`src/internal/syntax/ast/target_filtering_visitor.hpp`）がある。これは `#[target(js, wasm)]` / `#[target(!js)]` 属性を宣言（関数・struct・interface・impl・enum・typedef・グローバル変数・use・import・externブロック、およびimpl内メソッドやexternブロック内宣言）単位で評価し、`--target` から解決した実際のコンパイルターゲットに一致しない宣言をASTから除去する。同Visitorはテストモード以外での `#[test]` 宣言の除去も担う。属性の構文と評価規則の詳細は [attributes.md](attributes.md) を参照。
 
-使い分けの指針は次の通り。`#[target]` は宣言単位のバックエンド分岐（JS版とネイティブ版で実装を分けたいAPIなど）に使い、`--target` に正しく追従する。`#ifdef` は行単位の分岐（関数本体内の文、インラインアセンブリ、import文以外の任意テキスト）に使え、除外側の分岐がパース不能なコードでもよい。一方 `#[target]` はパース後に働くため、全分岐が構文的に正しい必要があり、逆に `#ifdef` のアーキ・OSシンボルはホスト由来なのでクロスコンパイルに追従しない。
+### `//! platform:` ディレクティブとターゲットの名前の表
+
+ファイル単位の分岐として、エントリファイルの先頭5行に書く `//! platform:` ディレクティブがある。`src/cmd/cm/build.cpp` がフロントエンドより前に検査し、現在のターゲットに一致しなければ、ビルドできる `--target` の値をヒントに添えてエラーで止める。`js|web` のOR形式と `!js|sv` のNOT形式を持ち、`import` 先のファイルのディレクティブは検査しない。
+
+`--target`・`//! platform:`・`#[target(...)]` に書く名前の意味は、名前の表 `kTargetNames`（`src/internal/base/target/name.hpp`）だけが定義する。各行は「`--target` に書いたときのターゲット」と「条件に書いたときに一致するターゲットの集合」を持つ。
+
+| 名前 | `--target` | 条件（`//! platform:`・`#[target]`） |
+|---|---|---|
+| `native` / `jit` | native / 書けない | native |
+| `js` / `ts` | js / ts | js・ts |
+| `sv` / `verilog` / `systemverilog` | sv | sv |
+| `baremetal` | 書けない | baremetal-arm・baremetal-x86 |
+| `bm` | baremetal-arm | baremetal-arm・baremetal-x86 |
+| `baremetal-arm` | baremetal-arm | baremetal-arm |
+| `baremetal-x86` / `bm-x86` | baremetal-x86 | baremetal-x86 |
+
+`wasm`・`web`・`uefi` は同名のターゲットだけを表す。2つの条件の判定の違いは `src/internal/base/target/condition.hpp` にまとめてある。
+
+- `//! platform:` は集合に含まれるかで判定し、ARMとx86のベアメタルを区別し、`js`・`ts` は `web` に一致しない
+- `#[target]` は従来の仕様どおり、`js`・`ts` が `web` にも一致し、ベアメタルの名前はARMとx86を区別しない
+- 現在のターゲットの決め方は2つで異なる（どちらも `src/cmd/cm/util.cpp`）
+  - `//! platform:` は、利用者が指定した出力先で判定する（`resolve_platform_target`。`--target` を表で正規化し、無ければ `--emit-js` なら `js`、それ以外は `native`。コマンドによらない）
+  - `//! platform:` を書いたファイルに表に無い `--target`（`jit`・`baremetal` 等）を指定すると、不一致より先に未知のターゲットのエラーになる
+  - `#[target]` は、実際に生成して実行するコードの出力先で判定する（`resolve_filter_target`）。`cm compile` は `//! platform:` と同じで、`cm run`・`cm test` は実行方法の振り分けと共有する `run_execution_target` で決まる（Node.jsで実行する `js`・`ts`・`web` は `js`、ホストのJITで実行する `uefi`・ベアメタルの名前は `native`）
+  - `cm run`・`cm test` の実行できない `--target=wasm`・`sv` は、`reject_unrunnable_target` が `//! platform:` の検査より前に拒否する
+- `cm test` は `//! platform:` の値でバックエンドを振り分ける。SVの名前を列挙した否定形でないディレクティブ（`platform_directive_lists` が真）はSVのフローへ、それ以外はJITのフローへ進み、`!js|sv` のような否定形はSVのフローにしない
+
+使い分けの指針は次の通り。`#[target]` は宣言単位のバックエンド分岐（JS版とネイティブ版で実装を分けたいAPIなど）に使い、実際に生成して実行するコードの出力先に追従する（`cm compile` は `--target`、`cm run` はNode.jsとホストのJITのどちらで実行するか）。`#ifdef` は行単位の分岐（関数本体内の文、インラインアセンブリ、import文以外の任意テキスト）に使え、除外側の分岐がパース不能なコードでもよい。一方 `#[target]` はパース後に働くため、全分岐が構文的に正しい必要があり、逆に `#ifdef` のアーキ・OSシンボルはホスト由来なのでクロスコンパイルに追従しない。
 
 ## 実装箇所
 
@@ -101,7 +128,11 @@ int main() {
 | `src/cmd/cm/build.cpp` | パイプラインへの組み込み（import展開後・Lexer前）、`TEST` / `__NO_STD__` / `__BAREMETAL__` / `__UEFI__` / `__EFI__` の注入、`--debug` 時の定義一覧とフィルタ後ソースの表示 |
 | `src/cmd/cm/check.cpp` | `cm check` / lint での同一フローの適用 |
 | `src/internal/syntax/ast/target_filtering_visitor.hpp` | パース直後の `#[target]` / `#[test]` 宣言フィルタ（別系統） |
-| `tests/common/preprocessor/` | 統合テスト（`ifdef_basic.cm`＝基本・ネスト・else、`builtin_constants.cm`＝組み込みシンボル、`test_attr_excluded.cm`＝`#[test]` 除外との連動。各 `.expect` と突き合わせて全バックエンドスイートで実行） |
+| `src/internal/base/target/name.hpp` | ターゲットの名前の表（`--target`・`//! platform:`・`#[target]` で共有する別名の定義） |
+| `src/internal/base/target/condition.hpp` | `//! platform:` と `#[target]` の条件判定 |
+| `tests/runner/platform.sh` | テストランナーの `//! platform:` 判定（名前の意味はコンパイラの表と同じにする） |
+| `tests/common/metaprogramming/preprocessor/` | 統合テスト（`ifdef_basic.cm`＝基本・ネスト・else、`builtin_constants.cm`＝組み込みシンボル、`test_attr_excluded.cm`＝`#[test]` 除外との連動、`target-attribute.cm`＝`#[target]` のバックエンド別の絞り込み。各 `.expect` と突き合わせて全バックエンドスイートで実行） |
+| `tests/baremetal/baremetal/platform/`・`tests/baremetal/baremetal/target-attribute/` | ベアメタルの `//! platform:` の値と `#[target]` の名前の統合テスト（llvm-baremetalスイート） |
 | `tests/regression/cases/formatter/ifdef/` | フォーマッタがディレクティブ行を保持することの回帰ケース（ネスト・else整列・不均衡分岐など） |
 
 ## 落とし穴とケア

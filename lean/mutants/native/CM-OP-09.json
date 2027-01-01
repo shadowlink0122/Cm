@@ -1,0 +1,109 @@
+{
+  "item": "CM-OP-09",
+  "mutants": [
+    {
+      "name": "shr-unsigned-rhs-arithmetic",
+      "kind": "ir",
+      "case": "shr_int_uint",
+      "find": "lshr i32",
+      "replace": "ashr i32",
+      "why": "右辺が符号なしの `>>=` を、論理シフトでなく算術シフトで行う"
+    },
+    {
+      "name": "rhs-zero-extended",
+      "kind": "ir",
+      "case": "add_long_tiny",
+      "find": "sext i8",
+      "replace": "zext i8",
+      "why": "符号付きの右辺を左辺の型へ広げるときに、符号拡張でなくゼロ拡張する"
+    },
+    {
+      "name": "shift-amount-by-left-width",
+      "kind": "ir",
+      "case": "shl_utiny_int",
+      "find": ", 31",
+      "replace": ", 7",
+      "why": "シフト量を、広い方の型の幅でなく、左辺の型の幅で割った余りにする"
+    },
+    {
+      "name": "zero-check-on-negative",
+      "kind": "ir",
+      "case": "div_int_int",
+      "find": "%divzero.check = icmp eq i32",
+      "replace": "%divzero.check = icmp slt i32",
+      "why": "ゼロ除算の判定を取り違え、右辺が `0` のときに止まらず、負のときに止まる"
+    },
+    {
+      "name": "float-rhs-wide-then-truncate",
+      "kind": "source",
+      "case": "add_int_double",
+      "find": "a += y;",
+      "replace": "a = (a + y) as int;",
+      "why": "右辺の `double` を左辺の型へ切り詰めずに、`double` で足してから切り詰める"
+    },
+    {
+      "name": "single-through-double",
+      "kind": "source",
+      "case": "mul_float_double",
+      "find": "x *= y;",
+      "replace": "x = ((x as double) * y) as float;",
+      "why": "右辺の `double` を `float` へ丸めずに、`double` で掛けてから丸める"
+    },
+    {
+      "name": "zero-divisor-not-zero",
+      "kind": "source",
+      "case": "div_int_int/zero",
+      "find": "int y0 = 0;",
+      "replace": "int y0 = 1;",
+      "why": "ゼロ除算の検査で、実行時エラーで止まらない"
+    },
+    {
+      "name": "mixed-char-accepted",
+      "kind": "source",
+      "case": "reject_add_int_char",
+      "find": "a += b;",
+      "replace": "a += b as int;",
+      "why": "`int` と `char` の複合代入が、型エラーにならずにコンパイルできる"
+    },
+    {
+      "name": "pointer-target-not-updated",
+      "kind": "source",
+      "case": "ptr_int_int",
+      "find": "*p += b;",
+      "replace": "int w = *p; w += b;",
+      "why": "ポインタ越しの複合代入の結果が、指している変数に書き込まれない"
+    },
+    {
+      "name": "global-operator-swapped",
+      "kind": "source",
+      "case": "global_long_int",
+      "find": "g_add_long_int += b;",
+      "replace": "g_add_long_int -= b;",
+      "why": "グローバル変数への `+=` を `-=` に取り違える"
+    },
+    {
+      "name": "const-shift-arithmetic",
+      "kind": "source",
+      "case": "const_shr_int_uint",
+      "find": "a1 >>= k1;",
+      "replace": "a1 = a1 >> (k1 as int);",
+      "why": "定数の経路で、右辺が符号なしの `>>=` を、算術シフトで行う"
+    },
+    {
+      "name": "literal-wide-then-truncate",
+      "kind": "source",
+      "case": "direct_mul_int_double",
+      "find": "a0 *= 2.5;",
+      "replace": "a0 = (a0 * 2.5) as int;",
+      "why": "右辺のリテラルの経路で、`double` のリテラルを左辺の型へ切り詰めずに掛ける"
+    },
+    {
+      "name": "neighbor-overwritten",
+      "kind": "source",
+      "case": "neighbor_elem_short_int",
+      "find": "cells[0] -= 1;",
+      "replace": "cells[0] -= 1; cells[1] = 0 as short;",
+      "why": "配列の要素への複合代入が、後ろの要素を書き換える"
+    }
+  ]
+}

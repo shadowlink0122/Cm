@@ -1,0 +1,251 @@
+# Cmの式（全てのバックエンドで共通）
+# 式の構文解析の実装（src/internal/syntax/parser/expr/）が誤りなく読む式を表す
+@grammar common.expr
+@import common.type
+
+# ---- 型の規則に足す、式を含む形 ----
+
+@extend primitive_type ::= @Typeof 'typeof' '(' expr ')'
+
+@extend type_suffix ::= @Array '[' expr ']'
+
+# ---- 式 ----
+
+expr ::= assignment
+
+# 代入は右から結合する
+assignment ::= ternary
+             | @Assign ternary '=' assignment
+             | @AddAssign ternary '+=' assignment
+             | @SubAssign ternary '-=' assignment
+             | @MulAssign ternary '*=' assignment
+             | @DivAssign ternary '/=' assignment
+             | @ModAssign ternary '%=' assignment
+             | @BitAndAssign ternary '&=' assignment
+             | @BitOrAssign ternary '|=' assignment
+             | @BitXorAssign ternary '^=' assignment
+             | @ShiftLeftAssign ternary '<<=' assignment
+             | @ShiftRightAssign ternary '>>=' assignment
+
+ternary ::= logical_or
+          | @Conditional logical_or '?' expr ':' ternary
+
+logical_or ::= logical_and
+             | @LogicalOr logical_or '||' logical_and
+
+logical_and ::= bit_or
+              | @LogicalAnd logical_and '&&' bit_or
+
+bit_or ::= bit_xor
+         | @BitOr bit_or '|' bit_xor
+
+bit_xor ::= bit_and
+          | @BitXor bit_xor '^' bit_and
+
+bit_and ::= equality
+          | @BitAnd bit_and '&' equality
+
+equality ::= relational
+           | @Equal equality '==' relational
+           | @NotEqual equality '!=' relational
+
+relational ::= shift
+             | @Less relational '<' shift
+             | @Greater relational '>' shift
+             | @LessEqual relational '<=' shift
+             | @GreaterEqual relational '>=' shift
+
+shift ::= additive
+        | @ShiftLeft shift '<<' additive
+        | @ShiftRight shift '>>' additive
+
+additive ::= multiplicative
+           | @Add additive '+' multiplicative
+           | @Sub additive '-' multiplicative
+
+multiplicative ::= cast
+                 | @Mul multiplicative '*' cast
+                 | @Div multiplicative '/' cast
+                 | @Mod multiplicative '%' cast
+
+cast ::= unary
+       | @Cast cast 'as' suffixed_type
+       | @TypeTest cast 'is' suffixed_type
+
+unary ::= postfix
+        | @Negate '-' unary
+        | @Not '!' unary
+        | @BitNot '~' unary
+        | @AddressOf '&' unary
+        | @Dereference '*' unary
+        | @PreIncrement '++' unary
+        | @PreDecrement '--' unary
+        | @Move 'move' unary
+        | @Await 'await' unary
+
+# ---- 後置の式 ----
+
+# ? の直後には、( と [ を続けて書けない（実装は、? を条件式として読む）
+postfix ::= callee
+          | @Try postfix '?'
+
+# 添字の対象になれる式
+callee ::= called
+         | plain_callee
+         | @Member postfix '.' identifier
+         | @ArrowMember postfix '->' identifier
+
+# 呼び出しと添字の結果（メンバーの直後の ( は、メソッドの呼び出しとして読む）
+# 呼び出し先が、呼び出しか添字の結果である呼び出しは、CallOfValue で読む（式が作る関数ポインタの呼び出し。かっこで包んだ呼び出し先は、Call で読む）
+called ::= @Call plain_callee '(' arguments? ')'
+         | @CallOfValue called '(' arguments? ')'
+         | @GenericCall identifier call_type_args '(' arguments? ')'
+         | @MethodCall postfix '.' identifier '(' arguments? ')'
+         | @ArrowMethodCall postfix '->' identifier '(' arguments? ')'
+         | @Index callee '[' expr ']'
+
+# 呼び出しと添字の結果でない式（名前、かっこ、ラムダ式など。後ろに ( を続けると、Call になる）
+plain_callee ::= primary
+               | @StructLiteral struct_head '{' field_values? '}'
+               | @PartSelectUp callee '[' expr '+:' expr ']'
+               | @PartSelectDown callee '[' expr '-:' expr ']'
+               | @Slice callee '[' expr? ':' expr? ( ':' expr? )? ']'
+               | @PostIncrement postfix '++'
+               | @PostDecrement postfix '--'
+
+arguments ::= @Arguments expr ( ',' expr )*
+
+# 構造体のリテラルの型の名前
+struct_head ::= name_expr
+              | @Generic identifier call_type_args
+
+field_values ::= @Fields field_value ( ',' field_value )*
+
+field_value ::= @Field identifier ':' expr
+
+# 式の中のジェネリクスの型引数（区切りの , は省略できる）
+call_type_args ::= @Arguments '<' first_plain_type ','? ( plain_type ','? )* '>'
+
+# ---- 一次式 ----
+
+primary ::= atom
+          | @Paren '(' expr ')'
+          | @Lambda '(' ')' '=>' lambda_body
+          | @LambdaWithParams '(' lambda_first_type identifier ( ',' type identifier )* ')' '=>' lambda_body
+
+# ( で始まらない一次式
+atom ::= @Integer integer_literal
+       | @Float float_literal
+       | @String string_literal
+       | @Char char_literal
+       | @True 'true'
+       | @False 'false'
+       | @Null 'null'
+       | name_expr
+       | @Sizeof 'sizeof' '(' sizeof_operand ')'
+       | @IntrinsicSizeof '__sizeof__' '(' sizeof_operand ')'
+       | @Typeof 'typeof' '(' typeof_operand ')'
+       | @IntrinsicTypeof '__typeof__' '(' typeof_operand ')'
+       | @IntrinsicTypename '__typename__' '(' typeof_operand ')'
+       | @Alignof '__alignof__' '(' type ')'
+       | match_expr
+       | @ArrayLiteral '[' arguments? ']'
+       | @ImplicitStructLiteral '{' field_values '}'
+
+# 名前だけの式（後ろに { を続けると、構造体のリテラルになる）
+name_expr ::= @Name identifier
+            | @Qualified identifier ( '::' identifier )+
+            | @GenericMember identifier call_type_args '::' identifier
+            | @PrimitiveMember scoped_primitive ( '::' identifier )+
+            | @Self 'self'
+
+# sizeof の中身（型は、基本の型、typeof、*、&、[ で始まるものと、名前で始まって ) まで型として読めるもの）
+sizeof_operand ::= expr
+                 | @Primitive declared_primitive pointer_tail? type_suffix*
+                 | @Typeof 'typeof' '(' expr ')' pointer_tail? type_suffix*
+                 | @Prefix prefix_type type_suffix*
+                 | @Bracket bracket_type type_suffix*
+                 | @Named path plain_generic_args? '*'* type_array*
+                 | @NamedReference path '&' '*'* type_array*
+
+type_array ::= @Array '[' expr? ']'
+
+# typeof の中身（型は、基本の型か [ で始まるもの）
+typeof_operand ::= expr
+                 | @Primitive declared_primitive pointer_tail?
+                 | bracket_type
+
+# ラムダ式の初めの引数の型（const、(、auto、isize などでは始められない）
+lambda_first_type ::= prefix_type
+                    | bracket_type
+                    | @Primitive basic_primitive pointer_tail?
+                    | named_type
+
+# ブロックの本体は、common/stmt.bnf が足す
+lambda_body ::= expr
+
+# ---- match ----
+
+match_expr ::= @Match 'match' match_subject '{' match_arm* '}'
+
+# ( で始まるときは、対応する ) までが対象になる
+match_subject ::= @Paren '(' expr ')'
+                | match_operand
+
+match_operand ::= atom
+                | match_called
+                | @Member match_operand '.' identifier
+
+# 呼び出しと添字の結果（呼び出し先が、呼び出しか添字の結果である呼び出しは、called と同じに、CallOfValue で読む）
+match_called ::= @Call atom '(' arguments? ')'
+               | @CallOfValue match_called '(' arguments? ')'
+               | @GenericCall identifier call_type_args '(' arguments? ')'
+               | @MethodCall match_operand '.' identifier '(' arguments? ')'
+               | @Index match_operand '[' expr ']'
+
+# 腕の後ろの , は省略できる
+match_arm ::= @Arm match_pattern match_guard? '=>' match_body ','?
+
+match_guard ::= @Guard 'if' expr
+
+# ブロックの本体は、common/stmt.bnf が足す
+match_body ::= expr
+
+match_pattern ::= match_element
+                | @Or match_pattern '|' match_element
+
+match_element ::= @Masked masked_binary_literal
+                | @Wildcard '_'
+                | @Type pattern_type identifier?
+                | @BoundType bound_pattern_type identifier
+                | pattern_literal
+                | @Range pattern_literal '...' pattern_bound
+                | @Variant identifier ( '::' identifier )+
+                | @VariantBinding identifier ( '::' identifier )+ '(' identifier ')'
+                | @NamedType identifier identifier
+                | @Binding identifier
+
+# 束縛する名前を省略できる型
+pattern_type ::= @Primitive declared_primitive pointer_tail?
+               | bracket_type
+
+# 束縛する名前が要る型
+bound_pattern_type ::= @Pointer '*' pointee
+                     | @Reference '&' pointee
+                     | @Typeof 'typeof' '(' expr ')' '*'?
+                     | @Paren '(' union_type ')' '*'*
+
+pattern_literal ::= @Integer integer_literal
+                  | @NegativeInteger '-' integer_literal
+                  | @Float float_literal
+                  | @NegativeFloat '-' float_literal
+                  | @String string_literal
+                  | @Char char_literal
+                  | @True 'true'
+                  | @False 'false'
+                  | @Null 'null'
+
+# 範囲の終わり
+pattern_bound ::= @NegativeInteger '-' integer_literal
+                | @NegativeFloat '-' float_literal
+                | primary

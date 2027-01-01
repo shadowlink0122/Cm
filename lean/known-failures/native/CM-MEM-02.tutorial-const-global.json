@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "example_const_global", "opt": [0, 3], "issue": 604 }
+  ]
+}

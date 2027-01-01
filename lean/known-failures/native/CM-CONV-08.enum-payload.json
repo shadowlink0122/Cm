@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-08",
+  "entries": [
+    { "case": "enum_payload_int", "opt": [0, 3], "issue": 453 },
+    { "case": "option_some_int", "opt": [0, 3], "issue": 453 }
+  ]
+}

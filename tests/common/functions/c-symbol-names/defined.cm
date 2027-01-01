@@ -1,0 +1,31 @@
+// Cライブラリの関数や変数と同じ名前の関数をCmで定義しても、ランタイムが使うCライブラリ側の実体と取り違えられないことの回帰テスト
+// Cmの関数が外部シンボルのままリンクされると、ランタイムの出力処理がCmのfwriteを呼んで出力が消え、Linuxではstdoutという関数のコードが標準出力のFILE*として読まれて異常終了する
+import std::io::println;
+
+int stdout() {
+    return 1;
+}
+
+int stderr() {
+    return 2;
+}
+
+int stdin() {
+    return 0;
+}
+
+int fwrite(int n) {
+    return n * 2;
+}
+
+int fflush(int n) {
+    return n + 1;
+}
+
+int main() {
+    println("start");
+    println("stdout={stdout()} stderr={stderr()} stdin={stdin()}");
+    println("fwrite={fwrite(21)} fflush={fflush(41)}");
+    println("done");
+    return 0;
+}

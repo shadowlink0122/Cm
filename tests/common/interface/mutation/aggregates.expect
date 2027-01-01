@@ -1,0 +1,6 @@
+field: k=2 h.c=2 h2.c=2
+array: arr0=3 arr1=51 k=3 kd=51 d=50
+nested: pr.cs1=52 kd=52
+struct array: hs0=4 k=4
+slice: list0=55 list1=55 kd=55
+generic: cell=2 e=0

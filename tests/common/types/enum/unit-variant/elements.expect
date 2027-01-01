@@ -1,0 +1,4 @@
+push=2 1 5 2 6
+literal=4 5 arg=31
+ternary=6 arg=7 match=8
+field=9 default=10 global=11

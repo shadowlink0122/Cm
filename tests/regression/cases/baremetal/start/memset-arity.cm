@@ -1,0 +1,8 @@
+// 合成した_startが呼ぶmemsetを、仮引数の数が違う形でCmに定義したプログラム
+// 正しく呼べないため、LLVMの検証エラーではなく期待する形を示すエラーにする
+export void memset(void* d, uint n) {
+}
+
+int main() {
+    return 0;
+}

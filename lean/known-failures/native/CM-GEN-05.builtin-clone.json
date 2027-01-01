@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "clone_int", "opt": [0, 3], "issue": 1116 },
+    { "case": "clone_string", "opt": [0, 3], "issue": 1116 }
+  ]
+}

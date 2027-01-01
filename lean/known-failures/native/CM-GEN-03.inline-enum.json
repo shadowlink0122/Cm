@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "inline_maybe_maybe", "opt": [3], "issue": 769 },
+    { "case": "inline_option_option", "opt": [3], "issue": 769 },
+    { "case": "inline_option_result", "opt": [3], "issue": 769 },
+    { "case": "inline_result_option", "opt": [3], "issue": 769 }
+  ]
+}

@@ -1,0 +1,3 @@
+//! platform: baremetal
+// //! platform: の不一致のヒントは、実在する --target の値を並べる（#807）
+int main() { return 0; }

@@ -1,0 +1,9 @@
+// called.CallOfValue の例: 配列の要素の関数ポインタを、変数に入れずに呼ぶ（変数に入れてから呼ぶ形は、called.Call で読む）
+int inc(int x) {
+    return x + 1;
+}
+
+int main() {
+    int*(int)[1] fs = [inc];
+    return fs[0](1);
+}

@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "empty_text_field", "opt": [0, 3], "issue": 457 }
+  ]
+}

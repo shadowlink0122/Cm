@@ -1,0 +1,11 @@
+// 入力だけのオペランド（r）に書いた仮引数を、allocaへ写さずに引数のレジスタのまま渡すことの確認用
+// 写すと、最適化した後も、入出力用の小さな関数がスタックへ書いてから読み直す
+
+void probe(ulong port, ulong val) {
+    __asm__("testq ${r:val}, ${r:port}");
+}
+
+int main() {
+    probe(1 as ulong, 2 as ulong);
+    return 0;
+}

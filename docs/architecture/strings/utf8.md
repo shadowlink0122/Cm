@@ -8,6 +8,7 @@ Cmの文字列はUTF-8バイト列であり、ユーザー向けの長さ・添�
 - `s.byte_len()`は`__builtin_string_len`へ写像され、バイト数を返す（expr_member.cpp:785-792）。ヘッダ付き文字列ならO(1)である（[representation.md](representation.md)参照）。
 - コードポイント添字API: `substring(start, end)`/`slice`、`indexOf(sub)`の戻り値、`codepoint_at(i)`、`chars()`。
 - バイト添字API: `byte_at(i)`（生バイト0..255を`int`で返す。R2で追加）。`byte_len()`と対になるバイトアクセス。`charAt(i)`/`at(i)`はコードポイント添字でASCIIのみ`char`値を返す（R2でバイト添字から変更。従来はlen()との単位分裂で非ASCII走査が全滅していた）。
+- 文字列のfor-in（`for (char ch in s)`）はバイト系に属する。`byte_len()`回反復し、各要素は`byte_at(i)`と同じ生バイト値（0..255）を`char`で受け取る。コードポイント単位の反復は`for (cp in s.chars())`で行う。
 - UTF-8デコードは先頭バイトのビットパターン判定（1〜4バイト列）のみで行い、不正なバイト列でも停止しない防御的な実装になっている。
 
 ## データ構造とアルゴリズム
@@ -67,7 +68,9 @@ static size_t cm_cp_index_to_byte(const char* str, int64_t cp_index) {
 
 ### indexOf
 
-`indexOf`は`strstr`で検出したバイト位置を、先頭からの継続バイトを除いたカウントでコードポイント添字へ変換して返す（runtime/format.c:1124-1137）。未検出は-1のままである。戻り値をそのまま`substring`へ渡せる（添字単位が一致している）ことがこの設計の要点で、libs/std/strings/split.cm:19-25の`split`実装はまさに`indexOf`の戻り値と`sep.len()`（コードポイント数）を`substring`の添字として合成している。
+`indexOf`は長さ対応の探索`cm_str_find`（memmem相当。埋め込みNULを含む文字列も全バイトを探索する）で検出したバイト位置を、先頭からの継続バイトを除いたカウントでコードポイント添字へ変換して返す（runtime/format.cの`__builtin_string_indexOf`）。
+未検出は-1のままである。
+戻り値をそのまま`substring`へ渡せる（添字単位が一致している）ことがこの設計の要点で、libs/std/strings/split.cm:19-25の`split`実装はまさに`indexOf`の戻り値と`sep.len()`（コードポイント数）を`substring`の添字として合成している。
 
 ### chars()
 
@@ -75,7 +78,22 @@ static size_t cm_cp_index_to_byte(const char* str, int64_t cp_index) {
 
 ### バイトAPIとの分離
 
-`charAt`/`at`はコードポイント添字でASCIIのみ`char`値を返す（R2。非ASCIIコードポイントは`'\0'`）。バイナリ的なアクセスは`byte_at`（`byte_len`と対）を使う。`first`/`last`は先頭/末尾バイトを返すバイト系のままであり、非ASCII先頭文字にはコードポイント系（`codepoint_at(0)`等）を使う。
+`charAt`/`at`はコードポイント添字でASCIIのみ`char`値を返す（R2。非ASCIIコードポイントは`'\0'`）。
+バイナリ的なアクセスは`byte_at`（`byte_len`と対）を使う。
+`first`/`last`は`charAt(0)`/`charAt(len() - 1)`と同じ規則で、先頭/末尾のコードポイントがASCIIならその値を返し、非ASCIIと空文字列では`'\0'`を返す（v0.18.0。従来は先頭/末尾バイトを返していた）。
+非ASCIIの値が必要な場合はコードポイント系（`codepoint_at(0)`等）を使う。
+
+### 文字列のfor-inの位置付け（バイト系）
+
+文字列のfor-inは、`byte_len()`/`byte_at()`と同じバイト系の反復である。
+HIR lowering（src/internal/hir/lowering/stmt.cpp）がインデックスループへ脱糖し、境界と要素取得を同じバイト添字空間にそろえる。
+
+- 境界: `__builtin_string_len`（`byte_len()`と同じUTF-8バイト長）
+- 要素取得: `__builtin_string_byte_at`の結果を`char`へキャストした値（`s.byte_at(i) as char`相当）
+
+要素型の`char`は符号なし8bitで非ASCIIのコードポイントを表せないため、コードポイント系には属さない。
+`"aé😀"`（3コードポイント・7バイト）は7回反復し、`97, 195, 169, 240, 159, 152, 128`を順に取り出す。
+コードポイント単位で反復する場合は`chars()`の実体化スライスをfor-inで列挙する（`for (cp in s.chars())`は`97, 233, 128512`を取り出す）。
 
 ## 実装箇所
 
@@ -91,10 +109,11 @@ static size_t cm_cp_index_to_byte(const char* str, int64_t cp_index) {
 
 - 防ぐバグのクラス: バイト添字での切り出しによる壊れたUTF-8の生成（マルチバイト文字の途中で切れる）、バックエンド間の添字単位不一致（バイト単位とUTF-16単位で同じプログラムの観測が食い違う）、`indexOf`の戻り値を`substring`へ渡すと位置がずれる単位混在バグ。
 - 維持すべき不変条件: 「添字・長さを返す/受けるユーザーAPIはコードポイント単位、バイト単位は`byte_len`/`byte_at`のbyte_接頭辞名のみ」という二層構造を崩さない。新しい文字列APIを追加するときは、どちらの層に属するかを決めてから`cm_cp_index_to_byte`または`cm_string_byte_len`を使い分けること（1つのAPI内で両単位を混ぜない）。
+- 文字列のfor-inは、境界と要素取得の添字空間を必ず一致させる。境界がバイト長のまま要素取得だけをコードポイント添字の`__builtin_string_charAt`（`s[i]`と同じ）にすると、非ASCII文字列でバイト長の回数だけ反復しながら非ASCIIのコードポイントや範囲外を読み、`'\0'`を量産する。
 - 走査境界は必ず`cm_string_byte_len`（ヘッダ由来）を使う。NUL終端で走査を打ち切ると埋め込みNULを含む文字列で添字解決が壊れる（codepoint_len・cm_cp_index_to_byteは既にこの規約に従っている）。
 - UTF-8デコードは不正列で停止せず0や近傍境界へ丸める防御的動作とする。ランタイムはユーザー入力由来の任意バイト列を受けるため、assertやクラッシュで落ちてはならない。
 - `split(s, "")`のような全文字分割は`substring(i, i+1)`のO(n)呼び出しを繰り返すためO(n²)になり得る。コードポイント列が必要なだけなら`chars()`の方が線形である。
-- 回帰テストの場所: tests/common/strings/utf8_len_test.cm（len/byte_len分離）、tests/common/strings/utf8_index_test.cm（substring/codepoint_at/indexOfのコードポイント添字）、tests/common/strings/utf8_chars_test.cm（chars()列挙）、tests/common/strings/split_lines_test.cm（コードポイント添字の合成利用）。
+- 回帰テストの場所: tests/common/strings/utf8_len_test.cm（len/byte_len分離）、tests/common/strings/utf8_index_test.cm（substring/codepoint_at/indexOfのコードポイント添字）、tests/common/strings/utf8_chars_test.cm（chars()列挙）、tests/common/strings/split_lines_test.cm（コードポイント添字の合成利用）、tests/common/control-flow/loops/forin/utf8.cm（文字列のfor-inのバイト単位反復）。
 
 ## 関連資料
 

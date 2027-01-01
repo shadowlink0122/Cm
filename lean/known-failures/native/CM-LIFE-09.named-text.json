@@ -1,0 +1,11 @@
+{
+  "item": "CM-LIFE-09",
+  "entries": [
+    { "case": "named_loop", "opt": [0, 3], "issue": 873 },
+    { "case": "named_function", "opt": [0, 3], "issue": 873 },
+    { "case": "named_result", "opt": [0, 3], "issue": 873 },
+    { "case": "named_block", "opt": [0, 3], "issue": 873 },
+    { "case": "mixed_outer", "opt": [0, 3], "issue": 873 },
+    { "case": "mixed_append", "opt": [0, 3], "issue": 873 }
+  ]
+}

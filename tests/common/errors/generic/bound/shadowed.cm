@@ -1,0 +1,24 @@
+// 利用者が組み込み境界と同名のインターフェースNegを宣言した場合、境界<T: Neg>は宣言したインターフェースを指し、符号反転を提供しないためコンパイルエラーになる
+interface Neg {
+    int sign();
+}
+
+struct V {
+    int v;
+}
+
+impl V for Neg {
+    int sign() {
+        return 1;
+    }
+}
+
+<T: Neg> T flip(T x) {
+    return -x;
+}
+
+int main() {
+    V a = V { v: 3 };
+    V b = flip(a);
+    return b.v;
+}

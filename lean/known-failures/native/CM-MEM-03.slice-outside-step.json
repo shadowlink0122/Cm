@@ -1,0 +1,21 @@
+{
+  "item": "CM-MEM-03",
+  "entries": [
+    { "case": "outside_post_inc", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_post_dec", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_pre_inc", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_pre_dec", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_field", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_behind", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_tiny", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_utiny", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_short", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_ushort", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_int", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_uint", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_long", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_ulong", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_isize", "opt": [0, 3], "issue": 1144 },
+    { "case": "outside_value_usize", "opt": [0, 3], "issue": 1144 }
+  ]
+}

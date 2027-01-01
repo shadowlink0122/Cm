@@ -1,0 +1,13 @@
+{
+  "item": "CM-OP-09",
+  "entries": [
+    {"case": "lit_shl_int_isize", "opt": [3], "issue": 882},
+    {"case": "const_shl_int_isize", "opt": [3], "issue": 882},
+    {"case": "lit_shr_int_isize", "opt": [3], "issue": 882},
+    {"case": "const_shr_int_isize", "opt": [3], "issue": 882},
+    {"case": "lit_shl_uint_usize", "opt": [3], "issue": 882},
+    {"case": "const_shl_uint_usize", "opt": [3], "issue": 882},
+    {"case": "lit_shr_uint_usize", "opt": [3], "issue": 882},
+    {"case": "const_shr_uint_usize", "opt": [3], "issue": 882}
+  ]
+}

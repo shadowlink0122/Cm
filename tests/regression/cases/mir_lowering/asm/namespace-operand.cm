@@ -1,0 +1,16 @@
+// 名前空間の中の非修飾名のオペランドは、型検査が解決した修飾名で命令列へ渡る
+namespace hw {
+    const ulong K = 5;
+    ulong g = 7;
+
+    ulong read() {
+        ulong r = 0;
+        __asm__("nop ${=r:r} ${i:K} ${r:g} ${K}");
+        return r;
+    }
+}
+
+int main() {
+    hw::read();
+    return 0;
+}

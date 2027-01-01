@@ -33,6 +33,7 @@ Pages are organized by backend: `common/` (shared tools), `native/` (LLVM native
 |-------|-------|----------|
 | [LLVM backend](native/index.html) | 🟡 Intermediate | Native compilation |
 | [UEFI bare-metal](native/uefi.html) | 🔴 Advanced | UEFI application development (no_std) |
+| [Bare-metal](native/baremetal.html) | 🔴 Advanced | Output for ARM Cortex-M and x86_64 kernels (startup code, --emit-linker-script, red zone) |
 
 ## WebAssembly (wasm/)
 

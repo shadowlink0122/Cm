@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-09",
+  "entries": [
+    {"case": "slice_optbig", "opt": [0, 3], "issue": 783},
+    {"case": "slice_resbig", "opt": [0, 3], "issue": 783},
+    {"case": "slice_maybig", "opt": [0, 3], "issue": 783}
+  ]
+}

@@ -1,0 +1,41 @@
+// ヒープの無い出力先でも、ループの中で変換した値を見つけた周回でだけ外側の変数へ入れてbreak・returnで抜けるループはコンパイルできる
+// 前の周回の値を持ったまま次の周回の変換へ進まないため、変換箇所の複製先の上書きは起きない
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+Shape g_default = Sq{s: 0};
+
+long first_big(long n) {
+    Shape found = g_default;
+    long i = 1;
+    while (i <= n) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        if (t.area() > 10) {
+            found = t;
+            return found.area();
+        }
+        i = i + 1;
+    }
+    return found.area();
+}
+
+int main() {
+    Shape found = g_default;
+    for (long i = 1; i <= 5; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        if (t.area() > 10) {
+            found = t;
+            break;
+        }
+    }
+    return (found.area() + first_big(5)) as int;
+}

@@ -61,10 +61,17 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             std::string rhs = emitOperand(*data.rhs, func);
             std::string op = emitBinaryOp(data.op);
 
+            auto lhsType = getOperandType(*data.lhs, func);
+            auto rhsType = getOperandType(*data.rhs, func);
+
             // ポインタ演算: result_typeがPointerの場合（加算・減算）
             if (data.result_type && data.result_type->kind == TypeKind::Pointer) {
-                // ポインタ加算: ptr + n → __cm_ptr_add(ptr, n)
+                // ポインタ加算: ptr + n → __cm_ptr_add(ptr, n)。
+                // 整数を左に書いた n + ptr も同じ位置にする（左辺をポインタとして扱うと、整数の値へ添字を足した壊れた値になっていた）
                 if (data.op == mir::MirBinaryOp::Add) {
+                    if (lhsType && lhsType->is_integer()) {
+                        return "__cm_ptr_add(" + rhs + ", " + lhs + ")";
+                    }
                     return "__cm_ptr_add(" + lhs + ", " + rhs + ")";
                 }
                 // ポインタ減算: ptr - n → __cm_ptr_sub(ptr, n)
@@ -73,9 +80,14 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // ポインタどうしの差: 要素数の差をlong（JSではBigInt）で返す。
+            // 64bit整数の経路へ渡すと、ポインタオブジェクトをBigIntへ変換しようとして実行時エラーになる
+            if (data.op == mir::MirBinaryOp::Sub && lhsType && lhsType->kind == TypeKind::Pointer &&
+                rhsType && rhsType->kind == TypeKind::Pointer) {
+                return "BigInt(" + lhs + ".__idx - " + rhs + ".__idx)";
+            }
+
             // ポインタ比較: 両オペランドがPointerの場合
-            auto lhsType = getOperandType(*data.lhs, func);
-            auto rhsType = getOperandType(*data.rhs, func);
             if (lhsType && lhsType->kind == TypeKind::Pointer && rhsType &&
                 rhsType->kind == TypeKind::Pointer) {
                 // Eq/Neはnull安全なヘルパーで比較する（null/undefinedポインタへの.__arrアクセスによるTypeErrorを防ぎ、fat pointerは__arr+__idxで比較して異なる配列上の同一インデックスが等しくなるバグも防止）
@@ -92,6 +104,19 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // 文字列の順序比較: JSの素の<はUTF-16コード単位順で、非BMP文字（サロゲートペア）の順序が
+            // LLVM系ランタイムのUTF-8バイト順（=コードポイント順）と食い違うため、コードポイント比較ヘルパーを通す。
+            // Eq/Neは両表現で結果が一致するため従来どおり
+            if (data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Gt ||
+                data.op == mir::MirBinaryOp::Le || data.op == mir::MirBinaryOp::Ge) {
+                auto is_string_type = [](const hir::TypePtr& t) {
+                    return t && (t->kind == TypeKind::String || t->kind == TypeKind::CString);
+                };
+                if (is_string_type(lhsType) || is_string_type(rhsType)) {
+                    return "(__cm_str_cmp(" + lhs + ", " + rhs + ") " + op + " 0)";
+                }
+            }
+
             // 配列・構造体の比較には深い比較を使用
             if (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne) {
                 if (lhsType &&
@@ -103,6 +128,17 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     return check;
                 }
             }
+
+            // 符号なし型の判定（シフト・ラップアラウンドのセマンティクス切り替え用）
+            auto is_unsigned_int = [](const hir::TypePtr& t) {
+                if (!t)
+                    return false;
+                return t->kind == TypeKind::UTiny || t->kind == TypeKind::UShort ||
+                       t->kind == TypeKind::UInt || t->kind == TypeKind::ULong ||
+                       t->kind == TypeKind::USize;
+            };
+            const bool uns = is_unsigned_int(data.result_type) || is_unsigned_int(lhsType) ||
+                             is_unsigned_int(rhsType);
 
             // 整数除算・剰余: ゼロ除算は実行時エラー、除算はMath.truncで整数化。
             // result_typeが無い場合（文字列補間式のパース経由等）はオペランド型から整数演算かどうかを判定する
@@ -118,25 +154,19 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 is_pre64(data.result_type) || is_pre64(lhsType) || is_pre64(rhsType);
             if ((data.op == mir::MirBinaryOp::Div || data.op == mir::MirBinaryOp::Mod) &&
                 int_divmod && !divmod_wide64) {
+                // 符号混在（いずれかが符号なし）はLLVMのudiv/urem相当: 両辺を>>>0でuint32へ再解釈してから演算する
+                std::string div_lhs = uns ? "(" + lhs + " >>> 0)" : lhs;
+                std::string div_rhs = uns ? "(" + rhs + " >>> 0)" : rhs;
                 std::string safe_rhs =
-                    "((" + rhs +
+                    "((" + div_rhs +
                     ") || (() => { throw new Error(\"integer division by zero\"); })())";
                 if (data.op == mir::MirBinaryOp::Div) {
-                    return "__cm_trunc(" + lhs + " / " + safe_rhs + ")";
+                    std::string quot = "__cm_trunc(" + div_lhs + " / " + safe_rhs + ")";
+                    // 符号付きは|0で32bitへラップし、INT_MIN/-1をLLVM系バックエンドの確定値INT_MINへ揃える（型域外の2147483648を出さない）。符号なしは2^31以上の商が負値化するため適用しない
+                    return uns ? quot : "(" + quot + " | 0)";
                 }
-                return "(" + lhs + " % " + safe_rhs + ")";
+                return "(" + div_lhs + " % " + safe_rhs + ")";
             }
-
-            // 符号なし型の判定（シフト・ラップアラウンドのセマンティクス切り替え用）
-            auto is_unsigned_int = [](const hir::TypePtr& t) {
-                if (!t)
-                    return false;
-                return t->kind == TypeKind::UTiny || t->kind == TypeKind::UShort ||
-                       t->kind == TypeKind::UInt || t->kind == TypeKind::ULong ||
-                       t->kind == TypeKind::USize;
-            };
-            const bool uns = is_unsigned_int(data.result_type) || is_unsigned_int(lhsType) ||
-                             is_unsigned_int(rhsType);
 
             // 64ビット整数のビット演算はBigIntで行う。
             // JSのビット演算子（>> >>> << & | ^）は32ビット固定のため、long/ulongではシフト量>=32やbit32以上のマスクが壊れる（精度はNumberの53bitに制限される点は従来どおり）
@@ -162,11 +192,14 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                         return reinterpret + "(64, (" + blhs + " " + op + " " + brhs + "))";
                     case mir::MirBinaryOp::Div:
                     case mir::MirBinaryOp::Mod: {
-                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー
+                        // BigIntの/はゼロ方向切り捨てでLLVMのsdiv/srem一致。ゼロ除算は明示エラー。
+                        // 符号なしはLLVMのudiv/urem相当としてオペランドをasUintN(64)で符号なし再解釈してから演算する（結果のみの再解釈では2^63以上のulong/usizeが-1n/2n=0nのように誤る）
+                        const std::string dlhs = uns ? "BigInt.asUintN(64, " + blhs + ")" : blhs;
+                        const std::string drhs = uns ? "BigInt.asUintN(64, " + brhs + ")" : brhs;
                         std::string safe_rhs =
-                            "((" + brhs +
+                            "((" + drhs +
                             ") || (() => { throw new Error(\"integer division by zero\"); })())";
-                        return reinterpret + "(64, (" + blhs + " " + op + " " + safe_rhs + "))";
+                        return reinterpret + "(64, (" + dlhs + " " + op + " " + safe_rhs + "))";
                     }
                     case mir::MirBinaryOp::Shr:
                         // シフト量は幅-1でマスク（V8のmod幅意味論。BigIntシフトはマスクされないため明示する）
@@ -200,9 +233,27 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // float（f32）の算術はステップ毎にMath.froundで32bit精度へ丸める（
+            // 素のJS演算はdouble精度のため、2^24+1の和や0.1+0.2・1/3がLLVM系のfloat演算結果と分裂していた）
+            if (data.result_type && data.result_type->kind == TypeKind::Float &&
+                (data.op == mir::MirBinaryOp::Add || data.op == mir::MirBinaryOp::Sub ||
+                 data.op == mir::MirBinaryOp::Mul || data.op == mir::MirBinaryOp::Div ||
+                 data.op == mir::MirBinaryOp::Mod)) {
+                return "Math.fround(" + lhs + " " + op + " " + rhs + ")";
+            }
+
             // 右シフト: JSの >> はint32の算術シフトのため、符号なし型は >>> を使う
             if (data.op == mir::MirBinaryOp::Shr && uns) {
                 return "(" + lhs + " >>> " + rhs + ")";
+            }
+
+            // 比較: 符号混在（いずれかが符号なし）の32bit整数比較はLLVMのicmp ult相当。
+            // JSの数値比較は符号付きのままなので、両辺を>>>0でuint32へ再解釈して比較する（64bit経路は上のBigInt.asUintNで正規化済み）
+            if (uns && int_operands &&
+                (data.op == mir::MirBinaryOp::Eq || data.op == mir::MirBinaryOp::Ne ||
+                 data.op == mir::MirBinaryOp::Lt || data.op == mir::MirBinaryOp::Le ||
+                 data.op == mir::MirBinaryOp::Gt || data.op == mir::MirBinaryOp::Ge)) {
+                return "((" + lhs + " >>> 0) " + op + " (" + rhs + " >>> 0))";
             }
 
             // 32ビット整数演算のオーバーフロー処理
@@ -244,8 +295,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
         case mir::MirRvalue::UnaryOp: {
             const auto& data = std::get<mir::MirRvalue::UnaryOpData>(rvalue.data);
             std::string operand = emitOperand(*data.operand, func);
-            std::string op = emitUnaryOp(data.op);
-            return op + operand;
+            // Neg/BitNotの結果型は被演算子の型と同じため、ラップ幅は被演算子の型で決める
+            return emitUnaryExpr(data.op, operand, getOperandType(*data.operand, func));
         }
 
         case mir::MirRvalue::Aggregate: {
@@ -296,73 +347,18 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             if (!data.place.projections.empty()) {
                 const auto& lastProj = data.place.projections.back();
                 if (lastProj.kind == mir::ProjectionKind::Index) {
-                    // 配列のベースを取得（indexプロジェクション前まで）
-                    std::string base = getLocalVarName(func, data.place.local);
-                    if (boxed_locals_.count(data.place.local)) {
-                        base += "[0]";
-                    }
-                    // index前のプロジェクションを適用
-                    for (size_t i = 0; i < data.place.projections.size() - 1; ++i) {
-                        const auto& proj = data.place.projections[i];
-                        if (proj.kind == mir::ProjectionKind::Field) {
-                            hir::TypePtr currentType = nullptr;
-                            if (data.place.local < func.locals.size()) {
-                                currentType = func.locals[data.place.local].type;
-                            }
-                            if (currentType && currentType->kind == TypeKind::Struct) {
-                                const auto* st = findStructDef(*currentType);
-                                if (st && proj.field_id < st->fields.size()) {
-                                    base +=
-                                        "." + sanitizeIdentifier(st->fields[proj.field_id].name);
-                                }
-                            }
-                        } else if (proj.kind == mir::ProjectionKind::Deref) {
-                            // 構造体ポインタのDerefはno-op
-                        }
-                    }
-                    // インデックス値（inline_values_フォールバック付き）
-                    std::string idxStr;
-                    auto it_idx = inline_values_.find(lastProj.index_local);
-                    if (it_idx != inline_values_.end()) {
-                        idxStr = it_idx->second;
-                    } else {
-                        idxStr = getLocalVarName(func, lastProj.index_local);
-                    }
-                    return "{__arr: " + base + ", __idx: " + idxStr + "}";
+                    hir::TypePtr baseType;
+                    std::string base = emitRefBase(data.place, func, baseType);
+                    return "{__arr: " + base +
+                           ", __idx: " + emitIndexLocal(lastProj.index_local, func) + "}";
                 }
             }
             // 構造体フィールドへのRef（&p.x）→ {__arr: 親オブジェクト, __idx: "フィールド名"}
             // 文字列キーでも obj[key] で読み書きできるため、配列要素ポインタと同一のデリファレンス経路（.__arr[.__idx]）がそのまま機能する
             if (!data.place.projections.empty() &&
                 data.place.projections.back().kind == mir::ProjectionKind::Field) {
-                std::string base = getLocalVarName(func, data.place.local);
-                if (boxed_locals_.count(data.place.local)) {
-                    base += "[0]";
-                }
-                hir::TypePtr currentType = nullptr;
-                if (data.place.local < func.locals.size()) {
-                    currentType = func.locals[data.place.local].type;
-                }
-                // 最後のFieldの手前までを辿る（ネストフィールド・ポインタ経由に対応）
-                for (size_t i = 0; i + 1 < data.place.projections.size(); ++i) {
-                    const auto& proj = data.place.projections[i];
-                    if (proj.kind == mir::ProjectionKind::Deref) {
-                        // JSでは構造体ポインタはオブジェクト参照そのものなのでno-op
-                        if (currentType && (currentType->kind == TypeKind::Pointer ||
-                                            currentType->kind == TypeKind::Reference)) {
-                            currentType = currentType->element_type;
-                        }
-                        continue;
-                    }
-                    if (proj.kind == mir::ProjectionKind::Field && currentType &&
-                        currentType->kind == TypeKind::Struct) {
-                        const auto* st = findStructDef(*currentType);
-                        if (st && proj.field_id < st->fields.size()) {
-                            base += "." + sanitizeIdentifier(st->fields[proj.field_id].name);
-                            currentType = st->fields[proj.field_id].type;
-                        }
-                    }
-                }
+                hir::TypePtr currentType;
+                std::string base = emitRefBase(data.place, func, currentType);
                 // 最後のFieldはキーとして返す
                 const auto& lastProj = data.place.projections.back();
                 if (currentType && currentType->kind == TypeKind::Struct) {
@@ -385,7 +381,8 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             std::string operand = emitOperand(*data.operand, func);
 
             // インターフェースupcast（MIRのiface_upcast構築物）: {data, vtable}のfatオブジェクトを構築する。
-            // JSはGC参照のためboxing・ポインタ/値の区別は不要（dataは同一オブジェクト参照）
+            // ポインタupcastは既存ストレージを指すためdataは同一オブジェクト参照のまま包む。
+            // 値upcast（boxed）はネイティブがペイロードをヒープへ複製して包むため、JSも値コピーを包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全interface値が同じdataを共有する）
             if (!data.iface_concrete.empty() && data.target_type) {
                 std::string ifaceName = data.target_type->name;
                 if (data.iface_from_pointer && data.target_type->element_type) {
@@ -393,7 +390,11 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
                 std::string vtableName = sanitizeIdentifier(data.iface_concrete) + "_" +
                                          sanitizeIdentifier(ifaceName) + "_vtable";
-                return "{ data: " + operand + ", vtable: " + vtableName + " }";
+                std::string payload = operand;
+                if (!data.iface_from_pointer && data.iface_boxed) {
+                    payload = storedValueCopyExpr(getOperandType(*data.operand, func), operand);
+                }
+                return "{ data: " + payload + ", vtable: " + vtableName + " }";
             }
 
             // ユニオン型の実行時型判別 (expr is Type):
@@ -429,10 +430,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 hir::TypePtr tgtResolved = resolveUnionAlias(data.target_type);
                 if (tgtResolved && tgtResolved->kind == TypeKind::Union &&
                     (!srcType || srcType->kind != TypeKind::Union)) {
-                    // ユニオン構築: 変種タグを付けてbox化
+                    // ユニオン構築: 変種タグを付けてbox化する。
+                    // ペイロードはネイティブと同じく値として複製して包む（再利用されるリテラル一時を参照のまま包むと、ループで作った全ユニオン値が同じペイロードを共有する）
                     int tag = computeUnionTag(tgtResolved, srcType);
                     if (tag >= 0) {
-                        return "{ field0: " + std::to_string(tag) + ", field1: " + operand + " }";
+                        return "{ field0: " + std::to_string(tag) +
+                               ", field1: " + storedValueCopyExpr(srcType, operand) + " }";
                     }
                     // タグ不明（型情報欠落）は従来どおり生値
                     return operand;
@@ -484,15 +487,32 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
             if (data.target_type) {
                 // 64bit整数（BigInt）→浮動小数はNumberへ変換する（H5。素通しだとBigInt演算に混入）
                 if (data.target_type->is_floating()) {
+                    const bool to_f32 = data.target_type->kind == TypeKind::Float;
                     hir::TypePtr fsrc = getOperandType(*data.operand, func);
-                    if (fsrc && (fsrc->kind == TypeKind::Long || fsrc->kind == TypeKind::ULong ||
-                                 fsrc->kind == TypeKind::ISize || fsrc->kind == TypeKind::USize)) {
-                        return "Number(" + operand + ")";
+                    if (fsrc && (fsrc->kind == TypeKind::ULong || fsrc->kind == TypeKind::USize)) {
+                        // 符号なし64bitはasUintNで符号なし再解釈してから変換する（LLVMのuitofp相当。素のNumber()だと-1nが-1になりulong max as doubleが2^64でなく-1になる）
+                        const std::string num =
+                            "Number(BigInt.asUintN(64, __cm_big(" + operand + ")))";
+                        return to_f32 ? "Math.fround(" + num + ")" : num;
+                    }
+                    if (fsrc && (fsrc->kind == TypeKind::Long || fsrc->kind == TypeKind::ISize)) {
+                        const std::string num = "Number(" + operand + ")";
+                        return to_f32 ? "Math.fround(" + num + ")" : num;
+                    }
+                    // boolソースは0/1の数値へ変換する（素通しだとJSのtrue/falseのまま残り、bool as doubleの表示が1でなくtrueになる）
+                    if (fsrc && fsrc->kind == TypeKind::Bool) {
+                        return "((" + operand + ") ? 1 : 0)";
+                    }
+                    // floatターゲットへの数値変換は32bit精度へ丸める（double→float縮小やint→floatが素通りしていた）
+                    if (to_f32 && (!fsrc || fsrc->is_integer() || fsrc->is_floating() ||
+                                   fsrc->kind == TypeKind::Char)) {
+                        return "Math.fround(" + operand + ")";
                     }
                 }
-                if (data.target_type->is_integer()) {
+                if (data.target_type->is_integer() || data.target_type->kind == TypeKind::Char) {
                     // M9: 範囲外float→intはバックエンドで挙動が分裂していたため、
                     // LLVM系のfptosi.sat/fptoui.satと同じ飽和（範囲外はclamp、NaNは0）に統一する
+                    // charは符号なし8bit整数（0..255）としてutinyと同じラップ・飽和を適用する
                     hir::TypePtr src_type = getOperandType(*data.operand, func);
                     if (src_type && src_type->is_floating()) {
                         const char* min_lit = "-2147483648";
@@ -503,6 +523,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                 max_lit = "127";
                                 break;
                             case TypeKind::UTiny:
+                            case TypeKind::Char:
                                 min_lit = "0";
                                 max_lit = "255";
                                 break;
@@ -537,12 +558,15 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                            data.target_type->kind == TypeKind::ISize ||
                                            data.target_type->kind == TypeKind::USize;
                         if (tgt64) {
-                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n、範囲外はclamp
-                            return "(" + vp +
-                                   " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0n : "
-                                   "BigInt(Math.min(" +
-                                   max_lit + ", Math.max(" + min_lit + ", t))); })(" + operand +
-                                   ")";
+                            // 64bitターゲットはBigIntで返す（H5）。NaNは0n。
+                            // clampはBigInt空間で行う（Number空間ではmax_litが2^63/2^64へ丸まり境界値が値域外になる）。
+                            // ±InfinityはBigInt()が例外を投げるため明示分岐で飽和させる
+                            return "(" + vp + " => { const t = __cm_trunc(v); " +
+                                   "if (Number.isNaN(t)) return 0n; " +
+                                   "if (!Number.isFinite(t)) return t > 0 ? " + max_lit + "n : (" +
+                                   min_lit + "n); " + "const b = BigInt(t); " + "return b > " +
+                                   max_lit + "n ? " + max_lit + "n : (b < (" + min_lit + "n) ? (" +
+                                   min_lit + "n) : b); })(" + operand + ")";
                         }
                         return "(" + vp +
                                " => { const t = __cm_trunc(v); return Number.isNaN(t) ? 0 : "
@@ -553,7 +577,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     // 32ビット以下はJSのビット演算（ToInt32/ToUint32）が正確な2の補数ラップを行う。
                     // 64ビット（long/ulong）はBigInt表現（H5）: ソースが64bitの場合は一旦
                     // asIntN(32)等で正確に縮めてからNumberへ、ターゲットが64bitはBigInt化する
-                    if (src_type && src_type->is_integer()) {
+                    if (src_type && (src_type->is_integer() || src_type->kind == TypeKind::Char)) {
                         const bool src64 =
                             src_type->kind == TypeKind::Long || src_type->kind == TypeKind::ULong ||
                             src_type->kind == TypeKind::ISize || src_type->kind == TypeKind::USize;
@@ -565,6 +589,7 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                                 }
                                 return "((" + operand + ") << 24 >> 24)";
                             case TypeKind::UTiny:
+                            case TypeKind::Char:
                                 if (src64) {
                                     return "Number(BigInt.asUintN(8, " + big_src + "))";
                                 }
@@ -601,6 +626,12 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                     }
                     return "__cm_trunc(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::Bool) {
+                    // as boolは(x != 0)として評価する（LLVM系・MIR定数畳み込みと同じ意味論）。
+                    // 浮動小数ソースはBoolean()だとNaNがfalseになりLLVM系（非順序比較でtrue）と分裂するため、Cmの!=と同じ!== 0で判定する
+                    hir::TypePtr bool_src = getOperandType(*data.operand, func);
+                    if (bool_src && bool_src->is_floating()) {
+                        return "((" + operand + ") !== 0)";
+                    }
                     return "Boolean(" + operand + ")";
                 } else if (data.target_type->kind == TypeKind::String) {
                     return "String(" + operand + ")";
@@ -643,6 +674,10 @@ std::string JSCodeGen::emitRvalue(const mir::MirRvalue& rvalue, const mir::MirFu
                 }
             }
 
+            // 浮動小数の値は静的型でタグ付けして渡す（float系はspec無し表示をf32最短表現にし、double系は整数値でも精度指定を適用する）
+            if (data.operand) {
+                operand = tagFormatFloatArg(*data.operand, func, operand);
+            }
             return "__cm_format(" + operand + ", \"" + spec + "\")";
         }
     }
@@ -726,6 +761,16 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
             }
             return t && t->kind == ast::TypeKind::Array && t->array_size.has_value();
         };
+        // 固定長配列の値コピー式。インターフェース値を含む配列は型駆動コピーにして、要素のfatオブジェクトのdataを共有する。
+        // __cm_cloneはペイロードまで深複製するため、配列のコピー後に要素経由のselfへの変異がLLVM系と分裂する
+        auto fixed_array_copy = [&](const ast::TypePtr& array_type,
+                                    const std::string& expr) -> std::string {
+            std::unordered_set<std::string> visiting;
+            if (typeHoldsInterfaceValue(array_type, visiting)) {
+                return structCopyExprFor(array_type, expr);
+            }
+            return "__cm_clone(" + expr + ")";
+        };
         if (place.projections.empty()) {
             auto it = inline_values_.find(place.local);
             if (it != inline_values_.end()) {
@@ -733,31 +778,51 @@ std::string JSCodeGen::emitOperandWithClone(const mir::MirOperand& operand,
                     const auto& local = func.locals[place.local];
                     if (local.type && local.type->kind == ast::TypeKind::Struct &&
                         !structIsForeignObject(local.type->name)) {
-                        return "__cm_clone(" + it->second + ")";
+                        // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製
+                        return structCopyExprFor(local.type, it->second);
                     }
                 }
                 if (copies_fixed_array()) {
-                    return "__cm_clone(" + it->second + ")";
+                    return fixed_array_copy(func.locals[place.local].type, it->second);
                 }
                 return it->second;
             }
         }
-        if (operand.kind == mir::MirOperand::Copy) {
+        // Deref/Index射影付きMoveは移動元（ポインタの指し先・配列要素スロット）が生存し続けるため、構造体値はCopy同様に集約コピーが必要（
+        // `T x = self` はselfの最終使用としてMove(Deref(selfポインタ))に低下し、素通りするとxがselfをエイリアスしてcloneがselfを書き換えていた）
+        const bool projected_move =
+            operand.kind == mir::MirOperand::Move && !place.projections.empty();
+        if (operand.kind == mir::MirOperand::Copy || projected_move) {
             std::string result = emitPlace(place, func);
-            // 構造体の場合は深いコピーを作成
-            // ただしimplメソッドのself引数ソースの場合はスキップ（JSの参照渡しでselfの変更を元変数に伝搬させるため）
-            if (place.local < func.locals.size() && place.projections.empty()) {
-                const auto& local = func.locals[place.local];
-                if (local.type && local.type->kind == ast::TypeKind::Struct &&
-                    !structIsForeignObject(local.type->name)) {
-                    if (impl_self_sources_.count(place.local) == 0) {
-                        return "__cm_clone(" + result + ")";
+            // コピー結果の最終型をIndex/Deref射影で辿る（Field等はnullptrとなり従来挙動を維持）
+            ast::TypePtr final_type = nullptr;
+            if (place.local < func.locals.size()) {
+                final_type = func.locals[place.local].type;
+                for (const auto& proj : place.projections) {
+                    if (!final_type) {
+                        break;
                     }
-                    // impl selfソース: クローンなしで参照渡し
+                    if (proj.kind == mir::ProjectionKind::Index &&
+                        final_type->kind == ast::TypeKind::Array) {
+                        final_type = final_type->element_type;
+                    } else if (proj.kind == mir::ProjectionKind::Deref &&
+                               final_type->kind == ast::TypeKind::Pointer) {
+                        final_type = final_type->element_type;
+                    } else {
+                        final_type = nullptr;
+                    }
                 }
             }
-            if (copies_fixed_array() && impl_self_sources_.count(place.local) == 0) {
-                return "__cm_clone(" + result + ")";
+            if (final_type && final_type->kind == ast::TypeKind::Struct &&
+                !structIsForeignObject(final_type->name)) {
+                // 型駆動コピー: スライスフィールドは共有・固定長配列は深複製。
+                // selfのデリファレンス値使用（T x = self / return self。MIRではselfポインタ温存テンポラリ越しのコピー）もLLVM系と同じく集約コピーする（旧スキップはclone()合成のcloneResult = selfをエイリアス化させ、cloneがselfを書き換えていた）。
+                // レシーバ・引数としてのself参照渡しはstatements側のstructArgNeedsClone（argIndex==0除外）が独立に維持するためここでは考慮不要
+                return structCopyExprFor(final_type, result);
+            }
+            if (operand.kind == mir::MirOperand::Copy && copies_fixed_array() &&
+                impl_self_sources_.count(place.local) == 0) {
+                return fixed_array_copy(final_type, result);
             }
             return result;
         }
@@ -848,6 +913,16 @@ std::string JSCodeGen::emitPlace(const mir::MirPlace& place, const mir::MirFunct
                         } else {
                             indexExpr = getLocalVarName(func, nextProj.index_local);
                         }
+                        // long・ulong・isize・usizeの添字はBigIntのため、Numberの__idxへ足す前にNumberへ揃える（混在はTypeErrorになる）
+                        if (nextProj.index_local < func.locals.size()) {
+                            const auto& indexType = func.locals[nextProj.index_local].type;
+                            if (indexType && (indexType->kind == TypeKind::Long ||
+                                              indexType->kind == TypeKind::ULong ||
+                                              indexType->kind == TypeKind::ISize ||
+                                              indexType->kind == TypeKind::USize)) {
+                                indexExpr = "Number(" + indexExpr + ")";
+                            }
+                        }
                         result = ptrExpr + ".__arr[" + ptrExpr + ".__idx + " + indexExpr + "]";
                         // Indexプロジェクションを消費
                         ++pi;
@@ -877,6 +952,59 @@ std::string JSCodeGen::emitPlace(const mir::MirPlace& place, const mir::MirFunct
     return result;
 }
 
+std::string JSCodeGen::emitRefBase(const mir::MirPlace& place, const mir::MirFunction& func,
+                                   hir::TypePtr& base_type) {
+    std::string base = getLocalVarName(func, place.local);
+    if (boxed_locals_.count(place.local)) {
+        base += "[0]";
+    }
+    base_type = place.local < func.locals.size() ? func.locals[place.local].type : nullptr;
+    for (size_t i = 0; i + 1 < place.projections.size(); ++i) {
+        const auto& proj = place.projections[i];
+        switch (proj.kind) {
+            case mir::ProjectionKind::Deref: {
+                if (!base_type || (base_type->kind != TypeKind::Pointer &&
+                                   base_type->kind != TypeKind::Reference)) {
+                    break;
+                }
+                // 構造体ポインタはemitPlaceと同じく__cm_derefで指し先を取り出す（オブジェクトの直接参照はそのまま、{__arr, __idx}のポインタオブジェクトは指し先の構造体になる）。
+                // 配列等へのポインタは指し先の値そのものを保持するため何もしない
+                if (base_type->element_type && base_type->element_type->kind == TypeKind::Struct) {
+                    base = "__cm_deref(" + base + ")";
+                }
+                base_type = base_type->element_type;
+                break;
+            }
+            case mir::ProjectionKind::Field: {
+                const auto* st = (base_type && base_type->kind == TypeKind::Struct)
+                                     ? findStructDef(*base_type)
+                                     : nullptr;
+                if (st && proj.field_id < st->fields.size()) {
+                    base += "." + sanitizeIdentifier(st->fields[proj.field_id].name);
+                    base_type = st->fields[proj.field_id].type;
+                } else {
+                    base_type = nullptr;
+                }
+                break;
+            }
+            case mir::ProjectionKind::Index: {
+                base += "[" + emitIndexLocal(proj.index_local, func) + "]";
+                base_type = base_type ? base_type->element_type : nullptr;
+                break;
+            }
+        }
+    }
+    return base;
+}
+
+std::string JSCodeGen::emitIndexLocal(mir::LocalId index_local, const mir::MirFunction& func) {
+    auto it = inline_values_.find(index_local);
+    if (it != inline_values_.end()) {
+        return it->second;
+    }
+    return getLocalVarName(func, index_local);
+}
+
 std::string JSCodeGen::emitConstant(const mir::MirConstant& constant) {
     // nullリテラル（Void型定数）はJSのnullとして出力
     if (constant.type && constant.type->kind == ast::TypeKind::Void) {
@@ -889,8 +1017,10 @@ std::string JSCodeGen::emitConstant(const mir::MirConstant& constant) {
                                                    constant.type->kind == ast::TypeKind::USize);
     const bool wide64_unsigned = constant.type && (constant.type->kind == ast::TypeKind::ULong ||
                                                    constant.type->kind == ast::TypeKind::USize);
+    // float型定数は32bit精度へ丸めてから出力する（素のdouble桁のままだと後続のf32演算の基点が分裂する）
+    const bool is_f32_const = constant.type && constant.type->kind == ast::TypeKind::Float;
     return std::visit(
-        [is_wide64_const, wide64_unsigned](auto&& val) -> std::string {
+        [is_wide64_const, wide64_unsigned, is_f32_const](auto&& val) -> std::string {
             using T = std::decay_t<decltype(val)>;
             if constexpr (std::is_same_v<T, std::monostate>) {
                 return "undefined";
@@ -910,6 +1040,13 @@ std::string JSCodeGen::emitConstant(const mir::MirConstant& constant) {
                 }
                 return std::to_string(val);
             } else if constexpr (std::is_same_v<T, double>) {
+                if (is_f32_const) {
+                    // %.9gはf32のround-trip十分桁（値はf32へ丸めてから出力）
+                    char fbuf[32];
+                    std::snprintf(fbuf, sizeof(fbuf), "%.9g",
+                                  static_cast<double>(static_cast<float>(val)));
+                    return std::string(fbuf);
+                }
                 std::ostringstream oss;
                 oss << std::setprecision(17) << val;
                 return oss.str();
@@ -980,6 +1117,40 @@ std::string JSCodeGen::emitUnaryOp(mir::MirUnaryOp op) {
     return "?";
 }
 
+std::string JSCodeGen::emitUnaryExpr(mir::MirUnaryOp op, const std::string& operand,
+                                     const hir::TypePtr& operand_type) {
+    const std::string sym = emitUnaryOp(op);
+    // 論理否定はboolの!のままで正しい
+    if (op == mir::MirUnaryOp::Not) {
+        return sym + operand;
+    }
+    // 被演算子は括弧で包む（負の定数や負号で始まる式が直後に続くと--xの前置デクリメントとして解釈されるため）
+    const std::string plain = sym + "(" + operand + ")";
+    if (!operand_type) {
+        return plain;
+    }
+    // 整数のNeg/BitNotは被演算子の型幅で2の補数ラップする（MIR定数畳み込みのeval_unary_op→normalize_intと同じ意味論）。
+    // JSのNumber/BigIntの単項演算はラップしないため、正規化しないと-INT_MIN・-LONG_MINが正値へ漏れ、-uint・~uintが負値のまま残る
+    switch (operand_type->kind) {
+        case TypeKind::Long:
+        case TypeKind::ISize:
+            // 64bitはBigIntで演算してから64bit幅へ再解釈する（2^53以内の値はNumberのまま流れてくるため__cm_bigで吸収し、素の~によるToInt32の32bit切り詰めも避ける）
+            return "BigInt.asIntN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::ULong:
+        case TypeKind::USize:
+            return "BigInt.asUintN(64, " + sym + "__cm_big(" + operand + "))";
+        case TypeKind::Int:
+            // ~はJSのToInt32で既に32bitへ収まるが、-は-INT_MINが2147483648になるため|0で32bitへ戻す
+            return op == mir::MirUnaryOp::Neg ? "(" + plain + " | 0)" : plain;
+        case TypeKind::UInt:
+            // uintは符号なし32bitへ再解釈する（-5は4294967291、~5は4294967290）
+            return "(" + plain + " >>> 0)";
+        default:
+            // 8/16bit整数は代入先スロットのwrapNarrowIntで型幅へ正規化され、浮動小数の符号反転はラップを伴わない
+            return plain;
+    }
+}
+
 cm::hir::TypePtr JSCodeGen::getPlaceType(const mir::MirPlace& place, const mir::MirFunction& func) {
     cm::hir::TypePtr currentType = nullptr;
     if (place.local < func.locals.size()) {
@@ -1037,6 +1208,24 @@ cm::hir::TypePtr JSCodeGen::getOperandType(const mir::MirOperand& operand,
     }
 
     return nullptr;
+}
+
+std::string JSCodeGen::tagFormatFloatArg(const mir::MirOperand& arg, const mir::MirFunction& func,
+                                         const std::string& argStr) {
+    // __cm_formatは整数値のdouble（3.0等）を整数と区別して精度・指数指定を適用するため、浮動小数は静的型をタグで渡す。
+    // float系のタグは指定子なしの表示をf32精度の最短表現にするためにも使う
+    hir::TypePtr t = arg.type;
+    if (!t || !t->is_floating()) {
+        auto placeType = getOperandType(arg, func);
+        if (placeType && placeType->is_floating()) {
+            t = placeType;
+        }
+    }
+    if (!t || !t->is_floating()) {
+        return argStr;
+    }
+    const bool isF32 = t->kind == ast::TypeKind::Float || t->kind == ast::TypeKind::UFloat;
+    return std::string(isF32 ? "{__f32: " : "{__f64: ") + argStr + "}";
 }
 
 }  // namespace cm::codegen::js

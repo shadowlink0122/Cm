@@ -1,0 +1,18 @@
+import std::io::println;
+
+// with Eq派生のネスト構造体フィールド（string持ち）の==は内容比較
+struct Inner { string s; int n; }
+struct Outer with Eq { int id; Inner inner; }
+
+int main() {
+    string s1 = "ab" + "c";
+    string s2 = "a" + "bc";
+    Outer a = Outer { id: 1, inner: Inner { s: s1, n: 2 } };
+    Outer b = Outer { id: 1, inner: Inner { s: s2, n: 2 } };
+    Outer c = Outer { id: 1, inner: Inner { s: "zz", n: 2 } };
+    Outer d = Outer { id: 1, inner: Inner { s: s1, n: 3 } };
+    println("eq={a == b}");
+    println("nestr={a == c}");
+    println("nenum={a == d}");
+    return 0;
+}

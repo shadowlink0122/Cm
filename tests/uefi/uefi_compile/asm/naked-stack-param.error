@@ -1,0 +1,1 @@
+Inline asm operand '${r:e}' in function 'sum_five' is passed on the stack by the calling convention, so it cannot be used in a function emitted without a prologue (a function whose body is only __asm__ containing a return instruction)

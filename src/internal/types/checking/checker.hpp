@@ -5,6 +5,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // ============================================================
@@ -13,6 +14,9 @@
 
 #include "base.hpp"
 #include "internal/base/messages/ids.hpp"
+#include "internal/base/source/module_range.hpp"
+#include "internal/base/source/origin.hpp"
+#include "internal/syntax/ast/derivable.hpp"
 
 namespace cm {
 
@@ -56,6 +60,12 @@ class TypeChecker {
     // 命名規則チェック（--strict）の有効/無効を設定
     void set_enable_naming_check(bool enable) { enable_naming_check_ = enable; }
 
+    // 宣言のSpanを元ソース上の位置へ写像するための展開後ソースとsource_mapを設定する（重複定義の検査で、モジュール展開による同一宣言の再出現と別々に書かれた同名宣言を区別する）。
+    // 未設定なら展開後のオフセットで判定する。source_mapはcheck()の完了まで生存している必要がある
+    void set_source_origin(const std::string& code, const SourceMap* source_map) {
+        source_origin_.emplace(code, source_map);
+    }
+
    private:
     // ============================================================
     // 宣言の登録・チェック (decl.cpp)
@@ -66,10 +76,29 @@ class TypeChecker {
     void check_namespace(ast::ModuleDecl& mod, const std::string& parent_namespace);
     void register_impl(ast::ImplDecl& impl);
     void check_impl(ast::ImplDecl& impl);
+    // impl T for I がインターフェースIの全メソッド・演算子を一致するシグネチャで実装しているか検査する（decl/conformance.cpp）
+    void check_impl_conformance(const ast::ImplDecl& impl, const std::string& type_name);
     void register_enum(ast::EnumDecl& en);
     void register_typedef(ast::TypedefDecl& td);
     void check_import(ast::ImportDecl& import);
     void check_function(ast::FunctionDecl& func);
+
+    // 引数を現在のスコープ（本体の直下と同じスコープ）へ登録する（関数・implのメンバ・ラムダで共用し、同名の引数の重複を診断する）
+    // 名前の位置を持たない引数の診断はfallback_spanを指す
+    void define_parameter(const ast::Param& param, ast::TypePtr type, Span fallback_span);
+
+    // 変数を宣言する時点で、同名の変数が既に見えていないかを診断する（エラーを出したときにtrueを返す）
+    // 現在のスコープに同名の変数があればmsg_idの再宣言エラー、同じ関数の外側のスコープ（ラムダの中からは外側の関数のスコープを含む）にあれば入れ子のスコープでの再宣言エラーにし、以前の宣言の位置を注記で示す
+    // 同名のグローバル変数しか無いときはエラーにせず、グローバル変数を隠すことを警告する（warn_global_shadowがfalseなら警告しない）
+    bool diagnose_redeclaration(const std::string& name, Span span, i18n::MsgId msg_id,
+                                bool warn_global_shadow = true);
+
+    // ローカルの宣言が隠すグローバル変数を返す（無ければnullptr）
+    // 非修飾名で見えるグローバル変数だけを対象にする（同じファイルの宣言と、exportされた宣言。名前空間の中では囲む名前空間の宣言も含む）
+    const Symbol* find_shadowed_global_variable(const std::string& name, Span span) const;
+
+    // 2つの宣言の位置が同じソースファイルにあるかを返す（importで結合した別ファイルの宣言を区別する）
+    bool declared_in_same_file(Span a, Span b) const;
     void register_println();
     void register_print();
 
@@ -83,6 +112,15 @@ class TypeChecker {
     void check_while(ast::WhileStmt& while_stmt);
     void check_for(ast::ForStmt& for_stmt);
     void check_for_in(ast::ForInStmt& for_in);
+
+    // ライフタイム検査の補助（utils/lifetime.cpp）。returnとポインタ代入の検査で共有する
+    // 場所式（変数・値型フィールド・固定長配列要素の連鎖）が変数自身の記憶域を指すなら、その根の変数を返す
+    // ポインタ経由（->・*p・p[i]）・スライスや文字列の要素・implメソッドのselfのフィールドは変数の外の記憶域なのでnullptrを返す
+    const ast::IdentExpr* storage_root_variable(const ast::Expr& place);
+    // return値が関数ローカルの記憶域（ローカル変数・値渡し引数とその内部）を指すアドレスなら、その根の変数名を返す
+    // &場所式に加え、ポインタへのキャスト・三項演算子の各腕・固定長配列の暗黙のポインタ変換（dest_typeがポインタの場合）を辿る
+    std::optional<std::string> local_address_escape_root(const ast::Expr& value,
+                                                         const ast::TypePtr& dest_type);
 
     // 配列リテラル初期化子の各要素を宣言要素型に対して検査する（ネストした配列リテラルは多次元要素型へ再帰）。var_nameは診断メッセージ用
     void check_array_literal_elements(ast::ArrayLiteralExpr& lit,
@@ -138,6 +176,35 @@ class TypeChecker {
     bool check_constraint(const std::string& type_param, const ast::TypePtr& arg_type,
                           const ast::GenericParam& constraint);
 
+    // 総称呼び出しの型パラメータ束縛（generic/binding.cpp）。
+    // typesは型パラメータ名→束縛型、sourcesは束縛元の実引数添字（明示型引数・レシーバ型由来は-1）
+    struct GenericBinding {
+        std::unordered_map<std::string, ast::TypePtr> types;
+        std::unordered_map<std::string, int> sources;
+    };
+    // 総称呼び出しの実引数から型パラメータを構造的単一化で推論する（束縛済みの型パラメータは照合のみ）。
+    // 型が文脈で決まる数値リテラル・nullの実引数は、他の実引数で束縛が決まらない型パラメータにだけ使う。
+    // 期待型で決まる複合リテラル（無名構造体リテラル・リテラルだけの配列リテラル）は、仮引数型の型パラメータが束縛済みなら置換した仮引数型で推論し直してarg_typesを更新する。
+    // ネスト位置（T*・T[]・Box<T>・関数ポインタのシグネチャ）の束縛矛盾はここで診断し、診断した実引数をdiagnosedへ記録する（診断したらtrueを返す）
+    bool infer_generic_bindings(const std::string& callee, bool is_method,
+                                const std::vector<std::string>& type_params,
+                                const std::vector<ast::TypePtr>& param_types,
+                                const std::vector<ast::ExprPtr>& args,
+                                std::vector<ast::TypePtr>& arg_types, GenericBinding& binding,
+                                std::vector<bool>& diagnosed);
+    // 束縛で置換した仮引数型と実引数型の整合を検査する。
+    // 型パラメータへ直接渡る実引数は暗黙変換（数値・ユニオン構築・固定長配列からスライス・nullからポインタ）の変換Castで束縛型へ揃え、単相化の推論とコード生成が同じ型を見るようにする（型エラーを診断したらtrueを返す）
+    bool check_generic_call_args(const std::string& callee, bool is_method,
+                                 const std::vector<std::string>& type_params,
+                                 const std::vector<ast::TypePtr>& param_types,
+                                 std::vector<ast::ExprPtr>& args,
+                                 const std::vector<ast::TypePtr>& arg_types,
+                                 const GenericBinding& binding, const std::vector<bool>& diagnosed);
+    // 型パラメータ束縛としての同一型か（typedef解決後の構造一致。プリミティブはkind一致で値enum等の名前違いを同一視する）
+    bool same_binding_type(const ast::TypePtr& a, const ast::TypePtr& b);
+    // 型が外側の総称文脈（総称関数本体・implブロック）の型パラメータを含むか
+    bool mentions_context_type_param(const ast::TypePtr& type) const;
+
     // ============================================================
     // 自動実装 (auto_impl.cpp)
     // ============================================================
@@ -157,13 +224,25 @@ class TypeChecker {
     // SVプラットフォーム（//! platform: sv）のとき有効化。入力ポートへの代入検査に使う
     void set_sv_platform(bool enabled) { sv_platform_ = enabled; }
 
+    // 結合後のソースで各ファイルが占めるバイト範囲を渡す（同名のグローバル変数の宣言が同じファイルにあるかの判定に使う。未設定のときは全体を1つのファイルとして扱う）
+    void set_module_ranges(const std::vector<cm::ModuleRange>* ranges) { module_ranges_ = ranges; }
+
     // js/ts系ターゲット（構造的配列lowering）のとき有効化（局所処理調査E系）。
     // 配列高階関数はネイティブ系では要素幅別ランタイムを使うため非スカラ要素を診断で止めるが、js/tsは要素型に依存しないJS配列メソッドへlowerされるため集約・文字列要素も許可する
     void set_structural_array_lowering(bool enabled) { structural_array_lowering_ = enabled; }
 
+    // コンパイラがスタートアップコード（_start）を生成し、そこからmainを引数なしで呼ぶ出力先（cm compile --target=baremetal-arm）のとき有効化する。
+    // _startを定義していないプログラムで、仮引数を持つmainを位置つきのエラーにする
+    void set_main_called_without_arguments(bool enabled) {
+        main_called_without_arguments_ = enabled;
+    }
+
    private:
     bool sv_platform_ = false;
+    // 結合後のソースで各ファイルが占めるバイト範囲（ドライバが設定する。所有しない）
+    const std::vector<cm::ModuleRange>* module_ranges_ = nullptr;
     bool structural_array_lowering_ = false;
+    bool main_called_without_arguments_ = false;
     bool in_test_function_ = false;  // #[test]関数本体の検査中か（入力ポート駆動を許可）
     std::unordered_set<std::string> sv_input_ports_;  // #[input]属性つきグローバル（SVポート）
     void register_auto_eq_impl(const ast::StructDecl& st);
@@ -206,6 +285,9 @@ class TypeChecker {
     // 場所式（変数・フィールド・要素参照）のコピーのみ対象で、move式・一時値は対象外。通常は警告、--strict（check/lint）ではエラーへ昇格する
     void check_dtor_copy_policy(const ast::TypePtr& source_type, const ast::Expr* value_expr,
                                 Span span);
+    // ラムダのキャプチャによるdtor持ち構造体の暗黙コピー診断（受理サイトの暗黙コピーと同じく通常は警告、--strictではエラー）。
+    // selfはレシーバへのポインタの借用でコピーではないため対象外
+    void check_dtor_capture_policy(const std::string& name, const ast::TypePtr& type, Span span);
     std::vector<std::string> extract_format_variables(const std::string& format_str);
 
     // 文字列リテラルの補間プレースホルダを一度だけ実ASTへ脱糖する（第4段b）。
@@ -213,6 +295,10 @@ class TypeChecker {
     void desugar_interpolation_parts(ast::LiteralExpr& lit);
     // 集約型（配列/スライス・構造体・ユニオン・インターフェース）のprint/補間直接整形を診断で停止する（局所処理調査G3。bitベクタは整数として整形されるため対象外）
     void check_print_aggregate(const ast::TypePtr& type, const Span& span);
+    // インターフェース型が関わるasキャストを検査する（実装はexpr/cast.cpp）。
+    // インターフェース値・ポインタからのダウンキャスト（具象型・別インターフェース等への変換）と、実装していない型からインターフェースへのupcastを拒否し、診断を出した場合はtrueを返す
+    bool check_interface_cast(const ast::TypePtr& operand_type, const ast::TypePtr& target_type,
+                              const Span& span);
 
     // 名前空間内の非修飾型名を「現在の名前空間::名前」として解決する（内側から外側へ探索。解決できた場合は修飾名を返す）
     std::optional<std::string> resolve_in_namespace(const std::string& name) const;
@@ -222,6 +308,8 @@ class TypeChecker {
     std::optional<Symbol> lookup_var_ident(ast::IdentExpr& ident);
     void error(Span span, const std::string& msg);
     void warning(Span span, const std::string& msg);
+    // 直前のエラーを補足する注記（エラー・警告の件数には数えない）
+    void note(Span span, const std::string& msg);
     bool type_implements_interface(const std::string& type_name, const std::string& interface_name);
     bool check_type_constraints(const std::string& type_name,
                                 const std::vector<std::string>& constraints);
@@ -257,6 +345,29 @@ class TypeChecker {
     // メソッド表へ演算子を書かないため）
     bool type_implements_operator(const ast::TypePtr& t, const std::string& op_symbol,
                                   const std::string& iface_name);
+    // tが現在のジェネリック文脈の型パラメータで、境界（<T: Neg>・where T: Ord等）にiface_nameを宣言しているか
+    bool type_param_has_bound(const ast::TypePtr& t, const std::string& iface_name);
+    // iface_nameが単項演算子の組み込み境界（符号反転Neg・ビット反転BitNot）を指すか
+    bool is_builtin_unary_bound(const std::string& iface_name) const;
+
+    // インターフェース値の比較の拒否（実装はexpr/operator.cpp）。
+    // インターフェース値には組み込みの等値比較・順序比較の意味論が無く、放置するとバックエンドごとの素の表現比較（fat pointerの生バイト比較とペイロードの構造比較）が結果を分裂させる
+    // 型がインターフェース型（インターフェース値）か
+    bool is_interface_value_type(const ast::TypePtr& type) const;
+    // 組み込みの等値比較（配列・スライスの要素、ペイロード付きenumのペイロード、ユニオンの変種、構造体のフィールドを辿る構造比較）がインターフェース値へ到達するなら、そのインターフェース型名を返す（到達しなければ空文字列）。
+    // eq_impl_appliesは型がEq実装を持つ構造体ならそのoperator==が比較を担う位置（比較の起点・ユニオンの変種）か。配列要素・enumペイロード・構造体フィールドは組み込みの構造比較がoperator==を呼ばないためfalseで辿る
+    std::string interface_reached_by_builtin_eq(const ast::TypePtr& type,
+                                                bool eq_impl_applies = true);
+    // 比較演算子のオペランドがインターフェース値へ到達するなら診断してtrueを返す
+    bool reject_interface_comparison(const ast::BinaryExpr& binary, const ast::TypePtr& ltype,
+                                     const ast::TypePtr& rtype);
+    // Eq/Ordのderive（合成本体のフィールド比較）がインターフェース値の比較になるフィールド型なら拒否理由を返す（実装はauto_impl.cpp。該当しなければ空文字列）
+    std::string derive_interface_field_reason(const std::string& iface_name, const ast::TypePtr& t);
+    // インターフェース値の比較になるderiveのフィールドを構造体名の位置へ報告する（構造体・トレイト・フィールドの組ごとに1回）
+    void report_derive_interface_field(const ast::StructDecl& st, const std::string& iface_name,
+                                       const std::string& field_name);
+    // 非ジェネリック構造体のEq/Ordのderiveを、インターフェース名・演算子implが出揃った本体検査の段階で検証する（宣言順に依存させない）
+    void validate_derive_interface_fields(const ast::StructDecl& st);
     // R10: constジェネリックパラメータ（<N: const int>）は実体化未実装のため宣言時に明示診断で拒否する
     void reject_const_generic_params(const std::vector<ast::GenericParam>& params, Span span);
 
@@ -299,10 +410,24 @@ class TypeChecker {
     // ============================================================
     ScopeStack scopes_;
     ast::TypePtr current_return_type_;
+    // ラムダ文ボディの戻り値型推論モード: check_returnが実行順で最初の値付きreturnからcurrent_return_type_を確定する
+    bool lambda_return_inference_ = false;
 
     // ループ本体のネスト深度（break/continueのループ外使用診断用。Z4穴3。
     // Cmのswitchは自動breakのため明示break/continueはループ専用）
     int loop_depth_ = 0;
+    // 反復実行されるループ区間のスコープレベルのスタック（区間より外で宣言された変数のmoveは次反復のuse-after-moveになるため拒否する）
+    std::vector<int> loop_body_scope_levels_;
+    // 検査中のdefer本体ごとの記録枠（defer本体の中のdeferは外側のdefer本体の一部としても実行されるため、参照は有効な全ての枠へ記録する）
+    struct DeferredUseFrame {
+        // deferの登録先スコープのレベル
+        int scope_level = 0;
+        // 本体が参照した、defer本体の外で宣言された変数の（名前, 宣言スコープレベル）
+        std::set<std::pair<std::string, int>> uses;
+    };
+    std::vector<DeferredUseFrame> deferred_use_frames_;
+    // 型検査中のラムダ本体のスコープレベルのスタック（本体の外で宣言された変数はキャプチャで、本体でのmoveはinfer_lambdaがキャプチャのmove禁止として報告する）
+    std::vector<int> lambda_body_scope_levels_;
     std::vector<Diagnostic> diagnostics_;
     std::unordered_map<std::string, const ast::StructDecl*> struct_defs_;
 
@@ -321,8 +446,17 @@ class TypeChecker {
     // 現在チェック中のimplのターゲット型（privateメソッド呼び出しチェック用）
     std::string current_impl_target_type_;
 
+    // 現在derive合成impl（#[__derived]）の本体をチェック中か。
+    // 合成Eq本体のネスト構造体フィールド==はEq未実装でも許容する（コード生成が全バイト内容比較で処理する）
+    bool in_derived_impl_body_ = false;
+    // インターフェース値の比較になるderiveのフィールドを報告済みの「構造体/トレイト/フィールド」（合成Ord本体は1フィールドを<と>で2回比較するため重複報告を抑止する）
+    std::unordered_set<std::string> reported_derived_interface_fields_;
+
     // 現在処理中の名前空間（namespace内の非修飾型名・関数名の解決用。空=トップレベル）
     std::string current_namespace_;
+
+    // exportされたグローバル変数の登録名（別のファイルのローカル宣言が隠すグローバル変数の判定用）
+    std::unordered_set<std::string> exported_global_variables_;
 
     // インターフェース実装情報 (型名 → 実装しているインターフェース名のセット)
     std::unordered_map<std::string, std::unordered_set<std::string>> impl_interfaces_;
@@ -332,6 +466,9 @@ class TypeChecker {
 
     // インターフェースのメソッド情報 (インターフェース名 → メソッド名 → メソッド情報)
     std::unordered_map<std::string, std::unordered_map<std::string, MethodInfo>> interface_methods_;
+
+    // ソース上で宣言されたインターフェース（インターフェース名 → 宣言）。impl適合性検査が型パラメータ・演算子シグネチャを参照する
+    std::unordered_map<std::string, const ast::InterfaceDecl*> interface_decls_;
 
     // enum値のキャッシュ (EnumName::MemberName -> value)
     std::unordered_map<std::string, int64_t> enum_values_;
@@ -346,6 +483,8 @@ class TypeChecker {
 
     // enum定義のキャッシュ（Tagged Union用）
     std::unordered_map<std::string, const ast::EnumDecl*> enum_defs_;
+    // derive検証が参照するenum種別表（ソース展開器と同じ収集結果。宣言順に依存せず後方宣言のenumも含む）
+    ast::derivable::EnumKinds derive_enum_kinds_;
 
     // typedef定義のキャッシュ (エイリアス名 -> 実際の型)
     std::unordered_map<std::string, ast::TypePtr> typedef_defs_;
@@ -355,8 +494,24 @@ class TypeChecker {
 
     // ジェネリック関数の登録情報（関数名 → ジェネリックパラメータリスト）
     std::unordered_map<std::string, std::vector<std::string>> generic_functions_;
-    // 本体を持つ非ジェネリック関数の定義済みシグネチャ（重複定義検出用）
-    std::unordered_map<std::string, std::string> defined_function_sigs_;
+
+    // 関数名ごとの宣言位置（重複定義とextern宣言・Cm定義の併記の検出用。位置は元ソース位置のキー）
+    struct FunctionDeclSites {
+        std::string definition_sig;  // 最初に登録したCm定義のシグネチャ
+        std::set<std::string> definition_origins;  // Cm定義（本体を持つ関数）の位置
+        std::set<std::string> extern_origins;      // extern・FFI宣言の位置
+    };
+    std::unordered_map<std::string, FunctionDeclSites> function_decl_sites_;
+    // 元ソース位置の索引（set_source_originで設定）
+    std::optional<SourceOriginIndex> source_origin_;
+
+    // 宣言位置を元ソース位置のキーへ変換する（位置が空の合成宣言はidentityで一意化する）
+    std::string declaration_origin(Span pos, const void* identity) const;
+    // Cm定義を記録し、重複定義・extern宣言との併記を診断する（その名前の最初の定義で衝突が無い場合のみtrue）
+    bool record_function_definition(const std::string& name, const std::string& sig, Span pos,
+                                    const void* identity);
+    // extern・FFI宣言を記録し、同名のCm定義との併記を診断する（同名extern宣言どうしの再宣言は許容する）
+    void record_extern_function(const std::string& name, Span pos, const void* identity);
 
     // マングル名の単一シンボルテーブル（C16: メソッド・自由関数・ctor/dtor・モジュール修飾名の衝突検出）
     struct MangledSymbolInfo {
@@ -375,6 +530,10 @@ class TypeChecker {
 
     // ジェネリック関数の制約情報（関数名 → GenericParamリスト）
     std::unordered_map<std::string, std::vector<ast::GenericParam>> generic_function_constraints_;
+    // 境界なしの型パラメータの値を本体で比較しているジェネリック関数（関数名 → 型パラメータ名 → 比較演算子）。
+    // 呼び出し時にインターフェース値へ到達する型の束縛を拒否するために使う（check_generic_operator_boundsが記録する）
+    std::unordered_map<std::string, std::unordered_map<std::string, std::string>>
+        generic_unbounded_compare_ops_;
 
     // ジェネリック構造体の登録情報（構造体名 → ジェネリックパラメータリスト）
     std::unordered_map<std::string, std::vector<std::string>> generic_structs_;
@@ -404,12 +563,46 @@ class TypeChecker {
     // 恒久対応（{fnptr, env}のファットポインタ化）までは該当箇所を診断付きで拒否する
     std::unordered_set<std::string> closure_vars_;
 
+    // ==/!=の直接のオペランドとして推論中の識別子（enum値とペイロード付きバリアントの裸名のタグ比較 s == Opt::Some を受理するため、この識別子だけは裸名の診断から外す）
+    const ast::IdentExpr* tag_comparison_operand_ = nullptr;
+
     // 式がキャプチャ付きクロージャ（ラムダ直書きまたはclosure_vars_の変数参照）か
     bool is_capturing_closure_expr(const ast::Expr& expr) const;
+
+    // ユーザー定義の関数やメソッドへの実引数がキャプチャ付きクロージャなら拒否する（非総称関数の引数渡しの拒否と同じ規則。組み込み高階メソッドは呼び出し側で対象外にする）
+    void reject_capturing_closure_arg(const ast::Expr& arg, size_t index,
+                                      const std::string& callee);
 
     // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
     // 無名構造体リテラルの型名補完と、配列リテラル（要素の無名リテラル含む）の型注釈を行う
     void propagate_literal_expected_type(ast::Expr& expr, const ast::TypePtr& expected);
+
+    // 無名の構造体リテラルの「型を推論できない」診断を、スコープを抜けるまで保留する
+    // ジェネリック関数の実引数は、他の実引数で型パラメータが束縛された後に期待型つきで推論し直されるため、最初の推論の時点では型が無くても誤りではない
+    // スコープを抜ける時点でも型が決まっていないリテラルだけを診断する
+    class DeferredUntypedLiterals {
+       public:
+        explicit DeferredUntypedLiterals(TypeChecker& checker) : checker_(checker) {}
+        ~DeferredUntypedLiterals();
+        DeferredUntypedLiterals(const DeferredUntypedLiterals&) = delete;
+        DeferredUntypedLiterals& operator=(const DeferredUntypedLiterals&) = delete;
+        // 式そのもの、または配列リテラルの要素として現れる無名の構造体リテラルを保留の対象に加える
+        void add(ast::Expr& expr);
+
+       private:
+        TypeChecker& checker_;
+        std::vector<ast::Expr*> exprs_;
+    };
+    // 診断を保留している無名の構造体リテラル（DeferredUntypedLiteralsが出し入れする）
+    std::unordered_set<const ast::Expr*> deferred_untyped_literals_;
+
+    // ペイロード付きenumのユニットバリアント識別子（Opt::None等）を期待型のenumとして型付けする。
+    // シンボル表ではバリアント名がint定数のため、期待型が同じenum（ジェネリックenumの特殊化・typedef別名を含む）の場合だけ式の型を期待型へ置き換えてtrueを返す
+    bool type_unit_variant_as_expected(ast::Expr& expr, const ast::TypePtr& expected);
+
+    // 期待型の位置へそのまま流れるユニットバリアント（式そのもの・三項の枝・matchの式アーム・配列リテラル要素）を期待型のenumとして型付けする。
+    // 期待型API（infer_type_expecting）を通さない引数照合（メソッド・関数型フィールド・enumコンストラクタのペイロード）向けで、リテラル自体の型は従来どおり推論に任せる
+    void type_unit_variants_expecting(ast::Expr& expr, const ast::TypePtr& expected);
 
     // 宣言された非const変数の情報（名前 → Span）
     std::unordered_map<std::string, Span> non_const_variable_spans_;
@@ -431,6 +624,9 @@ class TypeChecker {
 
     // 移動後の使用をチェック（Scope経由）
     void check_use_after_move(const std::string& name, Span span);
+
+    // 検査中のdefer本体が参照した変数を記録する（スコープ退出時の使用として登録後のmoveと突き合わせる）
+    void record_deferred_use(const std::string& name, const Symbol& sym);
 };
 
 }  // namespace cm

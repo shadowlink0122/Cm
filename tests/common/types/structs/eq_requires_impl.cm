@@ -1,0 +1,19 @@
+// Eq未実装のstruct同士の==は型検査エラー。
+// 従来は無診断で受理され、コード生成が構造体の生バイトをcm_strcmpでC文字列比較してP{256,1}==P{512,2}がtrueになっていた
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P a;
+    a.x = 256;
+    a.y = 1;
+    P b;
+    b.x = 512;
+    b.y = 2;
+    println("{a == b}");
+    return 0;
+}

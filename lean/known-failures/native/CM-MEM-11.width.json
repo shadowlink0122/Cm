@@ -1,0 +1,17 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "width_item_utiny_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_item_short_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_item_long_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_field_long_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_item_utiny_arrow", "opt": [0, 3], "issue": 674 },
+    { "case": "width_item_short_arrow", "opt": [0, 3], "issue": 674 },
+    { "case": "width_item_long_arrow", "opt": [0, 3], "issue": 674 },
+    { "case": "width_field_long_arrow", "opt": [0, 3], "issue": 674 },
+    { "case": "width_nested_short_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_elem_long_param", "opt": [0, 3], "issue": 674 },
+    { "case": "width_compound_field_utiny_self", "opt": [0, 3], "issue": 674 },
+    { "case": "width_compound_item_short_arrow", "opt": [0, 3], "issue": 674 }
+  ]
+}

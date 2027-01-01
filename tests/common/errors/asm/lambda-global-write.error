@@ -1,0 +1,1 @@
+Cannot assign to captured variable 'g' inside a closure: closures capture by value, so the write would not affect the original variable (capture a pointer and write through it if mutation is needed)

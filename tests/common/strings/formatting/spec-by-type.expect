@@ -1,0 +1,16 @@
+s_r=[    ab] s_l=[ab    ] s_c=[  ab  ] s_w=[ab    ]
+s_fill=[....ab] s_star=[**ab***] s_zero=[ab    ]
+ja_w=[    あい] ja_fill=[あい・・・]
+s_narrow=[abcdefgh] s_prec=[ab] ls_prec=[abcdefgh]
+c_x=A c_c=A c_w=[   A] c_d=[A   ]
+b_w=[  false] b_d=[false  ] b_x=false b_p=false
+d_x=3.5 d_b=3.5 d_c=3.5
+dw=[      3.14] dl=[3.142     ] dz=[0000003.14] dzn=[-0003.14] df=[3.14]
+r0=0 r25=2 r35=4 rn25=-2 r125=0.12 re=1.12e+00
+whole=3.00 whole_e=3.0e+00 whole_w=[     3]
+tenth=0.10000000000000000555 huge=1000000000000000000000.00 nz=-0.00
+fw=[     0.1] fp=0.100
+n_p=255 n_e=255 n_c=ÿ n_cw=[   ÿ]
+u_w=[   200] u_x=[      c8] u_z=000200
+bmp=あ big=😀 bad=� lc=あ
+inv=[255] inv2=[255]

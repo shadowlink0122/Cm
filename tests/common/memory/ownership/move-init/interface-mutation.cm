@@ -1,0 +1,38 @@
+// move初期化したインターフェース値へのメソッド呼び出しによる変異が、同じ値への後続の呼び出しで観測されることを検証する
+// 初期化元の具象型のまま宣言名へエイリアスされると、各呼び出しが具象値の一時コピーを受け取り変異が失われていた
+import std::io::println;
+
+interface Counter {
+    void bump();
+    int get();
+}
+
+struct Cnt {
+    int n;
+}
+
+impl Cnt for Counter {
+    void bump() {
+        self.n = self.n + 100;
+    }
+
+    int get() {
+        return self.n;
+    }
+}
+
+int main() {
+    Cnt c = Cnt{n: 1};
+    {
+        Counter a = move c;
+        a.bump();
+        println("a={a.get()}");
+        a.bump();
+        println("a={a.get()}");
+    }
+    Cnt d = Cnt{n: 5};
+    Counter b = move d;
+    b.bump();
+    println("b={b.get()}");
+    return 0;
+}

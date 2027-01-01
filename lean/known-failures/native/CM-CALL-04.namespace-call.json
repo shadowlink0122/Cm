@@ -1,0 +1,17 @@
+{
+  "item": "CM-CALL-04",
+  "entries": [
+    { "case": "place_namespace_name", "opt": [0, 3], "issue": 1416 },
+    { "case": "place_namespace_param", "opt": [0, 3], "issue": 1416 },
+    { "case": "copy_namespace_name", "opt": [0, 3], "issue": 1416 },
+    { "case": "copy_namespace_param", "opt": [0, 3], "issue": 1416 },
+    { "case": "arg_string_namespace", "opt": [0, 3], "issue": 1416 },
+    { "case": "ret_string_namespace", "opt": [0, 3], "issue": 1416 },
+    { "case": "ret_pair_namespace", "opt": [0, 3], "issue": 1416 },
+    { "case": "namespace_const", "opt": [0, 3], "issue": 1416 },
+    { "case": "namespace_deep", "opt": [0, 3], "issue": 1416 },
+    { "case": "namespace_void", "opt": [0, 3], "issue": 1416 },
+    { "case": "namespace_inside_plain", "opt": [0, 3], "issue": 1416 },
+    { "case": "namespace_inside_qualified", "opt": [0, 3], "issue": 1416 }
+  ]
+}

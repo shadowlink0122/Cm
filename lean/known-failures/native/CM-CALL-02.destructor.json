@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-02",
+  "entries": [
+    { "case": "method_overload_destructor", "opt": [0, 3], "issue": 1227 }
+  ]
+}

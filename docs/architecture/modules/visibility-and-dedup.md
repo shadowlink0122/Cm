@@ -8,7 +8,7 @@ importのテキスト展開（[import-resolution.md](import-resolution.md)）は
 方針は「preprocessor層でファイル同一性と可視性を確定させ、型検査層は最終防壁として衝突検出のみを担う」である。
 
 - 選択import（`import mod::{items}`）は`filter_exports`（src/internal/preprocessor/export/extract.cpp:21）でexport宣言だけを抽出する。型定義（struct/enum/typedef/const）はメソッド解決とimpl残置のため透過的に保持する。
-- 非export自由関数の選択importは診断対象で、check/lintでは常に、コンパイルでは`--force-check`/`--strict`指定時に警告する（src/cmd/cm/check.cpp:82、src/cmd/cm/build.cpp:179-182）。
+- 非export自由関数の選択importは診断対象で、check/lintでは常に、コンパイルでは`--force-check`/`--strict`指定時に警告する（src/cmd/cm/check.cpp:82、src/cmd/cm/build.cpp:180-183）。
 - 同一ファイルの多重import（選択・ワイルドカード・全体・間接の任意の組み合わせ）はcanonicalパス単位で本体展開を1回に抑える。
 - 異なるモジュールから同名の非修飾シンボルを取り込むimportは、先勝ちで黙殺せずエラーにする（`exposed_symbols_`表）。
 - 非exportヘルパー関数は`__cm_priv_<stem>_<連番>_<名前>`へ改名され、export関数経由の内部呼び出しは追従しつつ、ユーザーコードからの非修飾参照だけが解決不能になる。

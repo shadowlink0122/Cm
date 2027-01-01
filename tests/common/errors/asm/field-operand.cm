@@ -1,0 +1,17 @@
+// __asm__ のオペランドには変数名だけを書ける（フィールド・要素・式は一度ローカル変数へ代入してから書く）
+struct Regs {
+    long a;
+}
+
+long read_field(Regs r) {
+    long out = 0;
+    __asm__("nop ${r:r.a} ${=r:out}");
+    return out;
+}
+
+int main() {
+    Regs r = Regs{a: 1};
+    // 誤って受理された場合は終了コード0になり、エラーテストとして失敗する
+    read_field(r);
+    return 0;
+}

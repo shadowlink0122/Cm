@@ -211,6 +211,8 @@ void SVCodeGen::analyzeDeclarations(const mir::MirProgram& program, SVModule& mo
         std::ostringstream ss;
         ss << "initial begin\n";
 
+        // ローカル変数の宣言型はinitialブロックごとのスコープで記録する
+        initial_local_types_.clear();
         // HIR文をSVに変換
         for (const auto* stmt : init->hir_stmts) {
             if (stmt) {
@@ -224,6 +226,7 @@ void SVCodeGen::analyzeDeclarations(const mir::MirProgram& program, SVModule& mo
         ss << "end\n";
         mod.initial_blocks.push_back(ss.str());
     }
+    initial_local_types_.clear();
 }
 
 }  // namespace cm::codegen::sv

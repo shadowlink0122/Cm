@@ -6,6 +6,7 @@
 #include "internal/base/i18n.hpp"
 #include "internal/types/type_checker.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -48,6 +49,13 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
     } else if (auto* array_lit = expr.as<ast::ArrayLiteralExpr>()) {
         inferred_type = infer_array_literal(*array_lit);
     } else if (auto* struct_lit = expr.as<ast::StructLiteralExpr>()) {
+        // 型名が無く、期待型も伝わっていない無名リテラル（auto p = {x: 1}; 等）は構造体の型を決められないため拒否する
+        // 見逃すとエラー型のまま後段へ進み、参照しなければ無診断で通り、関数へ渡すとコード生成の検証エラーになる
+        // ジェネリック関数の実引数として後から期待型が決まり得るリテラルは、束縛が済むまで診断を保留する（DeferredUntypedLiterals）
+        if (struct_lit->type_name.empty() && !expr.type &&
+            deferred_untyped_literals_.count(&expr) == 0) {
+            error(expr.span, i18n::msg(i18n::MsgId::TcCannotInferAnonymousStructLiteral));
+        }
         inferred_type = infer_struct_literal(*struct_lit);
     } else if (auto* lambda_expr = expr.as<ast::LambdaExpr>()) {
         inferred_type = infer_lambda(*lambda_expr);
@@ -207,6 +215,40 @@ ast::TypePtr TypeChecker::infer_type(ast::Expr& expr) {
             }
             // ターゲット型を返す
             inferred_type = cast_expr->target_type;
+            // キャプチャ付きクロージャのキャストは、対象型によらずキャプチャ環境を持たない関数ポインタ値を生むため拒否する。
+            // spawn(f as void*) ではキャプチャ引数の位置にスレッド引数が入り、f as int*(int) を束縛した変数の呼び出しではキャプチャ引数が欠けて、どちらも無診断で誤った値を読んでいた。
+            // moveと関数型への&は値をそのまま渡すだけなので剥がして判定し（&f as void* の形）、キャプチャしないラムダと名前付き関数のキャストは従来どおり受理する。
+            // クロージャ変数の追跡は名前単位のため、被演算子が関数型の値である場合に限る（同名のvoid*パラメータ等を誤って拒否しない）
+            const auto cast_operand_type = resolve_typedef(operand_type);
+            // キャプチャ付きクロージャとして拒否したキャストは、後続のインターフェースのキャスト検査で重ねて診断しない
+            bool closure_cast_rejected = false;
+            if (cast_expr->operand && cast_expr->target_type && cast_operand_type &&
+                cast_operand_type->kind == ast::TypeKind::Function) {
+                const ast::Expr* cast_source = cast_expr->operand.get();
+                while (cast_source) {
+                    if (const auto* moved = cast_source->as<ast::MoveExpr>()) {
+                        cast_source = moved->operand.get();
+                        continue;
+                    }
+                    const auto* addr = cast_source->as<ast::UnaryExpr>();
+                    if (addr && addr->op == ast::UnaryOp::AddrOf) {
+                        cast_source = addr->operand.get();
+                        continue;
+                    }
+                    break;
+                }
+                if (cast_source && is_capturing_closure_expr(*cast_source)) {
+                    error(expr.span.is_empty() ? current_span_ : expr.span,
+                          i18n::msgf(i18n::MsgId::TcCannotCastCapturingClosure,
+                                     ast::type_to_string(*cast_expr->target_type)));
+                    closure_cast_rejected = true;
+                }
+            }
+            // インターフェース値・ポインタからのダウンキャストと、未実装型からインターフェースへのupcastを拒否する（fat pointerのビット再解釈でゴミ値になるため）
+            if (!closure_cast_rejected &&
+                check_interface_cast(operand_type, cast_expr->target_type, expr.span)) {
+                inferred_type = ast::make_error();
+            }
             // 配列型へのasキャストは未対応として診断する（局所処理調査A3の追補）。
             // as int[N]が型として正しくパースされるようになった一方、キャスト実体（スカラ→配列・固定長→スライスのas形）はloweringに存在せず無診断のゴミ値になるため、暗黙変換（代入・呼び出しの固定長→スライス）へ誘導する。ユニオンからの変種取り出し（IS v; v as int[]等）は下のZ4検査が扱う
             {
@@ -482,6 +524,15 @@ ast::TypePtr TypeChecker::infer_array_literal(ast::ArrayLiteralExpr& lit) {
         auto elem_type = infer_type(*lit.elements[i]);
     }
 
+    // キャプチャ付きクロージャの配列要素格納は環境喪失でゴミ値になるため拒否する（構造体リテラルへの格納・pushの拒否と同じ規則。診断はリテラルごとに1件）
+    for (const auto& elem : lit.elements) {
+        if (elem && is_capturing_closure_expr(*elem)) {
+            error(elem->span.is_empty() ? current_span_ : elem->span,
+                  i18n::msg(i18n::MsgId::TcCannotStoreCapturingClosureElement));
+            break;
+        }
+    }
+
     return ast::make_array(first_type, lit.elements.size());
 }
 
@@ -494,6 +545,36 @@ ast::TypePtr TypeChecker::infer_type_expecting(ast::Expr& expr, const ast::TypeP
     return infer_type(expr);
 }
 
+void TypeChecker::DeferredUntypedLiterals::add(ast::Expr& expr) {
+    if (auto* slit = expr.as<ast::StructLiteralExpr>()) {
+        if (slit->type_name.empty() && !expr.type) {
+            checker_.deferred_untyped_literals_.insert(&expr);
+            exprs_.push_back(&expr);
+        }
+        return;
+    }
+    if (auto* alit = expr.as<ast::ArrayLiteralExpr>()) {
+        for (auto& element : alit->elements) {
+            if (element) {
+                add(*element);
+            }
+        }
+    }
+}
+
+TypeChecker::DeferredUntypedLiterals::~DeferredUntypedLiterals() {
+    for (ast::Expr* expr : exprs_) {
+        checker_.deferred_untyped_literals_.erase(expr);
+        const auto* slit = expr->as<ast::StructLiteralExpr>();
+        // 期待型つきの推論し直しで型名が補われたリテラルは型が決まっている
+        const bool typed = !slit || !slit->type_name.empty() ||
+                           (expr->type && expr->type->kind != ast::TypeKind::Error);
+        if (!typed) {
+            checker_.error(expr->span, i18n::msg(i18n::MsgId::TcCannotInferAnonymousStructLiteral));
+        }
+    }
+}
+
 // リテラル式へ期待型を再帰的に伝播する（W1/X3/X4）。
 // 「構造体リテラル > 配列リテラル > 無名構造体リテラル」等のネストで要素側の期待型が
 // 伝わらず、型不明のままゼロ/未初期化blobとしてlowerされてフィールド喪失・ゴミ値になっていた
@@ -503,6 +584,11 @@ void TypeChecker::propagate_literal_expected_type(ast::Expr& expr, const ast::Ty
     }
     auto resolved = resolve_typedef(expected);
     if (!resolved) {
+        return;
+    }
+    // ユニットバリアント（Opt::None等）はペイロード無しのenum値リテラルとして期待型で型付けする（配列要素・構造体フィールド・三項の枝・matchアームへの再帰伝播もここで受ける）
+    if (expr.as<ast::IdentExpr>()) {
+        type_unit_variant_as_expected(expr, resolved);
         return;
     }
     if (auto* slit = expr.as<ast::StructLiteralExpr>()) {
@@ -584,6 +670,79 @@ void TypeChecker::propagate_literal_expected_type(ast::Expr& expr, const ast::Ty
     }
 }
 
+// ペイロード付きenum（タグ付きユニオン）のユニットバリアント識別子を期待型のenumとして型付けする。
+// register_enumはバリアント名をint定数として登録するため、文脈の期待型を見ないとenum型の引数・要素・フィールドの位置で「expected Opt, got int」と誤って拒否される。
+// HIRはenum値表からタグ付きユニオン構築（タグ+空ペイロード）を生成するため、期待型を採用すればlet・returnで束縛してから渡した場合と同じ値になる
+bool TypeChecker::type_unit_variant_as_expected(ast::Expr& expr, const ast::TypePtr& expected) {
+    auto* ident = expr.as<ast::IdentExpr>();
+    if (!ident || !expected) {
+        return false;
+    }
+    // variantは常に最終セグメントのため、ネストenumも最後の::で分割する
+    const auto sep = ident->name.rfind("::");
+    if (sep == std::string::npos || enum_values_.count(ident->name) == 0) {
+        return false;
+    }
+    const std::string enum_name = ident->name.substr(0, sep);
+    const std::string variant_name = ident->name.substr(sep + 2);
+    auto def_it = enum_defs_.find(enum_name);
+    if (def_it == enum_defs_.end() || !def_it->second || !def_it->second->is_tagged_union()) {
+        // 値enum（ペイロード無しのみ）はint同士で既に互換なので対象外
+        return false;
+    }
+    // ペイロード付きバリアントの裸名（Opt::Some）はペイロードを持たない不完全な値なので対象外にする
+    const auto& members = def_it->second->members;
+    auto member_it = std::find_if(members.begin(), members.end(),
+                                  [&](const ast::EnumMember& m) { return m.name == variant_name; });
+    if (member_it == members.end() || member_it->has_data()) {
+        return false;
+    }
+    auto resolved = resolve_typedef(expected);
+    if (!resolved || resolved->kind != ast::TypeKind::Struct) {
+        return false;
+    }
+    // ジェネリックenumの特殊化型名は基底名で照合する
+    if (strip_spec_suffix(resolved->name) != enum_name) {
+        return false;
+    }
+    expr.type = resolved;
+    return true;
+}
+
+// 期待型の位置へそのまま流れるユニットバリアントを期待型のenumとして型付けする（propagate_literal_expected_typeの透過ノード伝播のうちユニットバリアント分だけを行う）。
+// 配列リテラル自体へ期待型を付けないので、要素数の不一致は従来どおり推論した固定長型との互換検査で拒否される
+void TypeChecker::type_unit_variants_expecting(ast::Expr& expr, const ast::TypePtr& expected) {
+    if (!expected || type_unit_variant_as_expected(expr, expected)) {
+        return;
+    }
+    auto resolved = resolve_typedef(expected);
+    if (!resolved) {
+        return;
+    }
+    if (auto* tern = expr.as<ast::TernaryExpr>()) {
+        if (tern->then_expr) {
+            type_unit_variants_expecting(*tern->then_expr, resolved);
+        }
+        if (tern->else_expr) {
+            type_unit_variants_expecting(*tern->else_expr, resolved);
+        }
+    } else if (auto* match = expr.as<ast::MatchExpr>()) {
+        for (auto& arm : match->arms) {
+            if (!arm.is_block_form && arm.expr_body) {
+                type_unit_variants_expecting(*arm.expr_body, resolved);
+            }
+        }
+    } else if (auto* alit = expr.as<ast::ArrayLiteralExpr>()) {
+        if (resolved->kind == ast::TypeKind::Array && resolved->element_type) {
+            for (auto& el : alit->elements) {
+                if (el) {
+                    type_unit_variants_expecting(*el, resolved->element_type);
+                }
+            }
+        }
+    }
+}
+
 ast::TypePtr TypeChecker::infer_struct_literal(ast::StructLiteralExpr& lit) {
     if (lit.type_name.empty()) {
         return ast::make_error();
@@ -648,16 +807,36 @@ ast::TypePtr TypeChecker::infer_struct_literal(ast::StructLiteralExpr& lit) {
         return ast::make_error();
     }
 
+    // リテラルの中で既に指定されたフィールド名（同じフィールドの重複指定の検出用）
+    std::unordered_set<std::string> specified_fields;
     for (auto& field : lit.fields) {
         // フィールド型を期待型として値へ渡す（W1。無名リテラルの型決定はinfer_type_expectingへ一元化）
         {
             ast::TypePtr field_expected = nullptr;
             const ast::StructDecl* sd0 = struct_it->second;
+            bool field_declared = false;
             for (const auto& sf : sd0->fields) {
-                if (sf.name == field.name && field.value) {
-                    field_expected = sf.type;
+                if (sf.name == field.name) {
+                    field_declared = true;
+                    if (field.value) {
+                        field_expected = sf.type;
+                    }
                     break;
                 }
+            }
+            // 診断はリテラル全体ではなくフィールド名の位置を指す（位置を持たない合成リテラルでは値の位置で代える）
+            Span field_span = field.name_span;
+            if (field_span.is_empty() && field.value) {
+                field_span = field.value->span;
+            }
+            // 定義に無いフィールド名はメンバアクセスと同じ診断で拒否する（見逃すと後段で格納先を名前から引けず、別のフィールドを黙って上書きする）
+            if (!field_declared) {
+                error(field_span,
+                      i18n::msgf(i18n::MsgId::TcUnknownFieldStruct, field.name, lit.type_name));
+            } else if (!specified_fields.insert(field.name).second) {
+                // 同じフィールドを2回以上指定すると、後の指定が前の値を黙って上書きして先に書いた値が失われるため拒否する
+                error(field_span, i18n::msgf(i18n::MsgId::TcDuplicateFieldStructLiteral, field.name,
+                                             lit.type_name));
             }
             auto field_value_type = infer_type_expecting(*field.value, field_expected);
             // フィールド初期化の縮小・符号変化もlet/代入/returnと同じ規則で診断する（局所処理調査F系: 従来はこの文脈だけ無診断で値が切り詰まっていた）
@@ -738,6 +917,15 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
         return ast::make_error();
     }
 
+    // ペイロード付きバリアントの裸名（Opt::Some）は、ペイロードが無いためenumの値にならず、関数値としても扱えない（HIRはペイロードの無い構築を生成する）
+    // 変数宣言・return・代入が期待型へ黙って合わせてペイロードがゼロの値になったり、autoで受けて呼び出すと壊れたりするため、引数付きの構築（呼び出しの形）以外は拒否する
+    // ==/!=の直接のオペランドだけはタグ比較（s == Opt::Some）として使えるため対象外にし、相手側が同じenumの値かどうかはinfer_binaryが検査する
+    if (sym->is_function && enum_values_.count(ident.name) > 0 &&
+        tag_comparison_operand_ != &ident) {
+        error(current_span_, i18n::msgf(i18n::MsgId::TcEnumVariantRequiresPayload, ident.name));
+        return ast::make_error();
+    }
+
     // 変数使用をマーク（未使用変数検出用 W001）
     scopes_.current().mark_used(ident.name);
 
@@ -746,6 +934,9 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
 
     // 移動後使用のチェック（Move Semantics）
     check_use_after_move(ident.name, current_span_);
+
+    // defer本体の検査中なら、スコープ退出時に実行される使用として記録する
+    record_deferred_use(ident.name, *sym);
 
     debug::tc::log(debug::tc::Id::Resolved, ident.name + " : " + ast::type_to_string(*sym->type),
                    debug::Level::Trace);
@@ -757,6 +948,22 @@ ast::TypePtr TypeChecker::infer_ident(ast::IdentExpr& ident) {
 // ============================================================
 
 void TypeChecker::mark_variable_moved(const std::string& name) {
+    const int var_level = scopes_.current().get_scope_level(name);
+    // ループ区間（本体・for条件/更新）より外で宣言された変数のmoveは、次の反復でmove済み変数の使用になるため拒否する。
+    // moveより後の再代入でmove状態を解除する経路は言語仕様上存在しない（moved変数への再代入はエラー）ため、この保守的規則に偽陽性の再代入パターンは無い
+    if (!loop_body_scope_levels_.empty()) {
+        if (var_level < loop_body_scope_levels_.back()) {
+            error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfOuterVariableInLoop, name));
+        }
+    }
+    // 登録済みで実行待ちのdeferが参照する変数のmoveは、スコープ退出時に走るdeferがmove済み変数を使用するため拒否する。
+    // 同名でも宣言スコープの異なる変数（内側ブロックでのシャドーイング）や、既に退出したブロックのdeferは対象外
+    // ラムダ本体でのキャプチャ（本体の外で宣言された変数）のmoveは、infer_lambdaがキャプチャのmove禁止として報告するため重ねて診断しない
+    const bool moves_capture =
+        !lambda_body_scope_levels_.empty() && var_level < lambda_body_scope_levels_.back();
+    if (!moves_capture && scopes_.current().has_deferred_use(name, var_level)) {
+        error(current_span_, i18n::msgf(i18n::MsgId::TypeMoveOfVariableUsedByDefer, name));
+    }
     // Scopeベースの移動状態管理
     scopes_.current().mark_moved(name);
 }
@@ -766,6 +973,18 @@ void TypeChecker::check_use_after_move(const std::string& name, Span span) {
     auto sym = scopes_.current().lookup(name);
     if (sym && sym->is_moved) {
         error(span, i18n::msgf(i18n::MsgId::TypeUseAfterMove, name));
+    }
+}
+
+void TypeChecker::record_deferred_use(const std::string& name, const Symbol& sym) {
+    if (deferred_use_frames_.empty() || sym.is_function) {
+        return;
+    }
+    // deferの登録先スコープかその外側で宣言された変数だけを記録する（defer本体の中で宣言された変数は本体の実行で完結する）
+    for (auto& frame : deferred_use_frames_) {
+        if (sym.scope_level <= frame.scope_level) {
+            frame.uses.emplace(name, sym.scope_level);
+        }
     }
 }
 

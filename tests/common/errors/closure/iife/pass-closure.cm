@@ -1,0 +1,10 @@
+// ラムダ式の即時呼び出しでも、関数型パラメータへのキャプチャ付きクロージャの引数渡しは環境喪失のため拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    const int*(int) add = (int x) => { return x + base; };
+    int v = ((int*(int) f, int y) => f(y))(add, 1);
+    println("v={v}");
+    return 0;
+}

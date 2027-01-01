@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "generic_iface_int", "opt": [0, 3], "issue": 775 },
+    { "case": "generic_iface_long", "opt": [0, 3], "issue": 775 }
+  ]
+}

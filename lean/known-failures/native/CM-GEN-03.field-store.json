@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "slot_arrow_clear_option_int", "opt": [0, 3], "issue": 1267 },
+    { "case": "slot_arrow_fill_option_int", "opt": [0, 3], "issue": 1267 }
+  ]
+}

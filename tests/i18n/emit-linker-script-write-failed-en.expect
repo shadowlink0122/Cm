@@ -1,0 +1,6 @@
+cannot write the linker script template to
+ro/x.ld
+the output file was not kept
+!LLVM code generation error
+!compilation complete
+!left: ro-app.o

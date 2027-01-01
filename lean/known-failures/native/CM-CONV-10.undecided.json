@@ -1,0 +1,20 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    { "case": "undecided_pointer_init", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_pointer_as", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_pointer_arg", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_interface_init", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_interface_as", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_interface_arg", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_interface_second_arm", "opt": [0, 1, 2, 3], "issue": 1072 },
+    { "case": "undecided_branch_ternary_text", "opt": [0, 1, 2, 3], "issue": 1073 },
+    { "case": "undecided_branch_ternary_int", "opt": [0, 1, 2, 3], "issue": 1073 },
+    { "case": "undecided_branch_match_text", "opt": [0, 1, 2, 3], "issue": 1073 },
+    { "case": "undecided_compound_add", "opt": [0, 1, 2, 3], "issue": 1074 },
+    { "case": "undecided_compound_subtract", "opt": [0, 1, 2, 3], "issue": 1074 },
+    { "case": "undecided_compound_multiply", "opt": [0, 1, 2, 3], "issue": 1074 },
+    { "case": "undecided_compound_add_text", "opt": [0, 1, 2, 3], "issue": 1074 },
+    { "case": "undecided_plus_text", "opt": [0, 1, 2, 3], "issue": 1127 }
+  ]
+}

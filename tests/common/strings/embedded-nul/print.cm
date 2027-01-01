@@ -1,0 +1,20 @@
+//! platform: !sv
+// NUL混入文字列のprintln/print直接出力と補間出力が全バイトを書き出す回帰（期待値ファイルはNULバイトを含む）。
+// 従来はnative/jit/wasmの出力経路がNUL終端走査でNUL以降を書き出さず、全バイトを出力するjsと分裂していた
+import std::io::print;
+import std::io::println;
+import std::strings::from_bytes;
+
+int main() {
+    // "A\0B"
+    utiny[] raw = [];
+    raw.push(65 as utiny);
+    raw.push(0 as utiny);
+    raw.push(66 as utiny);
+    string s = from_bytes(raw);
+    println(s);
+    print(s);
+    println("|");
+    println("[{s}]");
+    return 0;
+}

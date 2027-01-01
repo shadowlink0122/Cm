@@ -1,0 +1,22 @@
+// ポインタのポインタ引数（int**）経由の二重デリファレンス書き込み・インクリメントが実体の変数へ届くことを検証する
+// 引数ppを基点とする二重デリファレンスでは2段目もポインタ値のロードが省かれ、実体の変数ではなく呼び出し元のポインタ変数pそのものを書き換えていた
+import std::io::println;
+
+void set2(int** pp, int v) {
+    **pp = v;
+}
+
+void bump2(int** pp) {
+    **pp = **pp + 1;
+    (**pp)++;
+}
+
+int main() {
+    int a = 5;
+    int* p = &a;
+    set2(&p, 40);
+    println("set2: {a} {*p}");
+    bump2(&p);
+    println("bump2: {a} {*p}");
+    return 0;
+}

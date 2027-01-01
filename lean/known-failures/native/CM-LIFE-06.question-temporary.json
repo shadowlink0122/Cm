@@ -1,0 +1,8 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "question_field", "opt": [0, 3], "issue": 1207 },
+    { "case": "question_loop", "opt": [0, 3], "issue": 1207 },
+    { "case": "question_receiver", "opt": [0, 3], "issue": 1207 }
+  ]
+}

@@ -1,0 +1,70 @@
+import std::io::println;
+
+// intの後ろにlongが続きフィールド間にパディングを持つ構造体の値のコピーが、どの経路でもフィールドを欠かさないことの回帰テスト
+struct P { int x; long y; }
+
+struct Slot {
+    P value;
+    int key;
+}
+
+Option<P> find(bool ok) {
+    if (ok) {
+        return Option::Some(P { x: 5, y: 9000000005 });
+    }
+    return Option::None;
+}
+
+void put(Slot* s, P v) {
+    s->value = v;
+}
+
+P twice(P p) {
+    return P { x: p.x * 2, y: p.y * 2 };
+}
+
+int main() {
+    // 配列要素への代入
+    P[3] arr;
+    arr[1] = P { x: 3, y: 9000000003 };
+    P a = arr[1];
+    println("array x={a.x} y={a.y}");
+
+    // ポインタ演算による要素の参照
+    P[3] row;
+    row[0] = P { x: 10, y: 9000000010 };
+    row[1] = P { x: 11, y: 9000000011 };
+    row[2] = P { x: 12, y: 9000000012 };
+    P* head = &row[0];
+    P* next = head + 2;
+    println("arith x={next->x} y={next->y}");
+
+    // 構造体フィールドへの代入
+    Slot s = Slot { value: P { x: 0, y: 0 }, key: 1 };
+    P v = P { x: 4, y: 9000000004 };
+    s.value = v;
+    println("field x={s.value.x} y={s.value.y} key={s.key}");
+
+    // ポインタ経由のフィールドへの代入
+    Slot t = Slot { value: P { x: 0, y: 0 }, key: 2 };
+    put(&t, P { x: 6, y: 9000000006 });
+    println("pointer x={t.value.x} y={t.value.y} key={t.key}");
+
+    // Optionのペイロード
+    match (find(true)) {
+        Option::Some(p) => println("option x={p.x} y={p.y}"),
+        Option::None => println("option none"),
+    }
+
+    // 値渡しの引数と戻り値
+    P w = twice(P { x: 7, y: 4500000007 });
+    println("value x={w.x} y={w.y}");
+
+    // スライスへの追加
+    P[] sl = [];
+    sl.push(P { x: 8, y: 9000000008 });
+    sl.push(P { x: 9, y: -9000000009 });
+    P c = sl[1];
+    println("slice x={c.x} y={c.y}");
+    return 0;
+}

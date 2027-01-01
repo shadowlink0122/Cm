@@ -1,0 +1,7 @@
+value: k=2 c=0
+copy: k=3 k2=3
+arg: k=4
+ret: m=12
+reassign: ka=5 k=5 old=101 a=100
+ptr: d=3
+ptr copy: d=4 kp=4

@@ -15,10 +15,13 @@ mkdir -p "${DIST_DIR}"/{bin,lib,vscode-extension,docs/tutorials,examples}
 cp cm "${DIST_DIR}/bin/"
 
 # ランタイムライブラリ
-cp build/lib/*.o build/lib/*.a "${DIST_DIR}/lib/" 2>/dev/null || true
+cp build/lib/*.o build/lib/*.a "${DIST_DIR}/lib/"
+
+# 標準ライブラリ（cm は、実行ファイルのあるディレクトリの隣の libs を探す）
+cp -R libs "${DIST_DIR}/libs"
 
 # VSCode拡張
-cp vscode-extension/cm-language-*.vsix "${DIST_DIR}/vscode-extension/" 2>/dev/null || true
+cp "vscode-extension/cm-language-${VERSION}.vsix" "${DIST_DIR}/vscode-extension/"
 
 # チュートリアル
 cp -r docs/tutorials/ja "${DIST_DIR}/docs/tutorials/"
@@ -27,6 +30,21 @@ cp -r docs/tutorials/en "${DIST_DIR}/docs/tutorials/"
 # GitHub Pagesリンク案内
 cat > "${DIST_DIR}/docs/DOCUMENTATION.md" << 'EOF'
 # Cm ドキュメント
+
+## インストール
+
+このアーカイブは、`~/.cm` に展開して使います（`cm compile` は、実行時ライブラリを `~/.cm/lib` から探します）。
+
+```bash
+mkdir -p ~/.cm
+tar xzf cm-v<バージョン>-<OS>-<アーキテクチャ>.tar.gz -C ~/.cm --strip-components=1
+export PATH="$HOME/.cm/bin:$PATH"
+```
+
+`cm` の実行には、LLVM 17 と OpenSSL 3 の共有ライブラリが必要です。
+
+- macOS: `brew install llvm@17 openssl@3`
+- Linux: LLVM 17（`libLLVM-17.so.1`）と OpenSSL 3（`libssl.so.3`）
 
 ## オンラインドキュメント
 
@@ -60,8 +78,7 @@ cp README.md VERSION "${DIST_DIR}/"
 (cd dist && tar czf "cm-v${VERSION}-${OS}-${ARCH}.tar.gz" "cm-v${VERSION}-${OS}-${ARCH}/")
 
 echo "=== Distribution Contents ==="
-find "${DIST_DIR}" -type f | head -30
-echo "..."
+du -sh "${DIST_DIR}"/*
 echo "=== Archive ==="
 ls -lh "dist/cm-v${VERSION}-${OS}-${ARCH}.tar.gz"
 echo "✅ Distribution build complete!"

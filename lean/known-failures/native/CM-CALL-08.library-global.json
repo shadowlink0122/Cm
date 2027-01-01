@@ -1,0 +1,10 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "global_malloc", "opt": [0, 3], "issue": 1258 },
+    { "case": "global_free", "opt": [0, 3], "issue": 1258 },
+    { "case": "global_strlen", "opt": [0, 3], "issue": 1258 },
+    { "case": "global_read", "opt": [0, 3], "issue": 1258 },
+    { "case": "global_write", "opt": [0, 3], "issue": 1258 }
+  ]
+}

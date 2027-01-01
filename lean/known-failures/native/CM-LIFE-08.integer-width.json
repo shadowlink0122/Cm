@@ -1,0 +1,13 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "plain_tiny", "opt": [0], "issue": 682 },
+    { "case": "plain_utiny", "opt": [0], "issue": 682 },
+    { "case": "plain_short", "opt": [0], "issue": 682 },
+    { "case": "plain_ushort", "opt": [0], "issue": 682 },
+    { "case": "plain_uint", "opt": [0], "issue": 682 },
+    { "case": "plain_long", "opt": [0, 3], "issue": 682 },
+    { "case": "assign_narrow", "opt": [0, 3], "issue": 682 },
+    { "case": "assign_literal", "opt": [0, 3], "issue": 682 }
+  ]
+}

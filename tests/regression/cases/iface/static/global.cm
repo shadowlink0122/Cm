@@ -1,0 +1,26 @@
+// グローバル変数の初期化子の中の変換は静的領域へ、関数の中の変換はスタックフレームへ複製する
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_a = Sq{s: 2};
+Holder g_h = Holder{sh: Sq{s: 3}, k: 1};
+Shape[2] g_arr = [Sq{s: 4}, Sq{s: 5}];
+
+long local_area(long n) {
+    Sq q = Sq{s: n};
+    Shape s = q;  // <- 検出位置
+    return s.area();
+}
+
+int main() {
+    return (g_a.area() + g_h.sh.area() + g_arr[1].area() + local_area(6)) as int;
+}

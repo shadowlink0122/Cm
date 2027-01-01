@@ -1,0 +1,53 @@
+import std::io::println;
+
+// 別の変数や引数や戻り値へコピーしたインターフェース値は所有が確定しないためboxを破棄しない（二重破棄や解放済みboxの参照を起こさない）
+
+interface Noisy {
+    int id();
+}
+
+struct Res {
+    int n;
+}
+
+impl Res {
+    ~self() {
+        println("dtor {self.n}");
+    }
+}
+
+impl Res for Noisy {
+    int id() {
+        return self.n;
+    }
+}
+
+int show(Noisy x) {
+    return x.id();
+}
+
+Noisy make(int n) {
+    Noisy local = Res{n: n};
+    return local;
+}
+
+int main() {
+    {
+        // 別の変数へコピーしたboxは、コピー元の再代入後もコピー側から使える
+        Noisy keep = Res{n: 1};
+        Noisy alias = keep;
+        keep = Res{n: 2};
+        println("alias={alias.id()} keep={keep.id()}");
+
+        // 引数へ渡したboxは呼び出し後も使える
+        Noisy arg = Res{n: 3};
+        println("show={show(arg)}");
+        println("arg={arg.id()}");
+
+        // 関数から返したboxは呼び出し元で使える
+        Noisy made = make(4);
+        println("made={made.id()}");
+    }
+    println("block end");
+    return 0;
+}

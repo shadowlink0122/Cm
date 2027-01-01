@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "pass_cc_either_int", "opt": [0, 3], "issue": 755 },
+    { "case": "place_slice_cb_either_int", "opt": [0, 3], "issue": 755 }
+  ]
+}

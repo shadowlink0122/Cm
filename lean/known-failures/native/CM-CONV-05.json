@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-05",
+  "entries": [
+    { "case": "reject_other_enum_decl", "opt": [0, 3], "issue": 549 },
+    { "case": "reject_other_enum_name", "opt": [0, 3], "issue": 549 },
+    { "case": "reject_other_enum_store", "opt": [0, 3], "issue": 549 }
+  ]
+}

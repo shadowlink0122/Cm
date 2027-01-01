@@ -1,0 +1,21 @@
+// グローバル変数とstatic変数の初期化子の中の変換: ペイロードを静的領域（内部リンケージのグローバル変数）へ複製する
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+Shape g_sh = Sq{s: 3};
+
+long get() {
+    static Shape s_sh = Sq{s: 4};
+    return s_sh.area();
+}
+
+int main() {
+    return (g_sh.area() + get()) as int;
+}

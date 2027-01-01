@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "align_direct_pp_int", "opt": [0, 3], "issue": 1084 },
+    { "case": "align_direct_int_x3", "opt": [0, 3], "issue": 1084 },
+    { "case": "align_direct_slice_long", "opt": [0, 3], "issue": 1084 },
+    { "case": "align_direct_mixed_x4", "opt": [0, 3], "issue": 1084 }
+  ]
+}

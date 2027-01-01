@@ -1,0 +1,15 @@
+// 入れ子のブロックの中で引数と同名の変数を宣言すると、外側のスコープの変数の再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int twice(int n) {
+    if (n > 0) {
+        int n = 10;
+        return n * 2;
+    }
+    return 0;
+}
+
+int main() {
+    println(twice(3));
+    return 0;
+}

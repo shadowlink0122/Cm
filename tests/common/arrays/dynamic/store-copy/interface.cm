@@ -1,0 +1,35 @@
+// interface値スライスへの具象構造体pushは、値upcastで具象値を複製して包む（ネイティブはペイロードをヒープへ複製する）。
+// ループ内の構造体リテラルは一時を使い回すため、参照のまま包むと全要素が同じ具象値を指していた
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int side;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.side * self.side;
+    }
+}
+
+int main() {
+    Shape[] shapes = [];
+    for (int i = 1; i <= 3; i++) {
+        shapes.push(Sq { side: i });
+    }
+    for (int i = 0; i < 3; i++) {
+        println("shape{i}: {shapes[i].area()}");
+    }
+
+    // upcast後に元の構造体を変更してもinterface値は変わらない
+    Sq sq = Sq { side: 5 };
+    Shape s = sq;
+    shapes.push(sq);
+    sq.side = 9;
+    println("s={s.area()} last={shapes[3].area()} sq={sq.side}");
+    return 0;
+}

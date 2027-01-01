@@ -59,7 +59,19 @@ int main() {
 int main() {
     int x = 10;
     int neg = -x;         // -10 (Negation)
-    int pos = +x;         // 10  (Identity)
+    return 0;
+}
+```
+
+The result of integer unary minus `-` and bitwise NOT `~` wraps as two's complement at the width of the operand type (consistent across all backends and optimization levels; v0.18.0).
+
+```cm
+int main() {
+    int int_min = -2147483648;
+    int a = -int_min;  // -2147483648 (wraps at the width of int)
+    uint five = 5;
+    uint b = -five;    // 4294967291
+    uint c = ~five;    // 4294967290
     return 0;
 }
 ```
@@ -96,6 +108,15 @@ int main() {
     return 0;
 }
 ```
+
+String ordering comparisons (`<`/`<=`/`>`/`>=`) use code-point order, with identical results on every backend (unified in v0.18.0).
+
+### Comparison rules (v0.18.0)
+
+- Directly comparing `bool` with a number (such as `flag == 1`) is a type error (convert explicitly with `as` before comparing)
+- Floating-point `!=` is an IEEE 754 unordered comparison, so `NaN != NaN` is `true` (`==` and the `<` family yield `false` when NaN is involved)
+- `==`/`!=` between structs requires an Eq implementation (`with Eq` or `#[derive(Eq)]`)
+- `==`/`!=` on enums with payloads compares the tag and the payload structurally
 
 ---
 

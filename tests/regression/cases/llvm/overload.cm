@@ -1,0 +1,29 @@
+// 引数の数が同じで仮引数の型だけが異なるコンストラクタの多重定義の確認用（#422）
+// コンストラクタの関数名は引数の数だけで決まるため、MIRでは2つとも R__ctor_1 という同じ名前の関数になる
+// 後の関数を黙って読み飛ばすと R("x") が long 版の本体を呼び、文字列のポインタを整数として渡してしまう
+struct R {
+    long value;
+    int kind;
+}
+
+impl R {
+    self() {
+        self.value = 0;
+        self.kind = 0;
+    }
+    overload self(long v) {
+        self.value = v;
+        self.kind = 1;
+    }
+    overload self(string s) {
+        self.value = 99;
+        self.kind = 3;
+    }
+}
+
+int main() {
+    R a = R();
+    R b = R(5 as long);
+    R d = R("x");
+    return a.kind + b.kind + d.kind;
+}

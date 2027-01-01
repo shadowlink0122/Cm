@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "target_assign", "opt": [0, 3], "issue": 456 },
+    { "case": "target_box", "opt": [0, 3], "issue": 456 },
+    { "case": "target_pointer", "opt": [0, 3], "issue": 456 },
+    { "case": "target_return", "opt": [0, 3], "issue": 456 },
+    { "case": "target_slice", "opt": [0, 3], "issue": 456 },
+    { "case": "target_string", "opt": [0, 3], "issue": 456 },
+    { "case": "target_strings", "opt": [0, 3], "issue": 456 },
+    { "case": "target_value", "opt": [0, 3], "issue": 456 }
+  ]
+}

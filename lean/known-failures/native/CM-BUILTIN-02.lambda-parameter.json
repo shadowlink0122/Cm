@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "map_expr_ufloat", "opt": [0, 3], "issue": 1047 },
+    { "case": "sortBy_capture_udouble", "opt": [0, 3], "issue": 1047 }
+  ]
+}

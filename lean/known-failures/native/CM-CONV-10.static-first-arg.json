@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "static_arg1_val_tri_text_hello", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_lit_tri_text_hello", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_val_tri_int_42", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_lit_tri_int_42", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_val_agg_trio_big", "opt": [0, 3], "issue": 455},
+    {"case": "static_arg1_lit_nu_null", "opt": [0, 3], "issue": 455}
+  ]
+}

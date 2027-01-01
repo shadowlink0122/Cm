@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "text_or", "opt": [0, 3], "issue": 1180 },
+    { "case": "text_or_bare", "opt": [0, 3], "issue": 1180 },
+    { "case": "text_or_mixed", "opt": [0, 3], "issue": 1180 }
+  ]
+}

@@ -1,0 +1,11 @@
+#[input] bool clk = false;
+#[output] uint out = 0;
+
+<T> T ident(T x) {
+    __asm__("nop");
+    return x;
+}
+
+void tick(posedge clk) {
+    out = ident(out) + 1;
+}

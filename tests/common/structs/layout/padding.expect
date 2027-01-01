@@ -1,0 +1,7 @@
+array x=3 y=9000000003
+arith x=12 y=9000000012
+field x=4 y=9000000004 key=1
+pointer x=6 y=9000000006 key=2
+option x=5 y=9000000005
+value x=14 y=9000000014
+slice x=9 y=-9000000009

@@ -1,0 +1,157 @@
+# Cmの型（全てのバックエンドで共通）
+# 型の構文解析の実装（src/internal/syntax/parser/type.cpp）が誤りなく読む型を表す
+@grammar common.type
+@import common.lexical
+
+# ---- 名前 ----
+
+# :: で区切った名前
+path ::= @Path identifier ( '::' identifier )*
+
+# ---- 基本の型 ----
+
+# 実装は、基本の型を書ける場所ごとに別の一覧を持つので、一覧に合わせて分けてある（下の規則ほど、多くの型を含む）
+
+# ラムダ式の初めの引数の型にも書ける型
+basic_primitive ::= @Void 'void'
+                  | @Bool 'bool'
+                  | @Tiny 'tiny'
+                  | @Short 'short'
+                  | @Int 'int'
+                  | @Long 'long'
+                  | @Utiny 'utiny'
+                  | @Ushort 'ushort'
+                  | @Uint 'uint'
+                  | @Ulong 'ulong'
+                  | @Float 'float'
+                  | @Double 'double'
+                  | @Char 'char'
+                  | @String 'string'
+
+# 名前空間の名前にも書ける型
+namespace_primitive ::= basic_primitive
+                      | @Isize 'isize'
+                      | @Usize 'usize'
+                      | @Cstring 'cstring'
+
+# :: の前にも書ける型（string::len）
+scoped_primitive ::= namespace_primitive
+                   | @Ufloat 'ufloat'
+                   | @Udouble 'udouble'
+
+# 宣言の先頭にも書ける型（var は auto の別名）
+declared_primitive ::= scoped_primitive
+                     | @Auto 'auto'
+                     | @Var 'var'
+
+# 型として書ける全ての基本の型（typeof ( 式 ) は、common/expr.bnf が足す）
+primitive_type ::= declared_primitive
+                 | @Null 'null'
+
+# ---- 型 ----
+
+type ::= @Const 'const' unqualified_type
+       | unqualified_type
+
+unqualified_type ::= prefix_type
+                   | bracket_type
+                   | @Paren '(' union_type ')' '*'*
+                   | @Primitive primitive_type pointer_tail?
+                   | named_type
+
+# 前に * と & を書く形
+prefix_type ::= @Pointer '*' type
+              | @Reference '&' type
+
+# [T] と [T; N] の形（; の後ろの大きさは省略できる）
+bracket_type ::= @Slice '[' type ']'
+               | @Array '[' type ';' integer_literal? ']'
+
+named_type ::= @Named path generic_args? pointer_tail?
+             | @NamedReference path '&'
+
+# 型の直後の * （後ろに ( が続くと、関数ポインタの型になる）
+pointer_tail ::= @Pointer '*'
+               | @Function '*' '(' type_list? ')'
+
+generic_args ::= @Arguments '<' union_type ( ',' union_type )* '>'
+
+type_list ::= @Types type ( ',' type )*
+
+# ---- 後ろに [ ] と * を続けた型、| で並べた型 ----
+
+suffixed_type ::= type
+                | @Suffixed type type_suffix+
+
+# [ 式 ] は、common/expr.bnf が足す
+type_suffix ::= @Slice '[' ']'
+              | @Pointer '*'
+
+union_type ::= suffixed_type
+             | @Union suffixed_type union_tail
+
+union_tail ::= @Alternatives ( '|' suffixed_type )+
+
+# ---- 式の中の型引数に書ける型 ----
+
+# 実装は、式の中の名前の直後の < を、対応する > までに ) ; { } = などが無いときだけ、型引数の始まりとして読む
+# このため、( ) で囲んだ型、typeof、関数ポインタ、大きさを書く [T; N] は、内側の型も含めて書けない（使うのは、common/expr.bnf）
+plain_type ::= @Const 'const' plain_base
+             | plain_base
+
+plain_base ::= plain_start
+             | @Null 'null' '*'?
+
+# 初めの型引数（実装は、< の直後が null のときも、比較として読む）
+first_plain_type ::= @Const 'const' plain_base
+                   | plain_start
+
+plain_start ::= @Pointer '*' plain_type
+              | @Reference '&' plain_type
+              | @Slice '[' plain_type ']'
+              | @Primitive declared_primitive '*'?
+              | @Named path plain_generic_args? '*'?
+              | @NamedReference path '&'
+
+plain_generic_args ::= @Arguments '<' plain_union ( ',' plain_union )* '>'
+
+plain_union ::= @Union plain_suffixed ( '|' plain_suffixed )*
+
+plain_suffixed ::= @Suffixed plain_type plain_suffix*
+
+# 大きさには、整数か名前だけを書ける
+plain_suffix ::= sized_array
+               | @Pointer '*'
+
+# ---- 宣言の先頭に書ける型の部品 ----
+
+# 実装は、文や宣言の先頭の字句の並びから、宣言かどうかを決める
+# 宣言と決まる形だけを、ここに書く（使うのは、common/expr.bnf から後ろの文法）
+
+# 前に * か & を書いた型の中身（宣言の先頭では、この形だけが宣言になる）
+pointee ::= @Named identifier
+          | @Int 'int'
+          | @Float 'float'
+          | @Double 'double'
+          | @Ufloat 'ufloat'
+          | @Udouble 'udouble'
+          | @Char 'char'
+          | @Bool 'bool'
+          | @String 'string'
+          | @Cstring 'cstring'
+          | @Isize 'isize'
+          | @Usize 'usize'
+          | @Void 'void'
+
+# 大きさが整数か、大きさの無い [ ]
+fixed_array ::= @Array '[' integer_literal? ']'
+
+# 大きさに、名前も書ける [ ]
+sized_array ::= fixed_array
+              | @Named '[' identifier ']'
+
+# 名前で始まる型のうち、宣言の先頭に書ける形
+declared_named ::= @Named identifier
+                 | @Pointer identifier '*'
+                 | @Array identifier fixed_array+
+                 | @Generic identifier generic_args fixed_array* '*'*

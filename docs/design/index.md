@@ -11,6 +11,7 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 | [バックエンド対応マトリクス](backend_support_matrix.html) | 構文・機能×バックエンドの対応可否とテスト方針 |
 | [エラー処理方針](error_handling_policy.html) | 例外/Result/診断APIの使い分け方針 |
 | [C++・Rustとの比較](language-comparison.html) | Cmの有効な部分とデメリットの現状評価（採用・設計判断の材料） |
+| [言語機能ギャップ一覧](missing-features.html) | 全バックエンド監査で判明した機能不足・仕様未規定・文書乖離の項目別一覧 |
 
 ## ロードマップ
 
@@ -18,6 +19,16 @@ Cm言語コンパイラの設計文書の一覧。実装が完了した設計文
 |---|---|
 | [v1.0.0ロードマップ](roadmap_v1.0.0.html) | v1.0.0までのマイルストーン別計画 |
 | [v0.16.0 SVバックエンド拡充（アーカイブ）](../archive/v0.16.0/roadmap.html) | v0.16.0開発時のロードマップ（Verilogギャップ分析・tcl/cst統合検討） |
+
+## v0.18.0 設計
+
+| ドキュメント | 内容 |
+|---|---|
+| [move値渡し引数のcallee所有モデル](v0.18.0/move-arg-callee-ownership.html) | `move` で値渡しした引数のdtorをcalleeが1回だけ実行する所有モデル（実装完了） |
+| [Leanによるバックエンドの検証](v0.18.0/lean-backend-verification.html) | バックエンドごとのBNF、テストの生成、Leanの意味論と証明、`make` とCI、AIが書く証明の規則の設計（nativeの検証はv0.18.0、他のバックエンドの検証はv0.18.1で実装する） |
+| [Leanによる検証の項目の一覧](v0.18.0/lean-verification-items.html) | 検証の仕組み、共通、バックエンドごとの検証項目と今の状態 |
+| [nativeバックエンドの検証の実装](v0.18.0/lean-native.html) | v0.18.0に入れたnativeの検証（検証項目の枠組み、PRの分け方、既知の失敗、`make verify-native`。項目ごとの内容は `v0.18.0/lean-items/` にある） |
+| [PRのCIで変更に関係するテストだけを実行する構成](v0.18.0/ci-selective-tests.html) | 変更したパスと生成物の差分から実行するテストを選ぶ方式、CIとビルドの定義とフォルダ構成の変更案、その影響範囲（検討中） |
 
 ## v0.17.2 設計（実装済み・アーカイブ済み）
 

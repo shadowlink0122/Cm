@@ -1,0 +1,18 @@
+//! platform: !sv
+// 構造体要素の空スライスのpopは全バックエンドでゼロ値の構造体を返しlen=0を維持する（スカラ要素のpop_emptyと同じ規約）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P[] ps = [];
+    ps.push(P { x: 3, y: 4 });
+    P a = ps.pop();
+    println("pop x={a.x} y={a.y} len={ps.len()}");
+    P b = ps.pop();
+    println("empty pop x={b.x} y={b.y} len={ps.len()}");
+    return 0;
+}

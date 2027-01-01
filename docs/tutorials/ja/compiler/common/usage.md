@@ -115,7 +115,18 @@ cm compile program.cm --target=wasm -o program.wasm
 
 # JavaScript
 cm compile program.cm --target=js -o program.js
+
+# ベアメタル x86_64（オブジェクトファイル）
+cm compile kernel.cm --target=baremetal-x86 -o kernel.o
 ```
+
+`--target` に書ける値は `native`・`wasm`・`js`・`ts`・`web`・`sv`・`uefi`・`baremetal-arm`・`baremetal-x86` です。
+
+- `bm` は `baremetal-arm` の、`bm-x86` は `baremetal-x86` の短縮形です
+- `verilog` と `systemverilog` は `sv` と同じターゲットです
+- `cm run --target=js`（`ts`・`web` も同じ）は、JavaScriptへ変換してNode.jsで実行します
+- `cm run` は `--target=wasm` と `--target=sv` を実行できません（`cm compile` でビルドしてから実行するか、SVは `cm test` でシミュレーションします）
+- ファイルが対象とするターゲットの宣言（`//! platform:`）と宣言ごとの切り替え（`#[target(...)]`）は [プリプロセッサ](preprocessor.html) で説明します
 
 ### 出力形式
 
@@ -178,7 +189,7 @@ gdb ./program_debug
 
 ---
 
-**最終更新:** 2026-02-10
+**最終更新:** 2026-12-16
 
 ---
 

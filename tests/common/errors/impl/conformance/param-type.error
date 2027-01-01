@@ -1,0 +1,1 @@
+expected 'int score(int)', found 'int score(string)'

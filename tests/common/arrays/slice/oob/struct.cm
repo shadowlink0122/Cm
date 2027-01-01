@@ -1,0 +1,71 @@
+//! platform: !sv
+// 構造体要素スライスの範囲外・負添字の読みは全バックエンドでゼロ値の構造体を返す（スカラ要素のoob_readと同じ規約）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+struct Inner {
+    int a;
+    double b;
+}
+
+struct Outer {
+    Inner inner;
+    long c;
+    bool f;
+    string name;
+}
+
+impl P {
+    int sum() {
+        return self.x + self.y;
+    }
+}
+
+<T> T at(T[] xs, int i) {
+    return xs[i];
+}
+
+int pass(int v) {
+    return v;
+}
+
+int main() {
+    P[] ps = [];
+    ps.push(P { x: 1, y: 2 });
+    int i5 = pass(5);
+    int im = pass(-1);
+
+    // 要素全体の読み（正の範囲外・負添字）
+    P o = ps[i5];
+    println("whole x={o.x} y={o.y} len={ps.len()}");
+    P n = ps[im];
+    println("neg x={n.x} y={n.y}");
+
+    // メンバ読み・メソッドレシーバ（要素ポインタ経由の場所化）
+    int mx = ps[i5].y;
+    int s = ps[i5].sum();
+    println("member y={mx} sum={s}");
+
+    // ネスト構造体・文字列フィールド
+    Outer[] os = [];
+    os.push(Outer { inner: Inner { a: 7, b: 2.5 }, c: 9, f: true, name: "bob" });
+    Outer z = os[i5];
+    println("nested a={z.inner.a} b={z.inner.b} c={z.c} f={z.f} name=[{z.name}] nlen={z.name.len()}");
+    int za = os[i5].inner.a;
+    long zc = os[im].c;
+    println("nested member a={za} c={zc}");
+
+    // ジェネリック関数経由の読み
+    P g0 = at(ps, 0);
+    P g5 = at(ps, i5);
+    println("generic in={g0.x},{g0.y} oob={g5.x},{g5.y}");
+
+    // 範囲内の読みは従来どおり実要素を返す
+    P ok = ps[0];
+    println("in range x={ok.x} y={ok.y}");
+    return 0;
+}

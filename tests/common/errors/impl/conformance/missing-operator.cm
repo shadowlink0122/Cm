@@ -1,0 +1,21 @@
+// インターフェースが宣言する演算子を実装しないimplはコンパイルエラー（実装漏れ）
+interface Equatable<T> {
+    operator bool ==(T other);
+    bool same(T other);
+}
+
+struct Point {
+    int x;
+}
+
+impl Point for Equatable<Point> {
+    bool same(Point other) {
+        return self.x == other.x;
+    }
+}
+
+int main() {
+    Point a = Point { x: 1 };
+    println("{a.x}");
+    return 0;
+}

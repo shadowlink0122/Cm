@@ -1,0 +1,16 @@
+// 実行されない分岐内のdeferが発火しないことを検証（分岐内deferが関数末尾で無条件発火していた）
+import std::io::println;
+
+bool cond(int x) {
+    return x > 100;
+}
+
+int main() {
+    int n = 1;
+    if (cond(n)) {
+        defer println("never");
+        println("branch taken");
+    }
+    println("end");
+    return 0;
+}

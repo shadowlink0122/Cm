@@ -1,0 +1,14 @@
+// グローバル変数の初期化式の構造体リテラルでも未知のフィールド名はコンパイルエラーになる
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+P g = P{x: 1, nope: 2};
+
+int main() {
+    println("x={g.x} y={g.y}");
+    return 0;
+}

@@ -1,4 +1,4 @@
-// テスト: 8バイト最小struct (single field) のptr->method() (Bug#10)
+// テスト: 8バイト最小struct (single field) のptr->method
 // 最もsmallな構造体でのポインタ経由メソッド呼び出しが正しく動作するか確認
 
 import std::io::println;

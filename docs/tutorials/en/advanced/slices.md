@@ -43,6 +43,32 @@ int main() {
 }
 ```
 
+### Subslices
+
+A subslice `xs[a:b]` returns a slice holding the elements from index `a` up to but not including `b` (it works on both fixed-size arrays and slices).
+Subslices of a slice follow these rules and give the same result on every backend.
+
+- An omitted start means "from the beginning", and an omitted end means "to the end"
+- A negative start counts from the end
+- The range is clamped to the length of the slice, and an empty range gives an empty slice
+- Both `int` and `long` values can be used as indices
+
+```cm
+import std::io::println;
+
+int main() {
+    int[] zs = [1, 2, 3, 4, 5];
+
+    int[] rest = zs[3:];       // [4, 5] (an omitted end means "to the end")
+    int[] all = zs[:];         // [1, 2, 3, 4, 5]
+    int[] last2 = zs[-2:];     // [4, 5] (a negative start counts from the end)
+    int[] clamped = zs[3:99];  // [4, 5] (the range is clamped to the length)
+    int[] none = zs[4:2];      // [] (an empty range gives an empty slice)
+    println("{rest.len()} {all.len()} {last2[0]} {clamped.len()} {none.len()}");  // 2 5 4 2 0
+    return 0;
+}
+```
+
 ---
 
 ## Reading and Writing Elements
@@ -58,6 +84,52 @@ int main() {
     return 0;
 }
 ```
+
+### Default out-of-bounds behavior (unified in v0.18.0)
+
+Out-of-bounds slice access has the same default behavior on every backend.
+
+- Reading an out-of-range or negative index silently returns `0`
+- Writing out of range is a harmless no-op; the length and existing elements do not change
+- `pop()`/`first()`/`last()` on an empty slice return `0` and leave the length unchanged
+- `remove(i)`/`delete(i)` with an out-of-range or negative index does nothing
+- To detect out-of-bounds access at runtime, compile with `--sanitize=bounds` (effective at every optimization level)
+
+Slices whose elements are structs, unions, payload-carrying enums or fixed-size arrays follow the same rule: reading an out-of-range or negative index returns the zero value of the element type.
+
+- A struct element becomes a struct with every field at its zero value (`0` for numbers, empty for strings)
+- A union element or a payload-carrying enum element becomes the first declared variant with a zero-valued payload
+- A fixed-size array element, read as a whole (`int[2] row = cells[i];`), becomes an array with every element at its zero value
+- Reading a member (`ps[i].x`) or calling a method on an out-of-range element does not stop the program
+- Assigning to a field of an out-of-range element (`ps[i].x = 9;`) and calling a self-mutating method on an out-of-range element do nothing
+- `pop()` on an empty slice of structs also returns the zero value of the element type
+
+```cm
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+int main() {
+    Point[] ps = [];
+    ps.push(Point { x: 1, y: 2 });
+    int i = 5;
+
+    Point p = ps[i];                  // out of range: a Point with every field zero
+    println("{p.x} {p.y}");           // 0 0
+    ps[i].x = 9;                      // an out-of-range write does nothing
+    println("{ps.len()} {ps[i].x}");  // 1 0
+    return 0;
+}
+```
+
+The following two cases are outside this rule, and their results differ between backends.
+Check the range with `len()` before reading.
+
+- The value obtained from an out-of-range read of a slice of `string`, or from `pop()`/`first()`/`last()` on an empty one (when printed it may be an empty string, `0` or `null`)
+- Reading a slice of fixed-size arrays with a second index after an out-of-range first index (`cells[i][j]`)
 
 ---
 
@@ -90,8 +162,11 @@ int main() {
 }
 ```
 
-Any element type works (primitives, string, structs, union types, nested slices `T[][]`).
+Any element type works (primitives, string, structs, union types, payload-carrying enums, fixed-size arrays, interfaces, nested slices `T[][]`).
 Struct and union elements are stored by value — mutating the source variable after push does not affect the slice.
+Payload-carrying enum elements and fixed-size array elements are likewise copied at the time they are stored, so pushing a literal inside a loop gives every element its own value (on every backend).
+For interface-valued elements the concrete value is copied when it is converted to the interface type, so mutating a concrete-typed variable after pushing it does not affect the stored element (when you push a variable of the interface type, that variable and the stored element share the same concrete value).
+Nested slice elements are likewise stored as a snapshot taken at push time (a deep copy including the data buffer), so growing or mutating the source slice variable afterwards does not affect the stored element (and mutations of the stored element such as `rows[0].push(v)` do not propagate back to the source variable).
 
 ---
 
@@ -136,6 +211,58 @@ int total = numbers
 
 Method calls with function arguments (such as `{xs.some(fn)}`) also work directly inside string interpolation.
 
+### Higher-Order Functions on Empty Slices
+
+Calling higher-order functions on an empty slice is safe, and chaining them gives the same result on every backend.
+
+- `map` / `filter` return an empty slice (the returned slice accepts `push` as usual)
+- `reduce` returns the initial value unchanged
+
+```cm
+import std::io::println;
+
+int main() {
+    int[] empty = [];
+
+    int[] doubled = empty.map((int x) => { return x * 2; });
+    int total = empty
+        .filter((int x) => { return x > 0; })
+        .map((int x) => { return x * x; })
+        .reduce((int acc, int x) => { return acc + x; }, 100);
+    println("len={doubled.len()} total={total}");  // len=0 total=100
+
+    doubled.push(7);  // the empty result accepts push as usual
+    println("len={doubled.len()}");                // len=1
+    return 0;
+}
+```
+
+---
+
+## Comparing Slices
+
+`==` / `!=` between slices of numbers or `string` compare the length and the contents of each element.
+Two empty slices are equal on every backend however they were produced (an empty literal, the result of a higher-order function, a slice emptied with `pop()`, and so on).
+
+```cm
+import std::io::println;
+
+int main() {
+    int[] a = [1, 2, 3];
+    int[] b = [1, 2, 3];
+    int[] c = [1, 2];
+    println("{a == b} {a == c} {a != c}");  // true false true
+
+    // Empty slices are equal however they were produced
+    int[] lit = [];
+    int[] filtered = a.filter((int x) => { return x > 10; });
+    int[] popped = [1];
+    popped.pop();
+    println("{lit == filtered} {lit == popped}");  // true true
+    return 0;
+}
+```
+
 ---
 
 ## Slices of Structs
@@ -159,7 +286,7 @@ string[] names = people
 // ["Alice", "Carol"]
 ```
 
-> Backend note: higher-order methods on scalar elements (tiny/short/int/long/float/double and their unsigned variants) work on all backends. Higher-order methods on struct slices (filter/map/...) and mutation of global or struct-member slices are js/ts-only (they map to JS arrays); on native/jit/wasm they are a compile error (they used to misbehave without any diagnostic). On native/jit struct slices support the basic operations (push/len/indexing/for-in/passing as argument or return value/updating an element field/first/last). Use `--target=ts` for growable struct data such as web development.
+> Backend note: higher-order methods on scalar elements (tiny/short/int/long/float/double and their unsigned variants) work on all backends. Higher-order methods on struct slices (filter/map/...) and their `first()`/`last()` are js/ts-only (they map to JS arrays); on native/jit/wasm they are a compile error (they used to misbehave without any diagnostic). On native/jit struct slices support the basic operations (push/pop/len/indexing/for-in/passing as argument or return value/updating an element field). `first()`/`last()` on slices of `string` or pointers return the first/last element value on every backend. Use `--target=ts` for growable struct data such as web development.
 
 ---
 

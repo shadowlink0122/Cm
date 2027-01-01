@@ -1,0 +1,6 @@
+// aliased-import.cm が別名付きでmodule形importするヘルパーモジュール（Cライブラリ関数のextern宣言を公開する）
+module cmath;
+
+extern "C" double cos(double x);
+
+export { cos };

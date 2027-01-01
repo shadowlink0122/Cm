@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-07",
+  "entries": [
+    { "case": "static_arg1_param_int", "opt": [0, 3], "issue": 455 },
+    { "case": "static_arg1_lit_int", "opt": [0, 3], "issue": 455 }
+  ]
+}

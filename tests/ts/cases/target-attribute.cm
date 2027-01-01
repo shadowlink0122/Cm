@@ -1,0 +1,24 @@
+//! platform: ts
+// #[target(...)] の絞り込み: --target=ts は js と同じ宣言を選び、#[target(ts)] とも書ける
+// （#828: 従来は ts をnativeとみなし、cm compile --target=ts と cm run --target=ts がnative版を出力していた）
+#[target(native)]
+string which() {
+    return "native variant";
+}
+#[target(js)]
+string which() {
+    return "js variant";
+}
+#[target(native)]
+string spelled() {
+    return "native";
+}
+#[target(ts)]
+string spelled() {
+    return "ts";
+}
+int main() {
+    println(which());
+    println(spelled());
+    return 0;
+}

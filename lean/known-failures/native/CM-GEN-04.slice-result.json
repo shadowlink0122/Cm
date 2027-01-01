@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "give_map_ints", "opt": [0, 3], "issue": 1270 }
+  ]
+}

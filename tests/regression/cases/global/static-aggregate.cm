@@ -1,0 +1,39 @@
+// 定数だけで決まる初期化子は全て静的な初期値になり、初期化関数は合成されない
+struct Point {
+    int x;
+    int y;
+}
+
+struct Config {
+    ulong base;
+    uint flags;
+    bool enabled;
+    Point origin;
+    int[3] lanes;
+    string name;
+}
+
+const int LIMIT = 10;
+const int[4] PRIMES = [2, 3, 5, 7];
+
+int g_counter = 5;
+int[5] g_partial = [1, 2];
+Point[2] g_points = [Point { x: 1, y: 2 }, Point { x: -3, y: 4 }];
+Config g_cfg = Config {
+    base: 0xB8000 as ulong,
+    flags: (1 << 4) as uint,
+    enabled: LIMIT > 5,
+    origin: Point { x: LIMIT * 2, y: -LIMIT },
+    lanes: [LIMIT, LIMIT + 1, LIMIT + 2],
+    name: "cfg"
+};
+bool g_cmp = 3 < 2;
+int g_ternary = LIMIT > 5 ? 100 : 200;
+int* g_ptr = &g_counter;
+ushort* g_vga = 0xB8000 as ushort*;
+int* g_null = null;
+int[4] g_copy = PRIMES;
+
+int main() {
+    return g_counter;
+}

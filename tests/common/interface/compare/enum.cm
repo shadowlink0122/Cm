@@ -1,0 +1,33 @@
+// インターフェース値をペイロードに持つenum同士の==は型検査エラー（ペイロードの比較がインターフェース値の比較になるため）。
+// 従来はE::V(a) == E::V(b)（同値ペイロードの別インスタンス）がjsでtrue・jit/native/wasmでfalseに分裂していた
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct S {
+    int x;
+}
+
+impl S for I {
+    int f() {
+        return self.x;
+    }
+}
+
+enum E {
+    V(I),
+    N
+}
+
+int main() {
+    S s1 = S{x: 1};
+    S s2 = S{x: 1};
+    I a = s1;
+    I b = s2;
+    E e1 = E::V(a);
+    E e2 = E::V(b);
+    println("{e1 == e2}");
+    return 0;
+}

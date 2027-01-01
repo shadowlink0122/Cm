@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#7回帰テスト: 回避策なし — must { __asm__("hlt") } のループ
+// 回帰テスト: 回避策なし — must { __asm__("hlt") } のループ
 // 回避策の「mustなし」パターンではなく、元のバグパターンそのものをテスト
 
 ulong efi_main(void* image_handle, void* system_table) {

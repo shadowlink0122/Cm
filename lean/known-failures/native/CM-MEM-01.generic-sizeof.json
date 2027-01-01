@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "generic_name_tiny", "opt": [0, 3], "issue": 926 },
+    { "case": "generic_name_int", "opt": [0, 3], "issue": 926 },
+    { "case": "generic_array_tiny", "opt": [0, 3], "issue": 926 },
+    { "case": "generic_array_int", "opt": [0, 3], "issue": 926 }
+  ]
+}

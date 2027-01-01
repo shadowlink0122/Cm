@@ -19,6 +19,9 @@ namespace cm::mir {
 
 // return文のlowering
 void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx) {
+    // return値の式中の右辺値一時（dtor持ち構造体のレシーバ等）は戻り値の確定後・退出クリーンアップ前に破棄する
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     if (ret.value) {
         // 戻り値をlowering
         LocalId return_value = expr_lowering->lower_expression(*ret.value, ctx);
@@ -72,62 +75,10 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
                                                     MirRvalue::use(MirOperand::copy(return_src))));
         }
     }
+    end_stmt_temp_scope(ctx, was_temp_active);
 
-    // 現在のスコープのdefer文を実行（逆順）
-    auto defers = ctx.get_defer_stmts();
-    for (const auto* defer_stmt : defers) {
-        lower_statement(*defer_stmt, ctx);
-    }
-
-    // デストラクタを呼び出す（逆順）
-    auto destructor_vars = ctx.get_all_destructor_vars();
-    for (const auto& [local_id, type_name] : destructor_vars) {
-        // ネストジェネリック型名の正規化（Vector<int> → Vector__int）
-        std::string normalized_name = type_name;
-        if (normalized_name.find('<') != std::string::npos) {
-            std::string result;
-            for (char c : normalized_name) {
-                if (c == '<' || c == '>') {
-                    if (c == '<')
-                        result += "__";
-                    // '>'は省略
-                } else if (c == ',' || c == ' ') {
-                    // カンマと空白は省略
-                } else {
-                    result += c;
-                }
-            }
-            normalized_name = result;
-        }
-        std::string dtor_name = normalized_name + "__dtor";
-
-        // デストラクタ呼び出しを生成（selfはポインタとして渡す）
-        // ローカル変数の型を取得
-        hir::TypePtr local_type = std::make_shared<hir::Type>(hir::TypeKind::Struct);
-        local_type->name = type_name;
-        LocalId ref_temp = ctx.new_temp(hir::make_pointer(local_type));
-        ctx.push_statement(
-            MirStatement::assign(MirPlace{ref_temp}, MirRvalue::ref(MirPlace{local_id}, false)));
-
-        std::vector<MirOperandPtr> args;
-        args.push_back(MirOperand::copy(MirPlace{ref_temp}));
-
-        BlockId success_block = ctx.new_block();
-
-        auto func_operand = MirOperand::function_ref(dtor_name);
-        auto call_term = std::make_unique<MirTerminator>();
-        call_term->kind = MirTerminator::Call;
-        call_term->data = MirTerminator::CallData{std::move(func_operand),
-                                                  std::move(args),
-                                                  std::nullopt,  // void戻り値
-                                                  success_block,
-                                                  std::nullopt,
-                                                  "",
-                                                  "",
-                                                  false};  // 通常の関数呼び出し
-        ctx.set_terminator(std::move(call_term));
-        ctx.switch_to_block(success_block);
-    }
+    // 関数退出クリーンアップ（全スコープのdefer展開→全デストラクタ呼び出し。?演算子の早期return経路と共有）
+    emit_function_exit_cleanup(ctx);
 
     // return終端命令
     ctx.set_terminator(MirTerminator::return_value());
@@ -138,8 +89,11 @@ void StmtLowering::lower_return(const hir::HirReturn& ret, LoweringContext& ctx)
 
 // if文のlowering
 void StmtLowering::lower_if(const hir::HirIf& if_stmt, LoweringContext& ctx) {
-    // 条件をlowering
+    // 条件をlowering（条件式中のdtor持ち構造体の右辺値一時は分岐前に破棄する）
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId cond = expr_lowering->lower_expression(*if_stmt.cond, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
 
     // ブロックを作成
     BlockId then_block = ctx.new_block();
@@ -150,20 +104,16 @@ void StmtLowering::lower_if(const hir::HirIf& if_stmt, LoweringContext& ctx) {
     ctx.set_terminator(
         MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}), {{1, then_block}}, else_block));
 
-    // then部をlowering
+    // then部をlowering（分岐本体を独立したdeferスコープで下げる。従来はスコープ境界が無く、実行されない分岐のdeferまで囲いスコープへ静的登録されて関数末尾で無条件発火していた）
     ctx.switch_to_block(then_block);
-    for (const auto& stmt : if_stmt.then_block) {
-        lower_statement(*stmt, ctx);
-    }
+    lower_scoped_stmts(if_stmt.then_block, ctx);
     if (!ctx.get_current_block()->terminator) {
         ctx.set_terminator(MirTerminator::goto_block(merge_block));
     }
 
     // else部をlowering
     ctx.switch_to_block(else_block);
-    for (const auto& stmt : if_stmt.else_block) {
-        lower_statement(*stmt, ctx);
-    }
+    lower_scoped_stmts(if_stmt.else_block, ctx);
     if (!ctx.get_current_block()->terminator) {
         ctx.set_terminator(MirTerminator::goto_block(merge_block));
     }
@@ -182,29 +132,20 @@ void StmtLowering::lower_while(const hir::HirWhile& while_stmt, LoweringContext&
     // ループヘッダへジャンプ
     ctx.set_terminator(MirTerminator::goto_block(loop_header));
 
-    // ループヘッダ（条件評価）
+    // ループヘッダ（条件評価。条件式中のdtor持ち構造体の右辺値一時は反復ごとに分岐前で破棄する）
     ctx.switch_to_block(loop_header);
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId cond = expr_lowering->lower_expression(*while_stmt.cond, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
     ctx.set_terminator(
         MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}), {{1, loop_body}}, loop_exit));
 
     // ループボディ
     ctx.switch_to_block(loop_body);
     ctx.push_loop(loop_header, loop_exit);
-    // ループボディ用のスコープを作成（各反復でdefer文を実行。forと対称にする。M16）
-    ctx.push_scope();
-    for (const auto& stmt : while_stmt.body) {
-        lower_statement(*stmt, ctx);
-    }
-    // ループボディ終了時にdefer文を実行（逆順）
-    auto defers = ctx.get_defer_stmts();
-    for (const auto* defer_stmt : defers) {
-        lower_statement(*defer_stmt, ctx);
-    }
-    // ループボディスコープのデストラクタを毎周期実行する（C13: 明示ブロックと同一順序に揃える。
-    // これが無いとループ内のVector等が関数終了まで解放されず反復ごとにリークしていた）
-    emit_scope_destructors(ctx);
-    ctx.pop_scope();
+    // ループボディを独立したdeferスコープで下げる（各反復でdefer→デストラクタを実行。forと対称にする。M16/C13）
+    lower_scoped_stmts(while_stmt.body, ctx);
     ctx.pop_loop();
     if (!ctx.get_current_block()->terminator) {
         ctx.set_terminator(MirTerminator::goto_block(loop_header));
@@ -216,8 +157,12 @@ void StmtLowering::lower_while(const hir::HirWhile& while_stmt, LoweringContext&
 
 // for文のlowering - whileループに展開
 // for (init; cond; update) { body } を以下に変換:
-// init; while (cond) { body; update; }
+// { init; while (cond) { body; update; } }
 void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) {
+    // for文全体（初期化宣言・条件・更新・本体）を独立スコープで包む（型検査器のcheck_forと同じ境界）
+    // 初期化宣言を囲いスコープへ直接登録すると、外側の同名変数の名前解決をループ後まで乗っ取ってしまう
+    ctx.push_scope();
+
     // 初期化部
     if (for_stmt.init) {
         lower_statement(*for_stmt.init, ctx);
@@ -235,7 +180,10 @@ void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) 
     // ループヘッダ（条件評価）
     ctx.switch_to_block(loop_header);
     if (for_stmt.cond) {
+        bool was_temp_active = ctx.stmt_temp_scope.active;
+        begin_stmt_temp_scope(ctx, true);
         LocalId cond = expr_lowering->lower_expression(*for_stmt.cond, ctx);
+        end_stmt_temp_scope(ctx, was_temp_active);
         ctx.set_terminator(MirTerminator::switch_int(MirOperand::copy(MirPlace{cond}),
                                                      {{1, loop_body}}, loop_exit));
     } else {
@@ -255,24 +203,8 @@ void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) 
 
     ctx.push_loop(loop_header, loop_exit, continue_target);
 
-    // ループボディ用のスコープを作成（各反復でdefer文を実行）
-    ctx.push_scope();
-
-    // ボディの文を処理
-    for (const auto& stmt : for_stmt.body) {
-        lower_statement(*stmt, ctx);
-    }
-
-    // ループボディ終了時にdefer文を実行（逆順）
-    auto defers = ctx.get_defer_stmts();
-    for (const auto* defer_stmt : defers) {
-        lower_statement(*defer_stmt, ctx);
-    }
-
-    // ループボディスコープのデストラクタを毎周期実行する（C13: whileと同一の順序規約）
-    emit_scope_destructors(ctx);
-
-    ctx.pop_scope();
+    // ループボディを独立したdeferスコープで下げる（各反復でdefer→デストラクタを実行。whileと同一の順序規約。C13）
+    lower_scoped_stmts(for_stmt.body, ctx);
 
     // ボディの最後に更新式を追加（whileループと同じ構造）
     if (for_stmt.update && !ctx.get_current_block()->terminator) {
@@ -298,6 +230,10 @@ void StmtLowering::lower_for(const hir::HirFor& for_stmt, LoweringContext& ctx) 
 
     // ループ出口
     ctx.switch_to_block(loop_exit);
+
+    // for文全体のスコープを閉じる（breakもloop_exitへ合流するため、初期化宣言の後始末はここ1箇所で全脱出経路を担う）
+    // 本体内のreturnは関数退出クリーンアップが全スコープを畳み、break/continueはループ本体より内側のスコープだけを畳むため二重にならない
+    close_scope(ctx);
 }
 
 // loop文のlowering
@@ -309,12 +245,10 @@ void StmtLowering::lower_loop(const hir::HirLoop& loop_stmt, LoweringContext& ct
     // ループブロックへジャンプ
     ctx.set_terminator(MirTerminator::goto_block(loop_block));
 
-    // ループボディ
+    // ループボディを独立したdeferスコープで下げる（while/forと同一のdefer境界規約）
     ctx.switch_to_block(loop_block);
     ctx.push_loop(loop_block, loop_exit);
-    for (const auto& stmt : loop_stmt.body) {
-        lower_statement(*stmt, ctx);
-    }
+    lower_scoped_stmts(loop_stmt.body, ctx);
     ctx.pop_loop();
     if (!ctx.get_current_block()->terminator) {
         // 無限ループ
@@ -327,8 +261,11 @@ void StmtLowering::lower_loop(const hir::HirLoop& loop_stmt, LoweringContext& ct
 
 // switch文のlowering
 void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringContext& ctx) {
-    // 判別式をlowering
+    // 判別式をlowering（判別式中のdtor持ち構造体の右辺値一時は分岐前に破棄する。文字列一時はdtor_onlyのため従来どおり対象外）
+    bool was_temp_active = ctx.stmt_temp_scope.active;
+    begin_stmt_temp_scope(ctx, true);
     LocalId discriminant = expr_lowering->lower_expression(*switch_stmt.expr, ctx);
+    end_stmt_temp_scope(ctx, was_temp_active);
 
     // 文字列スクルーチニはswitch命令（整数専用）へ落とせないため、
     // 文字列Eq比較の逐次チェーンへ脱糖する（N3。従来はcase定数が整数として発行され
@@ -395,9 +332,8 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
                 continue;
             }
             ctx.switch_to_block(case_blocks[i]);
-            for (const auto& stmt : switch_stmt.cases[i].stmts) {
-                lower_statement(*stmt, ctx);
-            }
+            // case本体を独立したdeferスコープで下げる
+            lower_scoped_stmts(switch_stmt.cases[i].stmts, ctx);
             if (!ctx.get_current_block()->terminator) {
                 ctx.set_terminator(MirTerminator::goto_block(exit_block));
             }
@@ -407,9 +343,7 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
         ctx.switch_to_block(default_block);
         for (const auto& case_item : switch_stmt.cases) {
             if (!case_item.pattern) {
-                for (const auto& stmt : case_item.stmts) {
-                    lower_statement(*stmt, ctx);
-                }
+                lower_scoped_stmts(case_item.stmts, ctx);
                 break;
             }
         }
@@ -541,9 +475,8 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
             continue;
         }
         ctx.switch_to_block(case_blocks[i]);
-        for (const auto& stmt : switch_stmt.cases[i].stmts) {
-            lower_statement(*stmt, ctx);
-        }
+        // case本体を独立したdeferスコープで下げる
+        lower_scoped_stmts(switch_stmt.cases[i].stmts, ctx);
         if (!ctx.get_current_block()->terminator) {
             ctx.set_terminator(MirTerminator::goto_block(exit_block));
         }
@@ -554,9 +487,7 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
     // else句（patternがnullのcase）を探して処理
     for (const auto& case_item : switch_stmt.cases) {
         if (!case_item.pattern) {  // else/defaultケース
-            for (const auto& stmt : case_item.stmts) {
-                lower_statement(*stmt, ctx);
-            }
+            lower_scoped_stmts(case_item.stmts, ctx);
             break;
         }
     }
@@ -570,14 +501,26 @@ void StmtLowering::lower_switch(const hir::HirSwitch& switch_stmt, LoweringConte
 
 // block文のlowering
 void StmtLowering::lower_block(const hir::HirBlock& block, LoweringContext& ctx) {
+    lower_scoped_stmts(block.stmts, ctx);
+}
+
+// 文列を独立したdeferスコープ境界で下げる（if/matchアーム・switch case・ループ本体・明示ブロック共通の唯一の実装）
+void StmtLowering::lower_scoped_stmts(const std::vector<hir::HirStmtPtr>& stmts,
+                                      LoweringContext& ctx) {
     // 新しいスコープを開始
     ctx.push_scope();
 
-    // ブロック内の各文をlowering
-    for (const auto& stmt : block.stmts) {
+    // スコープ内の各文をlowering
+    for (const auto& stmt : stmts) {
         lower_statement(*stmt, ctx);
     }
 
+    // スコープを終了（defer逆順→デストラクタの後始末を含む）
+    close_scope(ctx);
+}
+
+// 現在のスコープを閉じる（lower_scoped_stmtsとfor文全体のスコープで共有する後始末規約）
+void StmtLowering::close_scope(LoweringContext& ctx) {
     // スコープ終了時にdefer文を実行（逆順）
     auto defers = ctx.get_defer_stmts();
     for (const auto* defer_stmt : defers) {

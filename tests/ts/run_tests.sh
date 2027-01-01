@@ -36,16 +36,23 @@ pass() { echo "[PASS] $1"; PASS=$((PASS + 1)); }
 fail() { echo "[FAIL] $1"; shift; [ $# -gt 0 ] && echo "$@" | sed 's/^/    /'; FAIL=$((FAIL + 1)); }
 skip() { echo "[SKIP] $1"; SKIP=$((SKIP + 1)); }
 
+# 新しい版が出ても検査の中身が変わらないように、tscの版を固定する
+TSC="npx -y -p typescript@5.9.3 tsc"
 TSC_AVAILABLE=0
 if command -v npx >/dev/null 2>&1; then
-    if npx -y -p typescript@5 tsc --version >/dev/null 2>&1; then
-        TSC_AVAILABLE=1
-    fi
+    # 最初の1回でtypescriptを取得するので、一時的な失敗は再試行する
+    for _ in 1 2 3; do
+        if $TSC --version >/dev/null 2>&1; then
+            TSC_AVAILABLE=1
+            break
+        fi
+        sleep 2
+    done
 fi
 
 typecheck() {
     # $1 = tsファイル。tscで型検査（fixtureのnode_modulesを型解決に含める）
-    $TIMEOUT_CMD npx -y -p typescript@5 tsc --noEmit --skipLibCheck --target es2020 --lib es2020 "$1" 2>&1
+    $TIMEOUT_CMD $TSC --noEmit --skipLibCheck --target es2020 --lib es2020 "$1" 2>&1
 }
 
 echo "=== TypeScript backend E2E tests ==="

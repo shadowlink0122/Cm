@@ -1,0 +1,17 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "inside_and", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_or", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_ternary_yes", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_ternary_no", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_while", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_for", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_update", "opt": [0, 3], "issue": 601 },
+    { "case": "inside_guard", "opt": [0, 3], "issue": 601 },
+    { "case": "method_inside_while", "opt": [0, 3], "issue": 601 },
+    { "case": "method_inside_for", "opt": [0, 3], "issue": 601 },
+    { "case": "method_inside_arm", "opt": [0, 3], "issue": 601 },
+    { "case": "method_inside_guard", "opt": [0, 3], "issue": 601 }
+  ]
+}

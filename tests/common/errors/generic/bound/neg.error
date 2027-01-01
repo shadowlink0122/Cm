@@ -1,0 +1,1 @@
+type parameter 'T' uses operator '-' but no declared bound provides it (declare <T: Neg>)

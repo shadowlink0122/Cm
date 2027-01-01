@@ -1,0 +1,10 @@
+{
+  "item": "CM-BUILTIN-06",
+  "entries": [
+    { "case": "pass_eq_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "pass_ne_float", "opt": [0, 3], "issue": 1131 },
+    { "case": "shown_eq_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "shown_eq_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "shown_eq_string", "opt": [0, 3], "issue": 1131 }
+  ]
+}

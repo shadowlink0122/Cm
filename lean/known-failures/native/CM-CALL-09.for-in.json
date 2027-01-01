@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "struct_for_in_both", "opt": [0, 3], "issue": 1231 },
+    { "case": "struct_for_in_space", "opt": [0, 3], "issue": 1231 },
+    { "case": "struct_for_in_struct", "opt": [0, 3], "issue": 1231 }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "item": "NAT-LINK-02",
+  "entries": [
+    { "case": "run_part_own_write", "opt": [0, 1, 2, 3], "issue": 400, "method": "tool" }
+  ]
+}

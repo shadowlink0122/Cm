@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-10",
+  "entries": [
+    { "case": "tag_pointers", "opt": [0, 3], "issue": 1077 },
+    { "case": "tag_arrays", "opt": [0, 3], "issue": 1077 }
+  ]
+}

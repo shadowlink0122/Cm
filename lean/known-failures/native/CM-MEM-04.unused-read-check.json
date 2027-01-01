@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-04",
+  "entries": [
+    { "case": "checked_array_read_unused", "opt": [3], "issue": 1156 }
+  ]
+}

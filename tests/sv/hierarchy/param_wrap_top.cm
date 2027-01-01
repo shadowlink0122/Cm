@@ -1,0 +1,20 @@
+//! platform: sv
+//! test: din_w=65000, u_w=1000, cycles=2 -> dout_w=4
+
+// param_wrap.cm を W: 16 で上書きしてインスタンス化し、(din + u) % 10 が16bitで評価されることを確かめる。
+// 65000 + 1000 = 66000 は16bitで464（% 10 = 4）。32bitのままなら0、既定幅8で切り詰めると8になる
+
+import ./param_wrap;
+
+#[input] posedge clk;
+#[input] bit[16] din_w;
+#[input] uint u_w;
+#[output] bit[16] dout_w = 0;
+
+bit[16] inner = 0;
+
+param_wrap::ParamWrapIo w0 = param_wrap::ParamWrapIo { W: 16, din: din_w, u: u_w, dout: inner };
+
+async void pass(posedge clk) {
+    dout_w = inner;
+}

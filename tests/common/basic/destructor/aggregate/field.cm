@@ -1,0 +1,82 @@
+import std::io::println;
+// dtor持ち値を内包する構造体（明示dtorなし）の破棄: 親の破棄でフィールドが宣言の逆順に1回ずつ破棄される
+// 入れ子の構造体・総称構造体のフィールド・値渡し引数（callee所有）・関数から返した集約も同じ規則で破棄される
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Pair {
+    R x;
+    R y;
+}
+
+struct Outer {
+    Pair p;
+    R z;
+}
+
+struct Cell<T> {
+    T v;
+}
+
+impl<T> Cell<T> {
+    ~self() {
+        println("Dcell");
+    }
+}
+
+struct Wrap {
+    Cell<int> c;
+    int n;
+}
+
+void take(Pair p) {
+    println("take {p.x.id} {p.y.id}");
+}
+
+Pair make(int a, int b) {
+    R x(a);
+    R y(b);
+    return Pair{x: move x, y: move y};
+}
+
+int main() {
+    {
+        R a(1);
+        R b(2);
+        Pair p = Pair{x: move a, y: move b};
+        println("pair {p.x.id} {p.y.id}");
+    }
+    println("--");
+    {
+        R a(3);
+        R b(4);
+        R c(5);
+        Outer o = Outer{p: Pair{x: move a, y: move b}, z: move c};
+        println("outer {o.p.x.id} {o.z.id}");
+    }
+    println("--");
+    {
+        Wrap w;
+        w.n = 1;
+        println("wrap {w.n}");
+    }
+    println("--");
+    take(make(6, 7));
+    println("--");
+    Pair q = make(8, 9);
+    take(move q);
+    println("end");
+    return 0;
+}

@@ -1,0 +1,93 @@
+{
+  "item": "CM-MEM-09",
+  "mutants": [
+    {
+      "name": "upper-half-lost",
+      "kind": "source",
+      "case": "value_bits64",
+      "find": "return Bits64::L(p1);",
+      "replace": "return Bits64::L((p1 as int) as long);",
+      "why": "`long` のペイロードの上位の32ビットが落ちた値になる（ペイロードを4バイトとして格納する誤りと同じ出力にする）"
+    },
+    {
+      "name": "payload-tail-lost",
+      "kind": "source",
+      "case": "slice_mix",
+      "find": "Triple p1 = gen_triple(k / 7);",
+      "replace": "Triple p1 = gen_triple(k / 7); p1.f2 = 0 as long;",
+      "why": "24バイトの構造体のペイロードの、最後のフィールドが失われる（ペイロードの領域が小さすぎる誤りと同じ出力にする）"
+    },
+    {
+      "name": "write-hits-neighbor",
+      "kind": "source",
+      "case": "array_s20",
+      "find": "arr[i] = ",
+      "replace": "arr[(i + 1) % 5] = ",
+      "why": "配列の要素への書き込みが、隣の要素に当たる（要素の間隔を誤ったのと同じ出力にする）"
+    },
+    {
+      "name": "spill-into-next-field",
+      "kind": "source",
+      "case": "field_s12",
+      "find": "h.e = gen_s12(k);",
+      "replace": "h.e = gen_s12(k); h.b = 0 as short;",
+      "why": "enumのフィールドへの書き込みが、後ろのフィールドを壊す（ペイロードが領域からはみ出す誤りと同じ出力にする）"
+    },
+    {
+      "name": "stale-tag",
+      "kind": "source",
+      "case": "reuse_mix",
+      "find": "e = Mix::Nil;",
+      "replace": "if (false) { e = Mix::Nil; }",
+      "why": "ペイロードの無いバリアントを入れ直しても、前の値のタグが残る"
+    },
+    {
+      "name": "payload-offset",
+      "kind": "source",
+      "case": "bytes_s16",
+      "find": "*(p + (at + i))",
+      "replace": "*(p + (at + i + 4))",
+      "why": "ペイロードの位置が4バイトずれる（タグの後ろに詰め物が入る誤りと同じ出力にする）"
+    },
+    {
+      "name": "inner-variant",
+      "kind": "source",
+      "case": "value_deep",
+      "find": "return Mix::M(p4);",
+      "replace": "return Mix::W(Wide{a: 1 as long, b: 2 as long});",
+      "why": "入れ子の内側のenumのバリアントが、別のバリアントに変わる"
+    },
+    {
+      "name": "stride-of-two",
+      "kind": "source",
+      "case": "layout_s40",
+      "find": "(&arr[1]) as long",
+      "replace": "(&arr[2]) as long",
+      "why": "配列の要素の間隔が、`__sizeof__` の値と違う"
+    },
+    {
+      "name": "size-without-round-up",
+      "kind": "ir",
+      "case": "sizeof_bits8",
+      "find": "i32 12",
+      "replace": "i32 5",
+      "why": "ペイロードの領域を最低の8バイトへ切り上げずに、大きさを求める"
+    },
+    {
+      "name": "size-without-tag",
+      "kind": "ir",
+      "case": "sizeof_s20",
+      "find": "i32 24",
+      "replace": "i32 20",
+      "why": "タグの4バイトを足さずに、大きさを求める"
+    },
+    {
+      "name": "natural-alignment",
+      "kind": "ir",
+      "case": "alignof_bits64",
+      "find": "i32 4",
+      "replace": "i32 8",
+      "why": "アライメントが、ペイロードの型のアライメントになる"
+    }
+  ]
+}

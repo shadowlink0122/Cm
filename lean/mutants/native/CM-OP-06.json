@@ -1,0 +1,21 @@
+{
+  "item": "CM-OP-06",
+  "mutants": [
+    {
+      "name": "neg-to-not",
+      "kind": "ir",
+      "case": "neg_int",
+      "find": "sub i32 0,",
+      "replace": "sub i32 -1,",
+      "why": "符号の反転をビットの反転に取り違える"
+    },
+    {
+      "name": "lnot-dropped",
+      "kind": "source",
+      "case": "lnot_bool",
+      "find": "return !a;",
+      "replace": "return a;",
+      "why": "否定を落とす（実行の照合で検出する）"
+    }
+  ]
+}

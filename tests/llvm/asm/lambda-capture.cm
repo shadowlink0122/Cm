@@ -1,0 +1,87 @@
+// ラムダの中の __asm__ のオペランドに書いた外側の関数の変数は、識別子と同じくキャプチャとしてラムダへ渡る
+// （命令列の中でだけ参照する場合も、通常の式でも参照する場合も同じ値になる）
+// 命令列だけで使うグローバル変数はキャプチャされず、名前で直接読み書きする
+import std::io::println;
+
+long g_base = 40;
+long g_out = 0;
+
+int main() {
+    long outer = 41;
+    const long OUTER_K = 2;
+#ifdef __x86_64__
+    long*() only_asm = () => {
+        long r = 0;
+        __asm__("movq ${r:outer}, ${=r:r}");
+        return r;
+    };
+    long*() also_expr = () => {
+        long r = 0;
+        __asm__("movq ${r:outer}, ${=r:r}");
+        return r + outer;
+    };
+    long*() outer_const_in_register = () => {
+        long r = 0;
+        __asm__("movq ${r:OUTER_K}, ${=r:r}");
+        return r;
+    };
+    long*() outer_in_memory = () => {
+        long r = 0;
+        __asm__("movq ${m:outer}, ${=r:r}");
+        return r;
+    };
+    long*(long) own_names = (long a) => {
+        long local = a + 1;
+        long r1 = 0;
+        long r2 = 0;
+        __asm__("movq ${r:local}, ${=r:r1}");
+        __asm__("movq ${r:g_base}, ${=r:r2}");
+        return r1 + r2;
+    };
+    long*() write_global = () => {
+        __asm__("movq $$42, ${=r:g_out}");
+        return 0;
+    };
+#else
+    long*() only_asm = () => {
+        long r = 0;
+        __asm__("mov ${=r:r}, ${r:outer}");
+        return r;
+    };
+    long*() also_expr = () => {
+        long r = 0;
+        __asm__("mov ${=r:r}, ${r:outer}");
+        return r + outer;
+    };
+    long*() outer_const_in_register = () => {
+        long r = 0;
+        __asm__("mov ${=r:r}, ${r:OUTER_K}");
+        return r;
+    };
+    long*() outer_in_memory = () => {
+        long r = 0;
+        __asm__("ldr ${=r:r}, ${m:outer}");
+        return r;
+    };
+    long*(long) own_names = (long a) => {
+        long local = a + 1;
+        long r1 = 0;
+        long r2 = 0;
+        __asm__("mov ${=r:r1}, ${r:local}");
+        __asm__("mov ${=r:r2}, ${r:g_base}");
+        return r1 + r2;
+    };
+    long*() write_global = () => {
+        __asm__("mov ${=r:g_out}, #42");
+        return 0;
+    };
+#end
+    println("only_asm: {only_asm()}");
+    println("also_expr: {also_expr()}");
+    println("outer_const_in_register: {outer_const_in_register()}");
+    println("outer_in_memory: {outer_in_memory()}");
+    println("own_names: {own_names(1)}");
+    write_global();
+    println("write_global: {g_out}");
+    return 0;
+}

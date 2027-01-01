@@ -1,0 +1,125 @@
+import std::io::println;
+// タグ付きenumのペイロード破棄: 保持中の変種のペイロードだけが所有者の破棄で1回破棄される
+// matchの束縛は照合対象のペイロードを参照するだけで、同じ値を何度matchしても二重に破棄されない
+// 束縛をmoveで渡した場合は移動先が破棄し、照合対象のペイロードにはゼロ値が残る
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+enum Slot {
+    Empty,
+    Full(R),
+    Count(int)
+}
+
+struct Box {
+    Slot s;
+}
+
+Slot make(int id) {
+    R r(id);
+    return Slot::Full(move r);
+}
+
+void consume(R r) {
+    println("consume {r.id}");
+}
+
+int main() {
+    {
+        R a(1);
+        Slot s = Slot::Full(move a);
+        println("made");
+    }
+    println("--");
+    {
+        Slot e = Slot::Empty;
+        Slot c = Slot::Count(3);
+        println("no payload");
+    }
+    println("--");
+    {
+        Slot s = make(2);
+        match (s) {
+            Slot::Full(r) => {
+                println("got {r.id}");
+            }
+            Slot::Empty => {
+                println("empty");
+            }
+            Slot::Count(n) => {
+                println("count {n}");
+            }
+        }
+        match (s) {
+            Slot::Full(r) => {
+                println("again {r.id}");
+            }
+            _ => {
+                println("other");
+            }
+        }
+        println("after match");
+    }
+    println("--");
+    {
+        Box b = Box{s: make(3)};
+        match (b.s) {
+            Slot::Full(r) => {
+                println("peek {r.id}");
+            }
+            _ => {
+                println("other");
+            }
+        }
+        println("after peek");
+    }
+    println("--");
+    {
+        Slot s = make(4);
+        R taken = match (s) {
+            Slot::Full(r) => r,
+            _ => R{id: 0},
+        };
+        println("taken {taken.id}");
+    }
+    println("--");
+    {
+        Slot s = make(5);
+        match (s) {
+            Slot::Full(r) => {
+                consume(move r);
+            }
+            _ => {
+                println("other");
+            }
+        }
+        println("after move");
+    }
+    println("--");
+    {
+        Slot s = make(6);
+        match (s) {
+            Slot::Empty => {
+                println("empty");
+            }
+            other => {
+                println("variable pattern");
+            }
+        }
+        println("after variable");
+    }
+    println("end");
+    return 0;
+}

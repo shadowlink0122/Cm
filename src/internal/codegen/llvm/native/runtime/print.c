@@ -15,12 +15,13 @@ extern void cm_string_free(char* str);
 #include "../../../common/runtime/common.h"
 
 // Forward declarations
-char* cm_unescape_braces(const char* str);
+size_t cm_string_byte_len(const char* s);
 char* cm_format_int(int value);
 char* cm_format_uint(unsigned int value);
 char* cm_format_long(long long value);
 char* cm_format_ulong(unsigned long long value);
 char* cm_format_double(double value);
+char* cm_format_float(float value);
 
 // 内部ヘルパー: 文字列を標準出力に書き込む
 static inline void cm_print_str(const char* str) {
@@ -29,10 +30,8 @@ static inline void cm_print_str(const char* str) {
     // no_std: 出力は無効化（将来的にカスタムコールバックを実装可能）
     (void)str;
 #else
-    size_t len = 0;
-    const char* p = str;
-    while (*p++) len++;
-    cm_write_stdout(str, len);
+    // ヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
+    cm_write_stdout(str, cm_string_byte_len(str));
 #endif
 }
 
@@ -49,23 +48,40 @@ void cm_print_string(const char* str) {
 #endif
 }
 
+// {{/}}のエスケープは文字列リテラル（書式文字列）の字句機能で、補間の整形段階で解決済みのため、ここでは値をそのまま出力する
+// （実行時データの波括弧まで縮約するとprintやjsと出力が分裂する）
 void cm_println_string(const char* str) {
 #ifdef CM_NO_STD
     (void)str;
 #else
     if (str) {
-        char* unescaped = cm_unescape_braces(str);
-        if (unescaped) {
-            cm_print_str(unescaped);
-            cm_write_stdout("\n", 1);
-            cm_string_free(unescaped);
-        } else {
-            cm_print_str(str);
-            cm_write_stdout("\n", 1);
-        }
-    } else {
-        cm_write_stdout("\n", 1);
+        cm_print_str(str);
     }
+    cm_write_stdout("\n", 1);
+#endif
+}
+
+// ============================================================
+// 標準エラー出力（eprint/eprintln）
+// ============================================================
+// 引数の文字列値をそのまま書き出す（補間・波括弧のエスケープは呼び出し側の文字列値の生成時に処理済み）
+// 標準出力と同じくヘッダのバイト長で書き出す（埋め込みNULを含む文字列も全バイトを出力する）
+void cm_eprint_string(const char* str) {
+#ifdef CM_NO_STD
+    (void)str;
+#else
+    if (str) {
+        cm_write_stderr(str, cm_string_byte_len(str));
+    }
+#endif
+}
+
+void cm_eprintln_string(const char* str) {
+#ifdef CM_NO_STD
+    (void)str;
+#else
+    cm_eprint_string(str);
+    cm_write_stderr("\n", 1);
 #endif
 }
 
@@ -204,7 +220,12 @@ void cm_print_float(float value) {
 #ifdef CM_NO_STD
     (void)value;
 #else
-    cm_print_double((double)value);
+    // doubleへ委譲すると型情報が失われるため、float精度の整形経路を使う
+    char* str = cm_format_float(value);
+    if (str) {
+        cm_print_str(str);
+        cm_string_free((char*)str);
+    }
 #endif
 }
 
@@ -212,7 +233,12 @@ void cm_println_float(float value) {
 #ifdef CM_NO_STD
     (void)value;
 #else
-    cm_println_double((double)value);
+    char* str = cm_format_float(value);
+    if (str) {
+        cm_print_str(str);
+        cm_write_stdout("\n", 1);
+        cm_string_free((char*)str);
+    }
 #endif
 }
 

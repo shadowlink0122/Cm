@@ -1,0 +1,21 @@
+// 補間プレースホルダ・defer本体・式ボディ内でだけ参照される外側変数のキャプチャ回帰
+import std::io::println;
+
+int main() {
+    int x = 42;
+    void*() f = () => {
+        println("x={x}");
+    };
+    f();
+    string*() g = () => "g={x}";
+    println("{g()}");
+    int tag = 9;
+    void*() h = () => {
+        defer {
+            println("defer tag={tag}");
+        }
+        println("body");
+    };
+    h();
+    return 0;
+}

@@ -1,0 +1,14 @@
+// 構造体フィールドへのキャプチャ付きクロージャ代入は、構造体リテラルへの格納と同じく値として格納され環境を失うため診断付きで拒否する
+import std::io::println;
+
+struct Holder {
+    int*(int) f;
+}
+
+int main() {
+    int k = 10;
+    Holder h = Holder{f: (int x) => x};
+    h.f = (int x) => { return x + k; };
+    println("{h.f(1)}");
+    return 0;
+}

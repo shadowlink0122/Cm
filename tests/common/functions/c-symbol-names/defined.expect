@@ -1,0 +1,4 @@
+start
+stdout=1 stderr=2 stdin=0
+fwrite=42 fflush=42
+done

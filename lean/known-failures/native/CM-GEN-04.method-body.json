@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "method_echo_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "method_echo_string", "opt": [0, 3], "issue": 714 },
+    { "case": "method_field_int", "opt": [0, 3], "issue": 714 },
+    { "case": "method_field_string", "opt": [0, 3], "issue": 714 },
+    { "case": "method_store_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "method_tag_int", "opt": [0, 3], "issue": 714 },
+    { "case": "static_echo_string", "opt": [0, 3], "issue": 714 }
+  ]
+}

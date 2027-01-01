@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "name_struct", "opt": [0, 3], "issue": 1045 },
+    { "case": "name_enum", "opt": [0, 3], "issue": 1045 }
+  ]
+}

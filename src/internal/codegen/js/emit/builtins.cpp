@@ -37,7 +37,7 @@ std::vector<std::string> widthNormalizedCandidates(const std::string& name) {
     const bool hasAcc64 = stripSuffix("_acc64");
     // 幅サフィックス表（符号なし幅はJSでは同じ格納表現のため同列に正規化する）
     static const char* const kWidthSuffixes[] = {"_i8", "_i16", "_i32", "_i64", "_f32", "_f64",
-                                                 "_u8", "_u16", "_u32", "_u64", "_ptr"};
+                                                 "_u8", "_u16", "_u32", "_u64", "_ptr", "_ptrval"};
     bool hadWidth = false;
     for (const char* const width : kWidthSuffixes) {
         if (stripSuffix(width)) {
@@ -183,6 +183,13 @@ static std::string emitBuiltinCallExact(const std::string& name,
         }
         return "console.log(__cm_fmt_double(" + argStrs[0] + "))";
     }
+    if (name == "cm_println_float") {
+        // floatはf32精度へ丸めた最短表現で表示する（従来はdouble整形で桁が分裂していた）
+        if (argStrs.empty()) {
+            return "console.log()";
+        }
+        return "console.log(__cm_fmt_float(" + argStrs[0] + "))";
+    }
     if (name == "cm_println_long") {
         // BigIntのconsole.log直渡しは"10n"表記になるため、64bit符号再解釈のうえStringで整形（H5）
         if (argStrs.empty()) {
@@ -209,6 +216,17 @@ static std::string emitBuiltinCallExact(const std::string& name,
             return "console.log()";
         }
         return "console.log(String.fromCharCode(" + argStrs[0] + "))";
+    }
+
+    // 標準エラー出力（eprint/eprintln）: 改行付きはconsole.error、改行なしはprintと同じくprocess.stderrへ書き込む
+    if (name == "cm_eprintln_string") {
+        if (argStrs.empty()) {
+            return "console.error()";
+        }
+        return "console.error(" + argStrs[0] + ")";
+    }
+    if (name == "cm_eprint_string" && argStrs.size() >= 1) {
+        return "process.stderr.write(String(" + argStrs[0] + "))";
     }
 
     if (name == "cm_println_format" || name == "cm_print_format") {
@@ -253,14 +271,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "void 0";
     }
 
-    // StringBuilder（H9第1段）: ハンドルを{parts: [], n: 長さ}オブジェクトへ写像する。
+    // StringBuilder: ハンドルを{parts: [], n: UTF-8バイト長}オブジェクトへ写像する。
     // partsへのpush + 最後のjoinで償却O(1)追記になる。destroyはGC管理のためno-op
     if (name == "cm_sb_create") {
         return "({ parts: [], n: 0 })";
     }
     if (name == "cm_sb_append" && argStrs.size() >= 2) {
-        return "((h, s) => { h.parts.push(s); h.n += String(s).length; })(" + argStrs[0] + ", " +
-               argStrs[1] + ")";
+        // len()の契約はnative/wasmランタイムやbyte_len()と同じUTF-8バイト長なので、UTF-16コード単位数を返すString.lengthではなく__cm_utf8_lenで加算する
+        return "((h, s) => { h.parts.push(s); h.n += __cm_utf8_len(String(s)); })(" + argStrs[0] +
+               ", " + argStrs[1] + ")";
     }
     if (name == "cm_sb_to_string" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + ").parts.join(\"\")";
@@ -288,6 +307,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     if (name == "cm_double_to_string" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
     }
+    if (name == "cm_float_to_string" && argStrs.size() >= 1) {
+        // floatはf32精度の最短表現で文字列化する
+        return "__cm_fmt_float(" + argStrs[0] + ")";
+    }
     if (name == "cm_bool_to_string" && argStrs.size() >= 1) {
         return "String(" + argStrs[0] + ")";
     }
@@ -304,6 +327,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     }
     if (name == "cm_format_double" && argStrs.size() >= 1) {
         return "__cm_fmt_double(" + argStrs[0] + ")";
+    }
+    if (name == "cm_format_float" && argStrs.size() >= 1) {
+        // floatはf32精度の最短表現で整形する
+        return "__cm_fmt_float(" + argStrs[0] + ")";
     }
     if (name == "cm_format_bool" && argStrs.size() >= 1) {
         return "(" + argStrs[0] + " ? \"true\" : \"false\")";
@@ -336,6 +363,10 @@ static std::string emitBuiltinCallExact(const std::string& name,
     // print系
     if (name == "cm_print_double" && argStrs.size() >= 1) {
         return "process.stdout.write(__cm_fmt_double(" + argStrs[0] + "))";
+    }
+    if (name == "cm_print_float" && argStrs.size() >= 1) {
+        // floatはf32精度へ丸めた最短表現で表示する
+        return "process.stdout.write(__cm_fmt_float(" + argStrs[0] + "))";
     }
     if (name == "cm_print_long" && argStrs.size() >= 1) {
         return "process.stdout.write(String(BigInt.asIntN(64, __cm_big(" + argStrs[0] + "))))";
@@ -398,7 +429,12 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".replace(/[A-Z]/g, (c) => c.toLowerCase())";
     }
     if (name == "__builtin_string_trim" && argStrs.size() >= 1) {
-        return argStrs[0] + ".trim()";
+        // 除去する空白はスペースと\t・\n・\v・\f・\r（std::strings::chars::is_spaceと同じ集合）に限定し、NBSPやU+3000等のUnicode空白も除去するString.prototype.trimは使わずにnative/wasmと揃える
+        // 末尾側も線形走査にして、正規表現による末尾空白除去の二乗時間を避ける
+        const std::string ws = "\" \\t\\n\\v\\f\\r\"";
+        return "((s) => { let a = 0; let b = s.length; while (a < b && " + ws +
+               ".includes(s.charAt(a))) a++; while (b > a && " + ws +
+               ".includes(s.charAt(b - 1))) b--; return s.slice(a, b); })(" + argStrs[0] + ")";
     }
     if (name == "__builtin_string_startsWith" && argStrs.size() >= 2) {
         return argStrs[0] + ".startsWith(" + argStrs[1] + ")";
@@ -410,10 +446,13 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return argStrs[0] + ".includes(" + argStrs[1] + ")";
     }
     if (name == "__builtin_string_repeat" && argStrs.size() >= 2) {
-        return argStrs[0] + ".repeat(" + argStrs[1] + ")";
+        // 負数カウントはnativeランタイムのclamp（count <= 0 → 空文字列）と一致させる（JSのrepeatはRangeErrorでクラッシュする）。
+        // Number()はBigIntカウント（long等）のToIntegerOrInfinity TypeErrorも防ぐ
+        return argStrs[0] + ".repeat(Math.max(0, Number(" + argStrs[1] + ")))";
     }
     if (name == "__builtin_string_replace" && argStrs.size() >= 3) {
-        return argStrs[0] + ".replace(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 置換文字列を関数置換で渡し、JSの特殊パターン（$&・$$・$'等）展開を無効化してnativeのリテラル置換と一致させる
+        return argStrs[0] + ".replace(" + argStrs[1] + ", () => (" + argStrs[2] + "))";
     }
     if (name == "__builtin_string_slice" && argStrs.size() >= 3) {
         return argStrs[0] + ".slice(" + argStrs[1] + ", " + argStrs[2] + ")";
@@ -422,11 +461,15 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_str_concat(" + argStrs[0] + ", " + argStrs[1] + ")";
     }
     if (name == "__builtin_string_first" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(0) : 0)";
+        // first()はcharAt(0)と同じ規則（先頭コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        return "((cp) => (cp === undefined || cp > 0x7F ? 0 : cp))((" + argStrs[0] +
+               ").codePointAt(0))";
     }
     if (name == "__builtin_string_last" && argStrs.size() >= 1) {
-        return "(" + argStrs[0] + ".length > 0 ? " + argStrs[0] + ".charCodeAt(" + argStrs[0] +
-               ".length - 1) : 0)";
+        // last()はcharAt(len() - 1)と同じ規則（末尾コードポイントがASCIIならその値、非ASCII・空文字列は0）
+        // 末尾のUTF-16単位がASCIIならそれ自体が末尾コードポイントで、下位サロゲートや非ASCIIは0になる（空文字列はcharCodeAtのNaNで0）
+        return "((s) => { const c = s.charCodeAt(s.length - 1); return c <= 0x7F ? c : 0; })(" +
+               argStrs[0] + ")";
     }
 
     // 配列メソッド
@@ -481,7 +524,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").filter(" + argStrs[2] + ")";
     }
     if (name == "__builtin_array_slice" && argStrs.size() >= 5) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[3] + ", " + argStrs[4] + ")";
+        // 固定配列のスライスはランタイムもArray.prototype.sliceと同じ負添字の意味論のため直結し、long由来のBigInt添字だけNumberへ正規化する
+        return "__cm_unwrap(" + argStrs[0] + ").slice(Number(" + argStrs[3] + "), Number(" +
+               argStrs[4] + "))";
     }
     if (name == "__builtin_array_reverse" && argStrs.size() >= 1) {
         return "[...__cm_unwrap(" + argStrs[0] + ")].reverse()";
@@ -549,19 +594,42 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ")." + method + "((x) => " + argStrs[2] + "(" + caps +
                "x))";
     }
+    // sortBy（クロージャー版）: キャプチャは[3..]で、比較子は(キャプチャ..., a, b)の並びで受ける
+    if (name.rfind("__builtin_array_sortBy", 0) == 0 && name.size() > 8 &&
+        name.compare(name.size() - 8, 8, "_closure") == 0 && argStrs.size() >= 4) {
+        std::string caps;
+        for (size_t i = 3; i < argStrs.size(); ++i) {
+            caps += argStrs[i] + ", ";
+        }
+        return "[...__cm_unwrap(" + argStrs[0] + ")].sort((a, b) => " + argStrs[2] + "(" + caps +
+               "a, b))";
+    }
 
-    // スライス操作
+    // スライス操作。
+    // 範囲外・空スライスの読みはランタイム規約（native/wasmと同じ0返却）に合わせ??でフォールバックする（素のa[idx]はundefinedになり演算をNaN汚染していた）
     if ((name == "cm_slice_get_i8" || name == "cm_slice_get_i16" || name == "cm_slice_get_i32" ||
-         name == "cm_slice_get_i64" || name == "cm_slice_get_f32" || name == "cm_slice_get_f64" ||
-         name == "cm_slice_get_ptr") &&
+         name == "cm_slice_get_f32" || name == "cm_slice_get_f64") &&
         argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "]";
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0)";
     }
-    if ((name == "cm_slice_first_i32" || name == "cm_slice_first_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[0]";
+    if (name == "cm_slice_get_i64" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? 0n)";
     }
-    if ((name == "cm_slice_last_i32" || name == "cm_slice_last_i64") && argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1]";
+    if (name == "cm_slice_get_ptr" && argStrs.size() >= 2) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? null)";
+    }
+    if (name == "cm_slice_first_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0)";
+    }
+    if (name == "cm_slice_first_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[0] ?? 0n)";
+    }
+    if (name == "cm_slice_last_i32" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] + ").length - 1] ?? 0)";
+    }
+    if (name == "cm_slice_last_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ")[__cm_unwrap(" + argStrs[0] +
+               ").length - 1] ?? 0n)";
     }
     if ((name == "cm_slice_push_i8" || name == "cm_slice_push_i16" || name == "cm_slice_push_i32" ||
          name == "cm_slice_push_i64" || name == "cm_slice_push_f32" ||
@@ -575,23 +643,46 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").forEach((x) => " + argStrs[2] + "(x))";
     }
     if (name == "cm_slice_push_blob" && argStrs.size() >= 2) {
-        // blob push: 参照が {__arr, __idx} 形式（ユニオン等のboxed値）なら指し先を、オブジェクト直接参照（構造体ローカルの&）ならそのままpushする
-        return "__cm_unwrap(" + argStrs[0] + ").push(__cm_deref(" + argStrs[1] + "))";
+        // blob push: 値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）でポインタの指し先を型駆動で値コピーした格納値
+        return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "cm_slice_get_element_ptr" && argStrs.size() >= 2) {
         // 要素へのポインタオブジェクトを返す（デリファレンス構文 __arr[__idx] で要素を読む）
         return "({__arr: __cm_unwrap(" + argStrs[0] + "), __idx: " + argStrs[1] + "})";
     }
-    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_i64" ||
-         name == "cm_slice_pop_f32" || name == "cm_slice_pop_f64" || name == "cm_slice_pop_ptr") &&
+    if (name == "cm_slice_elem_ptr_for_load" && argStrs.size() >= 3) {
+        // 読み用要素ポインタ: 範囲外・負添字は第3引数のサンクで作ったゼロ値の要素を指し、構造体等のblob要素もゼロ値を読む
+        return "__cm_slice_load_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
+    }
+    if (name == "cm_slice_elem_ptr_for_store" && argStrs.size() >= 2) {
+        // 格納用要素ポインタ: 範囲外は使い捨て配列を指し、実スライスを疎成長させない。
+        // 第3引数のゼロ値サンクで代替要素を用意し、構造体要素のメンバ格納も無害なno-opにする
+        return "__cm_slice_store_ptr(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] +
+               (argStrs.size() >= 3 ? ", " + argStrs[2] : std::string()) + ")";
+    }
+    if (name == "cm_slice_subslice_ref_for_store" && argStrs.size() >= 2) {
+        // 格納経路の内側スライス参照: 範囲外は使い捨ての空配列へ吸収する
+        return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] ?? [])";
+    }
+    // 空スライスのpopはランタイム規約（0返却）に合わせる
+    if ((name == "cm_slice_pop_i16" || name == "cm_slice_pop_i32" || name == "cm_slice_pop_f32" ||
+         name == "cm_slice_pop_f64") &&
         argStrs.size() >= 1) {
-        return "__cm_unwrap(" + argStrs[0] + ").pop()";
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0)";
+    }
+    if (name == "cm_slice_pop_i64" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? 0n)";
+    }
+    if (name == "cm_slice_pop_ptr" && argStrs.size() >= 1) {
+        return "(__cm_unwrap(" + argStrs[0] + ").pop() ?? null)";
     }
     if (name == "cm_slice_pop_blob" && argStrs.size() >= 1) {
         return "__cm_unwrap(" + argStrs[0] + ").pop()";
     }
     if (name == "cm_slice_delete" && argStrs.size() >= 2) {
-        return "__cm_unwrap(" + argStrs[0] + ").splice(" + argStrs[1] + ", 1)";
+        // 範囲外・負添字のno-opとBigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_delete(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ")";
     }
     if (name == "cm_slice_clear" && argStrs.size() >= 1) {
         return "(__cm_unwrap(" + argStrs[0] + ").length = 0)";
@@ -603,7 +694,9 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "__cm_unwrap(" + argStrs[0] + ").length";
     }
     if (name == "cm_slice_subslice" && argStrs.size() >= 3) {
-        return "__cm_unwrap(" + argStrs[0] + ").slice(" + argStrs[1] + ", " + argStrs[2] + ")";
+        // 終端省略の-1・範囲クランプ・BigInt添字をランタイムと同じ意味論で扱うヘルパーへ渡す
+        return "__cm_slice_subslice(__cm_unwrap(" + argStrs[0] + "), " + argStrs[1] + ", " +
+               argStrs[2] + ")";
     }
     if ((name == "cm_slice_set_i32" || name == "cm_slice_set_i64" || name == "cm_slice_set_f32" ||
          name == "cm_slice_set_ptr") &&
@@ -611,6 +704,7 @@ static std::string emitBuiltinCallExact(const std::string& name,
         return "(__cm_unwrap(" + argStrs[0] + ")[" + argStrs[1] + "] = " + argStrs[2] + ")";
     }
     if (name == "cm_slice_push_slice" && argStrs.size() >= 2) {
+        // 格納時スナップショット: ネイティブのcm_slice_push_sliceはdataバッファを深コピーするため、値引数は呼び出し側（JSCodeGen::sliceStoreValueExpr）で作った内側スライスの複製（集約要素は要素ごとに値コピー済み）
         return "__cm_unwrap(" + argStrs[0] + ").push(" + argStrs[1] + ")";
     }
     if (name == "malloc" && argStrs.size() >= 1) {

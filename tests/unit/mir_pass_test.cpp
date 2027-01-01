@@ -23,6 +23,7 @@
 #include "../../src/internal/mir/passes/scalar/propagation.hpp"
 #include "../../src/internal/mir/passes/scalar/sccp.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <gtest/gtest.h>
 #include <memory>
@@ -260,6 +261,42 @@ TEST(MirPassTest, ConstantFolding_FoldsComparison) {
     opt::ConstantFolding folding;
     EXPECT_TRUE(folding.run(*f));
     EXPECT_EQ(count_binary_ops(*f), 0);
+}
+
+TEST(MirPassTest, ConstantFolding_IntMinDivMinusOneWraps) {
+    // INT_MIN / -1 はINT_MINへラップ、% は0（確定仕様。C++側のUBを踏まずに畳み込む）
+    auto f = make_function();
+    LocalId a = f->add_local("a", hir::make_int());
+    LocalId b = f->add_local("b", hir::make_int());
+    emit(*f, 0, a, rv_bin(MirBinaryOp::Div, cint(INT32_MIN), cint(-1)));
+    emit(*f, 0, b, rv_bin(MirBinaryOp::Mod, cint(INT32_MIN), cint(-1)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+
+    opt::ConstantFolding folding;
+    EXPECT_TRUE(folding.run(*f));
+    EXPECT_TRUE(is_const_use(*f, 0, 0, INT32_MIN));
+    EXPECT_TRUE(is_const_use(*f, 0, 1, 0));
+}
+
+TEST(MirPassTest, ConstantFolding_LongMinDivMinusOneWraps) {
+    // LONG_MIN / -1 はLONG_MINへラップ、% は0（int64でもC++側の符号付きオーバーフローUBを踏まない）
+    auto clong = [](int64_t v) {
+        MirConstant c;
+        c.value = v;
+        c.type = hir::make_long();
+        return MirOperand::constant(std::move(c));
+    };
+    auto f = make_function();
+    LocalId a = f->add_local("a", hir::make_long());
+    LocalId b = f->add_local("b", hir::make_long());
+    emit(*f, 0, a, rv_bin(MirBinaryOp::Div, clong(INT64_MIN), clong(-1), hir::make_long()));
+    emit(*f, 0, b, rv_bin(MirBinaryOp::Mod, clong(INT64_MIN), clong(-1), hir::make_long()));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+
+    opt::ConstantFolding folding;
+    EXPECT_TRUE(folding.run(*f));
+    EXPECT_TRUE(is_const_use(*f, 0, 0, INT64_MIN));
+    EXPECT_TRUE(is_const_use(*f, 0, 1, 0));
 }
 
 TEST(MirPassTest, ConstantFolding_AlgebraicIdentity) {
@@ -683,6 +720,55 @@ TEST(MirPassTest, LICM_HoistsInvariantOutOfHeader) {
     EXPECT_LT(f->basic_blocks[header]->statements.size(), header_stmts_before);
 }
 
+TEST(MirPassTest, LICM_KeepsBoxedInterfaceUpcastInLoop) {
+    // boxedな値upcastは評価のたびに新しいboxをヒープへ確保するため、オペランドがループ不変でも巻き上げない。
+    // 巻き上げると周回間で同じboxを共有し、所有者のインターフェース値がboxを破棄した後の周回で解放済みのboxを使う
+    auto f = make_function();
+    LocalId s = f->add_local("s", hir::make_named("Res"));
+    LocalId n = f->add_local("n", hir::make_int());
+    f->arg_locals = {s, n};
+    LocalId i = f->add_local("i", hir::make_int());
+    LocalId cond = f->add_local("cond", hir::make_bool());
+    LocalId box = f->add_local("box", hir::make_named("Noisy"));
+
+    BlockId header = f->add_block();
+    BlockId body = f->add_block();
+    BlockId exit = f->add_block();
+
+    emit(*f, 0, i, rv_use(cint(0)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::goto_block(header));
+
+    emit(*f, header, box,
+         MirRvalue::iface_upcast(use_of(s, hir::make_named("Res")), hir::make_named("Noisy"), "Res",
+                                 false, true));
+    emit(*f, header, cond, rv_bin(MirBinaryOp::Lt, use_of(i), use_of(n), hir::make_bool()));
+    f->basic_blocks[header]->set_terminator(
+        MirTerminator::switch_int(use_of(cond, hir::make_bool()), {{1, body}}, exit));
+
+    emit(*f, body, i, rv_bin(MirBinaryOp::Add, use_of(i), cint(1)));
+    f->basic_blocks[body]->set_terminator(MirTerminator::goto_block(header));
+
+    emit(*f, exit, f->return_local, rv_use(use_of(i)));
+    f->basic_blocks[exit]->set_terminator(MirTerminator::return_value());
+    f->build_cfg();
+
+    opt::LoopInvariantCodeMotion licm;
+    licm.run(*f);
+
+    // boxの確保はヘッダに残り、プリヘッダ（エントリブロック）へ移動しない
+    auto writes_box = [&](BlockId b) {
+        for (const auto& stmt : f->basic_blocks[b]->statements) {
+            if (stmt && stmt->kind == MirStatement::Assign &&
+                std::get<MirStatement::AssignData>(stmt->data).place.local == box) {
+                return true;
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(writes_box(header));
+    EXPECT_FALSE(writes_box(0));
+}
+
 // ============================================================
 // ConstantLoopUnroll（定数ループ展開）
 // ============================================================
@@ -818,6 +904,135 @@ TEST(MirPassTest, ProgramDCE_RemovesUnreachableFunction) {
     EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
     EXPECT_NE(find_function(program, "used"), nullptr);
     EXPECT_NE(find_function(program, "main"), nullptr);
+}
+
+// 定数を返すだけの関数を追加する
+static void add_leaf_function(MirProgram& program, const std::string& name) {
+    auto f = make_function(name);
+    emit(*f, 0, f->return_local, rv_use(cint(1)));
+    f->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+    program.functions.push_back(std::move(f));
+}
+
+// calleeを1回呼んでその戻り値を返す関数を追加する
+static void add_caller_function(MirProgram& program, const std::string& name,
+                                const std::string& callee) {
+    auto f = make_function(name);
+    BlockId after = f->add_block();
+    f->basic_blocks[0]->set_terminator(call_terminator(callee, after, MirPlace{f->return_local}));
+    f->basic_blocks[after]->set_terminator(MirTerminator::return_value());
+    program.functions.push_back(std::move(f));
+}
+
+// インターフェース値経由の呼び出しはディスパッチ名（実体の無いInterface__method）で現れる。
+// vtableのimpl関数を根として本体も走査し、impl本体からしか呼ばれない関数を残す
+TEST(MirPassTest, ProgramDCE_KeepsCalleesOfVtableImpl) {
+    MirProgram program;
+    add_leaf_function(program, "calc_helper");
+    add_caller_function(program, "MyCalc__calculate", "calc_helper");
+    add_leaf_function(program, "unused_fn");
+    add_caller_function(program, "main", "Calculator__calculate");
+    {
+        auto vtable = std::make_unique<VTable>();
+        vtable->type_name = "MyCalc";
+        vtable->interface_name = "Calculator";
+        vtable->entries.push_back(VTableEntry{"calculate", "MyCalc__calculate"});
+        program.vtables.push_back(std::move(vtable));
+    }
+
+    opt::ProgramDeadCodeElimination program_dce;
+    EXPECT_TRUE(program_dce.run(program));
+    EXPECT_NE(find_function(program, "MyCalc__calculate"), nullptr);
+    EXPECT_NE(find_function(program, "calc_helper"), nullptr);
+    EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
+}
+
+// 使用型のメソッドとして保持した関数（呼び出しグラフからは未到達）も本体を走査し、その呼び出し先を残す
+TEST(MirPassTest, ProgramDCE_KeepsCalleesOfRetainedSameTypeMethod) {
+    MirProgram program;
+    add_leaf_function(program, "free_helper");
+    add_leaf_function(program, "Point__get");
+    add_caller_function(program, "Point__other", "free_helper");
+    add_leaf_function(program, "unused_fn");
+    add_caller_function(program, "main", "Point__get");
+
+    opt::ProgramDeadCodeElimination program_dce;
+    EXPECT_TRUE(program_dce.run(program));
+    EXPECT_NE(find_function(program, "Point__other"), nullptr);
+    EXPECT_NE(find_function(program, "free_helper"), nullptr);
+    EXPECT_EQ(find_function(program, "unused_fn"), nullptr);
+}
+
+// グローバル変数の型の構造体は、関数の局所変数に現れなくても残す（定数だけの初期化子はデータ領域の初期値になり、型のレイアウトが要る）。
+// typedef名の配列のように型引数付きの形で残る型も、typedefの実体の特殊化した構造体の名前で残す
+TEST(MirPassTest, ProgramDCE_KeepsStructsOfGlobalVariables) {
+    MirProgram program;
+    auto add_struct = [&](const std::string& name) {
+        auto st = std::make_unique<MirStruct>();
+        st->name = name;
+        MirStructField field;
+        field.name = "value";
+        field.type = hir::make_int();
+        st->fields.push_back(std::move(field));
+        program.structs.push_back(std::move(st));
+    };
+    add_struct("Console");
+    add_struct("Pair$1$3$int");
+    add_struct("Unused");
+
+    auto pair_int = hir::make_named("Pair");
+    pair_int->type_args.push_back(hir::make_int());
+    program.typedef_defs["IntPair"] = pair_int;
+
+    auto console = std::make_unique<MirGlobalVar>();
+    console->name = "g_console";
+    console->type = hir::make_named("Console");
+    program.global_vars.push_back(std::move(console));
+
+    auto pairs = std::make_unique<MirGlobalVar>();
+    pairs->name = "g_pairs";
+    pairs->type = hir::make_array(hir::make_named("IntPair"), 2);
+    program.global_vars.push_back(std::move(pairs));
+
+    opt::ProgramDeadCodeElimination program_dce;
+    program_dce.run(program);
+    EXPECT_NE(program.find_struct("Console"), nullptr);
+    EXPECT_NE(program.find_struct("Pair$1$3$int"), nullptr);
+    EXPECT_EQ(program.find_struct("Unused"), nullptr);
+}
+
+TEST(MirPassTest, ProgramDCE_KeepsDestructorReferencedByVTable) {
+    // インターフェース値が所有するboxの破棄はvtable末尾の破棄スロットから具象型のdtorを呼ぶため、直接の呼び出しが無くてもdtorを削除しない
+    MirProgram program;
+    {
+        auto id_fn = make_function("Res__id");
+        emit(*id_fn, 0, id_fn->return_local, rv_use(cint(1)));
+        id_fn->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+        program.functions.push_back(std::move(id_fn));
+    }
+    // dtorの本体からしか呼ばれない関数も、dtorと一緒に保持する
+    add_leaf_function(program, "release_handle");
+    add_caller_function(program, "Res__dtor", "release_handle");
+    {
+        auto main_fn = make_function("main");
+        emit(*main_fn, 0, main_fn->return_local, rv_use(cint(0)));
+        main_fn->basic_blocks[0]->set_terminator(MirTerminator::return_value());
+        program.functions.push_back(std::move(main_fn));
+    }
+    auto vtable = std::make_unique<VTable>();
+    vtable->type_name = "Res";
+    vtable->interface_name = "Noisy";
+    VTableEntry entry;
+    entry.method_name = "id";
+    entry.impl_function_name = "Res__id";
+    vtable->entries.push_back(std::move(entry));
+    program.vtables.push_back(std::move(vtable));
+
+    opt::ProgramDeadCodeElimination program_dce;
+    program_dce.run(program);
+    EXPECT_NE(find_function(program, "Res__dtor"), nullptr);
+    EXPECT_NE(find_function(program, "release_handle"), nullptr);
+    EXPECT_NE(find_function(program, "Res__id"), nullptr);
 }
 
 // ============================================================
@@ -984,7 +1199,7 @@ TEST(MirPassTest, Effects_DetectMultiAssignedCountsDirectAndAsmWrites) {
         MirStatement::assign(MirPlace{proj, {PlaceProjection::field(0)}}, rv_use(cint(1))));
     f->basic_blocks[0]->add_statement(
         MirStatement::assign(MirPlace{proj, {PlaceProjection::field(1)}}, rv_use(cint(2))));
-    // ASM出力も代入としてカウント（Bug1）: 直接代入1回+ASM出力1回で複数回になる
+    // ASM出力も代入としてカウント: 直接代入1回+ASM出力1回で複数回になる
     emit(*f, 0, asm_out, rv_use(cint(0)));
     auto asm_stmt = std::make_unique<MirStatement>();
     asm_stmt->kind = MirStatement::Asm;

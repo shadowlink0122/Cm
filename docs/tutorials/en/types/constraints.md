@@ -26,8 +26,8 @@ interface Comparable<T> {
 
 ```cm
 <T: Eq + Ord> T clamp(T value, T min_val, T max_val) {
-    if (value < min_val) return min_val;
-    if (value > max_val) return max_val;
+    if (value < min_val) { return min_val; }
+    if (value > max_val) { return max_val; }
     return value;
 }
 ```
@@ -70,6 +70,31 @@ interface Clone {
     Self clone();
 }
 ```
+
+There are also built-in bounds for unary operators (v0.18.0). They are names that can only be used as bounds and cannot be implemented for a struct with `impl`.
+
+| Bound | Operator it enables | Types that satisfy it |
+|-------|---------------------|-----------------------|
+| `Neg` | Unary `-x` | Numeric types (integer and floating-point types) |
+| `BitNot` | Unary `~x` | Integer types |
+
+```cm
+<T: Neg> T negate(T x) {
+    return -x;
+}
+
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+int main() {
+    println("{negate(5)} {negate(2.5)}");  // -5 -2.5
+    println("{invert(5)}");                // -6
+    return 0;
+}
+```
+
+See [Operator Overloading](../advanced/operators.html) for the diagnostics reported when the bound is not declared.
 
 ---
 

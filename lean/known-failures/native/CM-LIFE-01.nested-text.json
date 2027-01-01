@@ -1,0 +1,13 @@
+{
+  "item": "CM-LIFE-01",
+  "entries": [
+    { "case": "text_equal_field", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_element", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_grid", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_nested", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_omitted", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_generic_struct", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_static_field", "opt": [0, 3], "issue": 457 },
+    { "case": "text_equal_global_field", "opt": [0, 3], "issue": 457 }
+  ]
+}

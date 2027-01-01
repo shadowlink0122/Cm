@@ -1,0 +1,25 @@
+// モジュール名で修飾した呼び出し（lib::put(7)）で実引数の型が仮引数の型と違っても、名前が「関数名_」で始まる別の関数を呼ばないこと
+// 正しく呼ばれればどの行も1になる（_allの関数は2を返す）
+import std::io::println;
+import ./lib;
+
+int main() {
+    ulong u = 3;
+    int keep = 0;
+    keep = keep + lib::put_all(u);
+    keep = keep + lib::get_all(u);
+    keep = keep + lib::set_all(u);
+    keep = keep + lib::add_all(u);
+    keep = keep + lib::emit_all(u);
+    keep = keep + lib::show_all(u);
+    keep = keep + lib::begin_all(u);
+    println("lib::put(7) = {lib::put(7)}");
+    println("lib::get(7) = {lib::get(7)}");
+    println("lib::set(7) = {lib::set(7)}");
+    println("lib::add(7) = {lib::add(7)}");
+    println("lib::emit(7) = {lib::emit(7)}");
+    println("lib::show(7) = {lib::show(7)}");
+    println("lib::begin(7) = {lib::begin(7)}");
+    println("keep = {keep}");
+    return 0;
+}

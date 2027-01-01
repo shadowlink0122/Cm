@@ -1,0 +1,22 @@
+// ダングリングポインタ：ローカル構造体の固定長配列フィールドの要素のフィールドへの参照を返す
+import std::io::println;
+
+struct In {
+    int v;
+}
+
+struct Out {
+    In[2] items;
+}
+
+int* bad() {
+    Out o;
+    o.items[1].v = 42;
+    return &o.items[1].v;
+}
+
+int main() {
+    int* q = bad();
+    println("deref={*q}");
+    return 0;
+}

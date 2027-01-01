@@ -18,7 +18,7 @@ class ProgramDeadCodeElimination {
     bool run(MirProgram& program);
 
    private:
-    // 使用されている関数を収集
+    // 使用されている関数を収集（保持する関数は全て本体を走査し、呼び出し先まで含めた不動点を求める）
     void collect_used_functions(const MirProgram& program, std::set<std::string>& used);
 
     // 未使用関数を削除

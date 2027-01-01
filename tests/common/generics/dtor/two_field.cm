@@ -1,0 +1,34 @@
+// dtor持ち総称構造体をdtor持ちTで実体化した2フィールド版: フィールド値をVectorの
+// size/dataと誤読したdtorループが挿入されSIGSEGVしていた回帰
+// 注: フィールド値（Tracer）のdtor連鎖は集約内包dtorの対応で別途行う
+import std::io::println;
+
+struct Tracer {
+    int id;
+}
+
+impl Tracer {
+    ~self() {
+        println("~Tracer({self.id})");
+    }
+}
+
+struct GPair<T> {
+    T a;
+    T b;
+}
+
+impl<T> GPair<T> {
+    ~self() {
+        println("~GPair");
+    }
+}
+
+int main() {
+    {
+        GPair<Tracer> g = GPair{a: Tracer{id: 1}, b: Tracer{id: 2}};
+        println("scope end");
+    }
+    println("after");
+    return 0;
+}

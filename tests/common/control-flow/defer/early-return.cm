@@ -1,0 +1,17 @@
+// 分岐内からの早期returnで、分岐スコープと関数スコープのdeferが内側から順に発火することを検証
+import std::io::println;
+
+int f(int x) {
+    defer println("outer-defer");
+    if (x > 0) {
+        defer println("inner-defer");
+        return 1;
+    }
+    return 0;
+}
+
+int main() {
+    println(f(1));
+    println(f(-1));
+    return 0;
+}

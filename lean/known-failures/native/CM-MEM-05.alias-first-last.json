@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-05",
+  "entries": [
+    {"case": "first_alias", "opt": [0, 3], "issue": 1121},
+    {"case": "last_alias", "opt": [0, 3], "issue": 1121},
+    {"case": "first_recref", "opt": [0, 3], "issue": 1121},
+    {"case": "last_recref", "opt": [0, 3], "issue": 1121}
+  ]
+}

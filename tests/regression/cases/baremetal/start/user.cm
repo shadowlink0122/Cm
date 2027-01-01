@@ -1,0 +1,10 @@
+// 利用者が_startを定義したプログラム
+// コンパイラは_startを合成せず、利用者の_startの本体をそのまま使う
+int main() {
+    return 5;
+}
+
+void _start() {
+    main();
+    while (true) { }
+}

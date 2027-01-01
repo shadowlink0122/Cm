@@ -1,0 +1,27 @@
+{
+  "item": "CM-OP-13",
+  "entries": [
+    { "case": "slice_eq_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "slice_ne_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "slice_eq_string_literal_concat", "opt": [0, 3], "issue": 389 },
+    { "case": "slice_ne_string_literal_concat", "opt": [0, 3], "issue": 389 },
+    { "case": "slice_eq_string_literals", "opt": [0], "issue": 389 },
+    { "case": "slice_ne_string_literals", "opt": [0], "issue": 389 },
+    { "case": "array_eq_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "array_ne_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "array_eq_string_literal_concat", "opt": [0, 3], "issue": 389 },
+    { "case": "array_ne_string_literal_concat", "opt": [0, 3], "issue": 389 },
+    { "case": "array_eq_string_literals", "opt": [0], "issue": 389 },
+    { "case": "array_ne_string_literals", "opt": [0], "issue": 389 },
+    { "case": "field_eq_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "field_ne_string_same", "opt": [0, 3], "issue": 389 },
+    { "case": "const_array_eq_string_same", "opt": [0], "issue": 389 },
+    { "case": "const_array_ne_string_same", "opt": [0], "issue": 389 },
+    { "case": "const_slice_eq_string_same", "opt": [0], "issue": 389 },
+    { "case": "const_slice_ne_string_same", "opt": [0], "issue": 389 },
+    { "case": "array_eq_Wide_other", "opt": [0, 3], "issue": 955 },
+    { "case": "array_ne_Wide_other", "opt": [0, 3], "issue": 955 },
+    { "case": "field_eq_Wide_other", "opt": [0, 3], "issue": 955 },
+    { "case": "field_ne_Wide_other", "opt": [0, 3], "issue": 955 }
+  ]
+}

@@ -1,0 +1,18 @@
+// 本体が __asm__ だけで ret を含む関数（プロローグ無しで出力される）は、仮引数ではない変数をオペランドにできない
+// 置き換え先の引数レジスタが無いため、無関係なレジスタへ置き換えずにコンパイルエラーにする
+ulong g_val = 5;
+
+#ifdef __x86_64__
+void load_global() {
+    __asm__("movq ${r:g_val}, %rax; ret");
+}
+#else
+void load_global() {
+    __asm__("mov x0, ${r:g_val}\nret");
+}
+#end
+
+int main() {
+    load_global();
+    return 0;
+}

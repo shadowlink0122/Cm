@@ -72,9 +72,36 @@ fork隔離が選ばれる理由はヘッダのコメントに明記されてい�
 
 `emitObjectFileSafe` はコード生成前に `PreCodeGenValidator::validate`（`src/internal/codegen/llvm/native/loop_detector.hpp:88-91`）で無限ループ・過剰複雑度を検査する。ただしUEFI/ベアメタルtriple（`windows`/`none` を含む）では意図的な無限ループ（halt/hang）が正常なためスキップする（`safe_codegen.hpp:276-284`）。`TargetManager::emitObjectFile` は併せて `checkComplexity`（関数1万・命令100万の警告閾値、`safe_codegen.hpp:373-400`）を通し、タイムアウト時のエラーメッセージには最適化レベルを下げるヒントを付与する（`target.cpp:167-177`）。
 
-### ベアメタル向け付帯生成
+### ベアメタル向けの仕上げと付帯生成
 
-Baremetalターゲットではオブジェクト出力に加えて、FLASH/RAM配置のリンカスクリプト生成（`target.cpp:223-269`）と、MSP設定・.data/.bss初期化・main呼び出しを行う `_start` スタートアップコードのIR合成（`target.cpp:272-343`）を行う。
+MIRからLLVM IRへの変換を終えた直後に、`TargetManager::finalizeModule`（`target.cpp`）がターゲットの必要とする仕上げをモジュールへ行う。
+呼び出し元は全体のコンパイルの `LLVMCodeGen::generateIR` と、モジュール分割のコンパイルの `LLVMCodeGen::compileModules`（どちらも `src/internal/codegen/llvm/native/codegen/driver.cpp`）である。
+変換の後に行うのは、`main` の有無や利用者が定義した関数が揃ってから判断するためである（設計の詳細は [ベアメタル向け出力の仕様](../../design/v0.18.0/baremetal-target-output.md)）。
+
+- レッドゾーンの無効化（baremetal-x86）
+  - `TargetConfig::noRedZone` が有効なターゲットでは、`applyFunctionAttributes` が全ての関数定義へLLVMの関数属性 `noredzone` を付ける
+  - カーネルは割り込みを実行中のスタックで受け、`__asm__` の `pushq` もスタックへ書くため、スタックポインタより下の128バイトに局所変数を置けない（GCCとClangの `-mno-red-zone` と同じ）
+  - UEFI（Win64 ABI）とbaremetal-arm（32bitのARM）には、もともとレッドゾーンが無い
+- スタートアップコード `_start` の合成（baremetal-arm）
+  - `generateStartupCode` は、モジュールが `main` を定義し `_start` を定義していないときだけ `_start` を合成する
+  - 処理は、MSPの設定、`.data` の `memcpy`、`.bss` の `memset`、`main` の引数なしの呼び出し、停止ループの順で、`_start` は戻らない（`noreturn`）
+  - 合成した `_start` は弱いシンボルで、別のオブジェクトにある利用者の `_start` がリンク時に優先される
+  - 利用者が同じモジュールで定義した `_start` はそのまま使い、`_start` の宣言だけがある場合は合成した定義へ置き換える
+  - 利用者が定義した `memcpy` と `memset` があれば、`callRuntimeFunction` がその整数の引数の幅へ広げて呼ぶ
+    - 呼べない形の定義は、期待する形を示すメッセージ `CodegenStartupRuntimeFunctionMismatch` の例外にする
+    - 長さを32bitより狭い整数型で受ける定義も呼べない形として扱い、狭い型へは値が変わらない定数（`memset` の埋める値の0）だけを渡す（長さを切り詰めると、`.data` の写しや `.bss` のゼロ埋めが途中で黙って終わるため）
+  - 仮引数を持つ `main` は、型検査（`TypeChecker::set_main_called_without_arguments` を `cm compile --target=baremetal-arm` で有効にする）が `main` の名前の位置でエラーにする
+  - `generateStartupCode` も、`main` が仮引数を持つときは `_start` を合成せずに同じメッセージの例外を投げる（型検査を通さない呼び出し元で、引数の数が合わない呼び出しを作ってLLVMの検証エラーにしないための備え）
+- リンカスクリプトの雛形（baremetal-arm）
+  - `--emit-linker-script` を指定したときだけ、`emitObjectFile`（`src/internal/codegen/llvm/native/codegen/emit.cpp`）が書き出す
+  - 書き出し先は `--emit-linker-script=PATH` のパスか、出力ファイルの隣の拡張子 `.ld` のパスで、CLIの `resolve_linker_script_template`（`src/cmd/cm/backend/llvm.cpp`）がコンパイルの前に決める
+  - 同じ関数が組み合わせの誤り（`cm compile` 以外のコマンド、baremetal-arm以外のターゲット、出力ファイルと同じパス、無いディレクトリ、既存のディレクトリ）をコンパイルの前にエラーにする
+  - `generateLinkerScript` は新しいファイルとしてだけ作り（`llvm::sys::fs::CD_CreateNew`）、既存のファイルやシンボリックリンクがあれば書き出さずに `LinkerScriptResult::AlreadyExists` を返す
+  - 書き出せなければ例外にせず、`LinkerScriptResult::WriteFailed` と理由（`LLVMCodeGen::getLinkerScriptError`）を返す
+  - コンパイルの後でしか分からない失敗は、CLIの `reject_linker_script_result` が出力ファイルを消してエラーにする（失敗したコマンドの出力ファイルを残さない）
+    - 書き出せなかった場合（`WriteFailed`）
+    - 書き出し先が、いま書いた出力ファイルそのものだった場合（大文字小文字を区別しないファイルシステムで、大文字小文字だけが違うパス。`AlreadyExists` のうち `std::filesystem::equivalent` が真のもの）
+  - 雛形は合成した `_start` が参照するシンボル（`_estack`・`_sdata`・`_edata`・`_sidata`・`_sbss`・`_ebss`）を全て定義し、位置独立コードが読む `.got` をフラッシュへ置く
 
 ## 実装箇所
 
@@ -82,11 +109,12 @@ Baremetalターゲットではオブジェクト出力に加えて、FLASH/RAM�
 |---|---|
 | `src/internal/codegen/llvm/core/context.hpp` | BuildTarget enumとTargetConfig（ターゲット別triple/cpu/features既定値） |
 | `src/internal/codegen/llvm/core/context.cpp` | LLVMContext初期化（triple/DataLayout設定・std/no_stdランタイム宣言） |
-| `src/internal/codegen/llvm/native/target.cpp` / `target.hpp` | TargetManager（ターゲット初期化・TargetMachine生成・emit入口・ベアメタル付帯生成）と `getNative()` |
+| `src/internal/codegen/llvm/native/target.cpp` / `target.hpp` | TargetManager（ターゲット初期化・TargetMachine生成・emit入口・変換後のモジュールの仕上げ・リンカスクリプトの雛形）と `getNative()` |
+| `src/internal/codegen/llvm/native/codegen/driver.cpp` | compile()の段階（初期化・IR生成と仕上げ・検証・最適化・出力）とモジュール分割のコンパイル |
 | `src/internal/codegen/llvm/native/safe_codegen.hpp` | SafeCodeGenerator（fork隔離・タイムアウト・SIGKILL回収・スレッドフォールバック・複雑度チェック） |
 | `src/internal/codegen/llvm/native/loop_detector.hpp` / `loop_detector.cpp` | PreCodeGenValidator（生成前の無限ループ/複雑度検査） |
 | `src/internal/codegen/llvm/native/pass_debugger.hpp` | 最適化パスのデバッグ支援 |
-| `src/internal/codegen/llvm/native/codegen.cpp` | emit()分岐・emitObjectFile/emitAssembly/emitLLVMIR/emitBitcode/emitExecutable |
+| `src/internal/codegen/llvm/native/codegen/emit.cpp` | emit()分岐・emitObjectFile/emitAssembly/emitLLVMIR/emitBitcode/emitExecutable |
 
 ## 落とし穴とケア
 
@@ -96,6 +124,9 @@ Baremetalターゲットではオブジェクト出力に加えて、FLASH/RAM�
 - タイムアウト後の子プロセスは `SIGKILL`→`waitpid` の順で必ずゾンビ回収する（`safe_codegen.hpp:121-127`）。
 - モジュールのDataLayoutはTargetMachineから設定する（`target.cpp:156-159`）。これを怠るとMIR→LLVM変換時のサイズ判定（構造体値渡し/sret閾値）と実レイアウトがずれ、ABI不一致を起こす。
 - PreCodeGenValidatorのベアメタル/UEFIスキップ条件（triple文字列判定、`safe_codegen.hpp:278-281`）を変更する際は、意図的無限ループを持つカーネル/UEFIサンプルが誤検知されないことを確認する。
+- ターゲットの仕上げ（`finalizeModule`）はMIRからの変換の後に呼ぶこと。変換の前に `_start` を作ると、`main` がまだ無いため呼び出しが抜け、利用者の `_start` の本体が合成した `_start` の後ろへ到達できないブロックとして連結される。
+- MIRからの変換の中で関数を作る処理を足しても、`noredzone` は `finalizeModule` がモジュールの全ての関数定義へまとめて付けるため、個別に付ける必要は無い。変換の後（計装や最適化の前後）に関数定義を作る処理を足す場合は、`finalizeModule` より後になるため、その関数にも付けること。回帰テストは `tests/regression/baremetal/codegen_test.cpp`（ケースは `tests/regression/cases/baremetal/`）。
+- 合成した `_start` が呼ぶ関数（`main`・`memcpy`・`memset`）の形を変える場合は、型検査の `main` の検査（`src/internal/types/checking/decl/function.cpp`）と、`callRuntimeFunction` のエラーで示す期待の形を合わせて直すこと。型検査で止めずにコード生成まで進むと、ソースの位置を示せないエラーになる。
 - 回帰テスト: バックエンドスイート（`make test-llvm`）が生成オブジェクトの実行まで検証し、タイムアウト経路は `CM_CODEGEN_TIMEOUT` を小さく設定して検証できる（`safe_codegen.hpp:47-49`）。
 - デバッグ情報オプション（`--debug`/`-d` 由来の `config.debugInfo`）はオプション配管とキャッシュキーへの反映のみで実体を持たない: ドライバが `opts.debug` を転写し（`src/cmd/cm/backend/llvm.cpp:86`）、`TargetConfig` への反映とキャッシュキーへの算入までは行われる（`src/internal/codegen/llvm/native/codegen.cpp:196, 215`）が、`LLVMContext` の `debugBuilder`（DIBuilder、`core/context.hpp:100`）は宣言のみで使用箇所がなく、DWARF等のデバッグ情報は生成されない。
 

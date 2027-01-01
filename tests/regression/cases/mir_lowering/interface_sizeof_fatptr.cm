@@ -1,0 +1,38 @@
+// インターフェイス値のサイズ（fat pointer=ポインタ2個分）がHIR直接畳み込みとモノモーフ化再計算の両経路で一致することを検証する
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int s;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s;
+    }
+}
+
+struct Holder<K, V> {
+    V value;
+    K key;
+    bool occupied;
+}
+
+struct Meter<K, V> {
+    long entry_size;
+}
+
+impl<K, V> Meter<K, V> {
+    self() {
+        // 総称文脈の__sizeof__はsizeof_forマーカー経由でモノモーフ化時に再計算される
+        self.entry_size = __sizeof__(Holder<K, V>) as long;
+    }
+}
+
+int main() {
+    Meter<int, Shape> m();
+    // 非総称文脈の__sizeof__はHIRで直接畳み込まれる
+    long direct = __sizeof__(Shape) as long;
+    return (m.entry_size + direct) as int;
+}

@@ -26,6 +26,28 @@ bool Scope::define(const std::string& name, ast::TypePtr type, bool is_const, bo
     return true;
 }
 
+// 利用者が宣言した変数の登録
+bool Scope::define_variable(const std::string& name, ast::TypePtr type, Span decl_span,
+                            bool is_const, bool is_static, Span span,
+                            std::optional<int64_t> const_int_value) {
+    if (!define(name, std::move(type), is_const, is_static, span, const_int_value)) {
+        return false;
+    }
+    auto& sym = symbols_[name];
+    sym.is_user_variable = true;
+    sym.decl_span = decl_span;
+    return true;
+}
+
+// 現スコープのみで、利用者が宣言した同名の変数を検索
+const Symbol* Scope::find_local_variable(const std::string& name) const {
+    auto it = symbols_.find(name);
+    if (it == symbols_.end() || !it->second.is_user_variable) {
+        return nullptr;
+    }
+    return &it->second;
+}
+
 // 関数登録
 bool Scope::define_function(const std::string& name, std::vector<ast::TypePtr> params,
                             ast::TypePtr ret, size_t required_params, bool is_variadic) {
@@ -179,6 +201,23 @@ bool Scope::is_moved(const std::string& name) const {
     }
     if (parent_) {
         return parent_->is_moved(name);
+    }
+    return false;
+}
+
+// 登録済みdeferの本体が参照する変数を記録する
+void Scope::add_deferred_use(const std::string& name, int decl_level) {
+    deferred_uses_.emplace(name, decl_level);
+}
+
+// 実行待ちのdeferが指定の変数を参照しているかを現スコープから祖先へ検索する。
+// 祖先スコープのdeferも現スコープより後に退出時実行されるため対象になる
+bool Scope::has_deferred_use(const std::string& name, int decl_level) const {
+    if (deferred_uses_.count({name, decl_level}) > 0) {
+        return true;
+    }
+    if (parent_) {
+        return parent_->has_deferred_use(name, decl_level);
     }
     return false;
 }

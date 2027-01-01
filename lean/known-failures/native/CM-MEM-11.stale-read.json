@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "stale_index", "opt": [3], "issue": 624 },
+    { "case": "stale_field_index", "opt": [3], "issue": 624 }
+  ]
+}

@@ -1,0 +1,24 @@
+//! platform: sv
+import std::debug::assert;
+
+// #[test]のテストベンチ内のas boolが真偽への正規化（x != 0）として出力されることの検証
+// キャストを捨てると256 as boolが256と1'b1の比較になり、真であるべき条件が偽と判定されていた
+
+#[input] posedge clk;
+#[input] uint din;
+#[output] uint dout = 0;
+
+async void ff(posedge clk) {
+    dout = din;
+}
+
+#[test]
+void tb() {
+    din = 256;
+    step(1);
+    assert(dout as bool, "256 as bool is true");
+    assert((dout as bool) == true, "256 as bool equals true");
+    din = 0;
+    step(1);
+    assert(!(dout as bool), "0 as bool is false");
+}

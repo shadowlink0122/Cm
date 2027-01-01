@@ -1,0 +1,31 @@
+// インターフェース値は==で比較できないため、メソッドで取り出した値どうしを比較する（全バックエンドで同じ結果になる）
+import std::io::println;
+
+interface Shape {
+    int id();
+}
+
+struct Circle {
+    int r;
+}
+
+impl Circle for Shape {
+    int id() {
+        return self.r;
+    }
+}
+
+bool same_shape(Shape x, Shape y) {
+    return x.id() == y.id();
+}
+
+int main() {
+    Circle c1 = Circle{r: 1};
+    Circle c2 = Circle{r: 1};
+    Circle c3 = Circle{r: 9};
+    Shape a = c1;
+    Shape b = c2;
+    Shape c = c3;
+    println("{same_shape(a, b)} {same_shape(a, c)} {a.id() == b.id()} {a.id() < c.id()}");
+    return 0;
+}

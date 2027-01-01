@@ -1,0 +1,27 @@
+name = "cmverify"
+version = "0.1.0"
+defaultTargets = ["CmVerify", "cmverify"]
+
+# 外部のパッケージには依存しない（Leanに同梱の Std だけを使う）
+
+[[lean_lib]]
+name = "CmVerify"
+
+[[lean_exe]]
+name = "cmverify"
+root = "Main"
+
+# docs/bnf/ の文法の検査（検証項目のモジュールを取り込まないので、すぐ始まる）
+# 既定のビルドには含めない（lake check は、既定のビルドの全てのモジュールを1つの環境に取り込むので、main を持つファイルが2つあると失敗する）
+# 中身は CmVerify/Bnf/Cli.lean にあり、ライブラリの一部としてビルドと検査の対象になる。実行ファイルは make verify-bnf が作る
+[[lean_exe]]
+name = "cmbnf"
+root = "BnfMain"
+
+# 命題の照合（lake comparator）に使うライブラリ（既定のビルドには含めない）
+# Challenge は人が確かめる命題（証明は sorry）、Solution は証明した定理を同じ名前で宣言し直したもの
+[[lean_lib]]
+name = "Challenge"
+
+[[lean_lib]]
+name = "Solution"

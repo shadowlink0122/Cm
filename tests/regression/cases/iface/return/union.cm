@@ -1,0 +1,28 @@
+// インターフェース型を構成型に持つ共用体の値を返す（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+typedef Thing = Shape | long;
+
+Thing make(long n) {
+    Sq q = Sq{s: n};
+    Shape sh = q;
+    Thing t = sh;
+    return t;  // <- 検出位置
+}
+
+int main() {
+    Thing t = make(7);
+    match (t) {
+        Shape x => { return x.area() as int; }
+        long v => { return v as int; }
+    }
+    return 0;
+}

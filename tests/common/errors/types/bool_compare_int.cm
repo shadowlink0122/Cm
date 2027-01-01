@@ -1,0 +1,7 @@
+// bool×数値の比較が型エラーとして拒否される。
+// 従来は型検査を素通りし、LLVM系はtrue==1がtrue・jsはfalseとバックエンド間で結果が分裂していた
+int main() {
+    bool t = true;
+    bool r = t == 1;
+    return 0;
+}

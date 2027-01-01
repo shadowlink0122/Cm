@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-05",
+  "mutants": [
+    {
+      "name": "capacity-literal-grown-one-by-one",
+      "kind": "source",
+      "case": "capacity_int_5",
+      "find": "int[] xs = [0, 1, 2, 3, 4];",
+      "replace": "int[] xs = []; for (int i = 0; i < 5; i++) { xs.push(i); }",
+      "why": "要素を書いたリテラルの容量を、要素の数にせず、空のスライスに1つずつ足した容量にする"
+    }
+  ]
+}

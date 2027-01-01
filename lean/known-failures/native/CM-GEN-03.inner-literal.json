@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "built_deep_int", "opt": [0, 3], "issue": 771 },
+    { "case": "built_knot_string", "opt": [0, 3], "issue": 771 },
+    { "case": "built_rows_long", "opt": [0, 3], "issue": 771 },
+    { "case": "built_seg_long", "opt": [0, 3], "issue": 771 }
+  ]
+}

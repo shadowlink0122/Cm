@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "pop_row_int", "opt": [0, 3], "issue": 1123 },
+    { "case": "pop_row_string", "opt": [0, 3], "issue": 1123 }
+  ]
+}

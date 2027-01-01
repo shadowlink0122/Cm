@@ -1,0 +1,33 @@
+// long型の添字による部分スライスが全バックエンドで同じ結果になることを確かめる（jsではBigIntの添字になる）
+import std::io::println;
+
+string dump(int[] s) {
+    string r = "[";
+    for (int i = 0; i < s.len(); i++) {
+        r = r + "{s[i]}";
+        if (i + 1 < s.len()) {
+            r = r + ",";
+        }
+    }
+    return r + "]";
+}
+
+// 定数畳み込みで添字が消えないよう関数経由で値を渡す
+long pass(long v) {
+    return v;
+}
+
+int main() {
+    int[5] arr = [1, 2, 3, 4, 5];
+    int[] full = arr;
+    long s = pass(1);
+    long e = pass(3);
+    long neg = pass(-2);
+
+    // 動的スライス
+    println("dyn={dump(full[s:e])} from={dump(full[s:])} to={dump(full[:e])} neg={dump(full[neg:])}");
+
+    // 固定長配列
+    println("fixed={dump(arr[s:e])} from={dump(arr[s:])} to={dump(arr[:e])} neg={dump(arr[neg:])}");
+    return 0;
+}

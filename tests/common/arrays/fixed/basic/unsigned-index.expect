@@ -1,0 +1,6 @@
+hi[utiny 100]=22 hi[utiny 200]=22 hi[int 200]=22
+after hi[utiny 200] = 99: hi[200]=99 lo[200]=11
+grid[1][utiny 200]=1200
+tall[utiny 150][utiny 3]=1503 tall[utiny 150][1]=1501
+after tall[utiny 150][utiny 3] = -1: tall[150][3]=-1 tall[150][2]=1502 tall[149][3]=1493
+big[ushort 32800]=200 big[int 32800]=200

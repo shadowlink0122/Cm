@@ -1,0 +1,18 @@
+// 型パターンの束縛もアーム本体の直下と同じスコープなので、本体の直下で束縛と同名の変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+typedef Value = int | string;
+
+int main() {
+    Value u = 5;
+    match (u) {
+        int i => {
+            string i = "inner";
+            println("i={i}");
+        }
+        string s => {
+            println("s={s}");
+        }
+    }
+    return 0;
+}

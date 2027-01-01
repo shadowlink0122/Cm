@@ -1,0 +1,57 @@
+// 回帰: インターフェース値経由でのみ呼ばれるimplメソッドの本体から呼ぶ関数（privateヘルパー・別implのメソッド・自由関数の連鎖）をAOTのプログラム全体DCEが削除せず、全バックエンドで実行できる
+import std::io::println;
+
+interface Calculator {
+    int calculate(int x);
+}
+
+// チュートリアル掲載のprivateヘルパー形
+struct MyCalc { int base; }
+
+impl MyCalc for Calculator {
+    private int helper(int n) {
+        return n * 2;
+    }
+
+    int calculate(int x) {
+        return self.helper(x) + self.base;
+    }
+}
+
+// 非privateヘルパーから自由関数を2段たどる形
+int triple(int n) {
+    return n * 3;
+}
+
+int offset_of(int n) {
+    return triple(n) + 1;
+}
+
+struct Scaled { int factor; }
+
+impl Scaled {
+    int scale(int n) {
+        return offset_of(n) * self.factor;
+    }
+}
+
+impl Scaled for Calculator {
+    int calculate(int x) {
+        return self.scale(x);
+    }
+}
+
+// インターフェース引数経由でのみ呼ぶ
+int run(Calculator c, int x) {
+    return c.calculate(x);
+}
+
+int main() {
+    MyCalc m = MyCalc{base: 3};
+    Calculator c = m;
+    println(c.calculate(10));
+
+    Scaled s = Scaled{factor: 2};
+    println(run(s, 4));
+    return 0;
+}

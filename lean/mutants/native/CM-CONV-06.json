@@ -1,0 +1,133 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {
+      "name": "widen-signed-as-unsigned",
+      "kind": "ir",
+      "case": "prove_init_int_long",
+      "find": "sext i32",
+      "replace": "zext i32",
+      "why": "符号付きの値を広い型へ入れるときに、符号拡張でなくゼロ拡張する（`-3` が `4294967293` になる誤り）"
+    },
+    {
+      "name": "widen-unsigned-as-signed",
+      "kind": "ir",
+      "case": "prove_return_uint_long",
+      "find": "zext i32",
+      "replace": "sext i32",
+      "why": "符号なしの値を広い型で返すときに、ゼロ拡張でなく符号拡張する"
+    },
+    {
+      "name": "single-through-double",
+      "kind": "source",
+      "case": "ret_long_float",
+      "find": "return x;",
+      "replace": "return (x as double);",
+      "why": "整数を `float` へ1回で丸めずに、`double` を経由して2回丸める"
+    },
+    {
+      "name": "unsigned-source-as-signed",
+      "kind": "source",
+      "case": "init_uint_double",
+      "find": "double target = x;",
+      "replace": "double target = (x as int);",
+      "why": "符号なしの整数を、符号付きとして浮動小数へ変換する"
+    },
+    {
+      "name": "truncate-to-round",
+      "kind": "source",
+      "case": "arg_double_int",
+      "find": "id_int(x)",
+      "replace": "id_int(x + 0.5)",
+      "why": "小数部を切り捨てずに、四捨五入する"
+    },
+    {
+      "name": "upper-bits-kept",
+      "kind": "source",
+      "case": "assign_int_long",
+      "find": "    target = x;",
+      "replace": "    target = ((target >> 32) << 32) | ((x as uint) as long);",
+      "why": "代入で下位32ビットだけを書き換え、上位32ビットに前の値を残す"
+    },
+    {
+      "name": "neighbor-overwritten",
+      "kind": "source",
+      "case": "elem_assign_long_int",
+      "find": "a[1] = x;",
+      "replace": "a[1] = x; a[2] = ((x >> 32) as int);",
+      "why": "変換元の幅のまま書き込み、後ろの要素を値の上位32ビットで上書きする"
+    },
+    {
+      "name": "match-arm-swapped",
+      "kind": "source",
+      "case": "match_same_int_double",
+      "find": "double target = match (k0) { 0 => x, _ => 7, };",
+      "replace": "double target = match (k0) { 0 => 7, _ => x, };",
+      "why": "式形式の `match` で、選ぶアームを取り違える"
+    },
+    {
+      "name": "negative-zero-lost",
+      "kind": "source",
+      "case": "init_float_double",
+      "find": "double target = x;",
+      "replace": "double target = x; target = target + 0.0;",
+      "why": "浮動小数どうしの変換で、負のゼロの符号を落とす"
+    },
+    {
+      "name": "nan-to-zero",
+      "kind": "source",
+      "case": "ret_double_float",
+      "find": "float target = ret_ret_double_float(x);",
+      "replace": "float target = ret_ret_double_float(x); if (target != target) { target = (0.0 as float); }",
+      "why": "NaNを変換した結果を、NaNでない値（`0.0`）にする"
+    },
+    {
+      "name": "chain-source-extended",
+      "kind": "source",
+      "case": "chain_int_uint",
+      "find": "long wide = target;",
+      "replace": "long wide = x;",
+      "why": "符号なしの型へ変換した後の値を広げるときに、変換する前の符号付きの値を符号拡張する（変換の後の値が正規化されていない誤り）"
+    },
+    {
+      "name": "enum-zero-extended",
+      "kind": "source",
+      "case": "enum_init_var_ulong",
+      "find": "ulong target = v;",
+      "replace": "ulong target = ((v as int) as uint);",
+      "why": "値enumの負の値を広い符号なしの型へ入れるときに、32ビットの符号なしの値として扱う（`-3` が `4294967293` になる誤り）"
+    },
+    {
+      "name": "literal-bound-to-first",
+      "kind": "source",
+      "case": "generic_literal_int_long",
+      "find": "lit_second(1, 5000000000)",
+      "replace": "lit_second(1, (5000000000 as int))",
+      "why": "数値のリテラルどうしで型パラメータを束縛するときに、幅の広い型でなく `int` を選ぶ"
+    },
+    {
+      "name": "array-literal-first-element-type",
+      "kind": "source",
+      "case": "generic_array_literal_int_double",
+      "find": "double target = lit_elem(first, [1, 70000, 16777217, 3000000000], k);",
+      "replace": "double target = (((lit_elem(first, [1, 70000, 16777217, 3000000000], k) as long) as int) as double);",
+      "why": "リテラルだけから成る配列リテラルの要素を、束縛された型でなく、先頭の要素の型（`int`）の値として読む（`3000000000` が `-1294967296` になる誤り）"
+    },
+    {
+      "name": "reject-accepted",
+      "kind": "source",
+      "case": "reject_init_char_int",
+      "find": "int dst = src;",
+      "replace": "int dst = (src as int);",
+      "why": "型エラーになるはずの `char` から `int` への暗黙の変換を、コンパイラが受理する"
+    },
+    {
+      "name": "reject-other-error",
+      "kind": "source",
+      "case": "reject_arg_int_bool",
+      "find": "int src = 1;",
+      "replace": "int src = ;",
+      "why": "型エラーではなく、別の理由（構文エラー）でコンパイルが失敗する"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+// 後から登録したdeferが先に実行される（LIFO）ため、先に登録したdeferが参照する変数を後のdeferでmoveすると拒否される
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+void sink(R r) {
+    println("sink {r.id}");
+}
+
+int main() {
+    R a(1);
+    defer println("defer sees {a.id}");
+    defer sink(move a);
+    return 0;
+}

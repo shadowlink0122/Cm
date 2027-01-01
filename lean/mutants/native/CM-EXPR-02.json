@@ -1,0 +1,165 @@
+{
+  "item": "CM-EXPR-02",
+  "mutants": [
+    {
+      "name": "value-index-neighbor",
+      "kind": "source",
+      "case": "int_argument_from_index",
+      "find": "take(xs[1])",
+      "replace": "take(xs[2])",
+      "why": "実引数に書いた添字の要素の、隣の要素を渡す"
+    },
+    {
+      "name": "value-call-stored-elsewhere",
+      "kind": "source",
+      "case": "int_assign_element_from_call",
+      "find": "target[1] = five();",
+      "replace": "target[0] = five();",
+      "why": "右辺の呼び出しの結果を、別の要素へ書く"
+    },
+    {
+      "name": "value-skipped-branch-runs",
+      "kind": "source",
+      "case": "int_branch_skipped_from_call",
+      "find": "int result = yes ? 7 : five();",
+      "replace": "int other = five(); int result = yes ? 7 : other;",
+      "why": "選ばない枝の呼び出しを、実行する"
+    },
+    {
+      "name": "value-nested-subscript-dropped",
+      "kind": "source",
+      "case": "int_subscript_from_field_index",
+      "find": "table[o.data[1]]",
+      "replace": "table[o.data[0]]",
+      "why": "添字の中の添字を、先頭の要素として読む"
+    },
+    {
+      "name": "value-subject-twice",
+      "kind": "source",
+      "case": "int_match_from_method",
+      "find": "match (s.get())",
+      "replace": "match (s.get() + s.get() - 5)",
+      "why": "`match` の対象のメソッドの呼び出しを、2回評価する"
+    },
+    {
+      "name": "value-returned-branch-swapped",
+      "kind": "source",
+      "case": "text_return_from_ternary",
+      "find": "return c ? a : b;",
+      "replace": "return c ? b : a;",
+      "why": "`return` に書いた三項演算子の、枝を取り違える"
+    },
+    {
+      "name": "value-struct-field-lost",
+      "kind": "source",
+      "case": "pair_argument_from_deref",
+      "find": "line_of(*p)",
+      "replace": "line_of(Pair{n: p->n, word: \"\"})",
+      "why": "間接参照した構造体を渡すとき、2つ目のフィールドを写さない"
+    },
+    {
+      "name": "value-condition-inverted",
+      "kind": "source",
+      "case": "bool_while_from_field",
+      "find": "while (s.on &&",
+      "replace": "while (!s.on &&",
+      "why": "繰り返しの条件に書いたフィールドの、真偽を逆にする"
+    },
+    {
+      "name": "value-short-circuit-lost",
+      "kind": "source",
+      "case": "bool_operand_and_skipped_from_call",
+      "find": "bool result = no && yes_call();",
+      "replace": "bool other = yes_call(); bool result = no && other;",
+      "why": "`&&` の左が偽のとき、右の呼び出しを実行する"
+    },
+    {
+      "name": "value-receiver-twice",
+      "kind": "source",
+      "case": "option_receiver_unwrap_or_from_call",
+      "find": "made().unwrap_or(7)",
+      "replace": "(made().is_some() ? made().unwrap_or(7) : 7)",
+      "why": "受け手の呼び出しを、2回実行する"
+    },
+    {
+      "name": "value-question-default",
+      "kind": "source",
+      "case": "result_question_from_name",
+      "find": "int got = a?;",
+      "replace": "int got = 0;",
+      "why": "`?` で取り出した値が、`0` になる"
+    },
+    {
+      "name": "value-payload-neighbor",
+      "kind": "source",
+      "case": "enum_match_from_slice_index",
+      "find": "match (v[1])",
+      "replace": "match (v[0])",
+      "why": "`match` の対象に書いたスライスの要素の、隣の要素を調べる"
+    },
+    {
+      "name": "value-switch-other-variant",
+      "kind": "source",
+      "case": "level_switch_from_field",
+      "find": "case (Level::High)",
+      "replace": "case (Level::Low)",
+      "why": "`switch` の対象のフィールドを、別のバリアントとして比べる"
+    },
+    {
+      "name": "value-address-of-first",
+      "kind": "source",
+      "case": "pointer_declare_from_address_element",
+      "find": "&xs[1]",
+      "replace": "&xs[0]",
+      "why": "要素のアドレスの代わりに、配列の先頭のアドレスを使う"
+    },
+    {
+      "name": "value-lambda-body-lost",
+      "kind": "source",
+      "case": "function_argument_from_lambda",
+      "find": "(int x) => x + 1",
+      "replace": "(int x) => x",
+      "why": "実引数に書いたラムダの、本体の足し算をしない"
+    },
+    {
+      "name": "value-long-truncated",
+      "kind": "source",
+      "case": "long_declare_from_cast",
+      "find": "= (i as long) * 4294967301;",
+      "replace": "= (((i as long) * 4294967301) as int) as long;",
+      "why": "`long` の式の値を、32ビットに切り詰める"
+    },
+    {
+      "name": "value-union-tag-wrong",
+      "kind": "source",
+      "case": "union_operand_is_from_name",
+      "find": "a is int",
+      "replace": "a is string",
+      "why": "ユニオンの変数の、変種の番号を取り違える"
+    },
+    {
+      "name": "value-double-rounded",
+      "kind": "source",
+      "case": "double_member_from_call",
+      "find": "held: made()",
+      "replace": "held: (made() as int) as double",
+      "why": "フィールドに書いた呼び出しの結果の、小数を捨てる"
+    },
+    {
+      "name": "value-rows-copied-short",
+      "kind": "source",
+      "case": "array_assign_from_call",
+      "find": "result = made();",
+      "replace": "int[2] taken = made(); result[0] = taken[0];",
+      "why": "配列を返す呼び出しの代入で、2つ目の要素を写さない"
+    },
+    {
+      "name": "value-text-index-first",
+      "kind": "source",
+      "case": "char_operand_equal_from_text_index",
+      "find": "t[1] == 'k'",
+      "replace": "t[0] == 'k'",
+      "why": "比較の左に書いた文字列の添字を、先頭の文字として読む"
+    }
+  ]
+}

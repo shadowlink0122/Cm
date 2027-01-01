@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "static_cb_ints_long", "opt": [0, 3], "issue": 1273 },
+    { "case": "static_cb_ref_short", "opt": [0, 3], "issue": 1273 },
+    { "case": "static_cc_arr_int3_int", "opt": [0, 3], "issue": 1273 }
+  ]
+}

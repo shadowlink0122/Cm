@@ -1,0 +1,2 @@
+エラー: このファイルはプラットフォーム 'baremetal' 向けです（現在: uefi）
+ヒント: このファイルは --target=baremetal-arm, --target=baremetal-x86 でビルドできます

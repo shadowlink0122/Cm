@@ -130,6 +130,15 @@ help:
 	@echo "  make test-sv-parallel - SystemVerilogテスト（並列）"
 	@echo "  make test-sv-o0/o1/o2/o3 - SystemVerilog最適化レベル別テスト"
 	@echo ""
+	@echo "Verification Commands (Lean, make test には含めない):"
+	@echo "  make verify-proofs    - Leanの意味論の例の証明と、検証の仕組みの規則の検査、証明の外部の検査（Linuxだけ）"
+	@echo "  make verify-bnf       - docs/bnf/ の文法の検査と、文法で .cm を字句に分け、構文解析できることの確認、バックエンドの対応表との照合、nativeのテストをnativeの文法で読めることの確認"
+	@echo "  make verify-bnf-programs - ビルドせずに、文法の選択肢ごとの最小のプログラムを、./cm が構文エラーにしないことと、nativeの文法の @reject の選択肢だけを ./cm が拒否することを確かめる"
+	@echo "  make verify-bnf-output - ビルドせずに、./cm が最適化なしで出力するLLVM IRが出力の文法に合い、文法の形が全て現れることを確かめる"
+	@echo "  make verify-native    - nativeの検証（証明と実行の照合。LEVEL=quick|full SEED=N VERIFY_OPT=0,3 ITEM=番号 SHARD=組の番号/組の数 VERIFY_LIMIT=分）"
+	@echo "  make verify-native-run - ビルドせずに、nativeの検証だけを動かす（指定は verify-native と同じ）"
+	@echo "  make verify           - BNFの検査と、検証できる全てのバックエンド"
+	@echo ""
 	@echo "  make test-all         - すべてのテストを実行"
 	@echo ""
 	@echo "Run Commands:"
@@ -253,8 +262,6 @@ update-docs-version:
 check-docs-version:
 	@python3 scripts/update_tutorial_version.py --check
 
-# 配布物ビルド（tar.gz作成）
-# 含まれるもの: コンパイラ, stdランタイム, VSCode拡張, チュートリアル, examples, README
 # ============================================================
 # VSCode拡張: ビルド (.vsix生成) / ローカルインストール
 # ============================================================
@@ -283,44 +290,12 @@ install-vscode-extension: vscode-extension
 	"$$CODE_BIN" --install-extension "vscode-extension/cm-language-$$VERSION.vsix" && \
 	echo "✅ VSCode拡張をインストールしました (cm-language-$$VERSION)"
 
+# 配布物ビルド（dist/ にtar.gzを作成。手順はリリースのワークフローと同じ）
+# 含まれるもの: コンパイラ, stdランタイム, 標準ライブラリ, VSCode拡張, チュートリアル, examples, README
 .PHONY: dist
 dist: release
-	@VERSION=$$(cat VERSION | tr -d '[:space:]'); \
-	OS=$$(uname -s | tr 'A-Z' 'a-z'); \
-	DIST_DIR=".tmp/cm-v$${VERSION}-$${OS}-$(ARCH)"; \
-	DIST_ARCHIVE=".tmp/cm-v$${VERSION}-$${OS}-$(ARCH).tar.gz"; \
-	echo "Building distribution: cm-v$${VERSION}-$${OS}-$(ARCH)..."; \
-	rm -rf "$${DIST_DIR}" "$${DIST_ARCHIVE}"; \
-	mkdir -p "$${DIST_DIR}"/{bin,lib,vscode-extension,docs/tutorials,examples}; \
-	cp cm "$${DIST_DIR}/bin/"; \
-	cp build/lib/*.o build/lib/*.a "$${DIST_DIR}/lib/" 2>/dev/null || true; \
-	if [ -d vscode-extension ]; then \
-		(cd vscode-extension && npm install --silent 2>/dev/null && npm run compile --silent 2>/dev/null && \
-		 npx @vscode/vsce package --allow-missing-repository --skip-license 2>/dev/null || true); \
-		cp vscode-extension/cm-language-*.vsix "$${DIST_DIR}/vscode-extension/" 2>/dev/null || true; \
-	fi; \
-	cp -r docs/tutorials/ja "$${DIST_DIR}/docs/tutorials/" 2>/dev/null || true; \
-	cp -r docs/tutorials/en "$${DIST_DIR}/docs/tutorials/" 2>/dev/null || true; \
-	printf '# Cm ドキュメント\n\n## オンラインドキュメント\n\n🌐 https://shadowlink0122.github.io/Cm/\n\n- [クイックスタート](https://shadowlink0122.github.io/Cm/QUICKSTART.html)\n- [言語仕様](https://shadowlink0122.github.io/Cm/design/CANONICAL_SPEC.html)\n- [チュートリアル](https://shadowlink0122.github.io/Cm/tutorials/)\n- [リリースノート](https://shadowlink0122.github.io/Cm/releases/)\n\n## オフラインドキュメント\n\n- tutorials/ja/ - 日本語チュートリアル\n- tutorials/en/ - 英語チュートリアル\n' > "$${DIST_DIR}/docs/DOCUMENTATION.md"; \
-	cp -r examples/* "$${DIST_DIR}/examples/" 2>/dev/null || true; \
-	find "$${DIST_DIR}/examples" -name "node_modules" -type d -prune -exec rm -rf {} + 2>/dev/null || true; \
-	find "$${DIST_DIR}/examples" -name ".DS_Store" -delete 2>/dev/null || true; \
-	cp README.md VERSION "$${DIST_DIR}/"; \
-	(cd .tmp && tar czf "cm-v$${VERSION}-$${OS}-$(ARCH).tar.gz" "cm-v$${VERSION}-$${OS}-$(ARCH)/"); \
-	echo ""; \
-	echo "=========================================="; \
-	echo "  ✅ Distribution build complete!"; \
-	echo "=========================================="; \
-	echo "  Archive: $${DIST_ARCHIVE}"; \
-	ls -lh "$${DIST_ARCHIVE}" | awk '{print "  Size:    " $$5}'; \
-	echo "  Contents:"; \
-	echo "    bin/cm             - コンパイラ"; \
-	echo "    lib/               - ランタイムライブラリ"; \
-	echo "    vscode-extension/  - VSCode拡張 (.vsix)"; \
-	echo "    docs/tutorials/    - チュートリアル (ja/en)"; \
-	echo "    examples/          - サンプルコード"; \
-	echo "    README.md          - プロジェクト説明"; \
-	echo "=========================================="
+	@scripts/ci/package_vscode_extension.sh
+	@scripts/ci/build_dist.sh "$$(tr -d '[:space:]' < VERSION)" $(ARCH)
 
 # インストール: ~/.cm/bin/cm と ~/.cm/lib/ にインストール
 CM_INSTALL_DIR = $(HOME)/.cm
@@ -649,6 +624,101 @@ test-baremetal:
 	@OPT_LEVEL=2 tests/unified_test_runner.sh -b llvm-baremetal -c "baremetal:baremetal baremetal:errors baremetal:allowed"
 
 # ========================================
+# Leanによる検証（make test には含めない）
+# ========================================
+
+# 検査の量（quick: PRで回す少量、full: 全量）、疑似乱数の種、最適化レベル、同時に動かす数
+LEVEL ?= quick
+SEED ?= 1
+VERIFY_OPT ?= 0,3
+VERIFY_JOBS ?= 4
+VERIFY_WORK ?= .tmp/verify
+# cmverify へそのまま渡す追加の指定（CIは --check-issues で、閉じたissueを指す既知の失敗を検出する）
+VERIFY_FLAGS ?=
+# 検証する項目の番号（空なら全て。例: ITEM=CM-OP-01,CM-OP-02）
+ITEM ?=
+# 検証する組（空なら分けない。例: SHARD=2/4 は、項目を4つの組に分けた2番目だけを検証する）
+SHARD ?=
+# 検証の全体の時間の上限（分。空なら上限は無い。過ぎたら残りを動かさず、報告を書いて失敗で終わる）
+VERIFY_LIMIT ?=
+
+.PHONY: verify-require-lake
+verify-require-lake:
+	@command -v lake >/dev/null 2>&1 || (echo "❌ lake がありません。scripts/ci/install_lean.sh でLeanを入れてください（詳しくは lean/README.md）" && exit 1)
+
+# Leanの意味論の例の証明と、検証の仕組みのソースの規則の検査、前提の付いた定理の具体例の確認、証明の外部の検査
+# 検証項目のモジュールの一覧（lean/CmVerify/Items/All.lean）は、ビルドの前に毎回作る
+# 外部の検査（lake comparator と lake check）はLinuxでしか動かないので、他のOSでは、実行しなかったことを表示する（LEAN_GATE=require なら失敗にする）
+.PHONY: verify-proofs
+verify-proofs: verify-require-lake
+	@scripts/lean/registry.sh
+	@cd lean && lake build && ./.lake/build/bin/cmverify meta
+	@scripts/lean/gate/axioms.sh
+	@scripts/lean/gate/witness.sh
+	@scripts/lean/gate/compare.sh
+	@scripts/lean/gate/check.sh
+
+# 構文解析の確認の対象から外すディレクトリ（リポジトリの直下からのパスの先頭。後ろに / を付ける）
+# SystemVerilogのときだけの構文を使うソースがあり、共通の文法（docs/bnf/common/）では読めない（理由は docs/bnf/README.md）
+BNF_SYNTAX_SKIP ?= tests/sv/ tests/regression/cases/sv/
+
+# docs/bnf/ の文法の検査（書式と規則の参照、実装の予約語との照合、tests、libs、examples の .cm を字句に分け、構文解析できること）
+# バックエンドの対応表（docs/design/backend_support_matrix.md）と、バックエンドの文法の @reject の照合も、ここで行う
+# nativeで動かすテスト（tests/common と tests/llvm）を、nativeの文法（docs/bnf/native/source.bnf）で構文解析できることも、ここで確かめる
+# 検証項目のモジュールを取り込まない実行ファイル（cmbnf）で動かすので、verify-proofs を待たずに動かせる（cm は使わない）
+.PHONY: verify-bnf
+verify-bnf: verify-require-lake
+	@cd lean && lake build cmbnf +CmVerify.Bnf && ./.lake/build/bin/cmbnf check --root ../docs/bnf --src ../src \
+		--corpus ../tests --corpus ../libs --corpus ../examples $(foreach p,$(BNF_SYNTAX_SKIP),--syntax-skip $(p)) \
+		--matrix ../docs/design/backend_support_matrix.md
+
+# 文法の選択肢ごとの最小のプログラムを、cm が構文エラーにしないことの確認（文法が、実装より広くないこと）
+# 続けて、バックエンドの文法（docs/bnf/native/source.bnf）の @reject の選択肢を cm compile が診断を出して拒否し、ほかの選択肢を同じ診断で拒否しないことを確かめる
+# 片方が失敗しても、もう片方を動かし、問題を全て出してから失敗で終わる
+# ビルドはしない（cmbnf は make verify-bnf がビルドする。CIは、別のジョブでビルドしたものを使う）
+.PHONY: verify-bnf-programs
+verify-bnf-programs:
+	@test -x lean/.lake/build/bin/cmbnf || (echo "❌ cmbnf がありません。先に make verify-bnf を実行してください" && exit 1)
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@cd lean || exit 1; status=0; \
+		./.lake/build/bin/cmbnf programs --root ../docs/bnf --cm ../cm --work ../$(VERIFY_WORK)/bnf-programs --jobs $(VERIFY_JOBS) || status=1; \
+		./.lake/build/bin/cmbnf source --root ../docs/bnf --src ../src --cm ../cm --work ../$(VERIFY_WORK)/bnf-source --jobs $(VERIFY_JOBS) || status=1; \
+		exit $$status
+
+# tests/common の .cm を cm が最適化なしで出力したLLVM IRが、出力の文法（docs/bnf/native/output.bnf）に合い、文法の形が全てIRに現れることの確認
+# ビルドはしない（cmbnf は make verify-bnf がビルドする。CIは、別のジョブでビルドしたものを使う）
+.PHONY: verify-bnf-output
+verify-bnf-output:
+	@test -x lean/.lake/build/bin/cmbnf || (echo "❌ cmbnf がありません。先に make verify-bnf を実行してください" && exit 1)
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@cd lean && ./.lake/build/bin/cmbnf output --root ../docs/bnf --cm ../cm --tests ../tests/common --work ../$(VERIFY_WORK)/bnf-output --jobs $(VERIFY_JOBS)
+
+# nativeバックエンドの検証（全ての入力についての証明と、実行の照合）
+.PHONY: verify-native
+verify-native: verify-proofs
+	@$(MAKE) --no-print-directory verify-native-run
+
+# ビルドをせずに、nativeバックエンドの検証だけを動かす（CIは、別のジョブでビルドしたものを使う）
+# 検証項目の一覧（lean/CmVerify/Items/All.lean）は、gitで管理していないので、ここでも作る（検証の仕組みのソースの検査が、取り込みをたどるのに使う）
+.PHONY: verify-native-run
+verify-native-run: verify-require-lake
+	@test -x lean/.lake/build/bin/cmverify || (echo "❌ Leanのビルドの結果がありません。先に make verify-proofs を実行するか、ビルドもする make verify-native を使ってください" && exit 1)
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@scripts/lean/registry.sh
+	@cd lean && ./.lake/build/bin/cmverify native --cm ../cm --work ../$(VERIFY_WORK)/native \
+		--level $(LEVEL) --seed $(SEED) --opt $(VERIFY_OPT) --jobs $(VERIFY_JOBS) \
+		$(if $(ITEM),--item $(ITEM),) $(if $(SHARD),--shard $(SHARD),) $(if $(VERIFY_LIMIT),--limit $(VERIFY_LIMIT),) $(VERIFY_FLAGS)
+
+# BNFの検査と、検証できる全てのバックエンド（今はnativeだけ）
+# verify-bnf-programs は、verify-bnf がビルドした cmbnf を使うので、make -j でも順に動くように、依存ではなくレシピで順に呼ぶ
+.PHONY: verify
+verify:
+	@$(MAKE) --no-print-directory verify-bnf
+	@$(MAKE) --no-print-directory verify-bnf-programs
+	@$(MAKE) --no-print-directory verify-bnf-output
+	@$(MAKE) --no-print-directory verify-native
+
+# ========================================
 # Test Suite Commands
 # ========================================
 
@@ -777,12 +847,13 @@ format:
 .PHONY: format-check
 format-check:
 	@echo "Checking code formatting..."
-	@find src tests -type f \( -name "*.cpp" -o -name "*.hpp" -o -name "*.h" \) \
-		-exec clang-format -style=file -dry-run -Werror {} \; 2>&1 && \
+	@# CIと同じスクリプトで検査する（find -exec ... \; は違反があっても終了コード0になるため使わない）
+	@scripts/ci/check_cpp_format.sh 2>&1 && \
 		echo "✅ C++ format check passed!" || \
 		(echo "❌ C++ format check failed! Run 'make format' to fix." && exit 1)
 	@echo "Checking Cm code formatting..."
-	@find tests/common libs -type f -name "*.cm" | xargs ./cm fmt --check -q && \
+	@test -x ./cm || (echo "❌ ./cm がありません。先に make build を実行してください" && exit 1)
+	@scripts/ci/check_cm_format.sh && \
 		echo "✅ Cm format check passed!" || \
 		(echo "❌ Cm format check failed! Run 'make format' to fix." && exit 1)
 

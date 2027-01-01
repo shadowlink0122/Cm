@@ -2,6 +2,7 @@
 
 #include "base.hpp"
 
+#include "internal/mir/passes/scalar/const_eval.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 
 #include <memory>
@@ -153,6 +154,8 @@ void MirLoweringBase::register_enum(const hir::HirEnum& e) {
     auto mir_enum = std::make_unique<MirEnum>();
     mir_enum->name = e.name;
     mir_enum->is_export = e.is_export;
+    // 総称パラメータ名を伝搬（codegenがペイロード型を型引数で具象化する際に使う）
+    mir_enum->generic_params = e.generic_params;
 
     for (const auto& member : e.members) {
         MirEnumMember mir_member;
@@ -269,6 +272,34 @@ static hir::TypePtr global_wider_type(const hir::TypePtr& lhs, const hir::TypePt
     return global_type_width(lhs) >= global_type_width(rhs) ? lhs : rhs;
 }
 
+// グローバルconstのシフトを実行時と同じ意味論で評価する。
+// シフト量は演算幅（両オペランドの広い側の幅）で剰余を取り、結果は演算幅の型へ正規化する。
+// C++の素のシフトは幅以上のシフト量で未定義になり、const int X = 1 << 32が0、ローカル変数経由の同じ式は1と分裂していた
+static MirConstant eval_global_const_shift(bool is_shl, const MirConstant& lhs,
+                                           const MirConstant& rhs) {
+    // 結果型は実行時のMIR lowering（cm_binary_result_type）と同じく幅の広い側、同幅は左辺
+    const int lhs_width = const_eval::integer_bit_width(lhs.type);
+    const int rhs_width = const_eval::integer_bit_width(rhs.type);
+    MirConstant c;
+    c.type = rhs_width > lhs_width ? rhs.type : lhs.type;
+    const uint64_t mask = const_eval::type_bit_width(c.type) - 1;
+    const int64_t lv = const_eval::normalize_int(std::get<int64_t>(lhs.value), lhs.type);
+    const int64_t rv = const_eval::normalize_int(std::get<int64_t>(rhs.value), rhs.type);
+    const uint64_t amount = static_cast<uint64_t>(rv) & mask;
+    if (is_shl) {
+        c.value = const_eval::normalize_int(
+            static_cast<int64_t>(const_eval::normalize_uint(lv, c.type) << amount), c.type);
+    } else if (const_eval::use_unsigned_op(lhs.type, rhs.type)) {
+        // 符号なし型を含む右シフトは論理シフト（演算幅へゼロ拡張してから）
+        c.value = const_eval::normalize_int(
+            static_cast<int64_t>(const_eval::normalize_uint(lv, c.type) >> amount), c.type);
+    } else {
+        // 符号付き型同士の右シフトは算術シフト
+        c.value = const_eval::normalize_int(lv >> amount, c.type);
+    }
+    return c;
+}
+
 // グローバルconst用のコンパイル時定数評価
 std::optional<MirConstant> MirLoweringBase::try_global_const_eval(const hir::HirExpr& expr) {
     // リテラルの場合
@@ -297,7 +328,9 @@ std::optional<MirConstant> MirLoweringBase::try_global_const_eval(const hir::Hir
             if (inner && std::holds_alternative<int64_t>(inner->value)) {
                 MirConstant c;
                 c.type = inner->type;
-                c.value = -std::get<int64_t>(inner->value);
+                // 被演算子の型幅で2の補数ラップする（folding.cppのeval_unary_opと同じ規則で、-INT_MINはINT_MINへ戻る）
+                c.value = const_eval::normalize_int(
+                    const_eval::wrapping_neg(std::get<int64_t>(inner->value)), c.type);
                 return c;
             }
         }
@@ -346,11 +379,9 @@ std::optional<MirConstant> MirLoweringBase::try_global_const_eval(const hir::Hir
                         result = l ^ r;
                         break;
                     case hir::HirBinaryOp::Shl:
-                        result = l << r;
-                        break;
                     case hir::HirBinaryOp::Shr:
-                        result = l >> r;
-                        break;
+                        return eval_global_const_shift((*bin)->op == hir::HirBinaryOp::Shl, *lval,
+                                                       *rval);
                     default:
                         ok = false;
                         break;

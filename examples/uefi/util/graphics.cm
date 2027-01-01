@@ -2,7 +2,7 @@
 // util/graphics - 図形描画プリミティブ
 // GOPフレームバッファに直接ピクセルを書き込む描画関数
 // ピクセルフォーマット: BGRA (Blue, Green, Red, Reserved) 各8bit
-// 注意: UEFIではグローバル変数書き込み不可のため、全パラメータは引数経由で渡す
+// 描画先のフレームバッファと画面サイズは、グローバル変数に置かず全て引数で受け取る
 
 import ../libs/efi_gop;
 import ../libs/efi_text;

@@ -1,0 +1,11 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "part_out_deep_int", "opt": [0, 3], "issue": 758 },
+    { "case": "part_out_knot_string", "opt": [3], "issue": 758 },
+    { "case": "part_out_seg_long", "opt": [3], "issue": 758 },
+    { "case": "read_out_deep_int", "opt": [0, 3], "issue": 758 },
+    { "case": "read_out_knot_string", "opt": [0, 3], "issue": 758 },
+    { "case": "read_out_seg_long", "opt": [0, 3], "issue": 758 }
+  ]
+}

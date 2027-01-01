@@ -1,0 +1,72 @@
+// ラムダ式の即時呼び出し（キャプチャ付き）が外側変数の値を受け取ること
+// 従来はキャプチャ実引数が供給されず、本体のキャプチャ参照がゼロ値へ縮退していた
+import std::io::println;
+
+struct Point {
+    int x;
+    int y;
+}
+
+// 引数を即時呼び出しのラムダでキャプチャする
+int add_base(int base, int v) {
+    return ((int x) => x + base)(v);
+}
+
+int main() {
+    int a = 7;
+    int b = 100;
+
+    // キャプチャ無しの即時呼び出し
+    int v1 = ((int x) => x * 2)(21);
+    println("v1={v1}");
+
+    // 単一キャプチャ
+    int v2 = ((int x) => x + a)(1);
+    println("v2={v2}");
+
+    // 複数キャプチャ
+    int v3 = ((int x) => x * a + b)(2);
+    println("v3={v3}");
+
+    // 文形式ボディ（本体ローカルとキャプチャの併用）
+    int v4 = ((int x) => {
+            int y = x + a;
+            return y * 2;
+    })(3);
+    println("v4={v4}");
+
+    // 戻り値なしの即時呼び出しを文として使う
+    ((int x) => {
+            println("void={x + a}");
+    })(5);
+
+    // ループ変数のキャプチャ
+    int sum = 0;
+    for (int i = 0; i < 3; i++) {
+        sum += ((int x) => x + i)(10);
+    }
+    println("sum={sum}");
+
+    // 関数引数のキャプチャ
+    println("base={add_base(100, 5)}");
+
+    // 文字列・浮動小数点・構造体のキャプチャ
+    string name = "cm";
+    string greet = ((string p) => p + name)("hi ");
+    println("greet={greet}");
+    double scale = 1.5;
+    double scaled = ((double v) => v * scale)(5.0);
+    println("scaled={scaled}");
+    Point pt = Point{x: 3, y: 4};
+    int dot = ((int k) => pt.x * k + pt.y)(10);
+    println("dot={dot}");
+
+    // 実引数が式でもよい
+    int v5 = ((int x, int y) => x * y + a)(a + 1, b - 98);
+    println("v5={v5}");
+
+    // 引数なしの即時呼び出し
+    int v6 = (() => a * 3)();
+    println("v6={v6}");
+    return 0;
+}

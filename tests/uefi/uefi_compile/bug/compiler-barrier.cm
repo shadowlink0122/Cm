@@ -1,5 +1,5 @@
 //! platform: uefi
-// Bug#7修正テスト: mustブロック内のASMにコンパイラバリアが挿入されること
+// 修正テスト: mustブロック内のASMにコンパイラバリアが挿入されること
 //
 // 修正内容:
 // - is_must=true のASMの前後に空volatile ASM（memory clobber）を挿入

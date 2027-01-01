@@ -1,0 +1,12 @@
+direct: 1 777 sum=6
+field: 1 global: 1
+multidim: 1 row: 1
+elems: 1 alice 1
+typedef: 2
+fnptr: 1 777
+method: 1 n=700
+lambda: 1 787
+forward inner: 1
+forward: 1 2
+recursion: 603 0
+pointer: 42

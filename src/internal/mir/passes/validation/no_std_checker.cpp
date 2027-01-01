@@ -72,8 +72,9 @@ bool NoStdChecker::isForbiddenFunction(const std::string& name) {
     if (forbidden.count(name) > 0)
         return true;
 
-    if (name.find("cm_print") == 0 || name.find("cm_println") == 0 || name.find("cm_file_") == 0 ||
-        name.find("cm_read_") == 0 || name.find("cm_io_") == 0) {
+    // cm_eprint*: 標準エラー出力（eprint/eprintln）
+    if (name.find("cm_print") == 0 || name.find("cm_println") == 0 || name.find("cm_eprint") == 0 ||
+        name.find("cm_file_") == 0 || name.find("cm_read_") == 0 || name.find("cm_io_") == 0) {
         return true;
     }
 
@@ -103,7 +104,8 @@ namespace {
 i18n::MsgId forbidden_category(const std::string& callee) {
     if (callee == "println" || callee == "__println__" || callee == "print" ||
         callee == "__print__" || callee == "printf" || callee == "sprintf" || callee == "puts" ||
-        callee == "putchar" || callee.find("cm_print") == 0 || callee.find("cm_println") == 0) {
+        callee == "putchar" || callee.find("cm_print") == 0 || callee.find("cm_println") == 0 ||
+        callee.find("cm_eprint") == 0) {
         return i18n::MsgId::NostdCatOsStdout;
     }
     if (callee == "malloc" || callee == "free" || callee == "calloc" || callee == "realloc" ||

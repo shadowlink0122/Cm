@@ -58,6 +58,40 @@ int main() {
 }
 ```
 
+### ラムダを渡す場合の制限（v0.18.0）
+
+`spawn` と `spawn_with_arg` の `fn` には、名前付き関数のほかにキャプチャしないラムダも渡せます。
+外側の変数をキャプチャするラムダは渡せません（キャプチャ付きクロージャは `as void*` へキャストできず、コンパイルエラーになります）。
+
+```cm
+int value = 123;
+ulong t = spawn(((void* arg) => {
+    println("value={value}");  // value をキャプチャしている
+    return 0 as void*;
+}) as void*);  // エラー: Cannot cast a capturing closure to '*void'
+```
+
+スレッドで使う値は、`spawn_with_arg` の引数で渡します。
+
+```cm
+import native::thread::spawn_with_arg;
+import native::thread::join;
+import std::io::println;
+
+int main() {
+    int value = 123;
+    ulong t = spawn_with_arg(((void* arg) => {
+        int n = arg as int;  // 値は引数で受け取る
+        println("value={n}");  // value=123
+        return 0 as void*;
+    }) as void*, value as void*);
+    join(t);
+    return 0;
+}
+```
+
+グローバル変数を使うラムダもキャプチャ付きとして扱われるため、グローバル変数を使う処理は名前付き関数に書きます（キャプチャの規則は[ラムダ式](../../advanced/lambda.html)を参照してください）。
+
 ---
 
 ## 複数スレッドの一括待機
@@ -67,7 +101,7 @@ import native::thread::spawn;
 import native::thread::join_all;
 
 int main() {
-    ulong handles[4];
+    ulong[4] handles;
     for (int i = 0; i < 4; i++) {
         handles[i] = spawn(worker as void*);
     }

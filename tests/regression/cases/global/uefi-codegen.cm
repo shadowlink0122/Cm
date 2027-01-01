@@ -1,0 +1,21 @@
+// UEFIのLLVM IRで、定数だけの初期化子はグローバル変数の初期値になり、efi_mainが実行時の初期化関数を最初に呼ぶ
+struct Config {
+    ulong base;
+    uint flags;
+    ushort* vga;
+    usize size;
+}
+
+const usize PAGE = 4096;
+
+ulong compute() {
+    return 4242;
+}
+
+Config g_cfg = Config { base: 0xB8000 as ulong, flags: (1 << 4) as uint, vga: 0xB8000 as ushort*, size: PAGE * 4 };
+ulong[3] g_table = [1, 2, 3];
+ulong g_value = compute();
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return g_value + g_table[2] + g_cfg.base;
+}

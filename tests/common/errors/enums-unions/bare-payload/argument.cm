@@ -1,0 +1,20 @@
+import std::io::println;
+
+// ペイロード付きバリアントの裸名（Opt::Some）はペイロードを持たない不完全な値のため、enum型の引数として受理しない
+enum Opt {
+    None,
+    Some(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int main() {
+    int v = value_or(Opt::Some, 1);
+    println("{v}");
+    return 0;
+}

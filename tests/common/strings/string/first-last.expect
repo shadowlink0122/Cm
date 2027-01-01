@@ -1,0 +1,8 @@
+ascii=97 99
+latin=0 0
+kana=0 0
+emoji=0 0
+single=0 0
+mixed=97 122
+same_as_charAt=true true true
+empty=0 0

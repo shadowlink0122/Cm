@@ -141,5 +141,5 @@ docker run --rm -v "$PWD:/workspace" -w /workspace cm-ci-test \
 ## 参考
 
 - Dockerfile: `Dockerfile.ci`
-- CI設定: `.github/workflows/ci.yml`
+- CI設定: `.github/workflows/ci.yml`（ビルドとテストのジョブは、`ci.yml` がOSごとに呼ぶ `platform.yml` にある）
 - プロジェクトルート: `/workspace` (コンテナ内)

@@ -1,0 +1,28 @@
+// std::math::absを選択importと別名importの両方から、整数型と浮動小数型で呼び出せることを検証する
+// 本体の比較x < 0はTが浮動小数のとき整数リテラル側が昇格され、符号反転-xは境界<T: Ord + Neg>で受理される
+import std::io::println;
+import std::math::abs;
+import std::math as m;
+
+typedef Meter = double;
+
+int main() {
+    println("{abs(-5)} {abs(7)} {abs(0)}");
+    println("{abs(-2.5)} {abs(1.25)}");
+
+    const long big = -5000000000;
+    println("{abs(big)}");
+
+    const float f = -1.5;
+    println("{abs(f)}");
+
+    const tiny t = -8;
+    const short s = -300;
+    println("{abs(t)} {abs(s)}");
+
+    const Meter d = -3.75;
+    println("{abs(d)} {abs<double>(-4)}");
+
+    println("{m::abs(-42)} {m::abs(-0.75)}");
+    return 0;
+}

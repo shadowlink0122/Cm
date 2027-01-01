@@ -1,0 +1,4 @@
+error: cm run does not support direct execution of --target=sv
+hint: use 'cm test' (//! platform: sv) for simulation
+!entry point 'main' not found
+!helper = 1

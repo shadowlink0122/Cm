@@ -1,0 +1,8 @@
+lib::put(7) = 1
+lib::get(7) = 1
+lib::set(7) = 1
+lib::add(7) = 1
+lib::emit(7) = 1
+lib::show(7) = 1
+lib::begin(7) = 1
+keep = 14

@@ -1,0 +1,58 @@
+// return漏れ経路（関数末尾への到達）のstring戻り値は全バックエンドで空文字列になる
+import std::io::println;
+
+typedef Name = string;
+typedef Mode = "a" | "b";
+
+// 負の入力ではreturnせずに末尾へ到達する
+string name(int x) {
+    if (x > 0) {
+        return "pos";
+    }
+}
+
+Name alias_name(int x) {
+    if (x > 0) {
+        return "alias";
+    }
+}
+
+Mode mode(int x) {
+    if (x > 0) {
+        return "b";
+    }
+}
+
+struct Box {
+    int v;
+}
+
+impl Box {
+    string label(int x) {
+        if (x > 0) {
+            return "box";
+        }
+    }
+}
+
+int main() {
+    string s = name(-1);
+    println("len={s.length()} s=[{s}]");
+    string t = s + "!";
+    println("t=[{t}] tlen={t.length()}");
+    if (s == "") {
+        println("s is empty");
+    } else {
+        println("s is not empty");
+    }
+    println("upper=[{s.toUpperCase()}]");
+    println("p={name(1)}");
+    Name n = alias_name(-1);
+    println("alias len={n.length()} [{n}]");
+    Mode m = mode(-1);
+    println("mode=[{m}]");
+    Box b = Box{v: 1};
+    string l = b.label(-1);
+    println("method len={l.length()} [{l}]");
+    return 0;
+}

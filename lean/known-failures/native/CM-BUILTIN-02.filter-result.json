@@ -1,0 +1,8 @@
+{
+  "item": "CM-BUILTIN-02",
+  "entries": [
+    { "case": "filtered_auto", "opt": [0, 3], "issue": 1221 },
+    { "case": "filtered_forin", "opt": [0, 3], "issue": 1221 },
+    { "case": "filtered_ternary", "opt": [0, 3], "issue": 1221 }
+  ]
+}

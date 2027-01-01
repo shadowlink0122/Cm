@@ -1,0 +1,11 @@
+//! platform: !js
+// module形import（import std::io;）でも名前空間経由のio::printlnが解決されることを検証する
+// jsは入力系関数の平坦取り込みがvoid*のFFIを持ち込みコンパイルできない別の制約があるため対象外とする
+import std::io;
+
+int main() {
+    io::println("qualified ok");
+    io::eprintln("qualified err");
+    println("flat ok");
+    return 0;
+}

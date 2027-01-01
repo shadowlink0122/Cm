@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "pointer_slice_element", "opt": [0, 3], "issue": 1239 },
+    { "case": "pointer_field_slice", "opt": [0, 3], "issue": 1239 }
+  ]
+}

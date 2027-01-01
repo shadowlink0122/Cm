@@ -12,10 +12,20 @@ title: std::math
 
 ---
 
+## モジュールの構成
+
+数学関数は、実装の違いで2つのモジュールに分かれています。
+
+- `std::math` — Cmだけで実装した関数です（`abs`、整数関数、チェック付き除算）。
+- `native::math` — Cライブラリ（libm）を呼び出す関数と定数です（三角関数、指数・対数、丸め、角度変換、`PI` など）。jitとnativeだけで使えます。
+- `abs` と `pow` は両方のモジュールにあり、同じ名前を両方から選択importするとコンパイルエラーになります。
+
+---
+
 ## 定数
 
 ```cm
-import std::math::{PI, E, INFINITY, NAN};
+import native::math::{PI, E, INFINITY, NAN};
 ```
 
 | 定数 | 型 | 値 |
@@ -32,7 +42,7 @@ import std::math::{PI, E, INFINITY, NAN};
 ## 三角関数
 
 ```cm
-import std::math::{sin, cos, tan, asin, acos, atan, atan2, to_radians};
+import native::math::{sin, cos, tan, asin, acos, atan, atan2, to_radians};
 
 double angle = to_radians(45.0);
 double s = sin(angle);
@@ -41,9 +51,9 @@ double c = cos(angle);
 
 | 関数 | 説明 | double | float |
 |------|------|--------|-------|
-| `sin(x)` | 正弦 | ✅ | ✅ |
-| `cos(x)` | 余弦 | ✅ | ✅ |
-| `tan(x)` | 正接 | ✅ | ✅ |
+| `sin(x)` | 正弦 | ✅ | `sin_f(x)` |
+| `cos(x)` | 余弦 | ✅ | `cos_f(x)` |
+| `tan(x)` | 正接 | ✅ | `tan_f(x)` |
 | `asin(x)` | 逆正弦 | ✅ | - |
 | `acos(x)` | 逆余弦 | ✅ | - |
 | `atan(x)` | 逆正接 | ✅ | - |
@@ -57,7 +67,7 @@ double c = cos(angle);
 ## 指数・対数・累乗
 
 ```cm
-import std::math::{exp, ln, log10, log2, pow, sqrt, cbrt, hypot};
+import native::math::{exp, ln, log10, log2, pow, sqrt, cbrt, hypot, E};
 
 double x = sqrt(2.0);      // 1.41421...
 double y = pow(2.0, 10.0);  // 1024.0
@@ -70,7 +80,7 @@ double z = ln(E);           // 1.0
 | `ln(x)` | 自然対数 |
 | `log10(x)` | 常用対数 |
 | `log2(x)` | 二進対数 |
-| `pow(base, exp)` | 累乗 (double/float/int) |
+| `pow(base, exp)` | 累乗（`double`。`float` は `pow_f`、整数は `std::math` の `pow`） |
 | `sqrt(x)` | 平方根 |
 | `cbrt(x)` | 立方根 |
 | `hypot(x, y)` | 斜辺 √(x²+y²) |
@@ -80,14 +90,24 @@ double z = ln(E);           // 1.0
 ## 丸め
 
 ```cm
-import std::math::{ceil, floor, round, trunc, abs};
+import native::math::{ceil, floor, round, trunc};
+import std::math::abs;
 
 ceil(1.2);    // 2.0
 floor(1.8);   // 1.0
 round(1.5);   // 2.0
 trunc(1.9);   // 1.0
 abs(-42.0);   // 42.0
+abs(-42);     // 42
 ```
+
+`ceil`/`floor`/`round`/`trunc` は `native::math` の関数で、`double` を受け取って `double` を返します。
+
+`std::math` の `abs` は `<T: Ord + Neg> T abs(T x)` と宣言されたジェネリック関数で、引数と同じ型の値を返します。
+
+- 使える型は、整数型（`tiny`/`short`/`int`/`long` と符号なしの `utiny`/`ushort`/`uint`/`ulong`）と浮動小数点型（`float`/`double`）です。
+- `string` や `bool` などの数値でない型を渡すと、境界 `Ord + Neg` を満たさないというコンパイルエラーになります（`isize`/`usize`/`ufloat`/`udouble` も同じです）。
+- `native::math` にも `double` 専用の `abs`（`float` 用は `abs_f`）があります。
 
 ---
 
@@ -119,7 +139,7 @@ int pw = pow(2, 10);        // 1024
 ## 角度変換
 
 ```cm
-import std::math::{to_radians, to_degrees};
+import native::math::{to_radians, to_degrees, PI};
 
 double rad = to_radians(180.0);   // PI
 double deg = to_degrees(PI);      // 180.0

@@ -1,0 +1,12 @@
+{
+  "item": "CM-LIFE-05",
+  "entries": [
+    { "case": "deref_move", "opt": [0, 3], "issue": 733 },
+    { "case": "deref_init", "opt": [0, 3], "issue": 733 },
+    { "case": "deref_parameter", "opt": [0, 3], "issue": 733 },
+    { "case": "deref_element", "opt": [0, 3], "issue": 733 },
+    { "case": "deref_pair", "opt": [0, 3], "issue": 733 },
+    { "case": "self_move", "opt": [0, 3], "issue": 733 },
+    { "case": "self_move_temporary", "opt": [0, 3], "issue": 733 }
+  ]
+}

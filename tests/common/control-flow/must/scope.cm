@@ -1,0 +1,26 @@
+// must{}ブロック内の宣言はブロック内に閉じ、ブロックの後で同じ名前を別の変数として宣言できることの回帰テスト
+// 旧: must{}がMIRでスコープを持たず、ブロック内の宣言が囲いスコープへ登録されていた
+// ブロックの外側の変数と同じ名前をブロック内で宣言するとコンパイルエラーになる（tests/common/errors/redeclare/nested 配下で検証する）
+import std::io::println;
+
+int main() {
+    // ブロック内の宣言はブロックの後に残らない
+    must {
+        int v = 2;
+        println(v);
+    }
+    int v = 1;
+    println(v);
+
+    // ブロック内から外側変数への代入は従来どおり反映される
+    must { v = 5; }
+    println(v);
+
+    // ブロック内のdeferはブロックの退出時に実行される（単独の{}ブロックと同じ規則）
+    must {
+        defer println("must defer");
+        println("must body");
+    }
+    println("after must");
+    return 0;
+}

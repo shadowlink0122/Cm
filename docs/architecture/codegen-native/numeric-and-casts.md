@@ -14,23 +14,24 @@
 
 ### 浮動小数の書式化: 最短round-trip表現
 
-doubleの既定出力（precision未指定）は `cm_dtoa_shortest`（`runtime/format.c:581`）が担う。アルゴリズムは「桁数を1から増やしながら `%.*e` で出力し、`strtod` で元の値へ戻る最小の桁数を選ぶ」round-trip検証方式で、整形規則はJavaScriptのNumber→String規則（小数点位置nが(-6, 21]なら10進表記、それ以外は指数表記）に整合させている（`runtime/format.c:578-580` のコメントと `:653` 以降の整形）。
+doubleの既定出力（precision未指定）は `cm_fp_toa_shortest`（`runtime/format.c` の `cm_dtoa_shortest` 経由）が担う。アルゴリズムは「桁数を1から増やしながら `%.*e` で出力し、`strtod` で元の値へ戻る最小の桁数を選ぶ」round-trip検証方式で、整形規則はJavaScriptのNumber→String規則（小数点位置nが(-6, 21]なら10進表記、それ以外は指数表記）に整合させている。
 
 ```c
-// runtime/format.c:610-619 — float(32bit)から拡張された値はfloat精度でのround-tripを採用
-if ((double)(float)value == value) {
+// runtime/format.c — float_source（型情報）でfloat精度/double精度のround-trip判定を分ける
+if (float_source) {
     for (int p = 1; p <= 9; ++p) {
         snprintf(tmp, sizeof(tmp), "%.*e", p - 1, value);
         if ((double)strtof(tmp, NULL) == value) {
             digits_count = p;
-            found = 1;
             break;
         }
     }
+} else {
+    for (int p = 1; p <= 17; ++p) { /* strtodで判定 */ }
 }
 ```
 
-このfloat精度優先の分岐は、printlnがfloatをdoubleへ拡張して渡すために `3.14f` が `3.140000104904175` と冗長表示になるのを防ぐ。整数値のdouble（±1e15未満）は整数として出力する（`cm_format_double` `runtime/format.c:2022-2032`）。明示精度指定（`{x:.2}` 等）は `cm_format_double_precision`（`runtime/format.c:2034`）→ `cm_dtoa_buf`（`runtime/format.c:704-856`）で、precision>0のときは0.5×10^-Nの丸めを加えて小数点以下N桁固定・末尾0保持で出力する。NaN/±infは `nan`/`inf`/`-inf` の固定トークンである（`runtime/format.c:586-599`）。
+float値は型専用の経路（`cm_format_float`/`cm_float_to_string`/`cm_format_replace_float`/`cm_println_float`）がfloat精度（strtof・最大9桁）でround-trip判定し、`3.14f` が `3.140000104904175` と冗長表示になるのを防ぐ。かつては「`(double)(float)value == value` ならfloat精度を採用」という値ベースのヒューリスティックだったが、`2^53` 等floatでも偶然正確に表現できる純粋なdouble値へ誤発火して `9007199000000000` と桁落ちするため（#58）、呼び出し側（LLVMコード生成・MIR lowering）が静的型でfloat/double経路を分ける方式へ是正した。整数値のdouble（±1e15未満）は整数として出力する（`cm_format_double`）。明示精度指定（`{x:.2}` 等）は `cm_format_double_precision` → `cm_dtoa_buf` で、precision>0のときは0.5×10^-Nの丸めを加えて小数点以下N桁固定・末尾0保持で出力する。NaN/±infは `nan`/`inf`/`-inf` の固定トークンである。
 
 この最短round-trip方式が防ぐバグは「バックエンドごとの桁数分裂」である。有効桁固定の実装は `123456789.5` を `123457000` のように桁化けさせ、js/ts（ECMAScriptのround-trip出力）と食い違う（経緯は[../../archive/v0.17.0/numeric/numeric-output-and-cast-consistency.md](../../archive/v0.17.0/numeric/numeric-output-and-cast-consistency.md)のM8）。
 
@@ -77,7 +78,7 @@ Cast右辺値の変換（`src/internal/codegen/llvm/core/rvalue.cpp:68`）は、
 |---|---|
 | `src/internal/codegen/llvm/core/rvalue.cpp` | `as` キャストのLLVM IR生成（唯一の生成箇所） |
 | `src/internal/codegen/llvm/core/runtime/builtins.cpp` | `cm_format_*`/`cm_*_to_string` のIR側宣言生成 |
-| `src/internal/codegen/llvm/native/runtime/format.c` | ネイティブの書式化実体（`cm_dtoa_shortest`:581、`cm_dtoa_buf`:704、`cm_format_double`:2022） |
+| `src/internal/codegen/llvm/native/runtime/format.c` | ネイティブの書式化実体（`cm_fp_toa_shortest`・`cm_dtoa_buf`・`cm_format_double`・`cm_format_float`） |
 | `src/internal/codegen/llvm/wasm/runtime/format.c` | Wasmの書式化実体（libc非依存の同仕様実装） |
 | `src/internal/codegen/common/runtime/common.h` | ランタイム関数の宣言契約 |
 | `src/internal/codegen/common/format/spec.h` | フォーマット指定子パーサ（共通） |
@@ -88,8 +89,8 @@ Cast右辺値の変換（`src/internal/codegen/llvm/core/rvalue.cpp:68`）は、
 
 - 浮動小数→整数は必ず飽和intrinsic経由にする不変条件を守ること（`rvalue.cpp:134-148`）。生の `fptosi`/`fptoui` に戻すと、範囲外挙動がターゲット依存（INT_MIN/トラップ）に分裂するバグのクラスが再発する。
 - 整数拡大の `zext`/`sext` 判定はソース型のsignednessで行う（`rvalue.cpp:152-171`）。ターゲット型で判定すると `utiny 255 as int` が-1になる。同様に整数→浮動小数の `uitofp`/`sitofp` 判定もソース型で行う（`rvalue.cpp:118-133`）。
-- doubleの既定出力を有効桁固定の実装に変えてはならない（`runtime/format.c:708-711` のコメント参照）。round-trip検証（`strtod`/`strtof` で元値へ戻ること）が精度保証の根拠である。
-- float拡張値のfloat精度round-trip分岐（`runtime/format.c:610-619`）を外すと、float値のprintlnが冗長桁（`3.140000104904175`）になる。
+- doubleの既定出力を有効桁固定の実装に変えてはならない（`runtime/format.c` の `cm_dtoa_buf` 冒頭コメント参照）。round-trip検証（`strtod`/`strtof` で元値へ戻ること）が精度保証の根拠である。
+- float精度のround-trip判定は型情報（`float_source`）でのみ選ぶこと。値ベースの判定（`(double)(float)value == value`）に戻すと、floatで偶然正確に表現できる純粋なdouble（`2^53` 等）が7桁へ桁落ちするバグが再発する（#58）。逆にfloat専用経路（`cm_format_float` 等）を外すと、float値のprintlnが冗長桁（`3.140000104904175`）になる。
 - 書式化仕様を変更する際はnative/wasm/js/tsの全実体と、MIR定数畳み込みの同一セマンティクス（コンパイル時計算と実行時計算の一致）を同時に更新する必要がある。
 - 回帰テストの場所: `tests/common/formatting/double_roundtrip.cm`（全バックエンドのdouble出力一致）、`tests/common/casting/float_int_saturation.cm`（範囲外float→intの飽和一致）、`tests/common/casting/as_cast.cm`・`cast_comprehensive.cm`（キャスト全般）。これらは `make test-llvm`/`test-llvm-wasm`/`test-js` 等のバックエンドスイートで同一期待値に対して検証される。
 

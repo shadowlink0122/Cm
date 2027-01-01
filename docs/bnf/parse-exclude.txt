@@ -1,0 +1,7 @@
+# 構文解析できないことが分かっている .cm（1行に、リポジトリの直下からのパスと、理由を書く。実装も読めないファイルだけを書く）
+tests/i18n/r14_syntax_error.cm 構文エラーの診断を確かめるテストで、実装も構文エラーにする（`int x = ;`）
+tests/i18n/r5_invalid_escape.cm 未知のエスケープ `\q` の診断を確かめるテストで、実装も字句の誤りにする
+tests/i18n/r6_unclosed_ifdef.cm 閉じていない `#ifdef` の診断を確かめるテストで、実装も条件付きコンパイルの誤りにして、構文解析しない
+tests/regression/cases/formatter/wrap/method_chain.expected.cm 整形の結果と比べるためのファイルで、構造体の中にメソッドを書いてあり、実装も構文エラーにする
+libs/std/core/string.cm モジュールの名前に予約語の `string` を使っていて、実装も構文エラーにする（どこからも取り込まれていない）
+examples/08_selfhost_parser/samples/error.cm セルフホストの構文解析に読ませる、誤りのある入力の例で、実装も構文エラーにする（本体の無いメソッド）

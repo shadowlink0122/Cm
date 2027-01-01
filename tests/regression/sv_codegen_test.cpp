@@ -39,6 +39,14 @@ class SVCodegenTest : public ::testing::Test {
         return buf.str();
     }
 
+    // 本番のSVパイプラインと同じグローバル変数の初期化子の扱い（初期値はSVのコード生成が初期化式から出力し、初期化関数は合成しない）
+    static mir::GlobalInitPolicy sv_global_init_policy() {
+        mir::GlobalInitPolicy policy;
+        policy.static_data = false;
+        policy.runtime_function = false;
+        return policy;
+    }
+
     // Cmソース → 生成SV文字列
     std::string compile_to_sv(const std::string& code, bool emit_memfile = false,
                               bool unroll_loops = false, bool strict_lint = false,
@@ -57,6 +65,7 @@ class SVCodegenTest : public ::testing::Test {
         auto hir = hir_lowering.lower(ast);
 
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         // SVターゲットの本番パイプラインと同じ定数ループ展開（オプトイン）
@@ -96,6 +105,7 @@ class SVCodegenTest : public ::testing::Test {
         hir_lowering.set_sv_target(true);
         auto hir = hir_lowering.lower(ast);
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         codegen::sv::SVCodeGenOptions options;
@@ -123,6 +133,7 @@ class SVCodegenTest : public ::testing::Test {
         hir_lowering.set_sv_target(true);
         auto hir = hir_lowering.lower(ast);
         mir::MirLowering mir_lowering;
+        mir_lowering.set_global_init_policy(sv_global_init_policy());
         auto mir = mir_lowering.lower(hir);
 
         codegen::sv::SVCodeGenOptions options;
@@ -299,7 +310,7 @@ TEST_F(SVCodegenTest, NamespacedExternInstance) {
 // //! test: ディレクティブからのテストベンチ生成
 // ============================================================
 
-// 組み合わせ回路: 複数ディレクティブが順にTEST 1/TEST 2として生成され、入力設定・伝搬遅延待ち（#10）・出力表示が含まれる
+// 組み合わせ回路: 複数ディレクティブが順にTEST 1/TEST 2として生成され、入力設定・伝搬遅延待ち・出力表示が含まれる
 TEST_F(SVCodegenTest, TestbenchDirectiveCombMultiCase) {
     std::string tb = compile_to_tb("testbench/directive_comb");
     expect_contains(tb, "a = 3;");
@@ -363,6 +374,18 @@ TEST_F(SVCodegenTest, ReservedIdentifierRejected) {
 TEST_F(SVCodegenTest, InlineAsmRejectedWithSV007) {
     const std::string code = load_case("errors/sv007_inline_asm");
     EXPECT_THROW(compile_to_sv(code), std::runtime_error);
+}
+
+// ジェネリック関数の中のインラインアセンブリも同じくSV007で明示エラーになる
+// （従来は単相化でasm文がNopに置き換わり、asmを黙って捨てたSVが生成されていた）
+TEST_F(SVCodegenTest, InlineAsmInGenericRejectedWithSV007) {
+    const std::string code = load_case("errors/generic-inline-asm");
+    try {
+        const std::string sv = compile_to_sv_checked(code);
+        ADD_FAILURE() << "SV007で停止せずにSVが生成されました:\n" << sv;
+    } catch (const std::runtime_error& e) {
+        EXPECT_NE(std::string(e.what()).find("SV007"), std::string::npos) << e.what();
+    }
 }
 
 // #[test] 内の未対応呼び出し（ユーザー関数）はSV007で明示エラーになる（従来はコメントとして静かに握り潰されていた）
@@ -506,6 +529,18 @@ TEST_F(SVCodegenTest, ImmediateAssertion) {
     expect_contains(sv, "else $error(\"assertion failed: value out of range\");");
 }
 
+// エッジ型パラメータを本体で読んでも（rst_n == false）、MIR一時（_tNNNN）が感度リストの幻トリガや幻のinputポートにならない（走査をarg_locals由来のエッジ型パラメータに限定）
+TEST_F(SVCodegenTest, EdgeParamBodyReadNoPhantomPortOrTrigger) {
+    const std::string code = load_case("process/edge_param_body_read");
+    std::string sv = compile_to_sv(code);
+    expect_contains(sv, "@(posedge clk or negedge rst_n) begin");
+    expect_contains(sv, "input logic clk");
+    expect_contains(sv, "input logic rst_n");
+    expect_not_contains(sv, "input logic _t");
+    expect_not_contains(sv, "negedge _t");
+    expect_not_contains(sv, "posedge _t");
+}
+
 // ラッチ推論（Phase 3）: if前にデフォルト代入があれば組み合わせ回路（従来の「if行数 vs else行数」テキスト判定では誤ってラッチ扱いだった）
 TEST_F(SVCodegenTest, LatchInferenceDefaultAssignIsComb) {
     const std::string code = load_case("process/latch_inference_default_assign_is_comb");
@@ -524,7 +559,9 @@ TEST_F(SVCodegenTest, LatchInferenceOneSidedAssignIsLatch) {
 TEST_F(SVCodegenTest, StructuralTernaryChain) {
     const std::string code = load_case("expr/structural_ternary_chain");
     std::string sv = compile_to_sv(code);
-    expect_contains(sv, "r = (op == 32'sd0) ? a + b : (op == 32'sd1) ? a - b : a ^ b;");
+    // アーム式はスプライスされたテンポラリのため宣言幅の自己確定キャスト32'(...)が付く
+    expect_contains(sv,
+                    "r = (op == 32'sd0) ? 32'(a + b) : (op == 32'sd1) ? 32'(a - b) : 32'(a ^ b);");
     expect_not_contains(sv, "if (op");
 }
 
@@ -620,11 +657,14 @@ TEST_F(SVCodegenTest, ConstDeclDerivedExpressions) {
     expect_contains(sv, "CLK_FREQ * 0.02");          // float混在はSV側で評価
 }
 
-// O0相当（畳み込みなし）では従来どおり式がそのまま出力される（後方互換）
+// O0相当（畳み込みなし）では従来どおり式がそのまま出力される（後方互換）。
+// スプライスされたテンポラリは宣言幅の自己確定キャスト32'(...)で包まれるため、部分式単位で未畳み込みを検証する
 TEST_F(SVCodegenTest, ConstantFoldingNotAppliedByDefault) {
     const std::string code = load_case("expr/const_fold");
     std::string sv = compile_to_sv(code);
-    expect_contains(sv, "32'sd2 * 32'sd3 + 32'sd4");
+    expect_contains(sv, "32'sd2 * 32'sd3");
+    expect_contains(sv, " + 32'sd4");
+    expect_not_contains(sv, "c = 32'd10");  // 畳み込み結果が出ていない
 }
 
 // don't-careビットパターンのmatch（SV-N3）: mask三項チェーンでなく native casez を出力し、パターンはスクルーチニ幅の2進リテラル（?=don't-care）になる。互いに素なパターンは unique casez

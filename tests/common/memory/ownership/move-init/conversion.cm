@@ -1,0 +1,41 @@
+// move初期化で宣言型への暗黙変換（数値変換・ユニオン構築・固定長配列からスライス）が挿入されることを検証する
+// 変換が必要な場合も初期化元のローカルへエイリアスされ、整数ビットのdouble再解釈・ユニオンのタグ未設定・スライスの誤読になっていた
+// static変数のmove初期化が初回の1回だけ評価されること（エイリアスで毎回の初期化元に化けないこと）も検証する
+import std::io::println;
+
+typedef IntOrStr = int | string;
+
+int next_total(int seed) {
+    int x = seed;
+    static int total = move x;
+    total = total + 1;
+    return total;
+}
+
+int main() {
+    int i = 7;
+    double d = move i;
+    double half = d / 2.0;
+    println("half={half}");
+
+    int m = -3;
+    long l = move m;
+    long big = l * 1000000000;
+    println("big={big}");
+
+    int j = 9;
+    IntOrStr u = move j;
+    if (u is int) {
+        println("u is int {u as int}");
+    } else {
+        println("u is not int");
+    }
+
+    int[3] arr = [1, 2, 3];
+    int[] s = move arr;
+    println("s.len={s.len()} s[2]={s[2]}");
+
+    println(next_total(10));
+    println(next_total(100));
+    return 0;
+}

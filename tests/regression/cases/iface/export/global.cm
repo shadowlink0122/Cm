@@ -1,0 +1,28 @@
+// exportした関数へ、グローバル変数を指すポインタと関数の中で変換した値を渡す（呼び出しの位置でエラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; long k; }
+
+Kernel g_k = Kernel{dev: Sq{s: 1}, k: 0};
+
+export void attach(Kernel* k, Shape d) {
+    k->dev = d;
+}
+
+void setup(long n) {
+    Sq q = Sq{s: n};
+    attach(&g_k, q);  // <- 検出位置
+}
+
+int main() {
+    setup(3);
+    return g_k.dev.area() as int;
+}

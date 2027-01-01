@@ -1,0 +1,19 @@
+{
+  "item": "CM-MEM-05",
+  "entries": [
+    {"case": "literal_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "push_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "write_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "pop_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "each_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "global_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "field_fnptr", "opt": [0, 3], "issue": 713},
+    {"case": "literal_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "push_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "write_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "pop_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "each_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "global_cstring", "opt": [0, 3], "issue": 713},
+    {"case": "field_cstring", "opt": [0, 3], "issue": 713}
+  ]
+}

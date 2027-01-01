@@ -1,0 +1,44 @@
+// 比較がインターフェース値へ到達するかの型検査は、同じ型を辿り直さないため、自身のスライスを多数持つ再帰的な構造体の比較でも探索が膨らまない。
+// 同じ型を辿り直すと探索が子のスライスの数の深さ乗に膨らみ、この比較の型検査が終わらなくなる
+import std::io::println;
+
+struct Node {
+    Node[] c0;
+    Node[] c1;
+    Node[] c2;
+    Node[] c3;
+    Node[] c4;
+    Node[] c5;
+    Node[] c6;
+    Node[] c7;
+    Node[] c8;
+    Node[] c9;
+    int v;
+}
+
+impl Node for Eq {
+    operator bool ==(Node other) {
+        return self.v == other.v;
+    }
+}
+
+int main() {
+    Node[] xs = [];
+    Node[] ys = [];
+    Node n = Node{
+        c0: [],
+        c1: [],
+        c2: [],
+        c3: [],
+        c4: [],
+        c5: [],
+        c6: [],
+        c7: [],
+        c8: [],
+        c9: [],
+        v: 1
+    };
+    Node[] zs = [n];
+    println("{xs == ys} {xs != ys} {xs == zs}");
+    return 0;
+}

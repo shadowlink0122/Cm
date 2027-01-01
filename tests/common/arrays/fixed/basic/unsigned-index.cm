@@ -1,0 +1,58 @@
+// 符号なし整数（utiny・ushort）の最上位ビットが立つ値を固定長配列の添字に使った読み書きを検証する
+// 従来は符号拡張で添字を広げており、utinyの200が-56になって隣のフィールドの要素を読み書きしていた
+import std::io::println;
+
+struct Tables {
+    utiny[256] lo;
+    utiny[256] hi;
+}
+
+int main() {
+    Tables t;
+    for (int i = 0; i < 256; i++) {
+        t.lo[i] = 11;
+        t.hi[i] = 22;
+    }
+
+    utiny small = 100;
+    utiny b = 200;
+    int wide = 200;
+    println("hi[utiny 100]={t.hi[small]} hi[utiny 200]={t.hi[b]} hi[int 200]={t.hi[wide]}");
+
+    t.hi[b] = 99;
+    println("after hi[utiny 200] = 99: hi[200]={t.hi[200]} lo[200]={t.lo[200]}");
+
+    // 多次元の添字も同じ規則で広げる（int[256][2] は int[256] が2個で、2行×256列）
+    int[256][2] grid;
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < 256; c++) {
+            grid[r][c] = r * 1000 + c;
+        }
+    }
+    utiny row = 1;
+    println("grid[1][utiny 200]={grid[row][b]}");
+
+    // 外側の添字にも最上位ビットが立つutinyを使う（int[4][200] は int[4] が200個で、200行×4列）
+    int[4][200] tall;
+    for (int r = 0; r < 200; r++) {
+        for (int c = 0; c < 4; c++) {
+            tall[r][c] = r * 10 + c;
+        }
+    }
+    utiny far_row = 150;
+    utiny col = 3;
+    println("tall[utiny 150][utiny 3]={tall[far_row][col]} tall[utiny 150][1]={tall[far_row][1]}");
+    tall[far_row][col] = -1;
+    println("after tall[utiny 150][utiny 3] = -1: tall[150][3]={tall[150][3]} tall[150][2]={tall[150][2]} tall[149][3]={tall[149][3]}");
+
+    // ushortの32768以上の添字
+    utiny[33000] big;
+    for (int i = 0; i < 33000; i++) {
+        big[i] = 1;
+    }
+    ushort far = 32800;
+    big[far] = 200;
+    int far_int = 32800;
+    println("big[ushort 32800]={big[far]} big[int 32800]={big[far_int]}");
+    return 0;
+}

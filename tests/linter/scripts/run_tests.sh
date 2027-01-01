@@ -37,6 +37,21 @@ fail() {
     ((FAILED++))
 }
 
+# run_check <動かす場所> <cm check の引数>...
+# cm check を動かし、出力を output に入れる。
+# どのテストも診断は警告だけなので、終了コードが0以外なら（コンパイラの異常終了を含む）、そのテストの失敗にして1を返す
+output=""
+run_check() {
+    local dir="$1" code
+    shift
+    output=$(cd "$dir" && "$CM" check "$@" 2>&1)
+    code=$?
+    if [ $code -ne 0 ]; then
+        fail "cm check exited with $code (${FUNCNAME[1]})" "$output"
+        return 1
+    fi
+}
+
 # ワークスペース準備
 prepare_workspace() {
     rm -rf "$WORKSPACE_DIR"/*
@@ -52,8 +67,7 @@ test_w001_detection() {
     echo ""
     echo "=== Test: W001 Unused Variable Detection ==="
     
-    local output
-    output=$("$CM" check "$FIXTURES_DIR/invalid/unused_var.cm" 2>&1 || true)
+    run_check . "$FIXTURES_DIR/invalid/unused_var.cm" || return
     
     if echo "$output" | grep -q "\[W001\]"; then
         pass "W001 detected"
@@ -67,8 +81,7 @@ test_l001_function_naming() {
     echo ""
     echo "=== Test: L001 Function Naming (--strict) ==="
     
-    local output
-    output=$("$CM" check --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" 2>&1 || true)
+    run_check . --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" || return
     
     if echo "$output" | grep "\[L001\]" | grep -q "function name"; then
         pass "L001 function naming detected"
@@ -82,8 +95,7 @@ test_l001_variable_naming() {
     echo ""
     echo "=== Test: L001 Variable Naming (--strict) ==="
     
-    local output
-    output=$("$CM" check --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" 2>&1 || true)
+    run_check . --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" || return
     
     if echo "$output" | grep "\[L001\]" | grep -q "variable name"; then
         pass "L001 variable naming detected"
@@ -97,8 +109,7 @@ test_l001_constant_naming() {
     echo ""
     echo "=== Test: L001 Constant Naming (--strict) ==="
     
-    local output
-    output=$("$CM" check --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" 2>&1 || true)
+    run_check . --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" || return
     
     if echo "$output" | grep "\[L001\]" | grep -q "constant name"; then
         pass "L001 constant naming detected"
@@ -112,8 +123,7 @@ test_l001_type_naming() {
     echo ""
     echo "=== Test: L001 Type Naming (--strict) ==="
     
-    local output
-    output=$("$CM" check --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" 2>&1 || true)
+    run_check . --lang=en --strict "$FIXTURES_DIR/invalid/bad_naming.cm" || return
     
     if echo "$output" | grep "\[L001\]" | grep -q "struct name"; then
         pass "L001 struct naming detected"
@@ -127,8 +137,7 @@ test_l001_requires_strict() {
     echo ""
     echo "=== Test: L001 Requires --strict ==="
     
-    local output
-    output=$("$CM" check "$FIXTURES_DIR/invalid/bad_naming.cm" 2>&1 || true)
+    run_check . "$FIXTURES_DIR/invalid/bad_naming.cm" || return
     
     if echo "$output" | grep -q "\[L001\]"; then
         fail "L001 should not be reported without --strict" "$output"
@@ -142,8 +151,7 @@ test_valid_code() {
     echo ""
     echo "=== Test: Valid Code (No Warnings) ==="
     
-    local output
-    output=$("$CM" check --strict "$FIXTURES_DIR/valid/good_code.cm" 2>&1 || true)
+    run_check . --strict "$FIXTURES_DIR/valid/good_code.cm" || return
     
     # W001, L100-L103 が含まれていないことを確認
     if echo "$output" | grep -qE "\[(W001|L001)\]"; then
@@ -164,8 +172,7 @@ test_config_disable_w001() {
     cp "$CONFIGS_DIR/disable_w001.yml" "$WORKSPACE_DIR/.cmconfig.yml"
     cp "$FIXTURES_DIR/invalid/unused_var.cm" "$WORKSPACE_DIR/"
     
-    local output
-    output=$(cd "$WORKSPACE_DIR" && "$CM" check unused_var.cm 2>&1 || true)
+    run_check "$WORKSPACE_DIR" unused_var.cm || return
     
     # W001 が表示されないことを確認
     if echo "$output" | grep -q "\[W001\]"; then
@@ -186,8 +193,7 @@ test_config_disable_naming() {
     cp "$CONFIGS_DIR/disable_naming.yml" "$WORKSPACE_DIR/.cmconfig.yml"
     cp "$FIXTURES_DIR/invalid/bad_naming.cm" "$WORKSPACE_DIR/"
     
-    local output
-    output=$(cd "$WORKSPACE_DIR" && "$CM" check --strict bad_naming.cm 2>&1 || true)
+    run_check "$WORKSPACE_DIR" --strict bad_naming.cm || return
     
     # L100-L103 が表示されないことを確認
     if echo "$output" | grep -q "\[L001\]"; then
@@ -202,8 +208,7 @@ test_recursive_check() {
     echo ""
     echo "=== Test: Recursive Check (-r) ==="
     
-    local output
-    output=$("$CM" check --lang=en -r "$FIXTURES_DIR/invalid/" 2>&1 || true)
+    run_check . --lang=en -r "$FIXTURES_DIR/invalid/" || return
     
     # 複数ファイルがチェックされることを確認
     if echo "$output" | grep -q "files:"; then

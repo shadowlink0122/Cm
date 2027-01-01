@@ -1,0 +1,11 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "fill_loop_local_struct_named_4", "opt": [0, 3], "issue": 1096 },
+    { "case": "fill_loop_local_struct_plus_3", "opt": [0, 3], "issue": 1096 },
+    { "case": "fill_loop_local_struct_sizeof_int_4", "opt": [0, 3], "issue": 1096 },
+    { "case": "fill_loop_local_struct_named_4x3", "opt": [0, 3], "issue": 1096 },
+    { "case": "fill_loop_local_enum_named_4", "opt": [0, 3], "issue": 1096 },
+    { "case": "fill_loop_local_pointer_named_4", "opt": [0, 3], "issue": 1096 }
+  ]
+}

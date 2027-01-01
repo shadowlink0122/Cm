@@ -1,0 +1,9 @@
+{
+  "item": "CM-CONV-08",
+  "entries": [
+    { "case": "static_arg1_tiny", "opt": [0, 3], "issue": 455 },
+    { "case": "static_arg1_int", "opt": [0, 3], "issue": 455 },
+    { "case": "static_arg1_long", "opt": [0, 3], "issue": 455 },
+    { "case": "static_arg1_string", "opt": [0, 3], "issue": 455 }
+  ]
+}

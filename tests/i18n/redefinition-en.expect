@@ -1,0 +1,3 @@
+function 'sin' is defined with a body but is also declared as an external function
+function 'pick' is already defined (duplicate definition
+function 'pick' is already defined with a different signature

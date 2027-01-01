@@ -135,7 +135,13 @@ impl Vec2 for Sub {
 }
 ```
 
-どちらの形でも演算子の使い方・複合代入の自動対応は同じです。存在しないインターフェース名を指定した場合（`impl T for Nope`）はコンパイルエラーになります。ジェネリック関数本体での境界付き算術（`<T: Add> T sum(T a, T b) { return a + b; }`）は現時点では未対応です（比較演算子の`<T: Ord>`は使用可能）。
+どちらの形でも演算子の使い方・複合代入の自動対応は同じです。
+存在しないインターフェース名を指定した場合（`impl T for Nope`）はコンパイルエラーになります。
+インターフェース指定形の`impl`には、そのインターフェースの演算子の定義が必要です（空の`impl Vec2 for Add {}`は`Type 'Vec2' does not implement operator '+' required by interface 'Add'`のエラーになります）。
+
+ジェネリック関数の本体での境界付き算術（`<T: Add> T sum(T a, T b) { return a + b; }`）は、`+`を定義した構造体の値に対して使えます。
+`int`などのプリミティブ型は算術・ビット演算の境界（`Add`等）を満たさないため、プリミティブ型の値では呼び出せません（`Type 'int' does not satisfy constraint 'Add' for type parameter 'T' in function 'sum'`）。
+比較演算子の`<T: Ord>`と、単項演算子の`<T: Neg>`・`<T: BitNot>`（後述）は、プリミティブ型でも使えます。
 
 ## ジェネリック構造体の比較演算子impl
 
@@ -170,6 +176,37 @@ int main() {
 ```
 
 算術演算子（`Add`等）のジェネリック構造体implは、本体の`self.x + other.x`（`x`が型パラメータ`T`）が現時点の型検査で数値境界を持たないため未対応です（比較演算子のみ対応）。
+
+## 型パラメータの値への単項演算子
+
+ジェネリック関数の本体で型パラメータの値に単項の`-`・`~`を使うには、境界`<T: Neg>`・`<T: BitNot>`を宣言します（v0.18.0）。
+
+```cm
+<T: Neg> T negate(T x) {
+    return -x;
+}
+
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+int main() {
+    println("{negate(5)} {negate(2.5)}");      // -5 -2.5
+    println("{invert(5)}");                    // -6
+
+    int imin = -2147483648;
+    uint five = 5;
+    println("{negate(imin)}");                 // -2147483648
+    println("{negate(five)} {invert(five)}");  // 4294967291 4294967290
+    return 0;
+}
+```
+
+- `Neg`は数値型（整数型と浮動小数点数型）、`BitNot`は整数型が満たします。
+- 境界を宣言せずに使うと、コンパイルエラーになります（`type parameter 'T' uses operator '-' but no declared bound provides it (declare <T: Neg>)`）。既に別の境界がある場合は、`<T: Ord + Neg>`のように`+`で並べます。
+- 境界を満たさない型の値で呼び出すと、呼び出し側でコンパイルエラーになります（`Type 'string' does not satisfy constraint 'Neg' for type parameter 'T' in function 'negate'`）。
+- `Neg`・`BitNot`は境界としてだけ使える組み込みの名前です。`impl V for Neg`のように構造体へ実装することはできず、構造体はこれらの境界を満たしません。
+- 整数の単項マイナスとビットNOTは、被演算子の型の幅で2の補数としてラップします。`int`の最小値の符号を反転すると同じ値に戻り、`uint`の`5`に対する`-`は`4294967291`、`~`は`4294967290`になります。
 
 ## ビット演算子
 
@@ -219,7 +256,7 @@ int main() {
 
 ```cm
 // 全フィールドの比較が自動生成される
-struct Point with Eq + Ord {
+struct Point with Eq, Ord {
     int x;
     int y;
 }

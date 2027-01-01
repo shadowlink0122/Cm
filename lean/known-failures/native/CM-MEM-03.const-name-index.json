@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-03",
+  "entries": [
+    { "case": "reject_const_tiny", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_utiny", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_ushort", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_int", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_uint", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_long", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_write_utiny", "opt": [0, 3], "issue": 1147 },
+    { "case": "reject_const_global_utiny", "opt": [0, 3], "issue": 1147 }
+  ]
+}

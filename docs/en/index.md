@@ -80,6 +80,6 @@ impl Circle for Drawable {
 
 ---
 
-**Last Updated:** v0.17.2 (2026-08-15)
+**Last Updated:** v0.18.0 (2026-12-11)
 
 © 2025-2026 Cm Language Project

@@ -1,0 +1,6 @@
+SIM_OK
+TEST 1: state_out=0
+TEST 2: state_out=1
+TEST 3: state_out=2
+TEST 4: state_out=0
+TEST 5: state_out=1

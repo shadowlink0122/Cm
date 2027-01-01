@@ -1,0 +1,6 @@
+the linker script template path
+is the same as the output file
+!already exists
+!compilation complete
+!left: fw.ld
+!left: FW.LD

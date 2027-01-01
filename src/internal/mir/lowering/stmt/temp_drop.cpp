@@ -1,9 +1,11 @@
 // MIR lowering - 文単位一時オブジェクトのdropパス（C12）
 // let/assign/式文のlowering中に確保された無名文字列一時（cm_string_concat・cm_*_to_stringの結果）を、
-// 文のMIR範囲をスキャンしてエスケープ解析し、所有権が移動しなかったものへcm_string_free呼び出しを発行する
+// 文のMIR範囲をスキャンしてエスケープ解析し、所有権が移動しなかったものへcm_string_free呼び出しを発行する。
+// 関数戻り値のdtor持ち構造体をメソッドのレシーバ等に使った右辺値一時も同じ範囲で解析し、文末でdtorを呼び出す
 
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/stmt.hpp"
+#include "internal/syntax/ast/typekey.hpp"
 
 #include <memory>
 #include <optional>
@@ -26,9 +28,9 @@ bool is_non_retaining_callee(const std::string& name) {
     // スライスの読み取り系と高階関数（map/filter/len等）は引数スライスを保持しない。
     // 格納系（cm_slice_push_*等）はホワイトリストに含めない
     if (name.rfind("cm_slice_get", 0) == 0 || name.rfind("__builtin_array_", 0) == 0 ||
-        name == "cm_slice_len" || name == "cm_slice_cap" || name == "cm_slice_first_i32" ||
-        name == "cm_slice_first_i64" || name == "cm_slice_last_i32" ||
-        name == "cm_slice_last_i64" || name == "cm_slice_free") {
+        name == "cm_slice_elem_ptr_for_load" || name == "cm_slice_len" || name == "cm_slice_cap" ||
+        name == "cm_slice_first_i32" || name == "cm_slice_first_i64" ||
+        name == "cm_slice_last_i32" || name == "cm_slice_last_i64" || name == "cm_slice_free") {
         return true;
     }
     return name == "cm_string_concat" || name == "cm_string_concat3" ||
@@ -101,23 +103,147 @@ void collect_rvalue_escapes(const MirRvaluePtr& rvalue, const std::unordered_set
     }
 }
 
+// dtor持ち構造体の一時の使用のうち、値全体の持ち出し（投影なしのコピー・値渡し引数・集約への格納等）をエスケープとしてescapedへ追加する。
+// レシーバとしての参照（Ref）とフィールドの読み出し（投影付きコピー）は一時を所有したままの使用で、エスケープしない
+void collect_dtor_temp_escapes(const BasicBlock* block, size_t from_index,
+                               const std::unordered_set<LocalId>& temps,
+                               std::unordered_set<LocalId>& escaped) {
+    if (!block || temps.empty()) {
+        return;
+    }
+    auto mark_whole = [&](const MirOperandPtr& op) {
+        if (op && (op->kind == MirOperand::Copy || op->kind == MirOperand::Move)) {
+            const auto& place = std::get<MirPlace>(op->data);
+            if (place.projections.empty() && temps.count(place.local) > 0) {
+                escaped.insert(place.local);
+            }
+        }
+    };
+    for (size_t i = from_index; i < block->statements.size(); ++i) {
+        const auto& stmt = block->statements[i];
+        if (!stmt || stmt->kind != MirStatement::Assign) {
+            continue;
+        }
+        const auto& assign = std::get<MirStatement::AssignData>(stmt->data);
+        // 一時そのもの・そのフィールドへの書き込みは想定外の使われ方のため保守的にエスケープ扱いにする
+        if (temps.count(assign.place.local) > 0) {
+            escaped.insert(assign.place.local);
+        }
+        if (!assign.rvalue) {
+            continue;
+        }
+        switch (assign.rvalue->kind) {
+            case MirRvalue::Use:
+                mark_whole(std::get<MirRvalue::UseData>(assign.rvalue->data).operand);
+                break;
+            case MirRvalue::BinaryOp: {
+                const auto& bin = std::get<MirRvalue::BinaryOpData>(assign.rvalue->data);
+                mark_whole(bin.lhs);
+                mark_whole(bin.rhs);
+                break;
+            }
+            case MirRvalue::UnaryOp:
+                mark_whole(std::get<MirRvalue::UnaryOpData>(assign.rvalue->data).operand);
+                break;
+            case MirRvalue::Aggregate:
+                for (const auto& op :
+                     std::get<MirRvalue::AggregateData>(assign.rvalue->data).operands) {
+                    mark_whole(op);
+                }
+                break;
+            case MirRvalue::Cast:
+                mark_whole(std::get<MirRvalue::CastData>(assign.rvalue->data).operand);
+                break;
+            case MirRvalue::FormatConvert:
+                mark_whole(std::get<MirRvalue::FormatConvertData>(assign.rvalue->data).operand);
+                break;
+            case MirRvalue::Ref:
+                break;
+        }
+    }
+    if (block->terminator) {
+        const auto& term = *block->terminator;
+        if (term.kind == MirTerminator::Call) {
+            const auto& call = std::get<MirTerminator::CallData>(term.data);
+            for (const auto& arg : call.args) {
+                mark_whole(arg);
+            }
+        } else if (term.kind == MirTerminator::SwitchInt) {
+            mark_whole(std::get<MirTerminator::SwitchIntData>(term.data).discriminant);
+        }
+    }
+}
+
+// dtor持ち構造体の一時へdtor呼び出しを発行する。
+// 形はemit_destructor_calls（stmt/scope.cpp）と同一（selfポインタの一時を作って<型>__dtorを呼ぶ）で、総称構造体のdtor名は単相化が特殊化名へ書き換える
+void emit_temp_dtor_call(LoweringContext& ctx, LocalId temp, const std::string& type_name) {
+    std::string actual_type_name = type_name;
+    if (type_name.find("__") == std::string::npos && temp < ctx.func->locals.size()) {
+        const auto& local_decl = ctx.func->locals[temp];
+        if (local_decl.type && !local_decl.type->name.empty() &&
+            local_decl.type->name.find("__") != std::string::npos) {
+            actual_type_name = local_decl.type->name;
+        }
+    }
+    if (actual_type_name.find('<') != std::string::npos) {
+        std::string normalized;
+        for (char c : actual_type_name) {
+            if (c == '<') {
+                normalized += "__";
+            } else if (c != '>' && c != ',' && c != ' ') {
+                normalized += c;
+            }
+        }
+        actual_type_name = normalized;
+    }
+
+    hir::TypePtr self_type = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+    self_type->name = actual_type_name;
+    LocalId ref_temp = ctx.new_temp(hir::make_pointer(self_type));
+    ctx.push_statement(
+        MirStatement::assign(MirPlace{ref_temp}, MirRvalue::ref(MirPlace{temp}, false)));
+
+    std::vector<MirOperandPtr> args;
+    args.push_back(MirOperand::copy(MirPlace{ref_temp}));
+    BlockId next = ctx.new_block();
+    auto call_term = std::make_unique<MirTerminator>();
+    call_term->kind = MirTerminator::Call;
+    call_term->data = MirTerminator::CallData{MirOperand::function_ref(actual_type_name + "__dtor"),
+                                              std::move(args),
+                                              std::nullopt,
+                                              next,
+                                              std::nullopt,
+                                              "",
+                                              "",
+                                              false};
+    ctx.set_terminator(std::move(call_term));
+    ctx.switch_to_block(next);
+}
+
 // 指定範囲（開始ブロックの途中以降＋開始時点以降に作られた全ブロック）をエスケープ解析し、
 // エスケープしなかった一時を現在位置で解放する（文スコープ・腕スコープ共通の実装）
 void scan_and_free_temps(LoweringContext& ctx, BlockId start_block, size_t start_stmt_index,
                          size_t start_block_count, const std::vector<LocalId>& string_temps,
-                         const std::vector<LocalId>& slice_temps) {
-    if (string_temps.empty() && slice_temps.empty()) {
+                         const std::vector<LocalId>& slice_temps,
+                         const std::vector<std::pair<LocalId, std::string>>& dtor_temps) {
+    if (string_temps.empty() && slice_temps.empty() && dtor_temps.empty()) {
         return;
     }
 
     std::unordered_set<LocalId> temps(string_temps.begin(), string_temps.end());
     temps.insert(slice_temps.begin(), slice_temps.end());
     std::unordered_set<LocalId> escaped;
+    std::unordered_set<LocalId> dtor_set;
+    for (const auto& entry : dtor_temps) {
+        dtor_set.insert(entry.first);
+    }
+    std::unordered_set<LocalId> dtor_escaped;
 
     auto scan_block = [&](const BasicBlock* block, size_t from_index) {
         if (!block) {
             return;
         }
+        collect_dtor_temp_escapes(block, from_index, dtor_set, dtor_escaped);
         for (size_t i = from_index; i < block->statements.size(); ++i) {
             const auto& stmt = block->statements[i];
             if (!stmt || stmt->kind != MirStatement::Assign) {
@@ -192,9 +318,138 @@ void scan_and_free_temps(LoweringContext& ctx, BlockId start_block, size_t start
             emit_free(temp, "cm_slice_free", slice_type);
         }
     }
+    // dtor持ち構造体の一時は生成の逆順に破棄する（チェーンの後段の一時ほど先に破棄される）
+    for (auto it = dtor_temps.rbegin(); it != dtor_temps.rend(); ++it) {
+        if (dtor_escaped.count(it->first) == 0) {
+            emit_temp_dtor_call(ctx, it->first, it->second);
+        }
+    }
+}
+
+// 型が値enum（int表現。ペイロード付きenumを除く）か
+bool is_value_enum(const LoweringContext& ctx, const hir::TypePtr& type) {
+    return type && !type->name.empty() && ctx.enum_defs && ctx.enum_defs->count(type->name) > 0 &&
+           (!ctx.tagged_union_names || ctx.tagged_union_names->count(type->name) == 0);
+}
+
+bool is_plain_value_type_impl(LoweringContext& ctx, const hir::TypePtr& type, int depth) {
+    // 構造体の入れ子の深さに上限を設け、自己参照的な定義でも停止させる
+    if (!type || depth > 8) {
+        return false;
+    }
+    auto t = ctx.resolve_typedef(type);
+    if (!t) {
+        return false;
+    }
+    if (t->kind == hir::TypeKind::Void || t->is_integer() || t->is_floating() ||
+        t->kind == hir::TypeKind::Bool || t->kind == hir::TypeKind::Char) {
+        return true;
+    }
+    if (t->kind == hir::TypeKind::Array) {
+        return t->array_size.has_value() &&
+               is_plain_value_type_impl(ctx, t->element_type, depth + 1);
+    }
+    if (t->kind != hir::TypeKind::Struct) {
+        return false;
+    }
+    if (is_value_enum(ctx, t)) {
+        return true;
+    }
+    // ペイロード付きenum・インターフェイス値・総称構造体・dtor持ち構造体は資源を共有し得るため対象外
+    if ((ctx.enum_defs && ctx.enum_defs->count(t->name) > 0) ||
+        (ctx.interface_names && ctx.interface_names->count(t->name) > 0) || !t->type_args.empty() ||
+        struct_dtor_name(ctx, t)) {
+        return false;
+    }
+    if (!ctx.struct_defs) {
+        return false;
+    }
+    auto it = ctx.struct_defs->find(t->name);
+    if (it == ctx.struct_defs->end() || !it->second || !it->second->generic_params.empty()) {
+        return false;
+    }
+    for (const auto& field : it->second->fields) {
+        if (!is_plain_value_type_impl(ctx, field.type, depth + 1)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 }  // namespace
+
+std::optional<std::string> struct_dtor_name(LoweringContext& ctx, const hir::TypePtr& type) {
+    if (!type) {
+        return std::nullopt;
+    }
+    auto t = ctx.resolve_typedef(type);
+    if (!t || t->kind != hir::TypeKind::Struct || t->name.empty()) {
+        return std::nullopt;
+    }
+    if ((ctx.enum_defs && ctx.enum_defs->count(t->name) > 0) ||
+        (ctx.interface_names && ctx.interface_names->count(t->name) > 0)) {
+        return std::nullopt;
+    }
+    // 総称構造体はlet登録（stmt/let.cpp）と同じ関数名ドメインの正準接頭辞で登録する
+    std::string name = t->type_args.empty() ? t->name : ast::typekey::fn_prefix_from_tree(*t);
+    if (!ctx.has_destructor(name)) {
+        return std::nullopt;
+    }
+    return name;
+}
+
+const hir::HirFunction* non_generic_named_callee(LoweringContext& ctx, const hir::HirCall& call) {
+    if (call.is_indirect || call.is_closure || call.indirect_callee || call.func_name.empty() ||
+        call.func_name.find('<') != std::string::npos || !ctx.hir_func_defs) {
+        return nullptr;
+    }
+    auto it = ctx.hir_func_defs->find(call.func_name);
+    if (it == ctx.hir_func_defs->end() || !it->second || !it->second->generic_params.empty()) {
+        return nullptr;
+    }
+    const hir::HirFunction& callee = *it->second;
+    // selfの型が総称構造体のメソッド（総称implのメソッド）も対象外にする
+    if (!callee.params.empty() && callee.params[0].name == "self" && callee.params[0].type) {
+        hir::TypePtr self_type = ctx.resolve_typedef(callee.params[0].type);
+        if (self_type && self_type->kind == hir::TypeKind::Pointer) {
+            self_type = self_type->element_type;
+        }
+        if (!self_type || !self_type->type_args.empty()) {
+            return nullptr;
+        }
+        if (ctx.struct_defs) {
+            auto sit = ctx.struct_defs->find(self_type->name);
+            if (sit != ctx.struct_defs->end() && sit->second &&
+                !sit->second->generic_params.empty()) {
+                return nullptr;
+            }
+        }
+    }
+    return &callee;
+}
+
+std::optional<std::string> owned_call_temp_dtor_name(LoweringContext& ctx,
+                                                     const hir::HirExpr& expr) {
+    const auto* call_ptr = std::get_if<std::unique_ptr<hir::HirCall>>(&expr.kind);
+    if (!call_ptr || !*call_ptr) {
+        return std::nullopt;
+    }
+    const auto& call = **call_ptr;
+    // ビルトイン・ランタイム関数と、構造体名そのものの呼び出し（コンストラクタ式）は対象外
+    if (call.func_name.rfind("__builtin_", 0) == 0 || call.func_name.rfind("cm_", 0) == 0 ||
+        (ctx.struct_defs && ctx.struct_defs->count(call.func_name) > 0)) {
+        return std::nullopt;
+    }
+    const hir::HirFunction* callee = non_generic_named_callee(ctx, call);
+    if (!callee || callee->is_constructor || callee->is_destructor || callee->is_extern) {
+        return std::nullopt;
+    }
+    return struct_dtor_name(ctx, expr.type);
+}
+
+bool is_plain_value_type(LoweringContext& ctx, const hir::TypePtr& type) {
+    return is_plain_value_type_impl(ctx, type, 0);
+}
 
 // 条件腕の一時スコープを開始する（文スコープ非アクティブ時は何もしない）
 bool begin_arm_temp_scope(LoweringContext& ctx) {
@@ -202,6 +457,7 @@ bool begin_arm_temp_scope(LoweringContext& ctx) {
         return false;
     }
     LoweringContext::ArmTempScope scope;
+    scope.begun_in_exit_cleanup = ctx.in_exit_cleanup;
     scope.start_block = ctx.current_block;
     auto* block = ctx.get_current_block();
     scope.start_stmt_index = block ? block->statements.size() : 0;
@@ -219,7 +475,7 @@ void end_arm_temp_scope(LoweringContext& ctx, bool pushed) {
     auto scope = std::move(ctx.arm_temp_scopes.back());
     ctx.arm_temp_scopes.pop_back();
     scan_and_free_temps(ctx, scope.start_block, scope.start_stmt_index, scope.start_block_count,
-                        scope.string_temps, scope.slice_temps);
+                        scope.string_temps, scope.slice_temps, scope.dtor_temps);
 }
 
 // 所有権判定付きの腕スコープ終了（三項演算子用）。
@@ -344,7 +600,7 @@ ArmValueOwnership end_arm_temp_scope(LoweringContext& ctx, bool pushed, LocalId 
 
     // 腕内で完結した一時の解放は従来どおり行う（arm_valueはresultへのエスケープで保護される）
     scan_and_free_temps(ctx, scope.start_block, scope.start_stmt_index, scope.start_block_count,
-                        scope.string_temps, scope.slice_temps);
+                        scope.string_temps, scope.slice_temps, scope.dtor_temps);
 
     if (kind != ArmValueOwnership::None && sole_transfer && result_copies == 1) {
         return kind;
@@ -352,21 +608,25 @@ ArmValueOwnership end_arm_temp_scope(LoweringContext& ctx, bool pushed, LocalId 
     return ArmValueOwnership::None;
 }
 
-// 文の一時トラッキングを開始する（既にアクティブなら何もしない＝最外の単純文が勝つ）
-void StmtLowering::begin_stmt_temp_scope(LoweringContext& ctx) {
+// 文の一時トラッキングを開始する（既にアクティブなら何もしない＝最外の単純文が勝つ）。
+// dtor_onlyは条件式・return値・switch判別式用で、dtor持ち構造体の一時だけを扱う
+void StmtLowering::begin_stmt_temp_scope(LoweringContext& ctx, bool dtor_only) {
     if (ctx.stmt_temp_scope.active) {
         return;
     }
     ctx.stmt_temp_scope.active = true;
+    ctx.stmt_temp_scope.dtor_only = dtor_only;
+    ctx.stmt_temp_scope.begun_in_exit_cleanup = ctx.in_exit_cleanup;
     ctx.stmt_temp_scope.start_block = ctx.current_block;
     auto* block = ctx.get_current_block();
     ctx.stmt_temp_scope.start_stmt_index = block ? block->statements.size() : 0;
     ctx.stmt_temp_scope.start_block_count = ctx.func->basic_blocks.size();
     ctx.stmt_temp_scope.string_temps.clear();
     ctx.stmt_temp_scope.slice_temps.clear();
+    ctx.stmt_temp_scope.dtor_temps.clear();
 }
 
-// 文の一時トラッキングを終了し、エスケープしなかった文字列一時へcm_string_free呼び出しを発行する
+// 文の一時トラッキングを終了し、エスケープしなかった文字列一時へcm_string_free呼び出しを、dtor持ち構造体の一時へdtor呼び出しを発行する
 void StmtLowering::end_stmt_temp_scope(LoweringContext& ctx, bool was_active) {
     if (was_active || !ctx.stmt_temp_scope.active) {
         // ネストした呼び出し（外側の文がトラッキング中）では何もしない
@@ -377,7 +637,7 @@ void StmtLowering::end_stmt_temp_scope(LoweringContext& ctx, bool was_active) {
 
     // 文のlowering中に生成されたMIR範囲（開始ブロックの途中以降＋新規ブロック）をスキャンして解放する
     scan_and_free_temps(ctx, scope.start_block, scope.start_stmt_index, scope.start_block_count,
-                        scope.string_temps, scope.slice_temps);
+                        scope.string_temps, scope.slice_temps, scope.dtor_temps);
 }
 
 }  // namespace cm::mir

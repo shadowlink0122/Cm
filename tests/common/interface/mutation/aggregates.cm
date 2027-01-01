@@ -1,0 +1,96 @@
+// 集約（構造体フィールド・固定長配列・スライス・総称構造体）に格納したインターフェース値経由のselfへの変異を検証する。
+// 集約のコピーでもインターフェース値はdataを共有する（LLVM系のfat pointerコピーと同じ）。
+// 修正前のjsは構造体・固定長配列のコピーでインターフェース値のdataまで深複製し、要素経由の変異が失われていた
+import std::io::println;
+
+interface Counter {
+    void inc();
+    int get();
+}
+
+struct C {
+    int n;
+}
+
+impl C for Counter {
+    void inc() {
+        self.n = self.n + 1;
+    }
+
+    int get() {
+        return self.n;
+    }
+}
+
+struct Holder {
+    Counter c;
+    int tag;
+}
+
+struct Pair {
+    Counter[2] cs;
+}
+
+struct Cell<V> {
+    V value;
+}
+
+impl<V> Cell<V> {
+    self(V v) {
+        self.value = v;
+    }
+}
+
+void bump_all(Counter[] xs) {
+    for (int i = 0; i < xs.len(); i++) {
+        xs[i].inc();
+    }
+}
+
+int main() {
+    C c = C{n: 0};
+    Counter k = c;
+
+    // 構造体フィールド: リテラル初期化と構造体コピーの両方でdataを共有する
+    Holder h = Holder{c: k, tag: 1};
+    h.c.inc();
+    Holder h2 = h;
+    h2.c.inc();
+    println("field: k={k.get()} h.c={h.c.get()} h2.c={h2.c.get()}");
+
+    // 固定長配列: 要素経由の変異と配列コピー後の共有
+    C d = C{n: 50};
+    Counter kd = d;
+    Counter[2] arr = [k, kd];
+    arr[1].inc();
+    Counter[2] arr2 = arr;
+    arr2[0].inc();
+    println("array: arr0={arr[0].get()} arr1={arr[1].get()} k={k.get()} kd={kd.get()} d={d.n}");
+
+    // 固定長配列フィールドを持つ構造体のコピー
+    Pair pr = Pair{cs: arr};
+    Pair pr2 = pr;
+    pr2.cs[1].inc();
+    println("nested: pr.cs1={pr.cs[1].get()} kd={kd.get()}");
+
+    // インターフェースフィールドを持つ構造体の固定長配列のコピー
+    Holder[2] hs = [h, h2];
+    Holder[2] hs2 = hs;
+    hs2[1].c.inc();
+    println("struct array: hs0={hs[0].c.get()} k={k.get()}");
+
+    // スライス: push・要素経由の変異・関数への受け渡し
+    Counter[] list = [kd];
+    list.push(kd);
+    list[0].inc();
+    bump_all(list);
+    println("slice: list0={list[0].get()} list1={list[1].get()} kd={kd.get()}");
+
+    // 総称構造体: 具象値はupcastでペイロードを複製してから格納され、以後の変異はフィールドに残る
+    C e = C{n: 0};
+    Cell<Counter> cell(e);
+    cell.value.inc();
+    cell.value.inc();
+    println("generic: cell={cell.value.get()} e={e.n}");
+    return 0;
+}

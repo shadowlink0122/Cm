@@ -1,0 +1,173 @@
+{
+  "item": "CM-BUILTIN-01",
+  "mutants": [
+    {
+      "name": "sort-in-place",
+      "kind": "source",
+      "case": "sort_slice_long",
+      "find": "long[] r0 = x0.sort();",
+      "replace": "x0 = x0.sort(); long[] r0 = x0;",
+      "why": "`sort()` が、新しいスライスを返さずに、元のスライスを並べ替える"
+    },
+    {
+      "name": "sort-as-signed",
+      "kind": "source",
+      "case": "sort_slice_uint",
+      "find": "uint[] r50 = x1.sort();",
+      "replace": "int[] t50 = []; for (int i = 0; i < x1.len(); i++) { t50.push(x1[i] as int); } int[] u50 = t50.sort(); uint[] r50 = []; for (int i = 0; i < u50.len(); i++) { r50.push(u50[i] as uint); }",
+      "why": "`sort()` が、符号なしの整数を、符号つきとして並べる"
+    },
+    {
+      "name": "sort-stops-early",
+      "kind": "source",
+      "case": "sort_slice_string",
+      "find": "string[] r100 = x2.sort();",
+      "replace": "string[] r100 = x2.sort(); string t100 = r100[0]; r100[0] = r100[1]; r100[1] = t100;",
+      "why": "`sort()` が、文字列の先頭の2つの組を並べ替えない"
+    },
+    {
+      "name": "index-of-last-match",
+      "kind": "source",
+      "case": "find_slice_int",
+      "find": "x0.indexOf(5)",
+      "replace": "(x0.len() - 1 - x0.reverse().indexOf(5))",
+      "why": "`indexOf()` が、最初でなく、最後に一致した位置を返す"
+    },
+    {
+      "name": "search-narrow",
+      "kind": "source",
+      "case": "find_array_long",
+      "find": "x0.includes(a22)",
+      "replace": "(x0.includes(a22) || x0.includes(5))",
+      "why": "`includes()` が、`long` の値の下位の32ビットだけを比べる"
+    },
+    {
+      "name": "pop-keeps-element",
+      "kind": "source",
+      "case": "pop_char",
+      "find": "char r0 = x0.pop();",
+      "replace": "char r0 = x0.last();",
+      "why": "`pop()` が、末尾の要素を返すだけで、取り除かない"
+    },
+    {
+      "name": "empty-pop-changes-length",
+      "kind": "source",
+      "case": "empty_int",
+      "find": "int r0 = x0.pop();",
+      "replace": "int r0 = x0.pop(); x0.push(0);",
+      "why": "空のスライスの `pop()` が、長さを変える"
+    },
+    {
+      "name": "remove-next",
+      "kind": "source",
+      "case": "remove_string",
+      "find": "x0.remove(0);",
+      "replace": "x0.remove(1);",
+      "why": "`remove(i)` が、1つ後ろの要素を削除する"
+    },
+    {
+      "name": "negative-remove-from-end",
+      "kind": "source",
+      "case": "remove_long",
+      "find": "x0.delete(-1);",
+      "replace": "x0.delete(x0.len() - 1);",
+      "why": "`delete(i)` が、負の添字を、末尾からの位置として扱う"
+    },
+    {
+      "name": "clear-only-last",
+      "kind": "source",
+      "case": "clear_utiny",
+      "find": "x0.clear();",
+      "replace": "x0.pop();",
+      "why": "`clear()` が、末尾の要素だけを取り除く"
+    },
+    {
+      "name": "push-loses-element",
+      "kind": "source",
+      "case": "push_short",
+      "find": "{ x0.push(gen_short(i10)); }",
+      "replace": "{ if (i10 != 26) { x0.push(gen_short(i10)); } }",
+      "why": "`push()` が、容量を広げるときに、1つの要素を失う"
+    },
+    {
+      "name": "reverse-shares",
+      "kind": "source",
+      "case": "reverse_slice_double",
+      "find": "r2[0] = w2;",
+      "replace": "r2[0] = w2; x0[0] = w2;",
+      "why": "`reverse()` の結果が、元のスライスと領域を共有する"
+    },
+    {
+      "name": "part-end-inclusive",
+      "kind": "source",
+      "case": "part_slice_wide",
+      "find": "x0[1:4]",
+      "replace": "x0[1:5]",
+      "why": "部分スライスが、終端の要素を含む"
+    },
+    {
+      "name": "part-negative-from-head",
+      "kind": "source",
+      "case": "part_slice_short",
+      "find": "x0[-2:]",
+      "replace": "x0[0:]",
+      "why": "部分スライスの負の開始が、先頭からになる"
+    },
+    {
+      "name": "last-before-push",
+      "kind": "source",
+      "case": "ends_slice_ulong",
+      "find": "x0.push(18446744073709551615);",
+      "replace": "x0.push(18446744073709551615); x0.pop();",
+      "why": "`last()` が、`push()` の前の末尾の要素を返す"
+    },
+    {
+      "name": "dim-outer-only",
+      "kind": "source",
+      "case": "dim_nested",
+      "find": "{c.dim()}",
+      "replace": "{m.dim()}",
+      "why": "`dim()` が、内側の次元を2つまでしか数えない"
+    },
+    {
+      "name": "get-past-end",
+      "kind": "source",
+      "case": "get_long",
+      "find": "xs.get(3)",
+      "replace": "xs.get(2)",
+      "why": "`get(i)` が、要素の数と同じ添字で、末尾の要素を返す"
+    },
+    {
+      "name": "chain-on-original",
+      "kind": "source",
+      "case": "receiver_chain_long",
+      "find": "xs.sort()[1:4].last()",
+      "replace": "xs[1:4].last()",
+      "why": "メソッドの戻り値でなく、元のスライスをレシーバにする"
+    },
+    {
+      "name": "aggregate-first-accepted",
+      "kind": "source",
+      "case": "reject_first_pair",
+      "find": "xs.first()",
+      "replace": "xs[0]",
+      "why": "構造体のスライスの `first()` を、拒否しない"
+    },
+    {
+      "name": "push-reads-stale-element",
+      "kind": "source",
+      "case": "own_wide",
+      "find": "xs.push(xs[i]);",
+      "replace": "if (i == 13) { Wide z = Wide{a: 0, b: 0, c: 0}; xs.push(z); } else { xs.push(xs[i]); }",
+      "why": "自分の要素を足す `push()` が、容量を広げた後の古い領域を読む"
+    },
+    {
+      "name": "push-to-copy-of-self",
+      "kind": "source",
+      "case": "idiom_stack_long",
+      "find": "self.items.push(v);",
+      "replace": "",
+      "why": "メソッドの中の `self.items.push(v)` が、レシーバの写しに対して行われる"
+    }
+  ]
+}

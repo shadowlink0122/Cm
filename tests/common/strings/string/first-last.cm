@@ -1,0 +1,36 @@
+//! platform: !sv
+// first()とlast()がcharAt(0)とcharAt(len() - 1)と同じ規則（ASCIIならその値、非ASCIIのコードポイントと空文字列は'\0'）で全バックエンド一致する回帰。
+// 従来はnative/wasmがUTF-8の先頭・末尾バイトを、jsがUTF-16のコード単位を返して分裂していた
+import std::io::println;
+
+int main() {
+    // ASCIIはその文字を返す
+    string ascii = "abc";
+    println("ascii={ascii.first() as int} {ascii.last() as int}");
+
+    // 先頭・末尾が非ASCII（2・3・4バイト文字）なら'\0'
+    string latin = "éxé";
+    println("latin={latin.first() as int} {latin.last() as int}");
+    string kana = "あbcい";
+    println("kana={kana.first() as int} {kana.last() as int}");
+    string emoji = "😀z😀";
+    println("emoji={emoji.first() as int} {emoji.last() as int}");
+    string single = "あ";
+    println("single={single.first() as int} {single.last() as int}");
+
+    // 非ASCIIを含んでも先頭・末尾がASCIIならその文字を返す
+    string mixed = "aあz";
+    println("mixed={mixed.first() as int} {mixed.last() as int}");
+
+    // charAtと同じ値になる
+    string kanji = "漢a字";
+    const bool same_first = kanji.first() == kanji.charAt(0);
+    const bool same_last = kanji.last() == kanji.charAt(2);
+    const bool same_mid = mixed.last() == mixed.charAt(2);
+    println("same_as_charAt={same_first} {same_last} {same_mid}");
+
+    // 空文字列は'\0'
+    string empty = "";
+    println("empty={empty.first() as int} {empty.last() as int}");
+    return 0;
+}

@@ -1,0 +1,20 @@
+// std::ioが再exportする標準エラー出力（eprint/eprintln）が全バックエンドで解決されることを検証する
+// ランナーは標準出力と標準エラー出力を合流して比較するため、期待値は両者の出力順に並ぶ
+import std::io::println;
+import std::io::eprint;
+import std::io::eprintln;
+
+int main() {
+    const int code = 42;
+    println("out1");
+    eprintln("err1");
+    eprint("partial ");
+    eprintln("code={code}");
+    eprintln();
+    eprintln("{{braced}}");
+    // 文字列値はそのまま出力する（値の波括弧を再解釈しない）
+    const string raw = "a{{{{b";
+    eprintln(raw);
+    println("out2");
+    return 0;
+}

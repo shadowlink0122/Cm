@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "struct_local_array_both", "opt": [0, 3], "issue": 871 },
+    { "case": "struct_local_array_space", "opt": [0, 3], "issue": 871 },
+    { "case": "struct_local_array_struct", "opt": [0, 3], "issue": 871 },
+    { "case": "struct_local_pointer_both", "opt": [0, 3], "issue": 871 },
+    { "case": "struct_local_pointer_space", "opt": [0, 3], "issue": 871 },
+    { "case": "struct_local_pointer_struct", "opt": [0, 3], "issue": 871 }
+  ]
+}

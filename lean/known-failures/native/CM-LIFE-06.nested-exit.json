@@ -1,0 +1,9 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "exit_break", "opt": [0, 3], "issue": 1153 },
+    { "case": "exit_continue", "opt": [0, 3], "issue": 1153 },
+    { "case": "exit_question", "opt": [0, 3], "issue": 1153 },
+    { "case": "exit_return", "opt": [0, 3], "issue": 1153 }
+  ]
+}

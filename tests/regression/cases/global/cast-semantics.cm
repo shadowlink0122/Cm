@@ -1,0 +1,24 @@
+// 静的な評価はコード生成の変換と同じ値になる（切り詰め・ゼロ拡張・符号拡張・浮動小数からの飽和変換・bool化）
+tiny g_trunc = 300 as tiny;
+uint g_wrap = (-1) as uint;
+long g_sext = (-5) as tiny as long;
+ulong g_zext = (250 as utiny) as ulong;
+int g_toward_zero = 3.9 as int;
+int g_saturate_high = 30000000000.0 as int;
+uint g_saturate_negative = (-3.5) as uint;
+long g_saturate_long = 100000000000000000000.0 as long;
+bool g_truthy = 7 as bool;
+bool g_falsy = 0.0 as bool;
+int g_from_char = 'A' as int;
+double g_from_uint = 4294967295 as uint as double;
+int g_div = -7 / 2;
+int g_mod = -7 % 2;
+uint g_udiv = (-8) as uint / 2 as uint;
+int g_shl = 1 << 33;
+bool g_ucmp = (-1) as uint > 1 as uint;
+float g_float = 0.1 as float;
+int[3] g_int_ops = [-7 / 2, -7 % 2, 1 << 33];
+
+int main() {
+    return 0;
+}

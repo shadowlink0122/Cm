@@ -1,0 +1,4 @@
+'_start' が呼ぶ 'memcpy' の仮引数が合いません
+void* memcpy(void* dst, void* src, uint n)
+長さ 'n' には uint や ulong などの32ビット以上の整数型が必要です
+!コンパイル完了

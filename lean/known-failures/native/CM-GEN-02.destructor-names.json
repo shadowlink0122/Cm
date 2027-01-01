@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "drop_named_letter", "opt": [0, 3], "issue": 1268 },
+    { "case": "drop_named_pair", "opt": [0, 3], "issue": 1268 },
+    { "case": "drop_named_word", "opt": [0, 3], "issue": 1268 }
+  ]
+}

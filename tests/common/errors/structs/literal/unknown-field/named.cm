@@ -1,0 +1,14 @@
+// 構造体リテラルに定義に無いフィールド名を書くとコンパイルエラーになる
+// 従来は無診断で受理され、未知フィールドの値が先頭フィールドを黙って上書きしていた（x=2 y=0）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+int main() {
+    P p = P{x: 1, nope: 2};
+    println("x={p.x} y={p.y}");
+    return 0;
+}

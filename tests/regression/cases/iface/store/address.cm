@@ -1,0 +1,24 @@
+// 整数のアドレスから作ったポインタの先へ、関数の中で変換した値を格納する（エラー）
+// 整数からポインタへの変換は、関数の外のメモリを指すポインタとして扱う
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+void attach(ulong addr, long n) {
+    Holder* h = addr as Holder*;
+    Sq q = Sq{s: n};
+    h->sh = q;  // <- 検出位置
+}
+
+int main() {
+    attach(4096 as ulong, 2);
+    return 0;
+}

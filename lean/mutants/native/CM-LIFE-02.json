@@ -1,0 +1,157 @@
+{
+  "item": "CM-LIFE-02",
+  "mutants": [
+    {
+      "name": "declared-outside-for",
+      "kind": "source",
+      "case": "given_for_int",
+      "find": "    for (int i = 0; i < 3; i++) {\n        int v = -2147483647;",
+      "replace": "    int v = -2147483647;\n    for (int i = 0; i < 3; i++) {",
+      "why": "初期化子のある宣言を、ループに入る前に1回だけ実行する"
+    },
+    {
+      "name": "declared-outside-while",
+      "kind": "source",
+      "case": "bare_while_string",
+      "find": "    while (i < 3) {\n        string v;",
+      "replace": "    string v;\n    while (i < 3) {",
+      "why": "初期化子の無い宣言を、ループに入る前に1回だけ実行する"
+    },
+    {
+      "name": "declared-outside-inner-loop",
+      "kind": "source",
+      "case": "bare_nested_bool",
+      "find": "        for (int k = 0; k < 2; k++) {\n            int i = o * 2 + k;\n            bool v;",
+      "replace": "        bool v;\n        for (int k = 0; k < 2; k++) {\n            int i = o * 2 + k;",
+      "why": "内側の本体の宣言を、内側のループに入るたびに1回だけ実行する"
+    },
+    {
+      "name": "initialized-once",
+      "kind": "source",
+      "case": "given_forever_string",
+      "find": "        string v = \"text\";",
+      "replace": "        static string v = \"text\";",
+      "why": "初期化子を、最初の1回だけ実行する"
+    },
+    {
+      "name": "zero-from-second-iteration",
+      "kind": "source",
+      "case": "given_while_double",
+      "find": "        double v = -1024.125;",
+      "replace": "        double v = i == 0 ? -1024.125 : 0.0;",
+      "why": "2回目以降の反復で、初期化子の値でなくゼロ値から始まる"
+    },
+    {
+      "name": "leftover-after-continue",
+      "kind": "source",
+      "case": "given_skip_int",
+      "find": "        int v = -2147483647;",
+      "replace": "        int v = i % 2 == 1 ? blank : -2147483647;",
+      "why": "`continue` した次の反復で、前の反復の値から始まる"
+    },
+    {
+      "name": "conditional-write-leaks",
+      "kind": "source",
+      "case": "maybe_int",
+      "find": "    for (int i = 0; i < 3; i++) {\n        int v;",
+      "replace": "    int v;\n    for (int i = 0; i < 3; i++) {",
+      "why": "ある反復でだけ書いた値が、次の反復で読まれる"
+    },
+    {
+      "name": "stale-initializer",
+      "kind": "source",
+      "case": "from_int",
+      "find": "        int v = i * 7 - 3;",
+      "replace": "        int v = 0 * 7 - 3;",
+      "why": "初期化子の式を、最初の反復の値のまま使う"
+    },
+    {
+      "name": "last-iteration-wrong",
+      "kind": "source",
+      "case": "count_int",
+      "find": "        int v;",
+      "replace": "        int v = i / 999;",
+      "why": "1000回の反復の、最後の1回だけが、ゼロ値で始まらない"
+    },
+    {
+      "name": "method-loop-keeps-value",
+      "kind": "source",
+      "case": "method_double",
+      "find": "        for (int i = 0; i < self.n; i++) {\n            double v;",
+      "replace": "        double v;\n        for (int i = 0; i < self.n; i++) {",
+      "why": "メソッドの中のループで、前の反復の値が残る"
+    },
+    {
+      "name": "generic-loop-keeps-value",
+      "kind": "source",
+      "case": "generic_string",
+      "find": "    for (int i = 0; i < n; i++) {\n        T z;",
+      "replace": "    T z;\n    for (int i = 0; i < n; i++) {",
+      "why": "ジェネリック関数の `T z;` に、前の反復の値が残る"
+    },
+    {
+      "name": "lambda-loop-keeps-value",
+      "kind": "source",
+      "case": "lambda_color",
+      "find": "for (int i = 0; i < n; i++) { Color v;",
+      "replace": "Color v; for (int i = 0; i < n; i++) {",
+      "why": "ラムダの中のループで、前の反復の値が残る"
+    },
+    {
+      "name": "address-of-one-slot",
+      "kind": "source",
+      "case": "address_int",
+      "find": "    for (int i = 0; i < 3; i++) {\n        int v;",
+      "replace": "    int v;\n    for (int i = 0; i < 3; i++) {",
+      "why": "アドレスを取った変数に、前の反復の値が残る"
+    },
+    {
+      "name": "literal-keeps-field",
+      "kind": "source",
+      "case": "omitted_long",
+      "find": "        In_long h = In_long { front: 1, back: 2 };",
+      "replace": "        static In_long h = In_long { front: 1, back: 2 };",
+      "why": "構造体リテラルで省いたフィールドに、前の反復の値が残る"
+    },
+    {
+      "name": "literals-share-slice",
+      "kind": "source",
+      "case": "literal_written_direct",
+      "find": "    Group[] groups;\n    for (int i = 0; i < 3; i++) {\n        groups.push(Group { name: \"g{i}\", members: [] });",
+      "replace": "    Group[] groups;\n    int[] shared = [];\n    for (int i = 0; i < 3; i++) {\n        groups.push(Group { name: \"g{i}\", members: shared });",
+      "why": "反復ごとのリテラルが、同じスライスを共有する"
+    },
+    {
+      "name": "kept-after-write",
+      "kind": "source",
+      "case": "keep_after_point",
+      "find": "        keep.push(v);\n        v = blank;",
+      "replace": "        v = blank;\n        keep.push(v);",
+      "why": "外側のスライスへ入れた要素が、後の書き込みで変わる"
+    },
+    {
+      "name": "row-keeps-growing",
+      "kind": "source",
+      "case": "rows_independent",
+      "find": "        rows.push(row);\n        row.push(9);",
+      "replace": "        row.push(9);\n        rows.push(row);",
+      "why": "外側のスライスへ入れた行が、後の `push` で伸びる"
+    },
+    {
+      "name": "loop-variable-writes-back",
+      "kind": "source",
+      "case": "loop_variable_point",
+      "find": "        v = blank;",
+      "replace": "        v = blank;\n        many[0] = blank;",
+      "why": "`for-in` の変数への書き込みが、元のスライスの要素を変える"
+    },
+    {
+      "name": "last-field-keeps-value",
+      "kind": "source",
+      "case": "wide_given",
+      "find": "        Wide w = make_wide(i);",
+      "replace": "        Wide w = make_wide(i);\n        w.tail = i > 0 ? -1 : 0;",
+      "why": "大きい構造体の、最後のフィールドにだけ、前の反復の値が残る"
+    }
+  ]
+}

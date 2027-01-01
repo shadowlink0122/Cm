@@ -71,7 +71,7 @@ println("Point: ({p1.x}, {p1.y})");
 
 ### Default Values
 
-Uninitialized fields have indeterminate values unless a constructor is used.
+When a struct is declared without an initializer and has no constructor, each field starts at the zero value of its type (`0`, `false`, and so on).
 
 ```cm
 struct Config {
@@ -87,7 +87,53 @@ int main() {
 }
 ```
 
-**Note:** Struct literal initialization (e.g., `Rectangle{100, 50, "blue"}`) is currently not supported.
+### Struct Literals (Named Initialization)
+
+Listing `field: value` pairs inside braces initializes the fields as part of the declaration.
+You can write the type name (`Point{x: 1, y: 2}`) or omit it (`{x: 1, y: 2}`).
+
+```cm
+struct Point {
+    int x;
+    int y;
+}
+
+struct Line {
+    Point start;
+    Point end;
+}
+
+int sum(Point p) {
+    return p.x + p.y;
+}
+
+int main() {
+    Point a = Point{x: 1, y: 2};  // literal with the type name
+    Point b = {x: 3, y: 4};       // type name omitted (taken from the declared type)
+    auto c = Point{y: 6, x: 5};   // fields can be listed in any order
+
+    // Nested literals
+    Line l = Line{start: {x: 0, y: 0}, end: {x: 10, y: 20}};
+
+    println("{a.x} {a.y}");          // 1 2
+    println("{b.x} {b.y}");          // 3 4
+    println("{c.x} {c.y}");          // 5 6
+    println("{l.end.x} {l.end.y}");  // 10 20
+    println("{sum({x: 1, y: 2})}");  // 3 (also works as a function argument)
+    return 0;
+}
+```
+
+A literal without the type name can be used where the struct type is known: a declared variable type, a function argument, `return`, or an assignment.
+
+The following are compile errors (v0.18.0).
+
+- A field name that is not in the definition (`Point{x: 1, z: 2}`) fails with `Unknown field 'z' in struct 'Point'`.
+- Specifying the same field twice (`Point{x: 1, x: 2, y: 3}`) fails with `Field 'x' is specified more than once in the literal of struct 'Point'`.
+- An anonymous literal whose type cannot be determined (`auto p = {x: 1, y: 2};`) fails with `Cannot infer the struct type of an anonymous struct literal (write the type name as in 'Name{...}', or declare the type of the variable)`.
+  - An anonymous literal written as a method call argument (`acc.sum({x: 1, y: 2})`) fails with the same error, because the type is not propagated to the argument.
+  - For method arguments, write the type name, as in `acc.sum(Point{x: 1, y: 2})`.
+- Positional initialization without field names (`Point{1, 2}`) is a syntax error: `Expected field name in struct literal (named initialization required)`.
 
 ---
 
@@ -168,6 +214,44 @@ int main() {
 }
 ```
 
+Multiple constructors are distinguished by the number of parameters.
+Constructors that take the same number of parameters and differ only in their types (such as `overload self(long n)` together with `overload self(string s)`) are not supported yet (#422).
+On the targets that generate code with LLVM (`jit`, `native`, `wasm`, `baremetal-*` and `uefi`), compilation stops with the error `functions named 'Value__ctor_1' have different parameter or return types: ...`, and on `js` the result is wrong or the program fails at run time.
+To build a value differently for each type, use static methods with distinct names.
+
+```cm
+struct Value {
+    long number;
+    string text;
+}
+
+impl Value {
+    self() {
+        self.number = 0;
+        self.text = "";
+    }
+
+    overload self(long n) {
+        self.number = n;
+        self.text = "";
+    }
+
+    // overload self(string s) { ... }  // not allowed: same number of parameters as self(long n)
+
+    // Build the value with a static method that has its own name
+    static Value from_text(string s) {
+        return Value{number: 0, text: s};
+    }
+}
+
+int main() {
+    Value a(5);
+    Value b = Value::from_text("hello");
+    println("{a.number} {b.text}");  // 5 hello
+    return 0;
+}
+```
+
 ---
 
 ## Implementing Methods
@@ -185,12 +269,12 @@ struct Point {
 impl Point {
     // Constructor
     self(int x, int y) {
-        this.x = x;
-        this.y = y;
+        self.x = x;
+        self.y = y;
     }
 
     // Method (self becomes *Point automatically)
-    void move(int dx, int dy) {
+    void translate(int dx, int dy) {
         // self.x is equivalent to (*self).x (Auto-dereference)
         self.x += dx;
         self.y += dy;
@@ -205,7 +289,7 @@ int main() {
     Point p(10, 20);
     p.print();      // Point(10, 20)
     
-    p.move(5, 5);   // Modifies state
+    p.translate(5, 5);   // Modifies state
     p.print();      // Point(15, 25)
     
     return 0;
@@ -358,6 +442,12 @@ int main() {
 
 ## Copying Structs
 
+### Copy semantics (unified in v0.18.0)
+
+A plain struct copy (`Bag b = a;`) is a shallow copy, and slice fields share their header (the original and the copy see the same data).
+For an independent duplicate, use `clone()` from `#[derive(Clone)]` (slice fields are copied one level deep, so changes to the clone do not propagate back).
+Both semantics are identical on every backend.
+
 ### Pass by Value
 
 ```cm
@@ -413,11 +503,13 @@ Point p;
 
 ### ❌ Direct Comparison
 
+Comparing structs with `==` / `!=` requires an `Eq` implementation. Comparing without one is a compile error (diagnostics tightened in v0.18.0).
+
 ```cm
 Point p1(10, 20);
 Point p2(10, 20);
-// if (p1 == p2) { }  // Error: == operator not defined
-// Solution: Use `with Eq` or implement operator==
+// if (p1 == p2) { }  // Error: implement Eq (with Eq) for 'Point'
+// Solution: struct Point with Eq { ... } / #[derive(Eq)] / implement operator==
 ```
 
 ---

@@ -1,0 +1,16 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "right_long_and", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_long_and_assign", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_double_sub", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_double_sub_assign", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_float_mod", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_float_mod_assign", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_ulong_mul", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_ulong_mul_assign", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_long_argument", "opt": [0, 3], "issue": 1251 },
+    { "case": "right_small_double", "opt": [3], "issue": 1251 },
+    { "case": "right_small_long", "opt": [3], "issue": 1251 }
+  ]
+}

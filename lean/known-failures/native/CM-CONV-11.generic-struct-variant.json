@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "genericarm_is_gb_wrap", "opt": [0, 3], "issue": 1078},
+    {"case": "genericarm_as_gb_wrap", "opt": [0, 3], "issue": 1078}
+  ]
+}

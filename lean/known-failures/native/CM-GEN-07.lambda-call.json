@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "fn_in_lambda", "opt": [0, 3], "issue": 387 },
+    { "case": "fn_in_map", "opt": [0, 3], "issue": 387 }
+  ]
+}

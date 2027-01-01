@@ -1,0 +1,9 @@
+{
+  "item": "CM-OP-11",
+  "entries": [
+    { "case": "then_deref_int", "opt": [0, 3], "issue": 415 },
+    { "case": "then_addr_int", "opt": [0, 3], "issue": 415 },
+    { "case": "then_self_int", "opt": [0, 3], "issue": 415 },
+    { "case": "use_match_expr_int", "opt": [0, 3], "issue": 725 }
+  ]
+}

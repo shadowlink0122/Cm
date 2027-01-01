@@ -1,0 +1,49 @@
+// 構造体へのポインタ型の仮引数に添字を付けた読み書き（p[i].a）が、構造体の大きさを刻みとしてi番目の要素を指すことを検証する
+// 従来は本体で代入しない仮引数のp[i]が4バイト刻みで計算され、先頭の要素のフィールドなど別の位置を読んでいた
+import std::io::println;
+
+struct Pair {
+    long a;
+    long b;
+}
+
+struct Rgb {
+    utiny r;
+    utiny g;
+    utiny b;
+}
+
+long pair_a_at(Pair* p, int i) {
+    return p[i].a;
+}
+
+long pair_b_at(Pair* p, int i) {
+    return p[i].b;
+}
+
+void set_pair_b(Pair* p, int i, long v) {
+    p[i].b = v;
+}
+
+// 3バイトの構造体の要素を、添字で選んで値として写す
+int green_at(Rgb* p, int i) {
+    Rgb c = p[i];
+    return c.g as int;
+}
+
+int main() {
+    Pair[4] pa = [
+        Pair{a: 0, b: 1},
+        Pair{a: 100, b: 101},
+        Pair{a: 200, b: 201},
+        Pair{a: 300, b: 301}
+    ];
+    println("pa[2].a={pair_a_at(&pa[0], 2)} pa[3].b={pair_b_at(&pa[0], 3)}");
+
+    set_pair_b(&pa[0], 1, 999);
+    println("after set: pa[0].b={pa[0].b} pa[1].a={pa[1].a} pa[1].b={pa[1].b} pa[2].a={pa[2].a}");
+
+    Rgb[3] colors = [Rgb{r: 1, g: 2, b: 3}, Rgb{r: 4, g: 5, b: 6}, Rgb{r: 7, g: 8, b: 9}];
+    println("colors[2].g={green_at(&colors[0], 2)}");
+    return 0;
+}

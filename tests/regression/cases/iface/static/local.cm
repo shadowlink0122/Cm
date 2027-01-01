@@ -1,0 +1,19 @@
+// 関数の中のstatic変数の初期化子は1度だけ評価されるため、中の変換は静的領域への複製になる（エラーにしない）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+long get() {
+    static Shape s_sh = Sq{s: 4};  // <- 検出位置
+    return s_sh.area();
+}
+
+int main() {
+    return (get() + get()) as int;
+}

@@ -1,0 +1,12 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "function_only", "opt": [0, 3], "issue": 387 },
+    { "case": "function_and_capture", "opt": [0, 3], "issue": 387 },
+    { "case": "function_no_params", "opt": [0, 3], "issue": 387 },
+    { "case": "function_two_functions", "opt": [0, 3], "issue": 387 },
+    { "case": "function_nested", "opt": [0, 3], "issue": 387 },
+    { "case": "function_immediate", "opt": [0, 3], "issue": 387 },
+    { "case": "function_passed", "opt": [0, 3], "issue": 387 }
+  ]
+}

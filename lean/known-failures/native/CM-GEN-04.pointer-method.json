@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "member_int_int", "opt": [0, 3], "issue": 746 },
+    { "case": "member_string_string", "opt": [0, 3], "issue": 746 },
+    { "case": "member_void_ref", "opt": [0, 3], "issue": 746 }
+  ]
+}

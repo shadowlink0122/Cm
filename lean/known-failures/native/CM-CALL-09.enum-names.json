@@ -1,0 +1,19 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "enum_field_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_match_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_method_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_pass_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_payload_both", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_payload_field_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_payload_method_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_payload_pass_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_payload_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_switch_space", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_values_both", "opt": [0, 3], "issue": 777 },
+    { "case": "enum_values_space", "opt": [0, 3], "issue": 777 },
+    { "case": "generic_enum_outside", "opt": [0, 3], "issue": 777 },
+    { "case": "partial_enum_in_space", "opt": [0, 3], "issue": 777 }
+  ]
+}

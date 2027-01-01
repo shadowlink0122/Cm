@@ -486,7 +486,10 @@ std::vector<ast::Param> Parser::parse_params() {
                 advance();
             }
 
+            // 名前の位置を記録する（引数の重複の診断用）
+            const uint32_t name_start = current().start;
             param.name = expect_ident();
+            param.name_span = Span{name_start, previous().end};
             reject_reserved_ident(param.name);
 
             // デフォルト引数をパース

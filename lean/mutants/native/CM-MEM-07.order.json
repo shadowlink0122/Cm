@@ -1,0 +1,37 @@
+{
+  "item": "CM-MEM-07",
+  "mutants": [
+    {
+      "name": "order_by_text",
+      "kind": "source",
+      "case": "order_all_string",
+      "find": "bool less = p < q;",
+      "replace": "bool less = *p < *q;",
+      "why": "ポインタの `<` が、指す先の文字列の内容を比べる誤り"
+    },
+    {
+      "name": "order_by_value",
+      "kind": "source",
+      "case": "order_all_int",
+      "find": "bool most = p <= q;",
+      "replace": "bool most = *p <= *q;",
+      "why": "ポインタの `<=` が、指す先の値を比べる誤り"
+    },
+    {
+      "name": "order_last_missed",
+      "kind": "source",
+      "case": "order_loop_int",
+      "find": "p <= last; p = p + 1",
+      "replace": "p < last; p = p + 1",
+      "why": "最後の要素と同じアドレスで、`<=` が偽になる誤り"
+    },
+    {
+      "name": "order_text_address",
+      "kind": "source",
+      "case": "order_text",
+      "find": "println(order_texts(xs[0], xs[2]));",
+      "replace": "println(order_texts(xs[1], xs[2]));",
+      "why": "文字列の比較が、置き場所の順になる誤り"
+    }
+  ]
+}

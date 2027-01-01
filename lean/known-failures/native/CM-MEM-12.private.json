@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-12",
+  "entries": [
+    {"case": "reject_private_literal", "opt": [0, 3], "issue": 226},
+    {"case": "reject_private_literal_argument", "opt": [0, 3], "issue": 226},
+    {"case": "reject_private_literal_untyped", "opt": [0, 3], "issue": 226},
+    {"case": "reject_default_private_read", "opt": [0, 3], "issue": 1495},
+    {"case": "reject_default_private_write", "opt": [0, 3], "issue": 1495}
+  ]
+}

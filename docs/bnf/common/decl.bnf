@@ -1,0 +1,349 @@
+# Cmの宣言とプログラム（全てのバックエンドで共通）
+# 宣言の構文解析の実装（src/internal/syntax/parser/decl.cpp と module/）が誤りなく読む宣言を表す
+@grammar common.decl
+@import common.stmt
+
+@start program
+
+program ::= @Program top_level*
+
+# 属性は、export の一覧と、export import には付けられない
+# 属性 input、output、inout のどれかを付けた変数は、初めの値を省略できる（ポートの宣言）
+top_level ::= @Item attribute* item
+            | @Port attribute* port_attribute attribute* 'export'? port_variable
+            | @ExportNames 'export' export_name ( ',' export_name )* ';'
+            | @ExportGroup 'export' '{' export_item ( ',' export_item )* '}' ';'?
+            | @Reexport 'export' import_decl
+
+item ::= @Module 'module' identifier ( ( '::' | '.' ) identifier )* ';'
+       | @Namespace 'namespace' namespace_name '{' top_level* '}'
+       | import_decl
+       | use_decl
+       | extern_decl
+       | @Export 'export' exportable
+       | @ExportExternStruct 'export' 'extern' extern_struct
+       | @ExportVariable 'export' global_variable
+       | @ExportFunction 'export' exported_function
+       | global_variable
+       | @Definition modifiers? definition
+
+namespace_name ::= identifier
+                 | namespace_primitive
+
+# static、inline、async は、この順に書く
+# async を書いた形は、選択肢1つ（Async）にまとめる（async を使えないバックエンドの文法が、@reject で指せるようにするため）
+modifiers ::= @Static 'static' 'inline'?
+            | @Inline 'inline'
+            | @Async ( 'static' 'inline'? | 'inline' )? 'async'
+
+definition ::= exportable
+             | @HashMacro '#' macro_decl
+             | @Constexpr 'constexpr' union_type identifier '(' parameters? ')' block
+             | top_function
+
+# export を前に書ける宣言
+exportable ::= struct_decl
+             | enum_decl
+             | interface_decl
+             | impl_decl
+             | typedef_decl
+             | const_decl
+             | macro_decl
+
+# ---- 属性 ----
+
+attribute ::= @At '@' attribute_body
+            | hash_attribute
+
+hash_attribute ::= @Hash '#' attribute_body
+
+attribute_body ::= @Body '[' attribute_name ( '::' identifier )* attribute_arguments? ']'
+
+attribute_name ::= identifier
+                 | @Inline 'inline'
+
+# ポートの向きの属性（実装は、属性の名前の文字列で調べる。:: の付いた名前は、ポートにならない）
+port_attribute ::= @At '@' port_body
+                 | @Hash '#' port_body
+
+port_body ::= @Body '[' port_direction attribute_arguments? ']'
+
+port_direction ::= @Input 'input'
+                 | @Output 'output'
+                 | @Inout 'inout'
+
+# 構造体のメンバーに初めの値を書けるようにする属性（ポートの向きと、パラメータ）
+value_attribute ::= @Port '#' port_body
+                  | @Parameter '#' '[' parameter_scope '::' 'param' attribute_arguments? ']'
+
+parameter_scope ::= @Sv 'sv'
+                  | @Verilog 'verilog'
+
+# ---- import、use、export の一覧 ----
+
+import_decl ::= @Import 'import' import_prefix? identifier import_segment* import_wildcard? import_items? ';'
+
+import_prefix ::= @Current '.' '/'
+                | @Parent '.' '.' '/' ( '.' '.' '/' )*
+
+import_segment ::= @Slash '/' identifier
+                 | @Dot '.' identifier
+                 | @Scope '::' identifier
+
+# ディレクトリの下の全て（/ と * を離して書いた形）
+# 続けて書いた /* は、実装が字句に分ける前に名前に置き換えるので、import_segment として読む
+import_wildcard ::= @Directory '/' '*'
+
+import_items ::= @All '::' '*'
+               | @Names '::' '{' import_name ( ',' import_name )* '}'
+               | @Alias 'as' identifier
+
+import_name ::= @Name identifier ( 'as' identifier )?
+
+use_decl ::= @Package 'use' string_literal ( 'as' identifier )? use_body
+           | @Module 'use' path ( 'as' identifier )? use_body
+
+use_body ::= @None ';'
+           | @Functions '{' foreign_function* '}'
+
+foreign_function ::= @Function extern_type identifier '(' foreign_parameters? ')' ';'
+
+foreign_parameters ::= @Variadic '...'
+                     | @Parameters foreign_parameter ( ',' foreign_parameter )* ( ',' '...' )?
+
+foreign_parameter ::= @Parameter extern_type identifier?
+
+export_name ::= @Name identifier ( 'as' identifier )?
+
+export_item ::= export_name
+              | @Qualified identifier ( '::' identifier )+
+              | @Nested identifier ( '::' identifier )* '::' '{' identifier ( ',' identifier )* '}'
+
+# ---- extern ----
+
+extern_decl ::= @Block 'extern' string_literal '{' extern_function* '}'
+              | @Function 'extern' string_literal? extern_function
+              | @Struct 'extern' extern_struct
+
+extern_function ::= @Function extern_type identifier '(' extern_parameters? ')' ';'
+
+extern_parameters ::= @Parameters extern_parameter ( ',' extern_parameter )*
+
+extern_parameter ::= @Parameter 'const'? extern_type identifier?
+
+extern_type ::= @Type 'const'? type '*'* fixed_array*
+
+# extern の構造体は、名前が要り、メンバーに初めの値を書ける（入れ子の型は書けない）
+extern_struct ::= @Struct 'struct' identifier generic_params? struct_traits '{' extern_field* ( extern_default_field extern_field* )? '}' ';'?
+
+extern_field ::= @Field hash_attribute* 'private'? 'const'? union_type identifier ( '=' expr )? ';'
+
+extern_default_field ::= @Default hash_attribute* 'private'? 'default' 'const'? union_type identifier ( '=' expr )? ';'
+
+# ---- 変数と関数 ----
+
+# 型の名前が posedge か negedge の変数も、初めの値を省略できる（実装は、型の名前の文字列で調べる）
+global_variable ::= @Variable global_type identifier '=' expr ';'
+                  | @EdgePort edge_type identifier ';'
+
+edge_type ::= @Posedge 'posedge'
+            | @Negedge 'negedge'
+
+port_variable ::= @Port global_type identifier ';'
+
+# グローバル変数の型（実装が、先頭の字句の並びから、変数の宣言と決める形）
+global_type ::= @Primitive declared_primitive sized_array* '*'*
+              | @Named identifier
+              | @Qualified identifier ( '::' identifier )+
+              | @Pointer identifier '*'
+              | @Array identifier fixed_array+
+
+const_decl ::= @Const 'const' union_type identifier '=' expr ';'
+
+macro_decl ::= @Macro 'macro' union_type identifier '=' expr ';'
+
+function_decl ::= @Function generic_params? union_type identifier '(' parameters? ')' block
+
+# 宣言の先頭の const は、定数の宣言として読むので、ジェネリクスの引数が無い関数の戻り値の型は、const で始められない
+top_function ::= @Generic generic_params union_type identifier '(' parameters? ')' block
+               | @Plain unqualified_type type_suffix* union_tail? identifier '(' parameters? ')' block
+
+# export の直後の関数（修飾子もジェネリクスの引数も無いときは、戻り値の型が、宣言の先頭に書ける形に限られる）
+exported_function ::= @Modified modifiers function_decl
+                    | @Generic generic_params union_type identifier '(' parameters? ')' block
+                    | @Plain declared_type identifier '(' parameters? ')' block
+
+# 初めの値を持つ引数の後ろには、初めの値を持つ引数だけを書ける
+parameters ::= @Required parameter ( ',' parameter )* ( ',' default_parameter )*
+             | @Defaulted default_parameter ( ',' default_parameter )*
+
+parameter ::= @Parameter 'const'? union_type identifier
+
+default_parameter ::= @Default 'const'? union_type identifier '=' expr
+
+generic_params ::= @Parameters '<' generic_param ( ',' generic_param )* ','? '>'
+
+generic_param ::= @Type identifier
+                | @Constrained identifier ':' constraint
+                | @Constant identifier ':' 'const' type
+
+constraint ::= @Single identifier
+             | @Any identifier ( '|' identifier )+
+             | @All identifier ( '+' identifier )+
+
+where_clause ::= @Where 'where' where_item ( ',' where_item )*
+
+where_item ::= @Bound identifier ':' constraint
+
+# ---- 構造体 ----
+
+# 名前の無い構造体は、後ろに変数の名前が要る。ジェネリクスの構造体には、入れ子の型も変数の名前も書けない
+struct_decl ::= @Struct 'struct' identifier struct_traits '{' struct_body '}' ';'? declarators?
+              | @Generic 'struct' identifier generic_params struct_traits '{' field* ( default_field field* )? '}' ';'?
+              | @Anonymous 'struct' struct_traits '{' struct_body '}' ';'? declarators
+
+struct_traits ::= @Traits ( 'with' identifier ( ',' identifier )* )? where_clause?
+
+# default のメンバーは、1つの構造体に1つだけ書ける
+struct_body ::= @Members struct_member* ( default_field struct_member* )?
+
+struct_member ::= field
+                | @NestedStruct hash_attribute* nested_struct
+                | @NestedEnum hash_attribute* nested_enum
+
+# 初めの値は、value_attribute の属性を付けたメンバーにだけ書ける
+field ::= @Field hash_attribute* 'private'? 'const'? union_type identifier ';'
+        | @Initialized hash_attribute* value_attribute hash_attribute* 'private'? 'const'? union_type identifier '=' expr ';'
+
+default_field ::= @Default hash_attribute* 'private'? 'default' 'const'? union_type identifier ';'
+                | @Initialized hash_attribute* value_attribute hash_attribute* 'private'? 'default' 'const'? union_type identifier '=' expr ';'
+
+declarators ::= @Variables identifier ( ',' identifier )* ';'
+
+# 構造体の中の構造体（名前を省略したときは、後ろにメンバーの名前が要る）
+nested_struct ::= @Struct 'struct' identifier struct_traits '{' struct_body '}' ( ';' ';'? )?
+                | @Declared 'struct' identifier? struct_traits '{' struct_body '}' ';'? declarators
+
+# 構造体の中の列挙
+nested_enum ::= @Enum 'enum' identifier '{' enum_item* '}' ';'?
+              | @Declared 'enum' identifier? '{' enum_item* '}' declarators
+
+# ---- 列挙 ----
+
+# 名前の無い列挙は、後ろに変数の名前が要る。ジェネリクスの列挙には、入れ子の型も変数の名前も書けない
+enum_decl ::= @Enum 'enum' identifier '{' enum_item* '}' declarators?
+            | @Generic 'enum' identifier '<' identifier ( ',' identifier )* '>' '{' enum_variant* '}'
+            | @Anonymous 'enum' '{' enum_item* '}' declarators
+
+# 項目の後ろの , は省略できる
+enum_item ::= enum_variant
+            | @NestedStruct 'struct' identifier struct_traits '{' struct_body '}' ( ';' ';'? )? ','?
+            | @NestedEnum 'enum' identifier '{' enum_item* '}' ';'? ','?
+
+enum_variant ::= @Unit identifier ','?
+               | @Value identifier '=' '-'? enum_value ','?
+               | @Data identifier '(' ( enum_field ( ',' enum_field )* )? ')' ','?
+
+enum_value ::= @Integer integer_literal
+             | @Char char_literal
+
+enum_field ::= @Field type identifier?
+
+# ---- typedef ----
+
+typedef_decl ::= @Alias 'typedef' identifier '=' union_type ';'
+               | @Literals 'typedef' identifier '=' literal_type ( '|' literal_type )* ';'
+
+literal_type ::= @String string_literal
+               | @Integer integer_literal
+               | @Float float_literal
+
+# ---- interface ----
+
+interface_decl ::= @Interface 'interface' identifier generic_params? '{' interface_member* '}'
+
+# 演算子の戻り値の型の後ろの [ ] と * は、型の一部として読むので、* の演算子は書けない
+interface_member ::= @Method union_type identifier '(' parameters? ')' ';'
+                   | @Operator 'operator' operator_type type_suffix* common_operator '(' parameters? ')' ';'
+                   | @Less 'operator' 'const'? less_operand type_suffix* '<' '(' parameters? ')' ';'
+                   | @LessSuffixed 'operator' 'const'? path type_suffix+ '<' '(' parameters? ')' ';'
+
+# ---- impl ----
+
+# デストラクタは、1つの impl に1つだけ書ける
+impl_decl ::= @Interface 'impl' generic_params? suffixed_type 'for' identifier interface_args? where_clause? '{' interface_impl_member* '}'
+            | @Inherent 'impl' generic_params? suffixed_type '{' impl_member* ( destructor impl_member* )? '}'
+
+interface_args ::= @Arguments '<' type ( ',' type )* '>'
+
+interface_impl_member ::= @Operator attribute* operator_impl
+                        | @Method attribute* member_modifiers? function_decl
+
+impl_member ::= @Constructor 'overload'? 'self' '(' parameters? ')' block
+              | operator_impl
+              | @Method attribute* member_modifiers? function_decl
+
+destructor ::= @Destructor 'overload'? '~' 'self' '(' ')' block
+
+operator_impl ::= @Operator 'operator' operator_type common_operator '(' parameters? ')' block
+                | @Less 'operator' 'const'? less_operand '<' '(' parameters? ')' block
+                | @Mul 'operator' 'const'? mul_operand '*' '(' parameters? ')' block
+
+# export と private は、どちらかだけを書ける
+member_modifiers ::= @Export 'export' 'static'?
+                   | @Private 'private' 'static'?
+                   | @Static 'static'
+
+# ---- 演算子の戻り値の型と記号 ----
+
+# 実装は、演算子の戻り値の型を読む間（内側の型も含む）、演算子の記号と区別するために、次の形を型として読まない
+#   前に書く * と &、( ) の後ろの *、名前の後ろの * と &
+# | で並べる型の後ろの [ ] と * は、内側でも書ける（operator_union）
+operator_type ::= @Const 'const' operator_base
+                | operator_base
+
+operator_base ::= sealed_operator_type
+                | @Primitive primitive_type
+                | @Named path
+
+# 後ろに、どの演算子の記号も書ける型
+sealed_operator_type ::= @Slice '[' operator_type ']'
+                       | @Array '[' operator_type ';' integer_literal? ']'
+                       | @Paren '(' operator_union ')'
+                       | @Pointer primitive_type '*'
+                       | @Function primitive_type '*' '(' operator_type_list? ')'
+                       | @Generic path operator_generic_args
+
+# < の演算子の前に書ける型（名前の直後の < は、型引数の始まりとして読む）
+less_operand ::= sealed_operator_type
+               | @Primitive primitive_type
+
+# * の演算子の前に書ける型（基本の型の直後の * は、型の一部として読む）
+mul_operand ::= sealed_operator_type
+              | @Named path
+
+operator_union ::= @Union operator_suffixed ( '|' operator_suffixed )*
+
+operator_suffixed ::= @Suffixed operator_type type_suffix*
+
+operator_generic_args ::= @Arguments '<' operator_union ( ',' operator_union )* '>'
+
+operator_type_list ::= @Types operator_type ( ',' operator_type )*
+
+# < と * を除く演算子の記号（< と * は、前に書ける型が限られる）
+common_operator ::= @Equal '=='
+                  | @NotEqual '!='
+                  | @Greater '>'
+                  | @LessEqual '<='
+                  | @GreaterEqual '>='
+                  | @Add '+'
+                  | @Sub '-'
+                  | @Div '/'
+                  | @Mod '%'
+                  | @BitAnd '&'
+                  | @BitOr '|'
+                  | @BitXor '^'
+                  | @ShiftLeft '<<'
+                  | @ShiftRight '>>'
+                  | @BitNot '~'
+                  | @Not '!'

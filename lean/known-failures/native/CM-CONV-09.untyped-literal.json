@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "reject_untyped_literal_init", "opt": [0, 3], "issue": 1064 },
+    { "case": "reject_untyped_literal_arg", "opt": [0, 3], "issue": 1064 }
+  ]
+}

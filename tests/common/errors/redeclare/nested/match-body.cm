@@ -1,0 +1,17 @@
+// matchのアーム本体の中で外側のスコープの変数と同名の変数を宣言すると、再宣言としてコンパイルエラーになる
+import std::io::println;
+
+int main() {
+    int v = 1;
+    Option<int> o = Option::Some(5);
+    match (o) {
+        Option::Some(x) => {
+            int v = x + 10;
+            println(v);
+        }
+        Option::None => {
+            println("none");
+        }
+    }
+    return 0;
+}

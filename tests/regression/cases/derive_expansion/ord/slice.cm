@@ -1,0 +1,8 @@
+// 動的スライスフィールドのOrd導出は型検査・展開とも拒否する
+struct Bag with Ord {
+    int[] items;
+}
+
+int main() {
+    return 0;
+}

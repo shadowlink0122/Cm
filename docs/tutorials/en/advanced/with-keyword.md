@@ -69,6 +69,36 @@ Only the 8 compiler built-ins are derivable (implement user-defined interfaces w
 
 Nested struct fields are handled recursively (comparison, hashing, and formatting descend into the nested struct).
 
+`Eq` compares array and slice fields as follows.
+
+- Fixed-size 1-D array fields are compared element by element (including arrays whose length is written with a named constant, such as `int[N]`; v0.18.0).
+- Dynamic slice fields (such as `int[]`) are equal when they have the same length and all elements are equal (v0.18.0).
+  - Elements are compared with the element type's `==`, so `string` elements are compared by content.
+
+```cm
+const int N = 3;
+
+#[derive(Eq)]
+struct Bag {
+    int[] items;   // dynamic slice
+    int[N] fixed;  // array whose length is a named constant
+}
+
+int main() {
+    Bag a;
+    a.items = [1, 2, 3];
+    a.fixed = [7, 8, 9];
+    Bag b;
+    b.items = [1, 2, 3];
+    b.fixed = [7, 8, 9];
+    println("{a == b}");  // true
+
+    b.items.push(4);
+    println("{a == b}");  // false (the slice lengths differ)
+    return 0;
+}
+```
+
 ## Multiple Interfaces
 
 Interfaces are comma-separated.
@@ -145,13 +175,17 @@ int main() {
 | string | ✅ | ✅ | ❌ | ✅ | ✅ |
 | nested struct | ✅ | ✅ | ✅ | ✅ | ✅ |
 | value enum (no payload) | ✅ | ✅ | ✅ as int | ✅ as int | ✅ |
-| fixed-size 1-D array | ✅ | ❌ | ✅ integer elements only | ❌ | ✅ |
+| fixed-size 1-D array | ✅ including a length written with a named constant (v0.18.0) | ❌ | ✅ integer elements only (❌ when the length is written with a named constant) | ❌ | ✅ |
 | union | ✅ tag + payload comparison (v0.17.0) | ❌ | ❌ | ❌ | ✅ |
-| dynamic slice | ✅ as a type argument only, content comparison (v0.17.0; declared fields are ❌) | ❌ | ❌ | ❌ | ✅ |
+| dynamic slice | ✅ content comparison (length + elements; as a type argument since v0.17.0, as a declared field since v0.18.0) | ❌ | ❌ | ❌ | ✅ |
 | multi-dim array / payload enum | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 Combinations marked ❌ produce a compile error (never invalid code generation). For generic structs the same rules are checked on the field types after substituting the type arguments.
 Value-enum fields use int semantics: Debug/Display format them as their numeric value (e.g. `c: 5`).
+The built-in `Option<T>` / `Result<T, E>` are treated as payload enums as well.
+
+- Deriving anything other than `Clone` / `Copy` for a struct with such a field is a compile error, such as `Cannot derive 'Eq' for struct 'Holder': field 'v' (tagged enum fields are not supported)`.
+- Since v0.18.0, `cm run` and `cm compile` report the same diagnostic as `cm check` (previously `cm run` and `cm compile` accepted `Eq` and `Ord`).
 
 ## Invalid Usages
 

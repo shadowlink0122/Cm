@@ -1,0 +1,167 @@
+// 総称構造体の引数なしコンストラクタが初期化子なしの宣言（GBox<int> g;）で暗黙に呼ばれることを検証する
+// 非総称構造体（Plain p;）や括弧形（GBox<int> g();）と同じ挙動になり、ゼロ初期化のまま黙って進まないこと
+import std::io::println;
+
+struct Plain {
+    int a;
+}
+
+impl Plain {
+    self() {
+        self.a = 42;
+    }
+}
+
+struct GBox<T> {
+    T val;
+    int b;
+}
+
+impl<T> GBox<T> {
+    self() {
+        self.b = 42;
+    }
+}
+
+// 構造体宣言と異なる型パラメータ名で書いた総称impl
+struct Pair<A, B> {
+    A first;
+    B second;
+    int tag;
+}
+
+impl<X, Y> Pair<X, Y> {
+    self() {
+        self.tag = 7;
+    }
+}
+
+// impl<T> を省いた形（既知の型でない裸名が型パラメータになる）
+struct Wrap<Elem> {
+    Elem value;
+    int mark;
+}
+
+impl Wrap<Elem> {
+    self() {
+        self.mark = 5;
+    }
+}
+
+// 同じ型パラメータを2度使う対象型は Same<int, int> だけに適用され、Same<int, double> には適用されない
+struct Same<A, B> {
+    A a;
+    B b;
+    int s;
+}
+
+impl<T> Same<T, T> {
+    self() {
+        self.s = 3;
+    }
+}
+
+// 特殊化implの引数なしコンストラクタは一致する具象化（Spec<int>）だけに適用される
+struct Spec<T> {
+    T v;
+    int s;
+}
+
+impl Spec<int> {
+    self() {
+        self.s = 9;
+    }
+}
+
+// 引数付きコンストラクタしか持たない総称構造体は暗黙呼び出しの対象外（ゼロ初期化のまま）
+struct OnlyArg<T> {
+    T v;
+    int n;
+}
+
+impl<T> OnlyArg<T> {
+    self(int n) {
+        self.n = n;
+    }
+}
+
+// コンストラクタとデストラクタの両方を持つ総称構造体は構築と破棄が対になる
+struct Res<T> {
+    T v;
+    int id;
+}
+
+impl<T> Res<T> {
+    self() {
+        self.id = 9;
+        println("ctor Res");
+    }
+
+    ~self() {
+        println("dtor Res id={self.id}");
+    }
+}
+
+typedef IntBox = GBox<int>;
+
+// 総称関数・総称メソッドの本体で、impl側と異なる型パラメータ名を含む宣言型（GBox<U>）
+<U> int probe_fn() {
+    GBox<U> g;
+    return g.b;
+}
+
+struct Holder<U> {
+    U x;
+}
+
+impl<U> Holder<U> {
+    int probe() {
+        GBox<U> g;
+        return g.b;
+    }
+}
+
+int main() {
+    Plain p;
+    GBox<int> g;
+    println("plain a={p.a} generic b={g.b}");
+
+    GBox<string> gs;
+    GBox<GBox<int>> nested;
+    println("string b={gs.b} nested b={nested.b}");
+
+    Pair<int, double> pr;
+    Wrap<int> w;
+    IntBox ib;
+    println("pair tag={pr.tag} wrap mark={w.mark} alias b={ib.b}");
+
+    GBox<int> paren();
+    println("paren b={paren.b}");
+
+    Same<int, int> s1;
+    Same<int, double> s2;
+    Spec<int> si;
+    Spec<double> sd;
+    println("same {s1.s} {s2.s} spec {si.s} {sd.s}");
+
+    OnlyArg<int> oa;
+    println("only-arg n={oa.n}");
+
+    println("generic fn {probe_fn<int>()} {probe_fn<string>()}");
+    Holder<double> h;
+    println("generic method {h.probe()}");
+
+    {
+        Res<int> r;
+        println("scope id={r.id}");
+    }
+
+    int total = 0;
+    for (int i = 0; i < 3; i++) {
+        GBox<int> lb;
+        total = total + lb.b;
+        lb.b = 0;
+    }
+    println("loop total={total}");
+    return 0;
+}

@@ -1,0 +1,5 @@
+arr=0,0,0
+slice len=0
+slice after push len=1 first=9
+pair a=0 slen=0
+ok=1,2,3

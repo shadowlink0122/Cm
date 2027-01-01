@@ -1,0 +1,11 @@
+// i18n E2Eテスト用: 総称呼び出しの型パラメータ束縛の矛盾診断を検証するプログラム
+// 実引数同士の矛盾と、明示型引数と実引数の矛盾の2系統を出す
+<T> T second(T a, T b) {
+    return b;
+}
+
+int main() {
+    second(1, "two");
+    second<int>(1, "two");
+    return 0;
+}

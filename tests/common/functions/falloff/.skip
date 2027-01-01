@@ -1,0 +1,3 @@
+# return漏れの警告がcm runの標準エラーへ絶対パス付きで出力され、実行出力と混ぜて比較するjit/interpreterでは期待値と照合できないため除外する（実行結果はllvm/llvm-wasm/jsで検証し、警告の表示はtests/i18nで検証する）
+jit
+interpreter

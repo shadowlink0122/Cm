@@ -1,0 +1,12 @@
+// 別名付きのmodule形importで取り込んだextern宣言（lm::cos）も実体は修飾なしのCシンボルcosなので、同名のCm定義との併記はエラー
+import std::io::println;
+import ./cmath as lm;
+
+double cos(double x) {
+    return 2.5;
+}
+
+int main() {
+    println("lib={lm::cos(0.5)} user={cos(0.5)}");
+    return 0;
+}

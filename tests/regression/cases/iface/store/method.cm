@@ -1,0 +1,35 @@
+// 引数をselfのフィールドへ格納するメソッドを、グローバル変数のオブジェクトに対して、関数の中で変換した値で呼ぶ（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; }
+
+Kernel g_k = Kernel{dev: Sq{s: 1}};
+
+impl Kernel {
+    void set_dev(Shape d) {
+        self.dev = d;
+    }
+
+    // 別のメソッドを通した格納も、呼び出し元で判定する
+    void init(Shape d) {
+        self.set_dev(d);
+    }
+}
+
+void attach(long n) {
+    Sq q = Sq{s: n};
+    g_k.init(q);  // <- 検出位置
+}
+
+int main() {
+    attach(2);
+    return g_k.dev.area() as int;
+}

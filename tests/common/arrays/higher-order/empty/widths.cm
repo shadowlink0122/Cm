@@ -1,0 +1,38 @@
+//! platform: !sv
+// 空入力のmap/filterは要素幅（i8/i16/i64/f32/f64）とクロージャ変種によらず有効な空スライスを返す
+import std::io::println;
+
+int main() {
+    tiny[] t = [];
+    tiny[] t2 = t.filter((tiny v) => v > 0 as tiny).map((tiny v) => v * 2 as tiny);
+    int tsum = t2.reduce((int a, tiny v) => a + v, 3);
+    println("tiny len={t2.len()} reduce={tsum}");
+
+    short[] sh = [];
+    short[] sh2 = sh.map((short v) => v + 1 as short).filter((short v) => v > 0 as short);
+    println("short len={sh2.len()} some={sh2.some((short v) => v > 0 as short)}");
+
+    long[] l = [];
+    long[] l2 = l.map((long v) => v * 3).map((long v) => v + 1);
+    long lsum = l2.reduce((long a, long v) => a + v, 5 as long);
+    println("long len={l2.len()} reduce={lsum}");
+
+    float[] fl = [];
+    float[] fl2 = fl.filter((float v) => v > 0.0 as float).map((float v) => v + 1.0 as float);
+    println("float len={fl2.len()} findIndex={fl2.findIndex((float v) => v > 0.0 as float)}");
+
+    double[] db = [];
+    double[] db2 = db.map((double v) => v * 2.0).filter((double v) => v > 1.0);
+    double dsum = db2.reduce((double a, double v) => a + v, 1.5);
+    println("double len={db2.len()} reduce={dsum}");
+
+    // キャプチャ付きコールバック（クロージャ変種）
+    double factor = 2.5;
+    double[] dc = db.map((double v) => v * factor).filter((double v) => v > factor);
+    tiny bias = 1 as tiny;
+    tiny[] tc = t.map((tiny v) => v + bias as tiny).map((tiny v) => v + bias as tiny);
+    long step = 2;
+    long[] lc = l.filter((long v) => v > step).map((long v) => v + step);
+    println("closure len={dc.len()} {tc.len()} {lc.len()}");
+    return 0;
+}

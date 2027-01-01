@@ -1,0 +1,39 @@
+import std::io::println;
+// フィールド・配列要素からmoveで取り出した値は移動先が1回だけ破棄する
+// 取り出し元にはゼロ値が残り、所有者の破棄ではゼロ値に対してdtorが走る（資源の二重解放にならない）
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Holder {
+    R r;
+    int n;
+}
+
+int main() {
+    {
+        R a(1);
+        Holder h = Holder{r: move a, n: 5};
+        R got = move h.r;
+        println("got {got.id}");
+    }
+    println("--");
+    {
+        R[2] arr = [R{id: 2}, R{id: 3}];
+        R x = move arr[1];
+        println("x {x.id}");
+    }
+    println("end");
+    return 0;
+}

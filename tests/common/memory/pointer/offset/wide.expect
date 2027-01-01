@@ -1,0 +1,9 @@
+p + long=3333 ulong=2222 isize=4444 usize=3333
+e - long=2222 ulong=1111
+int + p=2222 same=true
+long + p=3333 same=true
+ulong + p=2222
+e - p=3 p - e=-3
+struct diff=2
+sum=11110
+p[long]=3333 p[ulong]=2222

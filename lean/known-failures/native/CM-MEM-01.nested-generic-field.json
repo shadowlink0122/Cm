@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "nested_direct_nums", "opt": [0], "issue": 745 },
+    { "case": "nested_direct_longs", "opt": [0], "issue": 745 },
+    { "case": "nested_direct_tinies", "opt": [0], "issue": 745 },
+    { "case": "nested_direct_wrap", "opt": [0], "issue": 745 },
+    { "case": "nested_direct_mix", "opt": [0], "issue": 745 }
+  ]
+}

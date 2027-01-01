@@ -6,7 +6,7 @@ title: std::io
 
 Cmの標準入出力モジュール。コンソールI/O、ファイルI/O、ストリーム抽象化を提供します。
 
-> **対応バックエンド:** Native (LLVM) のみ
+> **対応バックエンド:** Native (LLVM)。コンソール出力（`print`/`println`/`eprint`/`eprintln`）は全バックエンドで使えます
 
 **最終更新:** 2026-02-08
 
@@ -36,6 +36,27 @@ println("x = {x}");           // x = 42
 println("Hello, {name}!");    // Hello, Cm!
 ```
 
+### 標準エラー出力
+
+`eprint`（改行なし）と `eprintln`（改行あり）は、標準エラー出力へ書き出します。
+
+```cm
+import std::io::{eprint, eprintln};
+
+int main() {
+    int code = 42;
+    eprint("error: ");            // 改行なし
+    eprintln("code={code}");      // 値は文字列補間で埋め込む
+    eprintln();                   // 改行だけを出力
+    return 0;
+}
+```
+
+- jit・native・wasm・jsのどのバックエンドでも使えます。
+- 引数は `string` 1個です（`eprintln()` のように省略すると改行だけを出力します）。
+- `print`/`println` と違って数値などの値は直接渡せず、`eprintln(code)` は `Argument type mismatch in call to 'eprintln': expected string, got int` というコンパイルエラーになります。
+- 値を出力するときは、文字列補間（`"code={code}"`）で文字列にしてから渡します。
+
 ---
 
 ## コンソール入力
@@ -63,7 +84,7 @@ bool ok = input_bool();         // 真偽値入力
 | `input_double()` | `double` | 浮動小数点入力 |
 | `input_bool()` | `bool` | 真偽値入力 |
 | `input_string()` | `string` | 文字列入力 |
-| `parse_int(s)` / `parse_long(s)` / `parse_double(s)` / `parse_bool(s)` | `Option<T>` | 文字列のパース（失敗は`None`） |
+| `parse_int(s)` / `parse_long(s)` / `parse_double(s)` / `parse_bool(s)` | `Option<T>` | 文字列のパース（失敗は`None`。`std::strings::parse` からimportする） |
 
 ---
 
@@ -124,13 +145,37 @@ int main() {
 
 ## ストリーム
 
+ストリーム、インターフェース、エラー型は `native::io` からimportします（jitとnativeだけで使えます）。
+
 | モジュール | 説明 |
 |-----------|------|
 | `Stdin` / `stdin()` | 標準入力ストリーム |
 | `Stdout` / `stdout()` | 標準出力ストリーム |
 | `Stderr` / `stderr()` | 標準エラーストリーム |
-| `BufferedReader` | バッファ付きReader |
-| `BufferedWriter` | バッファ付きWriter |
+| `BufReader` | バッファ付きReader |
+| `BufWriter` | バッファ付きWriter |
+
+### 行とバイト列の読み書き
+
+```cm
+import std::io::println;
+import native::io::{BufReader, IoResult};
+
+int main() {
+    BufReader r = BufReader::from_fd(0);   // 0 = 標準入力
+    match (r.read_line()) {
+        IoResult::Ok(line) => println("line: {line}"),
+        IoResult::Err(e) => println("read error"),
+    }
+    return 0;
+}
+```
+
+- `BufReader.read_line()` は、行末（`\n`、`\r\n`、`\r`）を含まない1行を `IoResult<string>` で返します。
+- 行の長さに上限は無く、内部バッファ（4096バイト）より長い行も1つの文字列として返します。
+- 返された文字列は独立した値で、続けて次の行を読んでも内容は変わりません。
+- 入力の終端に達すると、読み取り済みの残り（残りが無ければ空文字列）を返します。
+- `Stdin.read_bytes(buf)` と、`Stdout`/`Stderr` の `write_bytes(buf)` は、`utiny[]` のバイト列をそのまま転送し、転送したバイト数を `IoResult<int>` で返します。
 
 ## インターフェース
 

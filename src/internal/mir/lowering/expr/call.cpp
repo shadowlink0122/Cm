@@ -30,7 +30,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
     // 通常の関数呼び出し
     std::vector<MirOperandPtr> args;
 
-    // Bug#10修正: ptr->method()後の書き戻し情報
+    // ptr->method()後の書き戻し情報
     // deref_tempへの変更を*ptrに書き戻すために記録
     struct PtrWriteback {
         LocalId deref_temp;
@@ -130,7 +130,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
 
             // 引数が構造体型の場合、アドレスを取得
             if (arg_type && arg_type->kind == hir::TypeKind::Struct) {
-                // Bug#10修正: ptr->method() パターン検出
+                // ptr->method() パターン検出
                 // パーサーが -> を Deref(ptr) に変換するため、self引数が HirUnary(Deref, HirVarRef(ptr)) の形式になる。
                 // Deref結果への参照を作成して渡す（通常のs.method()と同じRef方式）。
                 if (auto unary_ptr = std::get_if<std::unique_ptr<hir::HirUnary>>(&arg->kind)) {
@@ -226,6 +226,16 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
 
                 // フォールバック: 通常のlower_expressionを使用（関数戻り値等の右辺値レシーバ）
                 LocalId arg_local = lower_expression(*arg, ctx);
+                // 関数戻り値のdtor持ち構造体をレシーバにした一時は、どの変数にも所有されないため文末で破棄する。
+                // メソッドの戻り値がレシーバの資源を共有し得る型（ポインタ・文字列等）の場合は、破棄後の参照を避けて従来どおり破棄しない。
+                // dtor持ち構造体を返すメソッドは、暗黙コピー診断が及ぶ非総称メソッドに限り新しく所有された値を返すとみなす（総称implのメソッドは格納中の値の浅いコピーを返し得る）
+                if (auto dtor_name = owned_call_temp_dtor_name(ctx, *arg)) {
+                    if (result_type && (is_plain_value_type(ctx, result_type) ||
+                                        (struct_dtor_name(ctx, result_type) &&
+                                         non_generic_named_callee(ctx, call)))) {
+                        ctx.note_dtor_temp(arg_local, *dtor_name);
+                    }
+                }
                 LocalId ref_temp = ctx.new_temp(hir::make_pointer(arg_type));
                 ctx.push_statement(MirStatement::assign(
                     MirPlace{ref_temp}, MirRvalue::ref(MirPlace{arg_local}, false)));
@@ -297,9 +307,14 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
             }
 
             LocalId arg_local = lower_expression(*arg, ctx);
+            const LocalId lowered_arg = arg_local;
             if (param_type) {
                 // 変換統一ドライバ第1段: パラメータ型への暗黙変換（B2/Y1〜Y3/Y5）をcoerce_to_expected 1系統で適用する
                 arg_local = ctx.coerce_to_expected(arg_local, param_type);
+            }
+            // 非総称関数が値で返したdtor持ち構造体の一時は、渡すと所有権が呼び出し先へ移る一時として印を付ける
+            if (arg_local == lowered_arg && owned_call_temp_dtor_name(ctx, *arg)) {
+                ctx.func->locals[arg_local].transfers_ownership = true;
             }
             args.push_back(MirOperand::copy(MirPlace{arg_local}));
         }
@@ -332,7 +347,19 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
         }
         if (!lowered_as_place) {
             LocalId callee_local = lower_expression(*call.indirect_callee, ctx);
-            func_operand = MirOperand::copy(MirPlace{callee_local}, call.indirect_callee->type);
+            // ラムダ式の即時呼び出しでcalleeの値がキャプチャ付きクロージャのときは、変数経由のクロージャ呼び出しと同じく実関数を直接呼び出しキャプチャ値を先頭引数へ供給する（関数ポインタ値経由ではキャプチャ引数が欠落し、本体のキャプチャ参照がゼロ値やゴミ値になる）
+            const bool callee_is_closure = callee_local < ctx.func->locals.size() &&
+                                           ctx.func->locals[callee_local].is_closure &&
+                                           !ctx.func->locals[callee_local].captured_locals.empty();
+            if (callee_is_closure) {
+                const auto& callee_decl = ctx.func->locals[callee_local];
+                func_operand = MirOperand::function_ref(callee_decl.closure_func_name);
+                for (LocalId cap_local : callee_decl.captured_locals) {
+                    capture_args.push_back(MirOperand::copy(MirPlace{cap_local}));
+                }
+            } else {
+                func_operand = MirOperand::copy(MirPlace{callee_local}, call.indirect_callee->type);
+            }
         }
     } else if (call.is_indirect) {
         // 関数ポインタ経由の呼び出し: 変数から関数ポインタを取得
@@ -453,7 +480,7 @@ LocalId ExprLowering::lower_call(const hir::HirCall& call, const hir::TypePtr& r
         ctx.note_slice_temp(result);
     }
 
-    // Bug#10修正: ptr->method()後の書き戻し
+    // ptr->method()後の書き戻し
     // メソッドがderef_temp(コピー)を変更した場合、*ptrに書き戻す
     if (pending_writeback) {
         MirPlace deref_place{pending_writeback->ptr_var};

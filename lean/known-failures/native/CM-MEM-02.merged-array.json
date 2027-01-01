@@ -1,0 +1,10 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "paired_index_pointer", "opt": [2, 3], "issue": 1021 },
+    { "case": "paired_index_text", "opt": [2, 3], "issue": 1021 },
+    { "case": "paired_generic", "opt": [2, 3], "issue": 1021 },
+    { "case": "paired_equal", "opt": [2, 3], "issue": 1021 },
+    { "case": "paired_return", "opt": [2, 3], "issue": 1021 }
+  ]
+}

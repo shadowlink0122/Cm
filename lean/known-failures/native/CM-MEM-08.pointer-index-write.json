@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "index_write_element", "opt": [3], "issue": 624 },
+    { "case": "index_write_scalar", "opt": [3], "issue": 624 },
+    { "case": "index_write_field", "opt": [3], "issue": 624 }
+  ]
+}

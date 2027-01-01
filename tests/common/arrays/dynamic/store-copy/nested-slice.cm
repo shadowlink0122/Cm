@@ -1,0 +1,31 @@
+// 構造体を要素とする内側スライスのpushは格納時スナップショットで、要素の構造体も値として複製される（ネイティブはdataバッファごと複製する）。
+// ループ内のスライス初期化子はリテラル一時を使い回すため、参照のまま格納すると全行が同じ要素を共有していた
+import std::io::println;
+
+struct Cell {
+    int a;
+    int marker;
+}
+
+int main() {
+    // ループ内のスライス初期化子を2次元スライスへpush
+    Cell[][] rows = [];
+    for (int i = 0; i < 3; i++) {
+        Cell[] row = [Cell { a: i * 10, marker: i }, Cell { a: i * 10 + 1, marker: i }];
+        rows.push(row);
+    }
+    for (int i = 0; i < 3; i++) {
+        println("row{i}: {rows[i][0].a},{rows[i][1].a} marker={rows[i][0].marker}");
+    }
+
+    // 格納後に元の行の要素を変更しても格納済みの行は変わらない
+    Cell[] src = [Cell { a: 1, marker: 0 }];
+    rows.push(src);
+    src[0].a = 99;
+    println("stored={rows[3][0].a} src={src[0].a}");
+
+    // 格納済みの行の要素を変更しても元の行へは波及しない
+    rows[3][0].a = 55;
+    println("stored={rows[3][0].a} src={src[0].a}");
+    return 0;
+}

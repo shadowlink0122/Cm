@@ -1,0 +1,17 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "enum_field_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "enum_match_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "enum_method_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "enum_pass_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "enum_switch_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "enum_values_space_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_both", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_both_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_deep", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_deep_in", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_space", "opt": [0, 3], "issue": 1102 },
+    { "case": "struct_sizeof_space_in", "opt": [0, 3], "issue": 1102 }
+  ]
+}

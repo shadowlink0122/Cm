@@ -1,0 +1,18 @@
+// ジェネリック関数の中で型引数に依存する定数（__sizeof__(T) から求めた値）は、__asm__ の即値にできない
+// （即値は全ての特殊化で同じ値になるため。値はローカル変数に入れて ${r:SZ} のようなレジスタのオペランドで渡す）
+<T> ulong size_of_arg(T unused) {
+    const long SZ = __sizeof__(T);
+    ulong r = 0;
+    #ifdef __x86_64__
+        __asm__("movq ${i:SZ}, ${=r:r}");
+    #else
+        __asm__("mov ${=r:r}, ${i:SZ}");
+    #end
+    return r;
+}
+
+int main() {
+    // 誤って受理された場合は終了コード0になり、エラーテストとして失敗する
+    size_of_arg(1);
+    return 0;
+}

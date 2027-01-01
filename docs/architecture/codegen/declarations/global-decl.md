@@ -1,7 +1,16 @@
 # グローバル宣言のLLVM IR対訳
 
 トップレベルの変数・定数宣言はモジュールスコープのLLVMグローバル（`@名前 = linkage global 型 初期値`）として発行され、linkageは `export` の有無で決まる（非exportは `internal`、exportは外部リンケージ）。
-初期値としてIRのinitializerに直接埋め込まれるのはリテラルの場合だけで、集約初期化子や関数呼び出しを含む初期化子は `zeroinitializer` のグローバル + `main` 先頭でのランタイムstore列に分解される。
+初期化子は評価される時点で2種類に分かれる（v0.18.0。設計は[グローバル変数の初期化子の静的評価](../../../design/v0.18.0/global-static-init.md)を参照）。
+
+- 定数だけで決まる初期化子（リテラル・演算・比較・キャスト・配列と構造体のリテラル・`null`・`&グローバル変数`）
+  - MIR loweringが静的な初期値（`MirStaticInit`）へ評価し、IRのinitializerへ直接埋め込む
+  - 入口の関数やブートコードの経路に依存せず、プログラムの最初の命令より前に値が揃う
+  - ジェネリック構造体の型のグローバル変数は、関数の本体にその型の値が現れなくても、モノモーフィゼーションが特殊化した構造体を生成し、プログラムレベルのDCEがその定義を残す（グローバル変数の型を根に含める）
+- 実行時にしか決まらない初期化子（関数呼び出し・スライス・インターフェース値など）
+  - グローバル自体はゼロ初期化で定義し、MIR loweringが合成する初期化関数 `cm$global_init` が宣言順に代入する
+  - 初期化関数は入口の関数（`main`・UEFIの `efi_main`・`#[test]` 関数）の本体の前で呼ばれ、実行済みの印 `cm$global_init_done` で2回目以降は素通りする
+
 参照サイトは常に `load`/`store` + `@名前`（集約は `getelementptr` 経由）であり、O3では書き換えられないグローバルの読み出しが即値へ畳み込まれてグローバル定義自体が消えることも多い。
 
 ### グローバル変数（スカラ）
@@ -86,16 +95,42 @@ int origin = base() + 5;
 
 ```llvm
 @origin = internal global i32 0
+@"cm$global_init_done" = internal global i8 0
+
+define i32 @main(i32 %0, ptr %1) {
 ...
 bb0:
-  %2 = call i32 @base()
+  call void @"cm$global_init"()
+  br label %bb1
+...
+}
+
+define internal void @"cm$global_init"() {
+...
+bb0:
+  %static_load = load i8, ptr @"cm$global_init_done", align 1
   ...
-  store i32 %load1, ptr @origin, align 4
+  switch i8 %load, label %bb1 [
+    i8 1, label %bb2
+  ]
+
+bb1:
+  store i8 1, ptr @"cm$global_init_done", align 1
+  %0 = call i32 @base()
+  ...
+  store i32 %load3, ptr @origin, align 4
+  ret void
+
+bb2:
+  ret void
+}
 ```
 
-初期化子に関数呼び出しなど実行時評価が必要な式を含む場合、グローバル自体は `zeroinitializer` 相当で定義され、初期化コードは `main` の先頭ブロック（ユーザーコードより前）へ挿入される。
-C++の静的コンストラクタ（`@llvm.global_ctors`）ではなく `main` 直挿しのため、初期化順はソース上の宣言順に一致する。
-この例をO3でコンパイルすると `base()` のインライン展開と定数伝播で初期化コードごと畳み込まれ、`origin` の参照が `main` に閉じていればグローバル定義も消えて即値105だけが残る。
+初期化子に関数呼び出しなど実行時評価が必要な式を含む場合、グローバル自体はゼロ初期化で定義され、初期化コードは合成された初期化関数 `cm$global_init` へ宣言順にまとめられる。
+初期化関数は入口の関数の本体より前で呼ばれ、先頭で実行済みの印を立ててから初期化子を評価するため、`main` を再び呼んでも初期化子を再評価しない。
+C++の静的コンストラクタ（`@llvm.global_ctors`）を使わないのは、OS無しの出力先（UEFI・ベアメタル）ではCのランタイムがコンストラクタを実行しないためである。
+UEFI・ベアメタルで入口の関数が無いプログラムに実行時の初期化子があると、初期化関数を呼ぶ場所が無いため、MIR loweringが初期化子の位置でエラーを報告する。
+この例をO3でコンパイルすると初期化関数と `base()` のインライン展開と定数伝播で初期化コードごと畳み込まれ、`origin` の参照が `main` に閉じていればグローバル定義も消えて即値105だけが残る。
 
 ### グローバル集約（構造体・固定長配列）
 
@@ -110,18 +145,9 @@ int pick(int i) {
 O3後のIR（抜粋）:
 
 ```llvm
-@table = internal unnamed_addr global [4 x i32] zeroinitializer
+@table = internal unnamed_addr constant [4 x i32] [i32 10, i32 20, i32 30, i32 40]
 
-define i32 @main(...) {
-entry:
-  store i32 10, ptr @table, align 4
-  store i32 20, ptr getelementptr inbounds ([4 x i32], ptr @table, i64 0, i64 1), align 4
-  store i32 30, ptr getelementptr inbounds ([4 x i32], ptr @table, i64 0, i64 2), align 4
-  store i32 40, ptr getelementptr inbounds ([4 x i32], ptr @table, i64 0, i64 3), align 4
-  ...
-}
-
-define i32 @pick(i32 %arg0) local_unnamed_addr {
+define internal i32 @pick(i32 %arg0) local_unnamed_addr #1 {
 entry:
   %bitand = and i32 %arg0, 3
   %idx_ext = zext i32 %bitand to i64
@@ -131,10 +157,35 @@ entry:
 }
 ```
 
-配列リテラル・構造体リテラルによるグローバル初期化は、initializerへの直接埋め込みではなく `zeroinitializer` グローバル + `main` 先頭での要素/フィールド単位storeとして展開される（構造体は `store i32 640, ptr @config` と `getelementptr (%Config, ptr @config, i32 0, i32 1)` のようなフィールドオフセットstoreになる）。
-`main` 以外の関数から参照される場合はこのstore列とグローバル定義がO3でも残り、参照サイトは `getelementptr` + `load` になる。
-逆に `main` 内でしか使われないグローバル集約は、O3の定数伝播とグローバル削除で定義・初期化storeごと消えて即値になる。
+定数だけの配列リテラル・構造体リテラルによるグローバル初期化は、initializerへ直接埋め込まれる（v0.17までは `zeroinitializer` のグローバル + `main` 先頭での要素・フィールド単位のstoreに展開していた）。
+省いた配列の末尾の要素と構造体のフィールドはゼロで埋まり、文字列の要素は長さヘッダ付きの文字列リテラルを指す。
+この例の `table` は書き込まれないため、O3が `constant` へ格上げして読み出し専用のデータに置く。
 要素アクセスのIRパターンは[スライスと配列のコード生成](../../codegen-native/slice-and-array-codegen.md)を参照。
+
+### アドレスとキャストの初期値
+
+```cm
+struct Console {
+    ushort* buffer;
+    int column;
+}
+
+int counter = 0;
+int* counter_ptr = &counter;
+Console console = Console { buffer: 0xB8000 as ushort*, column: 2 };
+```
+
+最適化前IR（抜粋）:
+
+```llvm
+@counter = internal global i32 0
+@counter_ptr = internal global ptr @counter
+@console = internal global %Console { ptr inttoptr (i64 753664 to ptr), i32 2 }
+```
+
+別のグローバル変数のアドレス（`&counter`）はシンボルへの参照としてinitializerに載り、リンク時に再配置で解決される。
+整数から変換したポインタ（`0xB8000 as ushort*`）は `inttoptr` の定数式になる。
+グローバル変数のアドレスを初期値に持つため、コード生成は全グローバルを定義してから初期値を設定する。
 
 ## 関連資料
 

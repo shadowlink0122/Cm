@@ -1,0 +1,40 @@
+//! platform: sv
+//! test: a8=200, u=1000, b16=1000, b4=5, n=1 -> su=176, mdu=6, ltu=1, rmd=6, wide=1200, shm=4, px=1, cc=1456, under=1
+
+// bit[N]と整数変数の複合式が型検査の結果型（bit[N]）の幅で評価される回帰。
+// 従来は単一定義テンポラリのスプライスでbit[N]の幅境界が失われ、a8 + u が32bitの1200のまま剰余・比較・連接・リダクション・条件式へ渡っていた（8bitでは176）
+
+#[input]  bit[8] a8;
+#[input]  uint u;
+#[input]  bit[16] b16;
+#[input]  bit[4] b4;
+#[input]  int n;
+#[output] bit[8] su = 0;
+#[output] bit[8] mdu = 0;
+#[output] bool ltu = false;
+#[output] bit[8] rmd = 0;
+#[output] bit[16] wide = 0;
+#[output] bit[8] shm = 0;
+#[output] bool px = false;
+#[output] bit[12] cc = 0;
+#[output] bool under = false;
+
+void calc() {
+    su = a8 + u;
+    mdu = (a8 + u) % 10;
+    ltu = (a8 + u) < a8;
+    // 整数が左辺でも結果型はbit[8]
+    rmd = (u + a8) % 10;
+    // bit[8]とbit[16]は広い側の16bitで評価し、8bitへ切り詰めない
+    wide = (a8 + b16) % 10000;
+    // 200 << 1 は8bitで144
+    shm = (a8 << n) % 10;
+    // 176 = 0b10110000 のパリティ
+    px = reduce_xor(a8 + u);
+    cc = {b4, a8 + u};
+    if ((a8 + u) < 180) {
+        under = true;
+    } else {
+        under = false;
+    }
+}

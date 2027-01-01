@@ -32,6 +32,7 @@ ast::ExprPtr Parser::parse_match_expr(uint32_t start_pos) {
     } else {
         // 括弧なし: { が来るまで一次式と後置演算子を解析
         // ただし、{ をstruct literalとして解釈しないよう注意
+        const uint32_t scrutinee_start = current().start;
         scrutinee = parse_primary();
 
         // 後置演算子（メンバアクセス、関数呼び出し、配列インデックス）を処理
@@ -51,7 +52,9 @@ ast::ExprPtr Parser::parse_match_expr(uint32_t start_pos) {
                     } while (consume_if(TokenKind::Comma));
                 }
                 expect(TokenKind::RParen);
-                scrutinee = ast::make_call(std::move(scrutinee), std::move(args));
+                // 呼び出し式に実Spanを付ける（未設定だと診断位置が連結ソースの先頭になる）
+                scrutinee = ast::make_call(std::move(scrutinee), std::move(args),
+                                           Span{scrutinee_start, previous().end});
             } else if (check(TokenKind::LBracket)) {
                 advance();
                 auto index = parse_expr();

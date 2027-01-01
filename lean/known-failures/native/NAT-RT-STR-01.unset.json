@@ -1,0 +1,9 @@
+{
+  "item": "NAT-RT-STR-01",
+  "entries": [
+    { "case": "field_replace_to", "opt": [0, 3], "issue": 1303 },
+    { "case": "field_to_c", "opt": [0, 3], "issue": 1303 },
+    { "case": "element_replace_to", "opt": [0, 3], "issue": 1303 },
+    { "case": "element_to_c", "opt": [0, 3], "issue": 1303 }
+  ]
+}

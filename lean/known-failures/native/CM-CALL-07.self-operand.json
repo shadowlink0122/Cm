@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "method_equal_before_operator", "opt": [0, 3], "issue": 1118 },
+    { "case": "method_less_before_operator", "opt": [0, 3], "issue": 1118 },
+    { "case": "method_left_before_operator", "opt": [0, 3], "issue": 1118 },
+    { "case": "method_left_same_impl", "opt": [0, 3], "issue": 1118 },
+    { "case": "method_scale_before_operator", "opt": [0, 3], "issue": 1118 },
+    { "case": "method_bitor_after_operator", "opt": [0, 3], "issue": 1118 }
+  ]
+}

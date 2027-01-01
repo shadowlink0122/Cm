@@ -1,0 +1,10 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "payload_argument", "opt": [0, 3], "issue": 720 },
+    { "case": "payload_error", "opt": [0, 3], "issue": 720 },
+    { "case": "payload_generic", "opt": [0, 3], "issue": 720 },
+    { "case": "payload_option", "opt": [0, 3], "issue": 720 },
+    { "case": "payload_result", "opt": [0, 3], "issue": 720 }
+  ]
+}

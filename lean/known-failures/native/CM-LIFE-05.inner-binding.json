@@ -1,0 +1,15 @@
+{
+  "item": "CM-LIFE-05",
+  "entries": [
+    { "case": "hit_block_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_must_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_if_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_if_else_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_else_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_nested_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_switch_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_switch_else_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_match_bind", "opt": [0, 3], "issue": 1209 },
+    { "case": "hit_match_rest_bind", "opt": [0, 3], "issue": 1209 }
+  ]
+}

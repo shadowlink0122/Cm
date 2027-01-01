@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "nested_l3", "opt": [0], "issue": 745 },
+    { "case": "nested_long", "opt": [0], "issue": 745 },
+    { "case": "nested_string", "opt": [0], "issue": 745 }
+  ]
+}

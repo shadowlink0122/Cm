@@ -1,0 +1,10 @@
+// 関数型へのキャストも環境を持たない関数ポインタ値になり、束縛した変数の呼び出しでキャプチャ引数が欠けるため拒否する
+import std::io::println;
+
+int main() {
+    int base = 7;
+    const int*(int) f = (int x) => x + base;
+    const int*(int) g = f as int*(int);
+    println("{g(1)}");
+    return 0;
+}

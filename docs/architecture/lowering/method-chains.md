@@ -85,7 +85,7 @@ println(a + (b + c) + d);    // 括弧の内側も再帰展開されて同じく
 
 ### 一時オブジェクトの寿命: 文一時スコープとの関係
 
-チェーンが生む中間結果（concat結果・`cm_*_to_string`結果・map/filter結果スライス）は、生成時に`note_string_temp`/`note_slice_temp`で文単位一時スコープへ登録される（binary.cpp:101-103, :768-769、`src/internal/mir/lowering/context.hpp:158-183`）。スコープはlet/assign/式文のloweringを囲んで開始・終了し（`src/internal/mir/lowering/stmt/lower.cpp:24-35, :81-88`）、終了時に文のMIR範囲をスキャンするエスケープ解析（`src/internal/mir/lowering/stmt/temp_drop.cpp:106-195`）が、所有権が移動しなかった一時へ`cm_string_free`/`cm_slice_free`を発行する。`cm_string_concat3/4`自体は引数を保持しない呼び出し先のホワイトリストに載っているため（temp_drop.cpp:21-37）、連結チェーンの中間一時は次の連結に消費されても文末で正しく解放される。三項演算子や短絡評価の右辺など条件付きに実行される腕の内側は腕スコープで別管理し、未実行経路の一時を文末で解放してしまう事故を防ぐ（binary.cpp:428-438, :484-494、temp_drop.cpp:199-223）。ユーザー定義デストラクタを持つ値のスコープ終端dropはこの仕組みとは別系統で、[dropパスと所有権](../memory/drop-and-ownership.md)が扱う。
+チェーンが生む中間結果（concat結果・`cm_*_to_string`結果・map/filter結果スライス）は、生成時に`note_string_temp`/`note_slice_temp`で文単位一時スコープへ登録される（binary.cpp:101-103, :768-769、`src/internal/mir/lowering/context.hpp:164-189`）。スコープはlet/assign/式文のloweringを囲んで開始・終了し（`src/internal/mir/lowering/stmt/lower.cpp:38-49, :95-102`）、終了時に文のMIR範囲をスキャンするエスケープ解析（`src/internal/mir/lowering/stmt/temp_drop.cpp:106-195`）が、所有権が移動しなかった一時へ`cm_string_free`/`cm_slice_free`を発行する。`cm_string_concat3/4`自体は引数を保持しない呼び出し先のホワイトリストに載っているため（temp_drop.cpp:21-37）、連結チェーンの中間一時は次の連結に消費されても文末で正しく解放される。三項演算子や短絡評価の右辺など条件付きに実行される腕の内側は腕スコープで別管理し、未実行経路の一時を文末で解放してしまう事故を防ぐ（binary.cpp:428-438, :484-494、temp_drop.cpp:199-223）。ユーザー定義デストラクタを持つ値のスコープ終端dropはこの仕組みとは別系統で、[dropパスと所有権](../memory/drop-and-ownership.md)が扱う。
 
 ## 実装箇所
 
@@ -102,14 +102,14 @@ println(a + (b + c) + d);    // 括弧の内側も再帰展開されて同じく
 | レシーバの場所解決（添字レシーバ含む） | `src/internal/mir/lowering/expr/access.cpp:261-380` |
 | `return self`のデリファレンス | `src/internal/mir/lowering/stmt/control.cpp:25-42` |
 | 文字列連結チェーンの平坦化 | `src/internal/mir/lowering/expr/binary.cpp:17-110` |
-| 文一時スコープとdropパス | `src/internal/mir/lowering/stmt/temp_drop.cpp`・`src/internal/mir/lowering/context.hpp:131-183` |
+| 文一時スコープとdropパス | `src/internal/mir/lowering/stmt/temp_drop.cpp`・`src/internal/mir/lowering/context.hpp:137-189` |
 
 ## 落とし穴とケア
 
 - ポインタ値を構造体値として返すバグ: `return self`の戻り値ローカルはポインタなので、デリファレンスなしで返すとポインタのビット列が構造体値になる。`lower_return`のpointee一致検査（control.cpp:25-42）が防いでおり、self相当のポインタを返す新しい経路を足すときは同じ検査を通すこと。
 - チェーンレシーバの黙った欠落: 場所解決できないレシーバを空の一時で代替すると、`make_slice().len()`が常に0を返す誤コンパイルになる。読み取り系は一時実体化（expr_slice.cpp:33-39）、変異系は診断で停止という区別を維持すること（詳細は[チェーンレシーバの解決](../slices/chain-receiver.md)）。
 - `ptr->method()`の変異消失: デリファレンスの一時コピーへ変異した結果を書き戻さないと変更が消える。`pending_writeback`（expr_call.cpp:33-39, :368-380）が対で維持すべき不変条件である。
-- 条件腕の一時の早期解放: 短絡評価・三項の腕内で生成した文字列一時を文スコープへ登録すると、腕が実行されなかった経路で未初期化ポインタをfreeする。`conditional_expr_depth`と腕スコープ（context.hpp:141-155）の区別を崩さないこと。
+- 条件腕の一時の早期解放: 短絡評価・三項の腕内で生成した文字列一時を文スコープへ登録すると、腕が実行されなかった経路で未初期化ポインタをfreeする。`conditional_expr_depth`と腕スコープ（context.hpp:147-161）の区別を崩さないこと。
 - 連結平坦化の意味論維持: `cm_string_concat3/4`への畳み込みは左から右の評価順と結果の同一性を変えてはならず、非保持呼び出しホワイトリスト（temp_drop.cpp:34-36）へ登録しないと中間一時がリークする。
 - 回帰テスト: チェーン全般は`tests/common/chaining/`（`true_method_chain.cm`・`call_return_receiver.cm`・`composite_chain.cm`・`mixed_chain_receiver_test.cm`・`index_receiver_method_test.cm`）、連結平坦化は`tests/common/strings/concat_chain_test.cm`、`->`書き戻しは`tests/common/impl/impl_ptr_writeback.cm`が担保する。
 

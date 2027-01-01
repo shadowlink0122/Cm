@@ -1,0 +1,4 @@
+型 'Sq' はインターフェース 'Shape' が要求するメソッド 'area' を実装していません
+型 'Sq' のメソッド 'scale' のシグネチャがインターフェース 'Shape' の宣言と一致しません（期待: 'double scale(int)'、実際: 'int scale(int)'）
+型 'Sq' の演算子 '==' のシグネチャがインターフェース 'Same' の宣言と一致しません（期待: 'operator bool ==(Sq)'、実際: 'operator bool ==(int)'）
+型 'Ci' はインターフェース 'Same' が要求する演算子 '==' を実装していません

@@ -1,0 +1,17 @@
+// ジェネリック関数の実引数に書いた無名の構造体リテラルは、他の実引数から型パラメータが決まらなければ型を決められないためコンパイルエラーになる
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+<T> T same(T value) {
+    return value;
+}
+
+int main() {
+    P p = same({x: 1, y: 2});
+    println("{p.x}");
+    return 0;
+}

@@ -7,10 +7,10 @@ has_children: true
 
 [English](../en/)
 
-# Cm言語チュートリアル v0.17.2
+# Cm言語チュートリアル v0.18.0
 
-**対象バージョン:** v0.17.2  
-**最終更新:** v0.17.2 (2026-08-15)
+**対象バージョン:** v0.18.0  
+**最終更新:** v0.18.0 (2026-12-11)
 
 Cm言語の全機能を段階的に学べる包括的なチュートリアル集です。
 
@@ -99,6 +99,7 @@ Cm言語の全機能を段階的に学べる包括的なチュートリアル集
    - [JSバックエンド](compiler/js/index.html) - JavaScript出力
    - [SVバックエンド](compiler/sv/index.html) - SystemVerilog / FPGA出力 🆕
    - [UEFIベアメタル](compiler/native/uefi.html) - UEFIアプリケーション開発（no_std）
+   - [ベアメタル](compiler/native/baremetal.html) - ARM Cortex-M・x86_64カーネル向けの出力
    - [プリプロセッサ](compiler/common/preprocessor.html) - 条件付きコンパイル
    - [Linter](compiler/common/linter.html) - 静的解析（cm lint）
    - [Formatter](compiler/common/formatter.html) - コードフォーマット（cm fmt）
@@ -141,7 +142,7 @@ Cm言語の全機能を段階的に学べる包括的なチュートリアル集
 
 ---
 
-## ✅ 実装状況一覧（v0.17.2）
+## ✅ 実装状況一覧（v0.18.0）
 
 | カテゴリ | 機能 | LLVM | WASM | JS | チュートリアル |
 |---------|------|------|------|-----|---------------|
@@ -181,6 +182,7 @@ Cm言語の全機能を段階的に学べる包括的なチュートリアル集
 | **バックエンド** | JSコンパイル | - | - | ✅ | ✅ [js-compilation](compiler/js/index.html) |
 | | SVバックエンド | ✅ | ❌ | ❌ | ✅ [sv](compiler/sv/index.html) |
 | | UEFIベアメタル | ✅ | ❌ | ❌ | ✅ [uefi](compiler/native/uefi.html) |
+| | ベアメタル（ARM・x86） | ✅ | ❌ | ❌ | ✅ [baremetal](compiler/native/baremetal.html) |
 
 凡例: ✅ 完全対応 | ⚠️ 部分対応 | ❌ 未対応
 
@@ -212,11 +214,11 @@ Cm言語の全機能を段階的に学べる包括的なチュートリアル集
 - [テストケース](https://github.com/shadowlink0122/Cm/tree/main/tests/common/) - 全バックエンド共通の機能テスト
 
 **推定学習時間:** 18-22時間  
-**対象バージョン:** v0.17.2
+**対象バージョン:** v0.18.0
 
 ---
 
-**最終更新:** v0.17.2 (2026-08-15)  
+**最終更新:** v0.18.0 (2026-12-11)  
 **著者:** Cm Language Development Team
 
 

@@ -1,0 +1,11 @@
+// string要素スライスのfirst()/last()が値返却のcm_slice_*_ptrval変種へloweringされることの回帰ケース
+int main() {
+    string[] s = [];
+    s.push("alpha");
+    s.push("beta");
+    string f = s.first();
+    string l = s.last();
+    println(f);
+    println(l);
+    return 0;
+}

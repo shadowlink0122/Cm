@@ -13,6 +13,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace cm {
@@ -26,7 +27,9 @@ class DiagnosticEmitter {
                       const SourceMap* source_map = nullptr);
 
     // 診断1件を表示する。labelを指定するとlintのレベル設定（error/warning/hint昇格）で重大度表記を上書きできる
-    void emit(const Diagnostic& diag, const std::string& label = "");
+    // 同じ位置・同じ本文の診断を既に表示していれば、表示せずにfalseを返す（module形importはモジュールの本文を非修飾名と名前空間付きの2通りで検査するため、モジュール内の同じ箇所の診断が2回届く）
+    // 注記は直前のエラー・警告の補足なので、直前の診断を表示しなかったときは注記も表示しない
+    bool emit(const Diagnostic& diag, const std::string& label = "");
 
     // 診断列を一括表示する
     void emit_all(const std::vector<Diagnostic>& diags);
@@ -44,6 +47,9 @@ class DiagnosticEmitter {
     const SourceMap* source_map_;
     bool contents_loaded_ = false;
     std::unordered_map<std::string, std::string> file_contents_;
+    // 表示済みのエラー・警告の表示文（重複の判定用）と、直前のエラー・警告を重複として表示しなかったか
+    std::unordered_set<std::string> emitted_;
+    bool last_suppressed_ = false;
 };
 
 }  // namespace cm

@@ -1,0 +1,22 @@
+// フィールドにジェネリック構造体を持つ構造体の初期化子は実行時の初期化子になり、ジェネリック構造体そのものとその配列の初期化子は静的な初期値になる
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+typedef IntPair = Pair<int>;
+typedef Nested = Pair<IntPair>;
+
+struct Holder {
+    IntPair p;
+    int k;
+}
+
+IntPair g_pair = IntPair { first: 1, second: 2 };
+IntPair[2] g_pairs = [IntPair { first: 5, second: 6 }, IntPair { first: 7, second: 8 }];
+Holder g_holder = Holder { p: IntPair { first: 1, second: 2 }, k: 3 };
+Nested g_nested = Nested { first: IntPair { first: 1, second: 2 }, second: IntPair { first: 3, second: 4 } };
+
+int main() {
+    return g_holder.k;
+}

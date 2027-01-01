@@ -1,0 +1,2 @@
+--emit-linker-script can only be used with cm compile
+!compilation complete

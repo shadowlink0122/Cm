@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "from_generic_literal", "opt": [0, 3], "issue": 774 }
+  ]
+}

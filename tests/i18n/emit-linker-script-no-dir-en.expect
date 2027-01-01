@@ -1,0 +1,6 @@
+cannot write the linker script template to
+nodir/x.ld
+does not exist
+!compilation complete
+!LLVM code generation error
+!left: nodir-app.o

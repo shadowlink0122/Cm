@@ -1,0 +1,13 @@
+{
+  "item": "CM-CONV-08",
+  "entries": [
+    { "case": "ctor_arg_tiny", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg_long", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_arg_string", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_tiny", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_int", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_long", "opt": [0, 3], "issue": 392 },
+    { "case": "ctor_expr_string", "opt": [0, 3], "issue": 392 }
+  ]
+}

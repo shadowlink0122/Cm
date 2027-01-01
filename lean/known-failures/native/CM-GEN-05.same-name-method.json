@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    { "case": "duo_box_int_box_long", "opt": [0, 3], "issue": 1277 },
+    { "case": "special_two", "opt": [0, 3], "issue": 1277 }
+  ]
+}

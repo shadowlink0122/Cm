@@ -1,0 +1,47 @@
+import std::io::println;
+// dtor持ち値の固定長配列の破棄: 要素が末尾から1回ずつ破棄される（構造体の配列フィールドも同様）
+// for-inのループ変数は配列が所有する要素を参照するだけで、ループの各周では破棄しない
+struct R {
+    int id;
+}
+
+impl R {
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Bag {
+    R[2] items;
+    int n;
+}
+
+int main() {
+    {
+        R[3] arr = [R{id: 1}, R{id: 2}, R{id: 3}];
+        println("arr {arr[0].id} {arr[2].id}");
+    }
+    println("--");
+    {
+        Bag b = Bag{items: [R{id: 4}, R{id: 5}], n: 2};
+        println("bag {b.items[1].id}");
+    }
+    println("--");
+    {
+        R[2] arr = [R{id: 6}, R{id: 7}];
+        for (R r in arr) {
+            println("iter {r.id}");
+        }
+        println("after loop");
+    }
+    println("--");
+    {
+        Bag b = Bag{items: [R{id: 8}, R{id: 9}], n: 2};
+        for (R r in b.items) {
+            println("field iter {r.id}");
+        }
+        println("after field loop");
+    }
+    println("end");
+    return 0;
+}

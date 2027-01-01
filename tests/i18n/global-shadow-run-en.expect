@@ -1,0 +1,4 @@
+warning: Variable 'limit' has the same name as a global variable and hides it in this scope
+note: Global variable 'limit' is declared here
+local=13 global=10
+!error:

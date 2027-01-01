@@ -1,0 +1,589 @@
+{
+  "item": "CM-BUILTIN-04",
+  "mutants": [
+    {
+      "name": "radix-ignored",
+      "kind": "source",
+      "case": "print_int_0",
+      "find": "{v:x}",
+      "replace": "{v}",
+      "why": "`x` の指定が無視され、10進になる"
+    },
+    {
+      "name": "upper-as-lower",
+      "kind": "source",
+      "case": "print_int_3",
+      "find": "{v:X}",
+      "replace": "{v:x}",
+      "why": "`X` の指定が、小文字の16進になる"
+    },
+    {
+      "name": "binary-as-octal",
+      "kind": "source",
+      "case": "print_utiny_3",
+      "find": "{v:b}",
+      "replace": "{v:o}",
+      "why": "`b` の指定が、8進になる"
+    },
+    {
+      "name": "zeros-as-spaces",
+      "kind": "source",
+      "case": "print_int_5",
+      "find": "{v:06}",
+      "replace": "{v:6}",
+      "why": "ゼロ埋めが、空白で埋まる"
+    },
+    {
+      "name": "zeros-before-sign",
+      "kind": "source",
+      "case": "print_int_3",
+      "find": "{v:06}",
+      "replace": "000{v}",
+      "why": "ゼロ埋めの0が、符号の前に付く"
+    },
+    {
+      "name": "left-as-right",
+      "kind": "source",
+      "case": "print_long_5",
+      "find": "{v:<6}",
+      "replace": "{v:>6}",
+      "why": "左詰めの指定が、右詰めになる"
+    },
+    {
+      "name": "center-extra-left",
+      "kind": "source",
+      "case": "print_int_5",
+      "find": "{v:^6}",
+      "replace": " {v:^5}",
+      "why": "中央に寄せた余りの1文字が、左側に付く"
+    },
+    {
+      "name": "fill-ignored",
+      "kind": "source",
+      "case": "print_int_5",
+      "find": "{v:*>7}",
+      "replace": "{v:>7}",
+      "why": "埋める文字の指定が無視され、空白で埋まる"
+    },
+    {
+      "name": "width-cuts",
+      "kind": "source",
+      "case": "print_int_5",
+      "find": "{v:1}",
+      "replace": "{v % 10}",
+      "why": "桁数より小さい幅で、数字が切り取られる"
+    },
+    {
+      "name": "narrow-negative",
+      "kind": "source",
+      "case": "print_tiny_0",
+      "find": "{v:x}",
+      "replace": "{(v as utiny):x}",
+      "why": "`tiny` の負の値の16進が、8ビットだけになる"
+    },
+    {
+      "name": "wide-cut",
+      "kind": "source",
+      "case": "print_long_1",
+      "find": "{v:x}",
+      "replace": "{(v as int):x}",
+      "why": "`long` の16進が、下位の32ビットだけになる"
+    },
+    {
+      "name": "ulong-as-long",
+      "kind": "source",
+      "case": "print_ulong_1",
+      "find": "[{v}]",
+      "replace": "[{v as long}]",
+      "why": "`ulong` の大きい値が、負の数になる"
+    },
+    {
+      "name": "uint-as-int",
+      "kind": "source",
+      "case": "print_uint_1",
+      "find": "[{v}]",
+      "replace": "[{v as int}]",
+      "why": "`uint` の大きい値が、負の数になる"
+    },
+    {
+      "name": "code-as-number",
+      "kind": "source",
+      "case": "print_code_int_0",
+      "find": "{v:c}",
+      "replace": "{v}",
+      "why": "`c` の指定が、文字にならず数のまま出る"
+    },
+    {
+      "name": "half-up",
+      "kind": "source",
+      "case": "print_double_3",
+      "find": "{v:.0}",
+      "replace": "{(v + 0.5) as int}",
+      "why": "`2.5` を整数にする丸めが、偶数でなく上の値になる"
+    },
+    {
+      "name": "precision-ignored",
+      "kind": "source",
+      "case": "print_double_6",
+      "find": "{v:.2}",
+      "replace": "{v}",
+      "why": "精度の指定が無視される"
+    },
+    {
+      "name": "precision-cuts",
+      "kind": "source",
+      "case": "print_double_7",
+      "find": "{v:.2}",
+      "replace": "{((v * 100.0) as int) as double / 100.0:.2}",
+      "why": "精度の指定が、丸めずに切り捨てる"
+    },
+    {
+      "name": "float-as-double",
+      "kind": "source",
+      "case": "print_float_10",
+      "find": "[{v}]",
+      "replace": "[{v as double}]",
+      "why": "`float` の値が、`double` に戻る桁数で出る"
+    },
+    {
+      "name": "exponent-precision",
+      "kind": "source",
+      "case": "print_double_8",
+      "find": "{v:e}",
+      "replace": "{v:.5e}",
+      "why": "科学記法の既定の精度が、6桁でなくなる"
+    },
+    {
+      "name": "small-negative-sign",
+      "kind": "source",
+      "case": "print_double_4",
+      "find": "{v:.0}",
+      "replace": "{0.0:.0}",
+      "why": "丸めて0になる負の値の符号が消える"
+    },
+    {
+      "name": "inf-sign",
+      "kind": "source",
+      "case": "print_special_double_1",
+      "find": "[{v}]",
+      "replace": "[{v * -1.0}]",
+      "why": "負の無限大の符号が消える"
+    },
+    {
+      "name": "minus-zero-shown",
+      "kind": "source",
+      "case": "print_minus_zero_double_0",
+      "find": "[{v}]",
+      "replace": "[-{v}]",
+      "why": "`-0.0` が `-0` と出る"
+    },
+    {
+      "name": "plain-as-exponent",
+      "kind": "source",
+      "case": "print_double_18",
+      "find": "[{v}]",
+      "replace": "[{v:e}]",
+      "why": "大きい `double` が、10進でなく指数の表記になる"
+    },
+    {
+      "name": "bool-as-number",
+      "kind": "source",
+      "case": "print_bool_0",
+      "find": "[{v}]",
+      "replace": "[{v as int}]",
+      "why": "`bool` が、数になる"
+    },
+    {
+      "name": "char-as-number",
+      "kind": "source",
+      "case": "print_char_0",
+      "find": "[{v}]",
+      "replace": "[{v as int}]",
+      "why": "`char` が、文字コードになる"
+    },
+    {
+      "name": "width-in-bytes",
+      "kind": "source",
+      "case": "print_string_2",
+      "find": "{v:<7}",
+      "replace": "{v}",
+      "why": "文字列の幅を、バイト数で数える"
+    },
+    {
+      "name": "enum-as-position",
+      "kind": "source",
+      "case": "print_enum_1",
+      "find": "[{v}]",
+      "replace": "[{(v as int) - 6}]",
+      "why": "enumの値が、宣言の順の番号になる"
+    },
+    {
+      "name": "union-other-type",
+      "kind": "source",
+      "case": "print_union_2",
+      "find": "[{v}]",
+      "replace": "[{v is double ? 2 : 3}]",
+      "why": "ユニオンの `double` が、整数になる"
+    },
+    {
+      "name": "init-width-lost",
+      "kind": "source",
+      "case": "text_int_3",
+      "find": "string s5 = \"[{v:6}]\"",
+      "replace": "string s5 = \"[{v}]\"",
+      "why": "変数の初期化子のリテラルで、幅の指定が無視される"
+    },
+    {
+      "name": "const-precision",
+      "kind": "source",
+      "case": "const_double",
+      "find": "{c3:.2}",
+      "replace": "{c3:.1}",
+      "why": "`const` の変数の値で、精度が変わる"
+    },
+    {
+      "name": "field-order",
+      "kind": "source",
+      "case": "path_field_uint",
+      "find": "{h.v}|{h.w}",
+      "replace": "{h.w}|{h.v}",
+      "why": "フィールドの位置を取り違える"
+    },
+    {
+      "name": "element-position",
+      "kind": "source",
+      "case": "path_array_ushort",
+      "find": "{row[0]}|{row[1]}",
+      "replace": "{row[0]}|{row[0]}",
+      "why": "配列の2番目の要素が、先頭の要素になる"
+    },
+    {
+      "name": "deref-signed",
+      "kind": "source",
+      "case": "path_deref_ulong",
+      "find": "{*p}|{*q}",
+      "replace": "{*p}|{*q as long}",
+      "why": "ポインタの先の `ulong` を、符号つきで読む"
+    },
+    {
+      "name": "method-width",
+      "kind": "source",
+      "case": "path_method_long",
+      "find": "{h.first()}",
+      "replace": "{h.first() as int}",
+      "why": "メソッドの戻り値の `long` が、32ビットに切り詰められる"
+    },
+    {
+      "name": "branch-swapped",
+      "kind": "source",
+      "case": "path_ternary_string",
+      "find": "{yes ? x : y}",
+      "replace": "{yes ? y : x}",
+      "why": "三項演算子の、選ぶ側を取り違える"
+    },
+    {
+      "name": "loop-first",
+      "kind": "source",
+      "case": "path_loop_double",
+      "find": "{x}|{x}",
+      "replace": "{row[0]}|{x}",
+      "why": "for-inの変数が、いつも先頭の要素になる"
+    },
+    {
+      "name": "payload-width",
+      "kind": "source",
+      "case": "path_match_ulong",
+      "find": "{x}|{x}",
+      "replace": "{x as uint}|{x}",
+      "why": "`match` で取り出した `ulong` が、32ビットになる"
+    },
+    {
+      "name": "capture-replaced",
+      "kind": "source",
+      "case": "path_lambda_short",
+      "find": "{x}|{kept}",
+      "replace": "{x}|{x}",
+      "why": "ラムダがキャプチャした変数が、仮引数の値になる"
+    },
+    {
+      "name": "global-initial",
+      "kind": "source",
+      "case": "path_global_tiny",
+      "find": "{g_tiny}",
+      "replace": "{g_tiny + 1}",
+      "why": "グローバル変数の値が違う"
+    },
+    {
+      "name": "precedence",
+      "kind": "source",
+      "case": "expr_chain",
+      "find": "{n * 2 + m}|",
+      "replace": "{n * (2 + m)}|",
+      "why": "演算子の優先順位を取り違える"
+    },
+    {
+      "name": "ternary-order",
+      "kind": "source",
+      "case": "expr_ternary",
+      "find": "{ok ? n : m}|",
+      "replace": "{ok ? m : n}|",
+      "why": "プレースホルダの三項演算子の、選ぶ側を取り違える"
+    },
+    {
+      "name": "inner-call-lost",
+      "kind": "source",
+      "case": "expr_call_nested",
+      "find": "{twice(twice(n))}|",
+      "replace": "{twice(n)}|",
+      "why": "入れ子の呼び出しの、外側が消える"
+    },
+    {
+      "name": "argument-sign",
+      "kind": "source",
+      "case": "expr_call_three",
+      "find": "20, -1)}|",
+      "replace": "20, 1)}|",
+      "why": "実引数の負の数の符号が消える"
+    },
+    {
+      "name": "expression-width",
+      "kind": "source",
+      "case": "expr_spec_add",
+      "find": "{n + 1:4}|",
+      "replace": "{n + 1}|",
+      "why": "式に付けた幅の指定が無視される"
+    },
+    {
+      "name": "literal-kept",
+      "kind": "source",
+      "case": "expr_literal_first",
+      "find": "{2 * n}|",
+      "replace": "{{2 * n}}|",
+      "why": "数字で始まる式が、文字のまま出る"
+    },
+    {
+      "name": "same-letter-name",
+      "kind": "source",
+      "case": "name_letters",
+      "find": "{b} {b:b}",
+      "replace": "{b} {b}",
+      "why": "変数と同じ名前の `b` の指定が無視される"
+    },
+    {
+      "name": "evaluated-twice",
+      "kind": "source",
+      "case": "once_print",
+      "find": "println(\"<{tick(5)}>\");",
+      "replace": "println(\"<{tick(5)}>\"); tick(5);",
+      "why": "埋め込んだ式が、2回評価される"
+    },
+    {
+      "name": "unused-dropped",
+      "kind": "source",
+      "case": "once_unused",
+      "find": "\"{tick(5)}\"",
+      "replace": "\"\"",
+      "why": "使わない文字列の補間の、副作用が消える"
+    },
+    {
+      "name": "short-circuit-lost",
+      "kind": "source",
+      "case": "once_short",
+      "find": "{ok || bump()}",
+      "replace": "{bump() || ok}",
+      "why": "プレースホルダの `||` が、要らない側も評価する"
+    },
+    {
+      "name": "last-hole-lost",
+      "kind": "source",
+      "case": "many_forty",
+      "find": "{n}-\";",
+      "replace": "-\";",
+      "why": "多くのプレースホルダの、最後の1つが消える"
+    },
+    {
+      "name": "large-width",
+      "kind": "source",
+      "case": "many_width",
+      "find": "{n:300}",
+      "replace": "{n:299}",
+      "why": "大きい幅が、1つ小さくなる"
+    },
+    {
+      "name": "return-not-filled",
+      "kind": "source",
+      "case": "place_return",
+      "find": "return \"{n}\";",
+      "replace": "return \"{{n}}\";",
+      "why": "`return` のリテラルで、補間が働かない"
+    },
+    {
+      "name": "const-not-filled",
+      "kind": "source",
+      "case": "place_const",
+      "find": "r0 = \"{n}\"",
+      "replace": "r0 = \"{{n}}\"",
+      "why": "`const` の変数の初期化子で、補間が働かない"
+    },
+    {
+      "name": "receiver-once",
+      "kind": "source",
+      "case": "place_receiver",
+      "find": "\"{n}\".repeat(2)",
+      "replace": "\"{n}\".repeat(1)",
+      "why": "メソッドのレシーバのリテラルの値が違う"
+    },
+    {
+      "name": "print-not-filled",
+      "kind": "source",
+      "case": "place_print",
+      "find": "\"{n}|\"",
+      "replace": "\"{{n}}|\"",
+      "why": "`print` の引数で、補間が働かない"
+    },
+    {
+      "name": "doubled-kept",
+      "kind": "source",
+      "case": "escape_double",
+      "find": "made = \"{{x}}\"",
+      "replace": "made = \"{{{{x}}}}\"",
+      "why": "重ねた波括弧が、2つのまま残る"
+    },
+    {
+      "name": "inner-hole-lost",
+      "kind": "source",
+      "case": "escape_triple",
+      "find": "made = \"{{{val}}}\"",
+      "replace": "made = \"{{val}}\"",
+      "why": "エスケープの内側のプレースホルダが、評価されない"
+    },
+    {
+      "name": "dollar-hole-filled",
+      "kind": "source",
+      "case": "escape_dollar_escaped",
+      "find": "made = \"\\${x}\"",
+      "replace": "made = \"${x}\"",
+      "why": "`\\$` でエスケープしたプレースホルダが、評価される"
+    },
+    {
+      "name": "newline-kept",
+      "kind": "source",
+      "case": "escape_newline",
+      "find": "made = \"one\\ntwo",
+      "replace": "made = \"one\\\\ntwo",
+      "why": "改行のエスケープが、2つの文字のまま残る"
+    },
+    {
+      "name": "nul-ends",
+      "kind": "source",
+      "case": "escape_null",
+      "find": "string made = one.byte_len() < two.byte_len() ? two : one;",
+      "replace": "string made = \"a\";",
+      "why": "リテラルが、最初のNULで終わる"
+    },
+    {
+      "name": "code-point-next",
+      "kind": "source",
+      "case": "escape_unicode_long",
+      "find": "\\U0001F600{val}\\U00000041\";\n    show_sum",
+      "replace": "\\U0001F601{val}\\U00000041\";\n    show_sum",
+      "why": "`\\U` のコードポイントが違う"
+    },
+    {
+      "name": "raw-doubled",
+      "kind": "source",
+      "case": "raw_braces",
+      "find": "made = `{val} {{val}}",
+      "replace": "made = `{val} {val}",
+      "why": "raw文字列の重ねた波括弧が、1つになる"
+    },
+    {
+      "name": "raw-escape-read",
+      "kind": "source",
+      "case": "raw_path",
+      "find": "made = `C:\\path\\n`",
+      "replace": "made = \"C:\\\\path\\n\"",
+      "why": "raw文字列の `\\n` が、改行になる"
+    },
+    {
+      "name": "raw-indent-lost",
+      "kind": "source",
+      "case": "raw_block_deep",
+      "find": "            three",
+      "replace": "           three",
+      "why": "開始行より深いインデントが、1つ減る"
+    },
+    {
+      "name": "raw-blank-lost",
+      "kind": "source",
+      "case": "raw_block_blank",
+      "find": "one\n\n",
+      "replace": "one\n",
+      "why": "複数行のraw文字列の、空の行が消える"
+    },
+    {
+      "name": "static-not-filled",
+      "kind": "source",
+      "case": "global_static",
+      "find": "\"n={COUNT} {{x}}\"",
+      "replace": "\"n={{COUNT}} {{x}}\"",
+      "why": "`static` の変数の初期化子で、補間が働かない"
+    },
+    {
+      "name": "value-nul-ends",
+      "kind": "source",
+      "case": "value_null",
+      "find": "\"<{v}|{x}|{v}>\"",
+      "replace": "\"<A|{x}|A>\"",
+      "why": "埋め込んだ値が、NULで終わる"
+    },
+    {
+      "name": "scope-kept",
+      "kind": "source",
+      "case": "reject_scope_block",
+      "find": "\"out: {inner}\"",
+      "replace": "\"out: {n}\"",
+      "why": "範囲の外の変数を、受け付ける"
+    },
+    {
+      "name": "array-taken",
+      "kind": "source",
+      "case": "reject_array",
+      "find": "\"{xs}\"",
+      "replace": "\"{xs[0]}\"",
+      "why": "配列の値を、受け付ける"
+    },
+    {
+      "name": "struct-taken",
+      "kind": "source",
+      "case": "reject_struct_among",
+      "find": "{n} {p} {s}",
+      "replace": "{n} {p.x} {s}",
+      "why": "構造体の値を、受け付ける"
+    },
+    {
+      "name": "argument-count",
+      "kind": "source",
+      "case": "reject_type_count",
+      "find": "{twice()}",
+      "replace": "{twice(n)}",
+      "why": "引数の数の違う呼び出しを、受け付ける"
+    },
+    {
+      "name": "escape-taken",
+      "kind": "source",
+      "case": "reject_escape",
+      "find": "a\\q",
+      "replace": "a\\\\q",
+      "why": "知らないエスケープを、受け付ける"
+    },
+    {
+      "name": "dollar-dropped",
+      "kind": "source",
+      "case": "dollar_escaped",
+      "find": "string made = \"\\${x +}\";",
+      "replace": "string made = \"{x +}\";",
+      "why": "式として読めないプレースホルダの前の `$` が消える"
+    }
+  ]
+}

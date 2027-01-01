@@ -1,0 +1,55 @@
+import std::io::println;
+import std::collections::hashmap::*;
+
+// HashMapの値型がenumのとき、Entry配列の確保サイズ（__sizeof__(Entry<K, V>)）と実ストライドが一致し、値が壊れないことの回帰テスト
+// ペイロード8バイト超のenumは、特殊化構造体のフィールドが既定の8バイト領域へ切り詰められて隣接フィールドを壊していた
+// ペイロード無しenumは、フィールドが12バイトに膨らむ一方で確保サイズは小さく計算され、Entry配列が過小確保になっていた
+struct Pt {
+    long x;
+    long y;
+}
+
+enum Big { Nothing, Pos(Pt) }
+
+enum Color { Red, Green, Blue }
+
+int main() {
+    HashMap<int, Big> m();
+    for (int i = 0; i < 40; i++) {
+        m.insert(i, Big::Pos(Pt { x: (i * 10) as long, y: (i * 100 + 7) as long }));
+    }
+    Big none = Big::Nothing;
+    long sum = 0;
+    for (int i = 0; i < 40; i++) {
+        Big b = m.get_or(i, none);
+        match (b) {
+            Big::Pos(p) => { sum = sum + p.x + p.y; }
+            Big::Nothing => { sum = sum - 1000000; }
+        }
+    }
+    println("big sum={sum}");
+    const ulong big_stride = (&m.entries[1]) as ulong - (&m.entries[0]) as ulong;
+    const ulong big_size = __sizeof__(Entry<int, Big>) as ulong;
+    println("big entry: same={big_stride == big_size}");
+
+    HashMap<int, Color> c();
+    for (int i = 0; i < 40; i++) {
+        if (i % 3 == 0) {
+            c.insert(i, Color::Red);
+        } else if (i % 3 == 1) {
+            c.insert(i, Color::Green);
+        } else {
+            c.insert(i, Color::Blue);
+        }
+    }
+    int weighted = 0;
+    for (int i = 0; i < 40; i++) {
+        Color v = c.get_or(i, Color::Red);
+        weighted = weighted + (v as int) * (i + 1);
+    }
+    println("color weighted={weighted}");
+    const ulong color_stride = (&c.entries[1]) as ulong - (&c.entries[0]) as ulong;
+    const ulong color_size = __sizeof__(Entry<int, Color>) as ulong;
+    println("color entry: same={color_stride == color_size}");
+    return 0;
+}

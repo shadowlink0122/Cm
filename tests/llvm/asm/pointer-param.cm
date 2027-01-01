@@ -1,0 +1,101 @@
+// __asm__ のオペランドへ直接書いた仮引数は、ローカル変数へ写してから書いた場合と同じ値・同じ置き場所を指す
+// ポインタ型の仮引数では、r・+r はポインタの値（アドレス）を、m は仮引数を置いたメモリを渡す（指す先を読まない）
+import std::io::println;
+
+struct Pair {
+    long a;
+    long b;
+}
+
+#ifdef __x86_64__
+ulong addr_of_param(ulong* p) {
+    ulong r = 0;
+    __asm__("movq ${r:p}, ${=r:r}");
+    return r;
+}
+
+ulong load_from(ulong* p) {
+    ulong r = 0;
+    __asm__("movq (${r:p}), ${=r:r}");
+    return r;
+}
+
+ulong inout_param(ulong* p) {
+    __asm__("addq $$0, ${+r:p}");
+    return p as ulong;
+}
+
+ulong mem_of_param(ulong* p) {
+    ulong r = 0;
+    __asm__("movq ${m:p}, ${=r:r}");
+    return r;
+}
+
+long mem_of_int_param(long v) {
+    long r = 0;
+    __asm__("movq ${m:v}, ${=r:r}");
+    return r;
+}
+
+ulong addr_of_struct_param(Pair* p) {
+    ulong r = 0;
+    __asm__("movq ${r:p}, ${=r:r}");
+    return r;
+}
+#else
+ulong addr_of_param(ulong* p) {
+    ulong r = 0;
+    __asm__("mov ${=r:r}, ${r:p}");
+    return r;
+}
+
+ulong load_from(ulong* p) {
+    ulong r = 0;
+    __asm__("ldr ${=r:r}, [${r:p}]");
+    return r;
+}
+
+ulong inout_param(ulong* p) {
+    __asm__("add ${+r:p}, ${+r:p}, #0");
+    return p as ulong;
+}
+
+ulong mem_of_param(ulong* p) {
+    ulong r = 0;
+    __asm__("ldr ${=r:r}, ${m:p}");
+    return r;
+}
+
+long mem_of_int_param(long v) {
+    long r = 0;
+    __asm__("ldr ${=r:r}, ${m:v}");
+    return r;
+}
+
+ulong addr_of_struct_param(Pair* p) {
+    ulong r = 0;
+    __asm__("mov ${=r:r}, ${r:p}");
+    return r;
+}
+#end
+
+int main() {
+    ulong x = 4660;
+    ulong* px = &x;
+    ulong want = px as ulong;
+    println("addr_of_param: {addr_of_param(px) == want}");
+    println("inout_param: {inout_param(px) == want}");
+    println("mem_of_param: {mem_of_param(px) == want}");
+
+    // y のアドレスを値として持つ変数 inner のアドレスを渡し、inner の値（y のアドレス）が読めることを確かめる
+    ulong y = 22136;
+    ulong inner = (&y) as ulong;
+    println("load_from: {load_from(&inner) == inner}");
+
+    println("mem_of_int_param: {mem_of_int_param(42)}");
+
+    Pair pr = Pair{a: 1, b: 2};
+    Pair* ppr = &pr;
+    println("addr_of_struct_param: {addr_of_struct_param(ppr) == ppr as ulong}");
+    return 0;
+}

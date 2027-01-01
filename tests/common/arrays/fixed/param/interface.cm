@@ -1,0 +1,40 @@
+import std::io::println;
+
+// interface経由（仮想ディスパッチ）で固定長配列を渡しても値渡しになり、実装側の要素変更が呼び出し元へ漏れないことを検証する。
+// js/tsでは呼び出し先（実装メソッド）の入口で値コピーを取るため、静的に呼び出し先を決められない経路でもLLVM系と一致する。
+
+interface Taker {
+    int take(int[3] xs);
+}
+
+struct Doubler {
+    int calls;
+}
+
+impl Doubler for Taker {
+    int take(int[3] xs) {
+        xs[0] = xs[0] * 2;
+        return xs[0];
+    }
+}
+
+int apply(Taker t, int[3] xs) {
+    int r = t.take(xs);
+    return r + xs[0];
+}
+
+int main() {
+    int[3] a = [5, 6, 7];
+    Doubler d = Doubler{calls: 0};
+    Taker t = d;
+    int r1 = t.take(a);
+    int r2 = t.take(a);
+    println("dispatch: {a[0]} {r1} {r2}");
+
+    int r3 = apply(t, a);
+    println("forward: {a[0]} {r3}");
+
+    int r4 = d.take(a);
+    println("direct: {a[0]} {r4}");
+    return 0;
+}

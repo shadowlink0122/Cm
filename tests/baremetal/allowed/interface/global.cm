@@ -1,0 +1,28 @@
+// ヒープの無い出力先でも、グローバル変数の初期化子で変換したインターフェース値はコンパイルできる
+// 初期化子の中の変換は静的領域へ複製するため、関数から戻っても有効
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 2};
+Holder g_h = Holder{sh: Sq{s: 3}, k: 1};
+Shape[2] g_arr = [Sq{s: 4}, Sq{s: 5}];
+Shape g_copy = Sq{s: 1};
+
+// グローバル変数の値は静的な記憶域にあるので返せる
+Shape current() {
+    return g_sh;
+}
+
+int main() {
+    g_copy = current();
+    return (g_sh.area() + g_h.sh.area() + g_arr[1].area() + g_copy.area()) as int;
+}

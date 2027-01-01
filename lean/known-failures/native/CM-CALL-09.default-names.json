@@ -1,0 +1,25 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "default_hidden_parameter", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_local", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_loop", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_for_in", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_match", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_static", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_type", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_hidden_interpolation", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_expression", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_constant", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_element", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_field", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_nested", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_method", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_generic", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_cast", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_text", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_address", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_form_function", "opt": [0, 3], "issue": 1421 },
+    { "case": "default_space_outer", "opt": [0, 3], "issue": 1421 }
+  ]
+}

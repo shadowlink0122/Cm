@@ -1,0 +1,11 @@
+// ラムダ内ローカル・パラメータだけを使う場合はキャプチャ無し（許可側回帰）
+int main() {
+    int*(int) f = (int x) => {
+        int d = x * 2;
+        for (int i = 0; i < 3; i++) {
+            d = d + i;
+        }
+        return d;
+    };
+    return 0;
+}

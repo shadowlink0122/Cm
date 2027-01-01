@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "bind_function_guard", "opt": [0, 3], "issue": 409 }
+  ]
+}

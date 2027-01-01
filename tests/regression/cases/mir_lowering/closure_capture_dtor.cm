@@ -1,0 +1,29 @@
+// dtor持ち構造体（総称構造体を含む）を値キャプチャしたクロージャ（キャプチャは借用でラムダ関数側では破棄しない検証用）
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        self.id = 0;
+    }
+}
+
+struct GBox<T> {
+    T v;
+}
+
+impl<T> GBox<T> {
+    ~self() {
+        int mark = 1;
+    }
+}
+
+int main() {
+    Res r = Res{id: 1};
+    GBox<int> b = GBox{v: 2};
+    int*() f = () => { return r.id + b.v; };
+    int x = f();
+    int y = f();
+    return x + y;
+}

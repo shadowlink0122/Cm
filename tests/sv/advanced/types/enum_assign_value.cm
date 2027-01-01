@@ -1,0 +1,46 @@
+//! platform: sv
+//! test: err=0, raw=404 -> code_local=0, code_func=404, code_sel=404, code_cast=404
+//! test: err=1, raw=503 -> code_local=503, code_func=503, code_sel=503, code_cast=503
+
+// enum型信号へ定数以外の値を代入する経路の回帰テスト（明示タグ値のenum）:
+// 関数内ローカルのenum変数・enumを返す関数の戻り値・条件演算子・整数からのasキャストは、SVでは整数型で宣言・評価されるため、enum型信号への代入は型名キャスト Status'(...) で包む必要がある
+
+enum Status {
+    OK = 0,
+    NOT_FOUND = 404,
+    SERVER_ERROR = 503,
+}
+
+#[input] bool err = false;
+#[input] uint raw = 0;
+#[output] uint code_local = 0;
+#[output] uint code_func = 0;
+#[output] uint code_sel = 0;
+#[output] uint code_cast = 0;
+
+Status by_local = Status::OK;
+Status by_func = Status::OK;
+Status by_sel = Status::OK;
+Status by_cast = Status::OK;
+
+Status classify(bool e) {
+    if (e) {
+        return Status::SERVER_ERROR;
+    }
+    return Status::NOT_FOUND;
+}
+
+void comb() {
+    Status s = Status::OK;
+    if (err) {
+        s = Status::SERVER_ERROR;
+    }
+    by_local = s;
+    by_func = classify(err);
+    by_sel = err ? Status::SERVER_ERROR : Status::NOT_FOUND;
+    by_cast = raw as Status;
+    code_local = by_local as uint;
+    code_func = by_func as uint;
+    code_sel = by_sel as uint;
+    code_cast = by_cast as uint;
+}

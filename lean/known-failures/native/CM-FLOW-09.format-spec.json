@@ -1,0 +1,6 @@
+{
+  "item": "CM-FLOW-09",
+  "entries": [
+    { "case": "use_interpolation_spec", "opt": [0, 3], "issue": 1165 }
+  ]
+}

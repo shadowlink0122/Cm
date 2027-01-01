@@ -1,0 +1,125 @@
+{
+  "item": "NAT-ABI-04",
+  "mutants": [
+    {
+      "name": "int-one-byte",
+      "kind": "source",
+      "case": "one_int_high",
+      "find": "va_one(\"i\", x0);",
+      "replace": "va_one(\"i\", x0 as utiny);",
+      "why": "`int` を1バイトに切り詰めて渡す"
+    },
+    {
+      "name": "uint-two-bytes",
+      "kind": "source",
+      "case": "one_uint_high",
+      "find": "va_one(\"u\", x0);",
+      "replace": "va_one(\"u\", x0 as ushort);",
+      "why": "`uint` を2バイトに切り詰めて渡す"
+    },
+    {
+      "name": "utiny-sign-extended",
+      "kind": "source",
+      "case": "one_utiny_high",
+      "find": "va_one(\"i\", x0);",
+      "replace": "va_one(\"i\", (x0 as tiny) as int);",
+      "why": "`utiny` を符号拡張して渡す"
+    },
+    {
+      "name": "ushort-sign-extended",
+      "kind": "source",
+      "case": "one_ushort_high",
+      "find": "va_one(\"i\", x0);",
+      "replace": "va_one(\"i\", (x0 as short) as int);",
+      "why": "`ushort` を符号拡張して渡す"
+    },
+    {
+      "name": "bool-inverted",
+      "kind": "source",
+      "case": "one_bool_low",
+      "find": "va_one(\"i\", x0);",
+      "replace": "va_one(\"i\", !x0);",
+      "why": "`bool` の値が逆になる"
+    },
+    {
+      "name": "text-other",
+      "kind": "source",
+      "case": "one_string_v5",
+      "find": "va_one(\"s\", x0);",
+      "replace": "va_one(\"s\", \"other\");",
+      "why": "別の文字列のポインタを渡す"
+    },
+    {
+      "name": "double-last",
+      "kind": "source",
+      "case": "row_double",
+      "find": ", x14);",
+      "replace": ", x13);",
+      "why": "スタックで渡る位置の `double` に、1つ前の値を渡す"
+    },
+    {
+      "name": "mixed-shifted",
+      "kind": "source",
+      "case": "mixed_int_double",
+      "find": "x0, x1,",
+      "replace": "x2, x1,",
+      "why": "整数と浮動小数を混ぜた並びの、最初の整数を取り違える"
+    },
+    {
+      "name": "fixed-changed",
+      "kind": "source",
+      "case": "fixed_two",
+      "find": "va_two(-77, ",
+      "replace": "va_two(-78, ",
+      "why": "固定の引数の値が違う"
+    },
+    {
+      "name": "many-last",
+      "kind": "source",
+      "case": "fixed_many",
+      "find": ", x11);",
+      "replace": ", x2);",
+      "why": "レジスタを使い切った後の値を取り違える"
+    },
+    {
+      "name": "empty-extra",
+      "kind": "source",
+      "case": "empty",
+      "find": "va_one(\"\");",
+      "replace": "va_one(\"i\", 5);",
+      "why": "可変長の部分が空でない"
+    },
+    {
+      "name": "element-next",
+      "kind": "source",
+      "case": "source_element",
+      "find": "cells[i]",
+      "replace": "cells[i + 1]",
+      "why": "配列の隣の要素を渡す"
+    },
+    {
+      "name": "library-digits",
+      "kind": "source",
+      "case": "library_double",
+      "find": "%.3f",
+      "replace": "%.2f",
+      "why": "書式の結果が違う"
+    },
+    {
+      "name": "extern-accepted",
+      "kind": "source",
+      "case": "extern_variadic",
+      "find": "string form, ...",
+      "replace": "string form",
+      "why": "宣言が受理される"
+    },
+    {
+      "name": "open-mode-changed",
+      "kind": "source",
+      "case": "open_fixed",
+      "find": "0x1E9",
+      "replace": "0x1A4",
+      "why": "固定の引数で宣言した `open` に、渡した `mode` と違う値が届く"
+    }
+  ]
+}

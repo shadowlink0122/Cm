@@ -1,0 +1,30 @@
+// dtor持ち総称構造体をdtor持ちTで実体化した1フィールド版: 存在しないフィールドへの
+// Vectorレイアウト前提dtorループ挿入で不正GEPになりコンパイル不能だった回帰
+// 注: フィールド値（Tracer）のdtor連鎖は集約内包dtorの対応で別途行う
+import std::io::println;
+
+struct Tracer {
+    int id;
+}
+
+impl Tracer {
+    ~self() {
+        println("~Tracer({self.id})");
+    }
+}
+
+struct GBox<T> {
+    T v;
+}
+
+impl<T> GBox<T> {
+    ~self() {
+        println("~GBox");
+    }
+}
+
+int main() {
+    GBox<Tracer> g = GBox{v: Tracer{id: 2}};
+    println("end");
+    return 0;
+}

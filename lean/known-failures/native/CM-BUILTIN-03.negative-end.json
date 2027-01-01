@@ -1,0 +1,9 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    { "case": "end_substring", "opt": [0, 3], "issue": 1141 },
+    { "case": "end_slice", "opt": [0, 3], "issue": 1141 },
+    { "case": "end_range", "opt": [0, 3], "issue": 1141 },
+    { "case": "end_open", "opt": [0, 3], "issue": 1141 }
+  ]
+}

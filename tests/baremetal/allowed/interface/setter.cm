@@ -1,0 +1,58 @@
+// ヒープの無い出力先でも、引数をselfのフィールドへ格納するメソッド・コンストラクタは、呼び出し元のローカルへの格納ならコンパイルできる
+// 格納は呼び出し元で実引数の由来と格納先によって判定する
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Kernel { Shape dev; }
+
+impl Kernel {
+    self(Shape d) {
+        self.dev = d;
+    }
+
+    void set_dev(Shape d) {
+        self.dev = d;
+    }
+
+    void init(Shape d) {
+        self.set_dev(d);
+    }
+}
+
+struct Cell<V> {
+    V value;
+}
+
+impl<V> Cell<V> {
+    void put(V v) {
+        self.value = v;
+    }
+}
+
+Shape g_sh = Sq{s: 2};
+Shape g_keep = Sq{s: 1};
+
+// 引数をグローバル変数へ格納する関数には、静的な記憶域の値を渡す
+void keep(Shape x) {
+    g_keep = x;
+}
+
+int main() {
+    Sq q = Sq{s: 3};
+    Kernel k = Kernel{dev: g_sh};
+    k.set_dev(q);
+    k.init(q);
+    Shape d = q;
+    Kernel k2 = Kernel(d);
+    Cell<Shape> cell = Cell<Shape>{value: g_sh};
+    cell.put(q);
+    keep(g_sh);
+    return (k.dev.area() + k2.dev.area() + cell.value.area() + g_keep.area()) as int;
+}

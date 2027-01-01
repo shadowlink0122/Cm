@@ -1,0 +1,12 @@
+// 関数の引数と関数本体の直下は同じスコープなので、本体の直下で引数と同名の変数を宣言するとコンパイルエラーになる
+import std::io::println;
+
+int twice(int v) {
+    int v = 2;
+    return v * 2;
+}
+
+int main() {
+    println(twice(5));
+    return 0;
+}

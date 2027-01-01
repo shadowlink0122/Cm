@@ -1,0 +1,9 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "own_option_plain", "opt": [0, 3], "issue": 1456 },
+    { "case": "own_result_generic", "opt": [0, 3], "issue": 1456 },
+    { "case": "own_result_payload", "opt": [0, 3], "issue": 1456 },
+    { "case": "own_result_plain", "opt": [0, 3], "issue": 1456 }
+  ]
+}

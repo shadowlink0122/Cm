@@ -4,13 +4,13 @@
 //   CM_RT_ALLOC(size)        確保（native=cm_alloc / wasm=wasm_alloc）
 //   CM_RT_FREE(ptr)          解放（native=cm_dealloc / wasm=cm_free）
 //   CM_RT_MEMCPY(dst,src,n)  メモリコピー
-// ソートはcm_qsort（各ターゲットのプラットフォーム側定義）、文字列比較はstrcmp（wasmはformat.c内の自前定義）を使う。
+// ソートはcm_qsort（各ターゲットのプラットフォーム側定義）、文字列比較は長さ対応のcm_strcmp（native/wasmともformat.c定義）を使う。
 // __builtin_array_*の追加・変更は本ファイルで行い、プラットフォーム側への個別実装は禁止する（scripts/check_builtin_signatures.pyが重複定義を検査する）
 // ============================================================
 
-// プラットフォーム側定義のソート・文字列比較（wasmは同一TU内定義、nativeはランタイム自前実装/libc）
+// プラットフォーム側定義のソート・文字列比較（いずれも同一TU内の先行定義）
 void cm_qsort(void* base, size_t nmemb, size_t size, int (*compar)(const void*, const void*));
-int strcmp(const char* s1, const char* s2);
+int cm_strcmp(const char* s1, const char* s2);
 
 // ============================================================
 // 配列スライス: 新しい配列を作成して要素をコピー
@@ -117,6 +117,7 @@ int32_t* __builtin_array_slice_i32(int32_t* arr, int64_t arr_len, int64_t start,
 
 // スライス対応: サイズが負の場合、データ引数はCmSlice*であり展開する
 // （HIRは可変長スライスのHOF呼び出しでサイズ-1を渡す）
+// NULLのスライスはcm_slice_lenと同じく空スライスとして扱い、データNULL・要素数0へ展開する（各HOFは!arrで空入力の値を返す）
 typedef struct {
     void* data;
     int64_t len;
@@ -124,13 +125,13 @@ typedef struct {
     int64_t elem_size;
 } CmHofSlice;
 
-#define CM_HOF_UNWRAP(a, s)                    \
-    do {                                       \
-        if ((s) < 0) {                         \
-            CmHofSlice* __cm_s = (CmHofSlice*)(a); \
-            (a) = (void*)__cm_s->data;         \
-            (s) = __cm_s->len;                 \
-        }                                      \
+#define CM_HOF_UNWRAP(a, s)                                    \
+    do {                                                       \
+        if ((s) < 0) {                                         \
+            CmHofSlice* cm_hof_hdr = (CmHofSlice*)(a);         \
+            (a) = cm_hof_hdr ? (void*)cm_hof_hdr->data : NULL; \
+            (s) = cm_hof_hdr ? cm_hof_hdr->len : 0;            \
+        }                                                      \
     } while (0)
 
 // forEach: 各要素に対して関数を実行
@@ -1162,6 +1163,60 @@ void* __builtin_array_sortBy(int32_t* arr, int64_t size, int (*comparator)(int32
     return __builtin_array_sortBy_i32(arr, size, comparator);
 }
 
+// クロージャ対応sortBy: キャプチャ付き比較子は環境ポインタを先頭引数に取る形で呼び出す（他HOFの_closure変種と同じ受け渡し規約）
+#define CM_DEFINE_SORTBY_CLOSURE(suffix, ctype)                                                \
+    void* __builtin_array_sortBy_##suffix##_closure(                                           \
+        ctype* arr, int64_t size, int (*comparator)(void*, ctype, ctype), void* env) {         \
+        CM_HOF_UNWRAP(arr, size);                                                              \
+        CmSlice_fmt* slice = (CmSlice_fmt*)CM_RT_ALLOC(sizeof(CmSlice_fmt));                   \
+        if (!slice)                                                                            \
+            return NULL;                                                                       \
+        if (!arr || size <= 0 || !comparator) {                                                \
+            slice->data = NULL;                                                                \
+            slice->len = 0;                                                                    \
+            slice->cap = 0;                                                                    \
+            slice->elem_size = sizeof(ctype);                                                  \
+            return slice;                                                                      \
+        }                                                                                      \
+        ctype* result = (ctype*)CM_RT_ALLOC(size * sizeof(ctype));                             \
+        if (!result) {                                                                         \
+            CM_RT_FREE(slice);                                                                 \
+            return NULL;                                                                       \
+        }                                                                                      \
+        for (int64_t i = 0; i < size; i++) {                                                   \
+            result[i] = arr[i];                                                                \
+        }                                                                                      \
+        for (int64_t i = 0; i < size - 1; i++) {                                               \
+            for (int64_t j = i + 1; j < size; j++) {                                           \
+                if (comparator(env, result[i], result[j]) > 0) {                               \
+                    ctype tmp = result[i];                                                     \
+                    result[i] = result[j];                                                     \
+                    result[j] = tmp;                                                           \
+                }                                                                              \
+            }                                                                                  \
+        }                                                                                      \
+        slice->data = result;                                                                  \
+        slice->len = size;                                                                     \
+        slice->cap = size;                                                                     \
+        slice->elem_size = sizeof(ctype);                                                      \
+        return slice;                                                                          \
+    }
+
+CM_DEFINE_SORTBY_CLOSURE(i8, int8_t)
+CM_DEFINE_SORTBY_CLOSURE(i16, int16_t)
+CM_DEFINE_SORTBY_CLOSURE(i32, int32_t)
+CM_DEFINE_SORTBY_CLOSURE(i64, int64_t)
+CM_DEFINE_SORTBY_CLOSURE(f32, float)
+CM_DEFINE_SORTBY_CLOSURE(f64, double)
+#undef CM_DEFINE_SORTBY_CLOSURE
+
+// 汎用sortByクロージャ版（エイリアス）: 無サフィックス基底名（i32要素）はi32変種へ委譲する
+void* __builtin_array_sortBy_closure(int32_t* arr, int64_t size,
+                                     int (*comparator)(void*, int32_t, int32_t), void* env) {
+    CM_HOF_UNWRAP(arr, size);
+    return __builtin_array_sortBy_i32_closure(arr, size, comparator, env);
+}
+
 void* __builtin_array_reverse_i32(int32_t* arr, int64_t size) {
     CM_HOF_UNWRAP(arr, size);
     CmSlice_fmt* slice = (CmSlice_fmt*)CM_RT_ALLOC(sizeof(CmSlice_fmt));
@@ -1403,16 +1458,17 @@ _Bool __builtin_array_includes_f64(double* arr, int64_t size, double value) {
     return __builtin_array_indexOf_f64(arr, size, value) >= 0;
 }
 
-// 文字列要素はポインタ値でなく内容（strcmp）で比較する（Z1: ポインタ切り詰め比較でjit/native/wasmが分裂していた）。
+// 文字列要素はポインタ値でなく内容（長さ対応のcm_strcmp。埋め込みNULで打ち切らない）で比較する（Z1: ポインタ切り詰め比較でjit/native/wasmが分裂していた）。
 // スライスのポインタ要素ストライドはヘッダのelem_sizeに従う（wasm32ではMIR側の格納ストライドとCのchar**幅が一致しないため必須）
 int32_t __builtin_array_indexOf_str(char** arr, int64_t size, const char* value) {
     int64_t stride = (int64_t)sizeof(char*);
     if (size < 0) {
-        CmHofSlice* __cm_s = (CmHofSlice*)arr;
-        arr = (char**)__cm_s->data;
-        size = __cm_s->len;
-        if (__cm_s->elem_size > 0) {
-            stride = __cm_s->elem_size;
+        // NULLのスライスは空スライスとして扱う（CM_HOF_UNWRAPと同じ規約）
+        CmHofSlice* hdr = (CmHofSlice*)arr;
+        arr = hdr ? (char**)hdr->data : NULL;
+        size = hdr ? hdr->len : 0;
+        if (hdr && hdr->elem_size > 0) {
+            stride = hdr->elem_size;
         }
     }
     if (!arr)
@@ -1422,7 +1478,7 @@ int32_t __builtin_array_indexOf_str(char** arr, int64_t size, const char* value)
         if (elem == value) {
             return (int32_t)i;
         }
-        if (elem && value && strcmp(elem, value) == 0) {
+        if (elem && value && cm_strcmp(elem, value) == 0) {
             return (int32_t)i;
         }
     }

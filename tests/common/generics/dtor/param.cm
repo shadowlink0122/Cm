@@ -1,0 +1,58 @@
+//! platform: !sv
+// 総称関数の値渡しパラメータ（T）へ所有権を移して渡したdtor持ち構造体は、callee退出時にdtorが丁度1回走る。
+// 従来は呼び出し側がmoveで破棄登録を外し、callee側も総称パラメータを破棄しないため、dtorが一度も走らずリークしていた
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+Res make(int id) {
+    Res r(id);
+    return move r;
+}
+
+// 値を使わずに受け取る
+<T> void sink(T value) {
+    println("sink");
+}
+
+// 受け取った値を返す（所有権は戻り値へ移るため、callee側では破棄しない）
+<T> T pass(T value) {
+    return value;
+}
+
+// moveせずに渡す呼び出しがある（呼び出し元も破棄するため、callee側では破棄しない）
+<T> void peek(T value) {
+    println("peek");
+}
+
+int main() {
+    Res a(1);
+    sink(move a);
+    println("after sink");
+    // 非総称関数の戻り値を直接渡す
+    sink(make(2));
+    println("after temp");
+    // dtorを持たない型の実体化は破棄しない
+    sink(3);
+    println("after int");
+    Res b(4);
+    Res c = pass(move b);
+    println("passed {c.id}");
+    Res d(5);
+    peek(d);
+    println("after peek");
+    return 0;
+}

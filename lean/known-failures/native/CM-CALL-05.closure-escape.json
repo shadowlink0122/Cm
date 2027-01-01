@@ -1,0 +1,24 @@
+{
+  "item": "CM-CALL-05",
+  "entries": [
+    { "case": "reject_leak_static_method", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_static_method_lambda", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_static_method_second", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_enum_static_method", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_generic_static_method", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_constructor_expression", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_alias_parameter", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_alias_push", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_function_pointer", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_option", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_result", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_union", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_union_argument", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_union_struct_literal", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_union_push", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_alias_struct_literal", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_generic_struct_literal", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_alias_enum_payload", "opt": [0, 3], "issue": 1240 },
+    { "case": "reject_leak_generic_enum_payload", "opt": [0, 3], "issue": 1240 }
+  ]
+}

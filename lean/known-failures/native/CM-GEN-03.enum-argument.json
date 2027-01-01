@@ -1,0 +1,11 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "inside_rows_r_int_string", "opt": [0, 3], "issue": 1272 },
+    { "case": "read_out_rows_o_int", "opt": [0, 3], "issue": 1272 },
+    { "case": "wide_o_li", "opt": [0, 3], "issue": 1272 },
+    { "case": "wide_r_li_string", "opt": [0, 3], "issue": 1272 },
+    { "case": "wrap_o_both_tiny_long", "opt": [0, 3], "issue": 1272 },
+    { "case": "wrap_o_cell_int", "opt": [0, 3], "issue": 1272 }
+  ]
+}

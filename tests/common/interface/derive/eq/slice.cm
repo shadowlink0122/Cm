@@ -1,0 +1,54 @@
+// 動的スライスフィールドを持つ構造体のEq導出は、長さと要素ごとの==で内容を比較する
+// 従来は型検査を通るのに展開されず、MIR loweringの内部エラーで全バックエンドがコンパイルできなかった
+import std::io::println;
+
+#[derive(Eq)]
+struct Bag {
+    int id;
+    int[] items;
+}
+
+struct Tags with Eq {
+    string[] names;
+    double[] weights;
+    bool[] flags;
+}
+
+// スライスフィールドを持つ構造体をネストした場合は内側の導出Eqで比較する
+struct Outer with Eq {
+    Bag bag;
+    char[] code;
+}
+
+string bang(string s) {
+    return s + "!";
+}
+
+int main() {
+    Bag a = { id: 1, items: [1, 2, 3] };
+    Bag b = { id: 1, items: [1, 2, 3] };
+    Bag c = { id: 1, items: [1, 2, 9] };
+    Bag d = { id: 1, items: [1, 2] };
+    Bag e = { id: 2, items: [1, 2, 3] };
+    println("same={a == b} elem={a == c} len={a == d} id={a == e} ne={a != c}");
+
+    // 空スライス同士は等しく、空と非空は等しくない
+    Bag z1 = { id: 0, items: [] };
+    Bag z2 = { id: 0, items: [] };
+    Bag z3 = { id: 0, items: [0] };
+    println("empty={z1 == z2} empty_vs={z1 == z3}");
+
+    // string要素は実行時に組み立てた別の文字列でも内容で比較し、浮動小数点要素は0.0と-0.0を等しいとみなす
+    Tags t1 = { names: [bang("x"), "y"], weights: [0.0, 1.5], flags: [true, false] };
+    Tags t2 = { names: [bang("x"), "y"], weights: [-0.0, 1.5], flags: [true, false] };
+    Tags t3 = { names: ["x!", "z"], weights: [0.0, 1.5], flags: [true, false] };
+    Tags t4 = { names: [bang("x"), "y"], weights: [0.0, 1.5], flags: [true, true] };
+    println("tags={t1 == t2} name={t1 == t3} flag={t1 == t4}");
+
+    Outer o1 = { bag: a, code: ['a', 'b'] };
+    Outer o2 = { bag: b, code: ['a', 'b'] };
+    Outer o3 = { bag: c, code: ['a', 'b'] };
+    Outer o4 = { bag: b, code: ['a', 'c'] };
+    println("outer={o1 == o2} inner={o1 == o3} code={o1 == o4}");
+    return 0;
+}

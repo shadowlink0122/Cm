@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "reserved_lambda_param", "opt": [0, 3], "issue": 443 },
+    { "case": "reserved_match_binding", "opt": [0, 3], "issue": 443 },
+    { "case": "reserved_payload_field", "opt": [0, 3], "issue": 443 },
+    { "case": "reserved_private_prefix", "opt": [0, 3], "issue": 443 }
+  ]
+}

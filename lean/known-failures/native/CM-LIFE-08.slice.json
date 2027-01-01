@@ -1,0 +1,14 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "keep_slint", "opt": [0, 3], "issue": 752 },
+    { "case": "dyn_slint", "opt": [0, 3], "issue": 752 },
+    { "case": "zero_slint", "opt": [0, 3], "issue": 752 },
+    { "case": "keep_slstr", "opt": [0, 3], "issue": 752 },
+    { "case": "dyn_slstr", "opt": [0, 3], "issue": 752 },
+    { "case": "zero_slstr", "opt": [0, 3], "issue": 752 },
+    { "case": "push_int", "opt": [0, 3], "issue": 752 },
+    { "case": "push_string", "opt": [0, 3], "issue": 752 },
+    { "case": "push_bare", "opt": [0, 3], "issue": 752 }
+  ]
+}

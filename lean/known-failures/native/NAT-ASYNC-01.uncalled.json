@@ -1,0 +1,22 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "uncalled_async", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_async_void", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_await", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_chain", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_mutual", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_namespace", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_method", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_export_list", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "uncalled_module_private", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "dropped_return_async", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "dropped_default_async", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "dropped_typeof_async", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "dropped_sizeof_async", "opt": [0, 1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "level_pointer", "opt": [1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "level_pointer_replaced", "opt": [1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "level_pointer_false", "opt": [1, 2, 3], "issue": 1392, "method": "tool" },
+    { "case": "level_pointer_cast", "opt": [1, 2, 3], "issue": 1392, "method": "tool" }
+  ]
+}

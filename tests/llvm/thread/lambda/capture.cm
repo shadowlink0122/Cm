@@ -1,0 +1,15 @@
+// キャプチャ付きラムダをas void*でspawnへ渡すと、スレッド側でキャプチャ環境が失われて誤った値を読むためコンパイルエラーにする
+import native::thread::{spawn, join};
+import std::io::println;
+
+int main() {
+    int captured = 123;
+    const auto f = (void* arg) => {
+        println("captured={captured}");
+        return 0 as void*;
+    };
+    const ulong t = spawn(f as void*);
+    join(t);
+    println("done");
+    return 0;
+}

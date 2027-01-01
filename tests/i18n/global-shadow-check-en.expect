@@ -1,0 +1,5 @@
+warning: Variable 'limit' has the same name as a global variable and hides it in this scope
+global-shadow.cm:12:5
+note: Global variable 'limit' is declared here
+global-shadow.cm:5:1
+errors: 0, warnings: 1

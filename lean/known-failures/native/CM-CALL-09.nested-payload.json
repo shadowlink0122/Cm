@@ -1,0 +1,13 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "enum_payload_field_struct", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_field_twice", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_method_struct", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_method_twice", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_pass_struct", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_pass_twice", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_struct", "opt": [0, 3], "issue": 1104 },
+    { "case": "enum_payload_twice", "opt": [0, 3], "issue": 1104 }
+  ]
+}

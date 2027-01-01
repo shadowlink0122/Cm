@@ -1,0 +1,28 @@
+// インターフェースを実装していない構造体からインターフェースへのasキャストは型検査で拒否する
+// 暗黙変換（I i = b;）と同じ規則にそろえる（従来は無診断で通り、vtableを持たないfat pointerが作られていた）
+import std::io::println;
+
+interface I {
+    int f();
+}
+
+struct A {
+    int x;
+}
+
+struct B {
+    int y;
+}
+
+impl A for I {
+    int f() {
+        return self.x;
+    }
+}
+
+int main() {
+    const B b = B{y: 9};
+    const I i = b as I;
+    println("unreachable");
+    return 0;
+}

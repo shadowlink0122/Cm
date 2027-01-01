@@ -1,0 +1,35 @@
+// T*ポインタ+非intフィールドの総称構造体: 第2フィールド（marker）をVectorのsizeと
+// 誤読したdtorループが挿入されSIGTRAP/SIGSEGVしていた回帰（レイアウト判定の確認）
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    ~self() {
+        println("dtor Res {self.id}");
+    }
+}
+
+struct Holder<T> {
+    T* p;
+    long marker;
+}
+
+impl<T> Holder<T> {
+    ~self() {
+        println("holder dtor marker={self.marker}");
+    }
+}
+
+int main() {
+    {
+        Holder<Res> h;
+        h.p = 0 as Res*;
+        h.marker = 3;
+        println("set marker=3");
+    }
+    println("end");
+    return 0;
+}

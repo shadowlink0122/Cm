@@ -1,0 +1,78 @@
+//! platform: !sv
+// 関数戻り値の一時をメソッドのレシーバ・フィールド読み出し・捨てる式文に使った場合も、文末（式の評価完了時）にdtorが丁度1回走る。
+// 従来はどの変数にも所有されない一時としてdtorが一度も走らずリークしていた
+import std::io::println;
+
+struct Res {
+    int id;
+}
+
+impl Res {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+
+    int get() {
+        return self.id;
+    }
+
+    Res twice() {
+        Res r(self.id * 2);
+        return move r;
+    }
+}
+
+Res make(int id) {
+    Res r(id);
+    return move r;
+}
+
+int from_return() {
+    return make(7).get();
+}
+
+int main() {
+    // 補間内のレシーバ
+    println("v={make(1).get()}");
+    // let初期化式のレシーバ
+    int a = make(2).get();
+    println("a={a}");
+    // 捨てられる戻り値
+    make(3);
+    println("discarded");
+    // 一時のフィールド読み出し
+    int b = make(4).id;
+    println("b={b}");
+    // チェーンの各段の一時は生成の逆順に破棄される
+    int c = make(5).twice().get();
+    println("c={c}");
+    // 条件式の一時は分岐前に破棄される
+    if (make(6).get() == 6) {
+        println("cond");
+    }
+    // ループ条件の一時は反復ごとに破棄される
+    int i = 0;
+    while (make(i).get() < 2) {
+        i = i + 1;
+    }
+    // 三項演算子は実行された腕の一時だけが破棄される
+    bool flag = true;
+    int t = flag ? make(20).get() : make(21).get();
+    println("t={t}");
+    // 短絡評価の右辺は評価された場合だけ一時が破棄される
+    if (flag && make(8).get() == 8) {
+        println("and");
+    }
+    if (flag || make(9).get() == 9) {
+        println("or");
+    }
+    // return値の一時は戻り値の確定後に破棄される
+    println("r={from_return()}");
+    println("end");
+    return 0;
+}

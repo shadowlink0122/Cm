@@ -1,0 +1,17 @@
+// matchのアームの束縛はアーム本体の直下と同じスコープなので、本体の直下でペイロードの束縛（Variant(v)）と同名の変数を宣言するとコンパイルエラーになる
+// 従来は無診断で受理され、型検査は束縛の型のまま、コード生成は後の宣言の変数を参照していた
+import std::io::println;
+
+int main() {
+    Option<int> o = Option::Some(5);
+    match (o) {
+        Option::Some(v) => {
+            string v = "inner";
+            println("v={v}");
+        }
+        Option::None => {
+            println("none");
+        }
+    }
+    return 0;
+}

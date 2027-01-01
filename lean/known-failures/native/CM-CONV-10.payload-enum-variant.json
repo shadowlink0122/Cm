@@ -1,0 +1,17 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "init_val_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "init_as_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "init_val_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "init_as_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "arg_val_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "arg_as_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "arg_val_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "arg_as_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "ret_val_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "ret_as_es_shape_square", "opt": [0, 3], "issue": 1070},
+    {"case": "ret_val_es_shape_empty", "opt": [0, 3], "issue": 1070},
+    {"case": "ret_as_es_shape_empty", "opt": [0, 3], "issue": 1070}
+  ]
+}

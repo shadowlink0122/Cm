@@ -1,0 +1,20 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "field_arr_int3_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "field_box_long_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "field_ints_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "field_l3_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "field_li_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "method_arr_int3_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "method_box_long_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "method_ints_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "method_l3_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "method_li_alias1", "opt": [0, 3], "issue": 747 },
+    { "case": "same_arr_int3", "opt": [0, 3], "issue": 747 },
+    { "case": "same_box_long", "opt": [0, 3], "issue": 747 },
+    { "case": "same_ints", "opt": [0, 3], "issue": 747 },
+    { "case": "same_l3", "opt": [0, 3], "issue": 747 },
+    { "case": "same_li", "opt": [0, 3], "issue": 747 }
+  ]
+}

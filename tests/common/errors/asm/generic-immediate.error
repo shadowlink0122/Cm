@@ -1,0 +1,1 @@
+'${i:SZ}' in inline asm cannot embed 'SZ' as an immediate: its value depends on a type parameter of the generic function, and the immediate would not follow each specialization (keep the value in a local variable and pass it in a register operand such as '${r:SZ}')

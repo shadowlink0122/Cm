@@ -1,0 +1,6 @@
+# LLVM系（jit/native/wasm）はinterface経由の呼び出しが固定長配列の実引数をdecayしたポインタのまま渡し、実装メソッドの仮引数型（[N x T]の値渡し）と食い違う別の不具合があるため除外する（jit/nativeはゴミ値を読み、wasmは型不一致でtrapする）
+# 呼び出し先の入口コピーで値渡しをそろえたjs/tsでのみ検証し、LLVM系の不具合を修正したらこの除外を外す
+interpreter
+jit
+llvm
+llvm-wasm

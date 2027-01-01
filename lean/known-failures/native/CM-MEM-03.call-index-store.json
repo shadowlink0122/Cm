@@ -1,0 +1,15 @@
+{
+  "item": "CM-MEM-03",
+  "entries": [
+    { "case": "spot_put_call_tiny", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_utiny", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_short", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_ushort", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_int", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_uint", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_long", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_ulong", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_isize", "opt": [0, 3], "issue": 1143 },
+    { "case": "spot_put_call_usize", "opt": [0, 3], "issue": 1143 }
+  ]
+}

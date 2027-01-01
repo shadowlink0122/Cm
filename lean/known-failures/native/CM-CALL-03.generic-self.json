@@ -1,0 +1,12 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "prim_generic_int", "opt": [0, 3], "issue": 1235 },
+    { "case": "prim_generic_long", "opt": [0, 3], "issue": 1235 },
+    { "case": "prim_generic_double", "opt": [0, 3], "issue": 1235 },
+    { "case": "prim_generic_bool", "opt": [0, 3], "issue": 1235 },
+    { "case": "prim_generic_char", "opt": [0, 3], "issue": 1235 },
+    { "case": "call_self_constrained", "opt": [0, 3], "issue": 1235 },
+    { "case": "call_self_same", "opt": [0, 3], "issue": 1235 }
+  ]
+}

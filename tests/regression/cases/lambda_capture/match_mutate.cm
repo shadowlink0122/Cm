@@ -1,0 +1,17 @@
+// matchアーム内でキャプチャ変数へ代入するラムダ（R4診断の対象）
+enum Op {
+    A,
+    B
+}
+
+int main() {
+    int x = 1;
+    Op op = Op::A;
+    void*() f = () => {
+        match (op) {
+            Op::A => { x = 42; }
+            Op::B => { x = 43; }
+        }
+    };
+    return 0;
+}

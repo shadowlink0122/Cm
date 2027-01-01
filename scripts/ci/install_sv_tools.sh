@@ -1,20 +1,13 @@
 #!/usr/bin/env bash
-# SVシミュレーションツール（iverilog）のインストール
-# macOSでのインストール失敗は警告に留める（SVテストはスキップされる）
+# SVシミュレーションツール（iverilog）のインストール（CI/ローカル共用）
+# 無いままだと、SVのテストは生成したSVを検査せず、cm test のSVの部分は飛ばされるので、入れられなければ失敗にする
 set -euo pipefail
 
-GH_OUTPUT="${GITHUB_OUTPUT:-/dev/null}"
 case "$(uname -s)" in
-    Linux)
-        sudo apt-get install -y iverilog
-        echo "sv_tools_available=true" >> "$GH_OUTPUT"
-        ;;
-    Darwin)
-        if ! brew install icarus-verilog; then
-            echo "::warning::iverilog installation failed on macOS, SV tests will be skipped"
-            echo "sv_tools_available=false" >> "$GH_OUTPUT"
-        else
-            echo "sv_tools_available=true" >> "$GH_OUTPUT"
-        fi
-        ;;
+    Darwin) package=icarus-verilog ;;
+    *) package=iverilog ;;
 esac
+"$(dirname "${BASH_SOURCE[0]}")/install_packages.sh" "$package"
+command -v vvp
+# OSによって版が違うので、ログに残す（-V は版と著作権の表示を出す）
+iverilog -V | sed -n 1p

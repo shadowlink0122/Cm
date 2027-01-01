@@ -1,0 +1,10 @@
+// i18n E2Eテスト用: importしたモジュールの中の診断が、1箇所につき1回だけ表示されて1件と数えられることを検証するプログラム
+// モジュール形式のimportではモジュールの本文が非修飾名と名前空間付きの2通りで検査されるため、同じ箇所の診断が2回届く
+import ./counter;
+import std::io::println;
+
+int main() {
+    const int n = counter::next(2);
+    println("n={n}");
+    return 0;
+}

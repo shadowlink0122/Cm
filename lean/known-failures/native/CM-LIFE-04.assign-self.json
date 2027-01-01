@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-04",
+  "entries": [
+    { "case": "assign_struct", "opt": [0, 3], "issue": 734 },
+    { "case": "assign_enum", "opt": [0, 3], "issue": 734 }
+  ]
+}

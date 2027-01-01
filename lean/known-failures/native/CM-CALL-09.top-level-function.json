@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-09",
+  "entries": [
+    { "case": "function_c_name", "opt": [0, 3], "issue": 1100 },
+    { "case": "name_top_function", "opt": [0, 3], "issue": 1100 },
+    { "case": "name_top_function_inside", "opt": [0, 3], "issue": 1100 }
+  ]
+}

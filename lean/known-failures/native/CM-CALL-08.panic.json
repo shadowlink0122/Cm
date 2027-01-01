@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "panic_message", "opt": [0, 3], "issue": 590 },
+    { "case": "fn_panic", "opt": [0, 3], "issue": 590 }
+  ]
+}

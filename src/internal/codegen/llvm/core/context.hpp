@@ -30,6 +30,9 @@ struct TargetConfig {
     bool noMain = false;     // no_main モード
     bool debugInfo = false;  // デバッグ情報生成
     int optLevel = 2;        // 最適化レベル (0-3, -1=サイズ)
+    // 全ての関数でスタックポインタより下の領域（レッドゾーン）を使わない（LLVMの関数属性noredzone）
+    // 割り込みや例外を実行中のスタックで受ける環境では、CPUが積む戻り先の情報がレッドゾーンの値を上書きするため必要になる
+    bool noRedZone = false;
 
     /// デフォルト設定取得
     static TargetConfig getDefault(BuildTarget target);
@@ -49,6 +52,7 @@ struct TargetConfig {
     }
 
     /// ベアメタル x86_64（カーネル/ブートローダ用）
+    /// 割り込みと __asm__ のpushが実行中のスタックへ書くため、全ての関数でレッドゾーンを使わない（GCCとClangの -mno-red-zone と同じ）
     static TargetConfig getBaremetalX86() {
         return {.target = BuildTarget::BaremetalX86,
                 .triple = "x86_64-unknown-none-elf",
@@ -57,7 +61,8 @@ struct TargetConfig {
                 .dataLayout = "",               // TargetMachineから設定
                 .noStd = true,
                 .noMain = true,
-                .optLevel = 2};
+                .optLevel = 2,
+                .noRedZone = true};
     }
 
     /// ネイティブ（ホストOS）

@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "param_like_alias", "opt": [0, 3], "issue": 1138 },
+    { "case": "param_like_enum", "opt": [0, 3], "issue": 1138 },
+    { "case": "param_like_generic", "opt": [0, 3], "issue": 1138 },
+    { "case": "param_like_interface", "opt": [0, 3], "issue": 1138 },
+    { "case": "param_like_payload", "opt": [0, 3], "issue": 1138 }
+  ]
+}

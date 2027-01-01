@@ -1,0 +1,21 @@
+{
+  "item": "CM-CALL-07",
+  "mutants": [
+    {
+      "name": "builtin-user-addition-used",
+      "kind": "source",
+      "case": "builtin_int",
+      "find": "int int_op0(int a, int b) { return a + b; }",
+      "replace": "int int_op0(int a, int b) { return 90; }",
+      "why": "`int` どうしの `+` に、利用者が定義した演算子を使う"
+    },
+    {
+      "name": "builtin-user-equality-used",
+      "kind": "source",
+      "case": "builtin_uses",
+      "find": "if (s == \"ab\")",
+      "replace": "if (s != \"ab\")",
+      "why": "文字列の `==` に、いつも偽を返す利用者の定義を使う"
+    }
+  ]
+}

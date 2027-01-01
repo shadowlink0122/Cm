@@ -1,0 +1,92 @@
+// 並んだ別々のスコープでは同じ名前の変数をそれぞれ宣言でき、互いに独立した変数になることの回帰テスト
+// 同じ関数の中で外側のスコープの変数と同じ名前を宣言するとコンパイルエラーになる（tests/common/errors/redeclare 配下で検証する）
+import std::io::println;
+
+int main() {
+    // 続けて書いた単独のブロック
+    {
+        int v = 1;
+        println(v);
+    }
+    {
+        string v = "two";
+        println(v);
+    }
+
+    // if/elseの各本体
+    int n = 0;
+    if (n == 0) {
+        int t = 3;
+        println(t);
+    } else {
+        int t = 4;
+        println(t);
+    }
+
+    // while本体と、その後のブロック
+    while (n < 1) {
+        int w = 5;
+        println(w);
+        n++;
+    }
+    {
+        int w = 6;
+        println(w);
+    }
+
+    // switchの各case
+    switch (n) {
+        case(1) {
+            int c = 7;
+            println(c);
+        }
+        else {
+            int c = 8;
+            println(c);
+        }
+    }
+
+    // matchの各アームの束縛と、アーム本体の中の宣言
+    Option<int> o = Option::Some(9);
+    match (o) {
+        Option::Some(x) => {
+            int y = x + 1;
+            println(y);
+        }
+        Option::None => {
+            int y = 0;
+            println(y);
+        }
+    }
+    match (o) {
+        Option::Some(x) => println(x),
+        Option::None => println("none"),
+    }
+
+    // 別々のラムダの引数と本体
+    int*(int) twice = (int a) => a * 2;
+    int*(int) thrice = (int a) => {
+        int r = a * 3;
+        return r;
+    };
+    println(twice(6));
+    println(thrice(6));
+
+    // 続けて書いたfor文とfor-in
+    int[2] values = [20, 30];
+    for (int i = 0; i < 2; i++) {
+        println(i);
+    }
+    for (int i in values) {
+        println(i);
+    }
+
+    // ブロックを抜けた後は、ブロックの中と同じ名前を宣言できる
+    {
+        int late = 40;
+        println(late);
+    }
+    int late = 41;
+    println(late);
+    return 0;
+}

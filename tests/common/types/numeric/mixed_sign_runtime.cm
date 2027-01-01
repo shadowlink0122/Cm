@@ -1,0 +1,18 @@
+// 符号混在（int×uint）の除算・剰余・比較を関数境界越しの実行時経路で検証する（定数畳み込みが効かない形）
+import std::io::println;
+
+void check(int i, uint u, uint one, uint big) {
+    println("{i / u}");     // udiv i32: 0xFFFFFFFE / 10 = 429496729
+    println("{i % u}");     // urem i32: 0xFFFFFFFE % 10 = 4
+    println("{i >> one}");  // lshr i32: 0xFFFFFFFE >> 1 = 2147483647
+    println("{i < u}");     // icmp ult i32: 0xFFFFFFFE < 10 = false
+    println("{big < i}");   // 演算幅では同値なので false
+    println("{big == i}");  // 演算幅では同ビットパターンなので true
+    println("{big != i}");  // false
+}
+
+int main() {
+    check(-2, 10, 1, -2 as uint);
+    println("PASS");
+    return 0;
+}

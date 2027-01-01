@@ -1,0 +1,29 @@
+// 境界付きジェネリック関数の本体から、自身の型パラメータを別の境界付きジェネリック関数へ渡せることを検証する
+// 呼び出し側の境界充足検査は、渡した型パラメータが宣言している境界で判定する
+import std::io::println;
+import std::math::abs;
+
+<T: Ord> T smaller(T a, T b) {
+    return a < b ? a : b;
+}
+
+<T: Ord> T smallest(T a, T b, T c) {
+    return smaller(smaller(a, b), c);
+}
+
+<T: Ord + Neg> T magnitude(T x) {
+    return abs(x);
+}
+
+<T: Ord + Neg> T farther(T a, T b) {
+    const T ma = abs(a);
+    const T mb = abs(b);
+    return ma < mb ? mb : ma;
+}
+
+int main() {
+    println("{smallest(3, 1, 2)} {smallest(2.5, 3.5, 1.5)}");
+    println("{magnitude(-7)} {magnitude(-0.25)} {magnitude(4)}");
+    println("{farther(-3, 2)} {farther(1.5, -2.5)}");
+    return 0;
+}

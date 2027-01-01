@@ -1,0 +1,21 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    {"case": "reject_void_block_field", "opt": [0, 3], "issue": 465},
+    {"case": "reject_void_value_first_field", "opt": [0, 3], "issue": 465},
+    {"case": "reject_void_block_first_field", "opt": [0, 3], "issue": 465},
+    {"case": "reject_void_block_payload", "opt": [0, 3], "issue": 460},
+    {"case": "reject_void_value_first_payload", "opt": [0, 3], "issue": 460},
+    {"case": "reject_void_block_first_payload", "opt": [0, 3], "issue": 460},
+    {"case": "reject_void_block_println", "opt": [0, 3], "issue": 1507},
+    {"case": "reject_void_value_first_println", "opt": [0, 3], "issue": 1507},
+    {"case": "reject_void_block_first_println", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_arm", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_lambda", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_lambda_variable", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_return", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_auto", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_branches", "opt": [0, 3], "issue": 1507},
+    {"case": "undecided_void_for_step", "opt": [0, 3], "issue": 1507}
+  ]
+}

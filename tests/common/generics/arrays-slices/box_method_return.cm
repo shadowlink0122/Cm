@@ -1,0 +1,45 @@
+//! platform: !sv
+// ジェネリック構造体の型引数にスライスや固定長配列を渡し、型引数の値をメソッドで受け渡す
+// 特殊化したメソッドの引数と戻り値が要素型とサイズどおりの配列型になり、値を壊さずに受け渡せることを確かめる
+import std::io::println;
+
+struct MBox<T> {
+    T v;
+}
+
+impl<T> MBox<T> {
+    T get() {
+        return self.v;
+    }
+
+    void put(T x) {
+        self.v = x;
+    }
+}
+
+int main() {
+    int[] arr = [1, 2, 3];
+    MBox<int[]> s;
+    s.put(arr);
+    int[] got = s.get();
+    println("slice: {got.len()} {got[0]} {got[2]}");
+
+    int[2] fi = [3, 4];
+    MBox<int[2]> bi;
+    bi.put(fi);
+    int[2] gi = bi.get();
+    println("int2: {gi[0]} {gi[1]}");
+
+    string[3] fs = ["a", "b", "c"];
+    MBox<string[3]> bs;
+    bs.put(fs);
+    string[3] gs = bs.get();
+    println("string3: {gs[0]} {gs[2]}");
+
+    double[3] fd = [1.5, 2.5, 3.5];
+    MBox<double[3]> bd;
+    bd.put(fd);
+    double[3] gd = bd.get();
+    println("double3: {gd[0]} {gd[2]}");
+    return 0;
+}

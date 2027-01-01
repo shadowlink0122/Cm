@@ -1,0 +1,10 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "match_slice_stmt_agg_slice_three", "opt": [0, 3], "issue": 767},
+    {"case": "match_slice_expr_st_texts_two", "opt": [0, 3], "issue": 767},
+    {"case": "match_alias_slice_at_slice_three", "opt": [0, 3], "issue": 767},
+    {"case": "match_alias_int_at_int_5", "opt": [0, 3], "issue": 767},
+    {"case": "match_array_stmt_av_array_three", "opt": [0, 3], "issue": 767}
+  ]
+}

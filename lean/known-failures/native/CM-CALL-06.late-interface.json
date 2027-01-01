@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "order_impl_first", "opt": [0, 1, 2, 3], "issue": 1350 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-01",
+  "entries": [
+    { "case": "form_large_array", "opt": [1, 2, 3], "issue": 1140 },
+    { "case": "form_large_array", "opt": [0], "issue": 1140, "platform": ["macos-x86_64", "linux-x86_64"] }
+  ]
+}

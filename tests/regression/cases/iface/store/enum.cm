@@ -1,0 +1,32 @@
+// インターフェース値をペイロードに持つ列挙型の値を、グローバル変数へ格納する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+enum Slot {
+    Empty,
+    Full(Shape)
+}
+
+Slot g_slot = Slot::Empty;
+
+void store(long n) {
+    Sq q = Sq{s: n};
+    Shape sh = q;
+    g_slot = Slot::Full(sh);  // <- 検出位置
+}
+
+int main() {
+    store(9);
+    match (g_slot) {
+        Slot::Full(x) => { return x.area() as int; }
+        Slot::Empty => { return 0; }
+    }
+    return 0;
+}

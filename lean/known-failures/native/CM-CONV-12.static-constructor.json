@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-12",
+  "entries": [
+    { "case": "static_decl", "opt": [0, 3], "issue": 1081 },
+    { "case": "static_init", "opt": [0, 3], "issue": 1081 }
+  ]
+}

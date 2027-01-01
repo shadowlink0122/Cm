@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-02",
+  "entries": [
+    { "case": "text_joined_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_joined_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_joined_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_joined_string", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_println_bool", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_println_double", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_println_long", "opt": [0, 3], "issue": 1131 },
+    { "case": "text_println_string", "opt": [0, 3], "issue": 1131 }
+  ]
+}

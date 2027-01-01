@@ -1,0 +1,93 @@
+{
+  "item": "CM-OP-17",
+  "mutants": [
+    {
+      "name": "outside-bits-set",
+      "kind": "ir",
+      "case": "get_int_7_4_int",
+      "find": "and i32",
+      "replace": "or i32",
+      "why": "読んだ値の、選んだ幅の外のビットが、`0` にならない"
+    },
+    {
+      "name": "kept-bits-lost",
+      "kind": "ir",
+      "case": "set_int_7_4_int",
+      "find": "or i32",
+      "replace": "and i32",
+      "why": "書くときに、選んだ範囲の外のビットが残らない"
+    },
+    {
+      "name": "range-shifted",
+      "kind": "source",
+      "case": "get_uint_7_4_uint",
+      "find": "return x[7:4];",
+      "replace": "return x[6:3];",
+      "why": "選ぶ範囲が、1ビット下にずれる"
+    },
+    {
+      "name": "write-too-wide",
+      "kind": "source",
+      "case": "set_int_7_4_int",
+      "find": "r[7:4] = v;",
+      "replace": "r[8:4] = v;",
+      "why": "書く範囲が、1ビット広くなる"
+    },
+    {
+      "name": "written-value-not-masked",
+      "kind": "source",
+      "case": "set_ushort_7_4_ulong",
+      "find": "r[7:4] = v;",
+      "replace": "r = (r & 65295) | ((v as ushort) << 4);",
+      "why": "書く値の、選んだ幅より上のビットが、範囲の外へ書かれる"
+    },
+    {
+      "name": "down-selected-upward",
+      "kind": "source",
+      "case": "get_ulong_down4_uint",
+      "find": "x[b -: 4]",
+      "replace": "x[b +: 4]",
+      "why": "`-:` が、基点から上へ向かって選ぶ"
+    },
+    {
+      "name": "neighbor-field-written",
+      "kind": "source",
+      "case": "place_field_ushort",
+      "find": "p.value[high -: 2] = v;",
+      "replace": "p.after[high -: 2] = v;",
+      "why": "書いた値が、隣のフィールドへ入る"
+    },
+    {
+      "name": "compared-as-32-bits",
+      "kind": "source",
+      "case": "wide_compare_ulong",
+      "find": "{x[47:8] == 648272617005}",
+      "replace": "{(x[39:8]) as ulong == 648272617005}",
+      "why": "40ビットの部分ビットが、下位の32ビットだけで比べられる"
+    },
+    {
+      "name": "condition-inverted",
+      "kind": "source",
+      "case": "use_condition_int",
+      "find": "if (x[3:0] == 11)",
+      "replace": "if (x[3:0] != 11)",
+      "why": "部分ビットを条件にした `if` が、逆の枝へ進む"
+    },
+    {
+      "name": "base-evaluated-twice",
+      "kind": "source",
+      "case": "effect_read_base",
+      "find": "x[next(4) +: 4]",
+      "replace": "x[next(4) + next(0) +: 4]",
+      "why": "基点の関数が2回呼ばれる"
+    },
+    {
+      "name": "variable-range-accepted",
+      "kind": "source",
+      "case": "reject_range_variable",
+      "find": "x[hi:4]",
+      "replace": "x[7:4]",
+      "why": "拒否するはずの、変数で書いた範囲が受理される"
+    }
+  ]
+}

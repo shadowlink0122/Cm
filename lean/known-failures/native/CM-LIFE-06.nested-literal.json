@@ -1,0 +1,6 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "nested_array", "opt": [0, 3], "issue": 1210 }
+  ]
+}

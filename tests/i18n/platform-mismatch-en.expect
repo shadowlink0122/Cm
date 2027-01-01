@@ -1,0 +1,2 @@
+error: this file targets platform 'baremetal' (current: uefi)
+hint: this file can be built with --target=baremetal-arm, --target=baremetal-x86

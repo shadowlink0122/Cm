@@ -1,0 +1,133 @@
+{
+  "item": "CM-FLOW-10",
+  "mutants": [
+    {
+      "name": "last-value-returned",
+      "kind": "source",
+      "case": "after_assignment",
+      "find": "    println(\"r {r}\");\n}",
+      "replace": "    println(\"r {r}\");\n    return r;\n}",
+      "why": "最後に代入した値が、戻り値に残る"
+    },
+    {
+      "name": "last-call-returned",
+      "kind": "source",
+      "case": "after_call",
+      "find": "    say(3, (x + 40));\n}",
+      "replace": "    return say(3, (x + 40));\n}",
+      "why": "最後に呼び出した関数の戻り値が、そのまま戻り値になる"
+    },
+    {
+      "name": "loop-variable-returned",
+      "kind": "source",
+      "case": "path_for",
+      "find": "            return i * 10;\n        }\n    }\n}",
+      "replace": "            return i * 10;\n        }\n    }\n    return x;\n}",
+      "why": "ループを最後まで回って末尾へ到達したときに、実引数の値が戻り値に残る"
+    },
+    {
+      "name": "break-returns-value",
+      "kind": "source",
+      "case": "path_forever",
+      "find": "            break;\n",
+      "replace": "            return i;\n",
+      "why": "ループから `break` で抜けて末尾へ到達したときに、ループの変数の値が戻り値に残る"
+    },
+    {
+      "name": "recursion-base-not-zero",
+      "kind": "source",
+      "case": "use_recursion_sum",
+      "find": "        return use_recursion_sum((x - 1)) + x;\n    }\n",
+      "replace": "        return use_recursion_sum((x - 1)) + x;\n    }\n    return 1;\n",
+      "why": "再帰の終わりの、値を返さない呼び出しが `0` にならない"
+    },
+    {
+      "name": "wide-integer-upper-half-left",
+      "kind": "source",
+      "case": "function_long",
+      "find": "        return -5000000001;\n    }\n",
+      "replace": "        return -5000000001;\n    }\n    return 4294967296;\n",
+      "why": "64ビットの整数の、下半分だけがゼロになる"
+    },
+    {
+      "name": "bool-not-false",
+      "kind": "source",
+      "case": "interface_bool",
+      "find": "        if (x > self.base) { return true; }\n",
+      "replace": "        if (x > self.base) { return true; }\n        return true;\n",
+      "why": "インターフェースのメソッドの、`bool` の戻り値が `false` にならない"
+    },
+    {
+      "name": "string-of-zero",
+      "kind": "source",
+      "case": "function_string",
+      "find": "        return \"text\";\n    }\n",
+      "replace": "        return \"text\";\n    }\n    return \"0\";\n",
+      "why": "`string` の戻り値が、空文字列でなく `0` を文字にしたものになる"
+    },
+    {
+      "name": "second-variant",
+      "kind": "source",
+      "case": "function_color",
+      "find": "        return Color::Blue;\n    }\n",
+      "replace": "        return Color::Blue;\n    }\n    return Color::Green;\n",
+      "why": "enumの戻り値が、値が `0` でないバリアントになる"
+    },
+    {
+      "name": "last-field-left",
+      "kind": "source",
+      "case": "function_big",
+      "find": "s: \"big\", c: -7 };\n    }\n",
+      "replace": "s: \"big\", c: -7 };\n    }\n    return Big { a: 0, s: \"\", c: 6 };\n",
+      "why": "構造体の、最後のフィールドだけがゼロにならない"
+    },
+    {
+      "name": "last-element-left",
+      "kind": "source",
+      "case": "receive_trio",
+      "find": "        return [-70001, 12, 13];\n    }\n",
+      "replace": "        return [-70001, 12, 13];\n    }\n    return [0, 0, 7];\n",
+      "why": "固定長配列の、最後の要素だけがゼロにならない"
+    },
+    {
+      "name": "slice-with-one-element",
+      "kind": "source",
+      "case": "function_ints",
+      "find": "        return [-70001, 12];\n    }\n",
+      "replace": "        return [-70001, 12];\n    }\n    return [0];\n",
+      "why": "スライスの戻り値が、空でなく、値が `0` の要素を1つ持つ"
+    },
+    {
+      "name": "generic-returns-argument",
+      "kind": "source",
+      "case": "generic_ulong",
+      "find": "        return v;\n    }\n",
+      "replace": "        return v;\n    }\n    return v;\n",
+      "why": "ジェネリック関数の、値を返さない経路で、実引数の値が戻り値に残る"
+    },
+    {
+      "name": "generic-method-returns-field",
+      "kind": "source",
+      "case": "generic_method_string",
+      "find": "            return self.item;\n        }\n",
+      "replace": "            return self.item;\n        }\n        return self.item;\n",
+      "why": "ジェネリック構造体のメソッドの、値を返さない経路で、フィールドの値が戻り値に残る"
+    },
+    {
+      "name": "zero-value-not-dropped",
+      "kind": "source",
+      "case": "drop_result",
+      "find": "        println(\"drop {self.id}\");\n",
+      "replace": "        if (self.id != 0) { println(\"drop {self.id}\"); }\n",
+      "why": "戻り値のゼロ値を、受け取った変数の寿命の終わりに破棄しない"
+    },
+    {
+      "name": "exit-code-from-last-call",
+      "kind": "source",
+      "case": "main_end",
+      "find": "    println(\"last\");\n",
+      "replace": "    println(\"last\");\n    return 5;\n",
+      "why": "`main` の末尾へ到達したときの終了コードが、最後の呼び出しの戻り値になる"
+    }
+  ]
+}

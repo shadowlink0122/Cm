@@ -1,0 +1,6 @@
+lit0: 0,1,2
+lit1: 1,2,3
+lit2: 2,3,4
+pair0: 0,0 marker=1
+pair1: 1,10 marker=1
+pair2: 2,20 marker=1

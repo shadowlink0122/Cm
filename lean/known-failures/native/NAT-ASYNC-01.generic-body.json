@@ -1,0 +1,11 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "inner_function", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" },
+    { "case": "inner_two", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" },
+    { "case": "inner_generic", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" },
+    { "case": "inner_argument_method", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" },
+    { "case": "inner_method", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" },
+    { "case": "inner_static", "opt": [0, 1, 2, 3], "issue": 1409, "method": "tool" }
+  ]
+}

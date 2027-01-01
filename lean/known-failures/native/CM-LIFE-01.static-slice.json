@@ -1,0 +1,9 @@
+{
+  "item": "CM-LIFE-01",
+  "entries": [
+    { "case": "push_static_field_ints", "opt": [0, 3], "issue": 1185 },
+    { "case": "push_static_field_texts", "opt": [0, 3], "issue": 1185 },
+    { "case": "push_global_field_ints", "opt": [0, 3], "issue": 1185 },
+    { "case": "push_global_field_texts", "opt": [0, 3], "issue": 1185 }
+  ]
+}

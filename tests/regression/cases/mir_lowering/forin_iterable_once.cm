@@ -1,0 +1,13 @@
+// for-inのiterable式が1回評価の一時変数束縛へ脱糖されることの回帰ケース（従来は条件・本体で再評価されていた）
+int[] make() {
+    int[] a = [1, 2, 3];
+    return a;
+}
+
+int main() {
+    int sum = 0;
+    for (x in make()) {
+        sum = sum + x;
+    }
+    return sum;
+}

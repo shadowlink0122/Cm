@@ -1,0 +1,34 @@
+// charは符号なし8bit（0..255）: 整数への変換はゼロ拡張・比較は符号なしで、最適化レベル・バックエンドに依らず同一値になることを検証する
+int opaque(int x) { return x + 0; }
+
+int main() {
+    // 定数経路（MIR定数畳み込みで評価される）
+    int i = 128;
+    char c = i as char;      // 0x80
+    println(c as int);       // 128（ゼロ拡張）
+    int j = 255;
+    char d = j as char;      // 0xFF
+    println(d as int);       // 255
+    println(c < 'a');        // false（符号なし比較: 128 < 97）
+    int k = 200;
+    char e2 = k as char;     // 0xC8
+    println(e2 as int);      // 200
+
+    // 実行時経路（畳み込み不可の値で実行時コード生成を検証する）
+    int ri = opaque(128);
+    char rc = ri as char;
+    println(rc as int);      // 128
+    int rj = opaque(255);
+    char rd = rj as char;
+    println(rd as int);      // 255
+    println(rc < 'a');       // false
+    println(rc > 'a');       // true
+    println(rc <= 'a');      // false
+    println(rc >= 'a');      // true
+
+    // 8bit超の値はラップする（256+66=322 → 0x42='B'→66）
+    int big = opaque(322);
+    char wb = big as char;
+    println(wb as int);      // 66
+    return 0;
+}

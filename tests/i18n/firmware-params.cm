@@ -1,0 +1,4 @@
+// 仮引数を持つmain（baremetal-armでは、コンパイラが生成する_startが引数なしで呼ぶためエラーになることの検証用）
+int main(int argc, int argv) {
+    return argc;
+}

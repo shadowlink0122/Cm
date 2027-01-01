@@ -1,0 +1,26 @@
+// ヒープの無い出力先では、グローバル変数から読んだポインタの指す先は関数の外のメモリとして扱う
+// インターフェース値を含む構造体のポインタのフィールドを通して、関数の中で変換した値を格納すると位置つきのエラーにする
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Node { Shape dev; Node* next; }
+
+Node g_second = Node{dev: Sq{s: 1}, next: null};
+Node g_head = Node{dev: Sq{s: 2}, next: &g_second};
+
+void attach(long n) {
+    Sq q = Sq{s: n};
+    g_head.next->dev = q;
+}
+
+int main() {
+    attach(7);
+    return g_second.dev.area() as int;
+}

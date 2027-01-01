@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "reject_payload_flat", "opt": [0, 3], "issue": 460 },
+    { "case": "reject_payload_inner", "opt": [0, 3], "issue": 460 },
+    { "case": "reject_payload_result", "opt": [0, 3], "issue": 460 }
+  ]
+}

@@ -1,0 +1,11 @@
+// UEFIの入口（efi_main）が実行時の初期化関数を呼ぶ
+ulong compute() {
+    return 4242;
+}
+
+ulong g_value = compute();
+ulong[3] g_table = [1, 2, 3];
+
+ulong efi_main(void* image_handle, void* system_table) {
+    return g_value + g_table[2];
+}

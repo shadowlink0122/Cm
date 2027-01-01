@@ -143,8 +143,12 @@ bool JSCodeGen::tryEmitCssReturn(const mir::MirFunction& func) {
                             const auto& unary_data =
                                 std::get<mir::MirRvalue::UnaryOpData>(rv->data);
                             if (unary_data.operand) {
-                                expr = "(" + emitUnaryOp(unary_data.op) +
-                                       render_operand(*unary_data.operand) + ")";
+                                // 通常の式出力と同じく整数のNeg/BitNotは被演算子の型幅でラップする
+                                expr = "(" +
+                                       emitUnaryExpr(unary_data.op,
+                                                     render_operand(*unary_data.operand),
+                                                     getOperandType(*unary_data.operand, func)) +
+                                       ")";
                             }
                             break;
                         }

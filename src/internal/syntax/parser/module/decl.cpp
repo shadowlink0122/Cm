@@ -453,7 +453,9 @@ ast::DeclPtr Parser::parse_use(std::vector<ast::AttributeNode> attributes) {
             while (!check(TokenKind::RBrace) && !is_at_end()) {
                 ast::FFIFunctionDecl ffi_func;
                 ffi_func.return_type = parse_extern_type();
+                const uint32_t name_start = current().start;
                 ffi_func.name = expect_ident();
+                ffi_func.name_span = Span{name_start, previous().end};
                 expect(TokenKind::LParen);
                 if (!check(TokenKind::RParen)) {
                     do {
@@ -520,7 +522,9 @@ ast::DeclPtr Parser::parse_use(std::vector<ast::AttributeNode> attributes) {
             ffi_func.return_type = parse_extern_type();
 
             // 関数名
+            const uint32_t name_start = current().start;
             ffi_func.name = expect_ident();
+            ffi_func.name_span = Span{name_start, previous().end};
 
             // パラメータリスト
             expect(TokenKind::LParen);

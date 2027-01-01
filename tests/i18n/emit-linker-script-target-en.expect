@@ -1,0 +1,1 @@
+--emit-linker-script is only supported with --target=baremetal-arm (target: baremetal-x86)

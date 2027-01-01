@@ -1,0 +1,8 @@
+{
+  "item": "CM-LIFE-04",
+  "entries": [
+    { "case": "reject_const_method", "opt": [0, 1, 2, 3], "issue": 1200 },
+    { "case": "reject_const_field", "opt": [0, 1, 2, 3], "issue": 1200 },
+    { "case": "reject_const_element", "opt": [0, 1, 2, 3], "issue": 1200 }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "item": "NAT-ASYNC-01",
+  "entries": [
+    { "case": "decl_struct", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_struct_modifiers", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_struct_generic", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_enum", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_enum_payload", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_interface", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_impl", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_impl_for", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_typedef", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_const", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_macro", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_hash_macro", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" },
+    { "case": "decl_constexpr", "opt": [0, 1, 2, 3], "issue": 1395, "method": "tool" }
+  ]
+}

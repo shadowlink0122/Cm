@@ -1,0 +1,14 @@
+// 回帰: ポインタの指す先の型でTの束縛が食い違う呼び出しはコンパイルエラーになる（旧: long*がint*として扱われ上位ビットが失われていた）
+import std::io::println;
+
+<T> void copy_to(T* dst, T* src) {
+    *dst = *src;
+}
+
+int main() {
+    int a = 1;
+    long b = 3000000000;
+    copy_to(&a, &b);
+    println("a={a}");
+    return 0;
+}

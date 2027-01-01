@@ -1,0 +1,7 @@
+// 仮引数の数が違うmemset（baremetal-armでは、コンパイラが生成する_startが呼べないためエラーになることの検証用）
+export void memset(void* d, uint n) {
+}
+
+int main() {
+    return 0;
+}

@@ -1,0 +1,29 @@
+// mainをプログラムから再び呼んでも、グローバル変数の初期化子は再評価されない
+// 従来はmainの先頭で初期化子を毎回代入していたため、関数呼び出し・配列リテラルの初期化子を持つ変数が初期値へ戻っていた
+import std::io::println;
+
+int first_id() {
+    return 100;
+}
+
+int g_plain = 5;
+int g_next_id = first_id();
+int[3] g_log = [0, 0, 0];
+int g_depth = 0;
+
+// mainの再呼び出しは、mainより前に定義した関数を経由する
+void retry() {
+    main();
+}
+
+int main() {
+    g_depth = g_depth + 1;
+    println("enter main #{g_depth}: g_plain={g_plain} g_next_id={g_next_id} g_log[0]={g_log[0]}");
+    g_plain = g_plain + 1;
+    g_next_id = g_next_id + 1;
+    g_log[0] = g_log[0] + 10;
+    if (g_depth < 3) {
+        retry();
+    }
+    return 0;
+}

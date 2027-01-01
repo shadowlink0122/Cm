@@ -1,0 +1,11 @@
+// 三項演算子でキャプチャ付きクロージャを選ぶと、選んだ結果は環境を持たない関数ポインタ値になるため診断付きで拒否する
+import std::io::println;
+
+int main() {
+    int a = 10;
+    int b = 20;
+    bool cond = true;
+    int*(int) f = cond ? ((int x) => x + a) : ((int x) => x + b);
+    println("{f(1)}");
+    return 0;
+}

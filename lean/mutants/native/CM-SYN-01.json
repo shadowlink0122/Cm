@@ -1,0 +1,24 @@
+{
+  "item": "CM-SYN-01",
+  "mutants": [
+    {"name": "pointer-write-lost", "kind": "source", "case": "prefix_parameter", "find": "*p = *p + 1;", "replace": "*p = *p;", "why": "`*int` の仮引数を通した書き込みが失われる"},
+    {"name": "pointer-field-neighbour", "kind": "source", "case": "prefix_field", "find": "*(h.p) = 7;", "replace": "h.b = 7;", "why": "`*int` のフィールドへの書き込みが、隣のフィールドへ入る"},
+    {"name": "slice-parameter-length", "kind": "source", "case": "slice_parameter", "find": "xs[xs.len() - 1]", "replace": "xs[1]", "why": "`[int]` の仮引数の長さが、渡したスライスの長さにならない"},
+    {"name": "array-field-offset", "kind": "source", "case": "array_field", "find": "p.xs[1] = 7;", "replace": "p.b = 7;", "why": "`[int; 2]` のフィールドの大きさを誤り、後ろのフィールドを書き換える"},
+    {"name": "array-nested-order", "kind": "source", "case": "array_nested", "find": "= [[5, 6], [7, 8], [9, 10]];", "replace": "= [[5, 7], [6, 8], [9, 10]];", "why": "`[[int; 2]; 3]` の次元の順序を逆に読む"},
+    {"name": "typeof-narrowed", "kind": "source", "case": "typeof_local", "find": "typeof(a) b = 4294967301;", "replace": "int b = 4294967301 as int;", "why": "`typeof(a)` が `int` になる"},
+    {"name": "match-arm-shifted", "kind": "source", "case": "subject_statement_member", "find": "7 => { println(\"miss\"); } 5 => { println(\"hit\"); }", "replace": "5 => { println(\"miss\"); } 7 => { println(\"hit\"); }", "why": "かっこの無い対象の `match` が、隣の腕を選ぶ"},
+    {"name": "match-subject-field", "kind": "source", "case": "subject_value_member", "find": "match p.y {", "replace": "match p.x {", "why": "かっこの無い対象のフィールドを読み違える"},
+    {"name": "range-sign-dropped", "kind": "source", "case": "range_double", "find": "-2.5...-0.5 =>", "replace": "-2.5...0.5 =>", "why": "範囲の後ろの端の符号が落ちる"},
+    {"name": "attribute-case-dropped", "kind": "source", "case": "attribute_switch_priority", "find": "case (2) {", "replace": "case (3) {", "why": "属性を付けた `switch` の `case` が1つ無くなる"},
+    {"name": "var-narrowed", "kind": "source", "case": "var_long", "find": "var b = a;", "replace": "int b = a as int;", "why": "`var` の型が `int` になる"},
+    {"name": "inline-order", "kind": "source", "case": "modifier_inline_effect", "find": "shared_log = shared_log * 10 + v;", "replace": "shared_log = v * 10 + shared_log;", "why": "`inline` の関数の副作用の順序が変わる"},
+    {"name": "target-other", "kind": "source", "case": "attribute_declaration_target", "find": "int chosen() { return 1; }", "replace": "int chosen() { return 2; }", "why": "`#[target]` が、ほかの対象の宣言を選ぶ"},
+    {"name": "port-initial-kept", "kind": "source", "case": "port_parameter", "find": "width: 16,", "replace": "width: 8,", "why": "リテラルの値でなく、宣言の初めの値が残る"},
+    {"name": "namespace-neighbour", "kind": "source", "case": "namespace_all", "find": "namespace uint { int order() { return 9; } }", "replace": "namespace uint { int order() { return 5; } }", "why": "`uint` の名前空間が、`int` の名前空間と混ざる"},
+    {"name": "enum-char-plain", "kind": "source", "case": "enum_char", "find": "Zero = '0'", "replace": "Zero = 0", "why": "文字で書いたenumの値が、数になる"},
+    {"name": "declarator-shared", "kind": "source", "case": "declarator_struct", "find": "second_spot.y = 7;", "replace": "first_spot.y = 7;", "why": "続けて宣言した2つの変数が、同じ場所になる"},
+    {"name": "const-operator", "kind": "source", "case": "operator_const", "find": "self.n + o.n", "replace": "self.n + self.n", "why": "戻り値の型に `const` を書いた演算子が、右辺を読まない"},
+    {"name": "edge-accepted", "kind": "source", "case": "reject_edge_port", "find": "posedge clk;", "replace": "int clk = 0;", "why": "SystemVerilogだけの型の変数が受理される"}
+  ]
+}

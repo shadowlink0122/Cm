@@ -25,22 +25,18 @@ parent: Tutorials
 ### 基本的なif文
 
 ```cm
-switch (score) {
-    case(90...100) {
-        println("Grade: A");
-    }
-    case(80...89) {
-        println("Grade: B");
-    }
-    case(70...79) {
-        println("Grade: C");
-    }
-    case(60...69) {
-        println("Grade: D");
-    }
-    else {
-        println("Grade: F");
-    }
+int score = 85;
+
+if (score >= 90) {
+    println("Grade: A");
+} else if (score >= 80) {
+    println("Grade: B");
+} else if (score >= 70) {
+    println("Grade: C");
+} else if (score >= 60) {
+    println("Grade: D");
+} else {
+    println("Grade: F");
 }
 ```
 
@@ -111,8 +107,10 @@ Point p = cond ? {x: 1, y: 2} : {x: 3, y: 4};
 ### 基本的なwhile
 
 ```cm
+int i = 0;
 while (i < 5) {
     println("{i}");
+    i++;
 }
 // 出力: 0, 1, 2, 3, 4
 ```
@@ -154,14 +152,28 @@ for (int i = 0; i < 5; i++) {
 }
 
 // 初期化式なし
+int j = 0;
 for (; j < 5; j++) {
     println("{j}");
 }
+```
 
-// 複数の変数
-for (int i = 0, j = 10; i < 5; i++, j--) {
-    println("i={i}, j={j}");
+初期化宣言の変数はfor文の中だけで有効です。
+同じ関数の中で既に見えている変数と同じ名前は付けられません（v0.18.0からコンパイルエラー。規則の全体は[変数と型](variables.html)を参照）。
+
+```cm
+int n = 100;
+for (int n = 0; n < 3; n++) {  // ❌ エラー: 変数 'n' は外側のスコープで既に宣言されています
+    println("{n}");
 }
+
+for (int i = 0; i < 3; i++) {
+    println("{i}");
+}
+for (int i = 0; i < 3; i++) {  // ✅ OK: 並んだfor文は別々のスコープ
+    println("{i}");
+}
+int i = 100;                   // ✅ OK: for文を抜けた後
 ```
 
 ### 範囲ベースfor（for-in）
@@ -179,12 +191,46 @@ for (n in arr) {
 }
 ```
 
-文字列も for-in で反復できます（v0.17.0）。`char` を添字 `s[i]` と同じバイト単位で1つずつ取り出します（ASCII文字列では1文字=1反復）。
+for-inのループ変数も、既に見えている変数と同じ名前にはできません（v0.18.0からコンパイルエラー）。
+
+反復対象の式（`in` の右側）は、ループの開始時に1回だけ評価されます（v0.18.0）。
+関数呼び出しのような副作用のある式を書いても、反復のたびに評価し直されることはありません。
+
+```cm
+int calls = 0;
+
+int[] make_slice() {
+    calls++;
+    int[] xs = [10, 20, 30];
+    return xs;
+}
+
+int main() {
+    for (x in make_slice()) {
+        println("{x}");   // → 10 / 20 / 30
+    }
+    println("{calls}");   // → 1
+    return 0;
+}
+```
+
+文字列も for-in で反復できます（v0.17.0）。
+`byte_len()`/`byte_at()` と同じバイト単位で、`char` を1つずつ取り出します（ASCII文字列では1文字=1反復）。
+非ASCII文字はUTF-8のバイト数だけ反復し、各要素はそのバイトの値（`0`〜`255`）になります。
+コードポイント単位で反復するには `s.chars()` を使います（[文字列の長さ](../stdlib/strings/length.html)を参照）。
 
 ```cm
 string s = "abc";
 for (char ch in s) {
     println(ch);   // → a / b / c
+}
+
+string t = "aé";         // 2文字・3バイト
+for (char ch in t) {
+    println(ch as int);  // → 97 / 195 / 169（バイト単位）
+}
+for (cp in t.chars()) {
+    println(cp);         // → 97 / 233（コードポイント単位）
 }
 ```
 
@@ -425,7 +471,9 @@ while (n < 10) {
 
 ## defer文
 
-関数終了時に実行される処理を登録します。
+deferは宣言されたブロックの退出時に実行される処理を登録します（関数末尾ではありません）。
+ブロックとは関数本体・if/elseの分岐本体・matchのアーム・while/forの本体・単独の`{}`ブロックを指し、どのブロックでも同じ規則で動作します。
+同じブロック内に複数のdeferがある場合は、登録の逆順（LIFO）で実行されます。
 
 ### 基本的な使い方
 
@@ -439,6 +487,26 @@ void example() {
 // 出力: Start, 1st, 2nd, 3rd
 ```
 
+### 分岐内のdefer
+
+deferはdefer文が実行された時点で登録されるため、実行されなかった分岐内のdeferは発火しません。
+実行された分岐のdeferは、その分岐ブロックの退出時に実行されます。
+
+```cm
+void branch_example(int x) {
+    if (x > 0) {
+        defer println("positive done");
+        println("positive");
+    }
+    // if分岐のdeferは分岐ブロックの退出時に実行済み（x <= 0なら実行されない）
+    println("end");
+}
+// branch_example(1) の出力: positive, positive done, end
+// branch_example(-1) の出力: end
+```
+
+return・break・continueで早期脱出する場合も、脱出時点で有効な（脱出により退出する）全ブロックのdeferが内側から順に実行されます。
+
 ### リソース管理
 
 ```cm
@@ -449,7 +517,7 @@ void process_file() {
     
     println("Processing...");
     
-    // deferは関数終了時に自動実行される
+    // deferはブロック退出時（ここでは関数本体の終わり）に自動実行される
 }
 ```
 
@@ -468,6 +536,34 @@ int divide(int a, int b) {
 }
 ```
 
+### deferが参照する変数のmove（v0.18.0）
+
+実行待ちの `defer` が参照している変数は、その `defer` を登録したブロックを抜けるまで `move` できません（コンパイルエラー）。
+`defer` はブロックの退出時、つまり `move` の後に実行されるため、move済みの値を使うことになるからです。
+`defer` を内側のブロックへ入れ、そのブロックを抜けてから `move` すれば受理されます（`move` については[所有権と借用](../types/ownership.html)を参照）。
+
+```cm
+struct Buf {
+    int id;
+}
+
+void consume(Buf b) {
+    println("consume {b.id}");
+}
+
+int main() {
+    Buf a = Buf { id: 1 };
+    {
+        defer println("defer sees {a.id}");
+        // consume(move a);  // ❌ エラー: 登録済みのdeferが参照している変数 'a' はmoveできません
+        println("working");
+    }
+    consume(move a);  // ✅ OK: deferのブロックを抜けた後なのでmoveできる
+    return 0;
+}
+// 出力: working, defer sees 1, consume 1
+```
+
 ---
 
 ## ループのネスト
@@ -478,13 +574,11 @@ int divide(int a, int b) {
 // 九九の表
 for (int i = 1; i <= 9; i++) {
     for (int j = 1; j <= 9; j++) {
-        // 改行なしで出力（各自実装が必要）
-        println("{i * j}");
+        print("{i * j} ");  // print() は改行なしで出力する
     }
+    println("");
 }
 ```
-
-**注意:** Cmには改行なしの`print()`関数は標準ライブラリにありません。
 
 ### breakでネストを抜ける
 

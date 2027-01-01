@@ -108,6 +108,10 @@ int main() {
 }
 ```
 
+The `std::io` functions callable through the namespace are `print`, `println`, `eprint`, and `eprintln`, each taking a single `string` argument (since v0.18.0).
+String interpolation such as `io::println("n={n}")` works, but passing a non-string value directly, as in `io::println(42)`, is a type error.
+For other functions such as `io::input`, import the symbol itself, as in `import std::io::input;`.
+
 ---
 
 ## Selective Imports

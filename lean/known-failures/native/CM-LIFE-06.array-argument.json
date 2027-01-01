@@ -1,0 +1,25 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "array_literal_grid", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_literal_owner2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_literal_pair2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_literal_res2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_literal_slot2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_move_grid", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_move_owner2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_move_pair2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_move_res2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_move_slot2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_pass_grid", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_pass_owner2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_pass_pair2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_pass_res2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_pass_slot2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_result_grid", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_result_owner2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_result_pair2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_result_res2", "opt": [0, 3], "issue": 1205 },
+    { "case": "array_result_slot2", "opt": [0, 3], "issue": 1205 }
+  ]
+}

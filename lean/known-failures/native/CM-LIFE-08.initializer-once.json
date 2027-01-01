@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-08",
+  "entries": [
+    { "case": "effect_match", "opt": [0, 1, 2, 3], "issue": 1317 },
+    { "case": "effect_option", "opt": [0, 1, 2, 3], "issue": 1317 }
+  ]
+}

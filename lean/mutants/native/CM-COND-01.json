@@ -1,0 +1,261 @@
+{
+  "item": "CM-COND-01",
+  "mutants": [
+    {
+      "name": "ifdef-read-as-ifndef",
+      "kind": "source",
+      "case": "tree_d1z",
+      "find": "#ifdef CMV_ON",
+      "replace": "#ifndef CMV_ON",
+      "why": "`#ifdef` の条件を逆に読む"
+    },
+    {
+      "name": "ifndef-read-as-ifdef",
+      "kind": "source",
+      "case": "tree_u0z",
+      "find": "#ifndef cmv_on",
+      "replace": "#ifdef cmv_on",
+      "why": "`#ifndef` の条件を逆に読む"
+    },
+    {
+      "name": "else-kept-too",
+      "kind": "source",
+      "case": "tree_d1ez",
+      "find": "#else",
+      "replace": "#end\n#ifdef CMV_ON",
+      "why": "成り立った `#ifdef` の側に加えて、`#else` の側も残す"
+    },
+    {
+      "name": "else-never-kept",
+      "kind": "source",
+      "case": "tree_d0ez",
+      "find": "#else",
+      "replace": "#end\n#ifdef cmv_on",
+      "why": "成り立たない `#ifdef` の `#else` の側を捨てる"
+    },
+    {
+      "name": "outer-condition-ignored",
+      "kind": "source",
+      "case": "tree_d0d1zz",
+      "find": "#ifdef cmv_on",
+      "replace": "#ifdef CMV_ON",
+      "why": "外側の条件を見ずに、内側の条件だけで残す"
+    },
+    {
+      "name": "outer-ignored-in-else",
+      "kind": "source",
+      "case": "tree_d0u1ezz",
+      "find": "#ifdef cmv_on",
+      "replace": "#ifdef CMV_ON",
+      "why": "外側の条件が成り立たないのに、内側の `#else` の側を残す"
+    },
+    {
+      "name": "end-closes-every-block",
+      "kind": "source",
+      "case": "tree_d0d1zz",
+      "find": "println(\"4\");",
+      "replace": "#end\nprintln(\"4\");\n#ifdef cmv_on",
+      "why": "内側の `#end` で、外側のブロックも閉じる"
+    },
+    {
+      "name": "symbol-case-ignored",
+      "kind": "source",
+      "case": "tree_d0z",
+      "find": "#ifdef cmv_on",
+      "replace": "#ifdef CMV_ON",
+      "why": "シンボルの大文字と小文字を区別しない"
+    },
+    {
+      "name": "field-always-kept",
+      "kind": "source",
+      "case": "place_field_off",
+      "find": "#ifdef CMV_OFF",
+      "replace": "#ifdef __CM__",
+      "why": "構造体の中のディレクティブで、捨てるフィールドを残す"
+    },
+    {
+      "name": "operand-wrong-side",
+      "kind": "source",
+      "case": "place_operand_on",
+      "find": "#ifdef __CM__",
+      "replace": "#ifdef CMV_OFF",
+      "why": "式の途中のディレクティブで、逆の側の演算子を残す"
+    },
+    {
+      "name": "attribute-dropped",
+      "kind": "source",
+      "case": "place_attribute_on",
+      "find": "#[target(js)]",
+      "replace": "",
+      "why": "条件の中に書いた属性を捨てる"
+    },
+    {
+      "name": "static-dropped",
+      "kind": "source",
+      "case": "place_modifier_on",
+      "find": "#ifdef __CM__",
+      "replace": "#ifdef CMV_OFF",
+      "why": "条件の中に書いた `static` を捨てる"
+    },
+    {
+      "name": "dropped-line-runs",
+      "kind": "source",
+      "case": "drop_open_else",
+      "find": "println(\"after\");",
+      "replace": "println(\"never\");\nprintln(\"after\");",
+      "why": "捨てる側の行を実行する"
+    },
+    {
+      "name": "prefix-symbol",
+      "kind": "source",
+      "case": "define_joined",
+      "find": "#ifdef CMV_AA",
+      "replace": "#ifdef CMV_A",
+      "why": "先頭が同じだけの名前を、定義されたシンボルとして扱う"
+    },
+    {
+      "name": "first-define-only",
+      "kind": "source",
+      "case": "define_many",
+      "find": "#ifdef CMV_B",
+      "replace": "#ifdef CMV_Z",
+      "why": "1つ目の指定だけが効く"
+    },
+    {
+      "name": "two-cpus",
+      "kind": "source",
+      "case": "symbol_one_cpu",
+      "find": "#ifdef __x86_64__",
+      "replace": "#ifdef __arm64__",
+      "why": "2つのCPUのシンボルを、両方とも定義するか、どちらも定義しない"
+    },
+    {
+      "name": "two-widths",
+      "kind": "source",
+      "case": "symbol_width",
+      "find": "#ifdef __32BIT__",
+      "replace": "#ifdef __64BIT__",
+      "why": "2つのポインタの幅のシンボルを、両方とも定義する"
+    },
+    {
+      "name": "crlf-symbol",
+      "kind": "source",
+      "case": "form_crlf",
+      "find": "#ifndef __CM__",
+      "replace": "#ifndef __CM__X",
+      "why": "行末のCRをシンボルの名前に含める"
+    },
+    {
+      "name": "deep-condition-lost",
+      "kind": "source",
+      "case": "form_deep_off",
+      "find": "#ifdef CMV_OFF",
+      "replace": "#ifdef __CM__",
+      "why": "深い入れ子の途中の条件を忘れる"
+    },
+    {
+      "name": "or-read-as-and",
+      "kind": "source",
+      "case": "target_or_native_js",
+      "find": "#[target(native, js)]",
+      "replace": "#[target(native)]\n#[target(js)]",
+      "why": "1つの属性の引数を、ANDの条件として読む"
+    },
+    {
+      "name": "and-read-as-or",
+      "kind": "source",
+      "case": "target_and_native_js",
+      "find": "#[target(native)]\n#[target(js)]",
+      "replace": "#[target(native, js)]",
+      "why": "複数の属性を、ORの条件として読む"
+    },
+    {
+      "name": "negation-ignored",
+      "kind": "source",
+      "case": "target_name_not_js",
+      "find": "!js",
+      "replace": "js",
+      "why": "`!` を読まない"
+    },
+    {
+      "name": "last-attribute-only",
+      "kind": "source",
+      "case": "target_mixed_js_js_native",
+      "find": "#[target(js, js)]\n",
+      "replace": "",
+      "why": "最後の属性だけを読む"
+    },
+    {
+      "name": "other-impl",
+      "kind": "source",
+      "case": "kind_impl_last",
+      "find": "return self.x;",
+      "replace": "return 0 - self.x;",
+      "why": "js版の `impl` を残す"
+    },
+    {
+      "name": "other-enum",
+      "kind": "source",
+      "case": "kind_enum_first",
+      "find": "{ Red, Blue }",
+      "replace": "{ Red, Green, Blue }",
+      "why": "js版のenumを残す"
+    },
+    {
+      "name": "test-function-kept",
+      "kind": "source",
+      "case": "kind_test_same",
+      "find": "return 1;",
+      "replace": "return 2;",
+      "why": "`#[test]` の関数を、ふつうのビルドに残す"
+    },
+    {
+      "name": "kept-and-callable",
+      "kind": "source",
+      "case": "reject_kind_function",
+      "find": "#[target(js)]",
+      "replace": "#[target(native)]",
+      "why": "一致しない関数を取り除かない"
+    },
+    {
+      "name": "end-without-start",
+      "kind": "source",
+      "case": "refused_end_only",
+      "find": "#end",
+      "replace": "// #end",
+      "why": "対応する `#ifdef` の無い `#end` を受理する"
+    },
+    {
+      "name": "never-closed",
+      "kind": "source",
+      "case": "refused_open_kept",
+      "find": "#ifdef __CM__",
+      "replace": "// #ifdef __CM__",
+      "why": "閉じ忘れた `#ifdef` を受理する"
+    },
+    {
+      "name": "line-number-shifted",
+      "kind": "source",
+      "case": "reject_line_after_dropped",
+      "find": "#end",
+      "replace": "#end\n",
+      "why": "捨てた行の数だけ、診断の行番号がずれる"
+    },
+    {
+      "name": "other-platform-built",
+      "kind": "source",
+      "case": "reject_platform_name_js",
+      "find": "//! platform: js",
+      "replace": "//! platform: native",
+      "why": "条件に合わないファイルをビルドする"
+    },
+    {
+      "name": "fifth-line-unread",
+      "kind": "source",
+      "case": "reject_platform_line_5",
+      "find": "//! platform: js",
+      "replace": "// platform: js",
+      "why": "5行目の `//! platform:` を読まない"
+    }
+  ]
+}

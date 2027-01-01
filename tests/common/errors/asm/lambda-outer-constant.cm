@@ -1,0 +1,16 @@
+// ラムダの中の __asm__ は、外側の関数の定数を即値に使えない（ラムダの中かグローバルで宣言した定数を使う）
+int main() {
+    const long OUTER_K = 2;
+    long*() imm_outer = () => {
+        long r = 0;
+        #ifdef __x86_64__
+            __asm__("movq ${i:OUTER_K}, ${=r:r}");
+        #else
+            __asm__("mov ${=r:r}, ${i:OUTER_K}");
+        #end
+        return r;
+    };
+    // 誤って受理された場合は終了コード0になり、エラーテストとして失敗する
+    imm_outer();
+    return 0;
+}

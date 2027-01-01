@@ -1,0 +1,16 @@
+// クロージャによるdtor持ち構造体の値キャプチャは、let・代入・return・引数と同じ暗黙コピーとして警告される
+struct Res {
+    int* p;
+}
+
+impl Res {
+    ~self() {
+        self.p = 0 as int*;
+    }
+}
+
+int main() {
+    Res a;
+    int*() f = () => { return a.p == 0 as int* ? 1 : 0; };
+    return f();
+}

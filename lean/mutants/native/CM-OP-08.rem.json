@@ -1,0 +1,53 @@
+{
+  "item": "CM-OP-08",
+  "mutants": [
+    {
+      "name": "rem-sign-of-divisor",
+      "kind": "source",
+      "case": "rem_fold_double",
+      "find": "return bits_of_double(x % y);",
+      "replace": "double r = x % y; if (r != 0.0 && (r < 0.0) != (y < 0.0)) { r = r + y; } return bits_of_double(r);",
+      "why": "余りの符号を、割る数にそろえる"
+    },
+    {
+      "name": "rem-from-rounded-quotient",
+      "kind": "source",
+      "case": "rem_loop_float",
+      "find": "return bits_of_float(x % y);",
+      "replace": "return bits_of_float(x - (((x / y) as long) as float) * y);",
+      "why": "丸めた商から余りを求める"
+    },
+    {
+      "name": "rem-negative-zero-lost",
+      "kind": "source",
+      "case": "rem_fold_float",
+      "find": "return bits_of_float(x % y);",
+      "replace": "return bits_of_float((x % y) + 0.0);",
+      "why": "余りが `0` のときに、左の値の符号を落とす"
+    },
+    {
+      "name": "rem-set-nearest",
+      "kind": "source",
+      "case": "rem_set_double",
+      "find": "x %= double_of_bits(b);",
+      "replace": "double y = double_of_bits(b); x %= y; if (x > y / 2.0) { x -= y; }",
+      "why": "複合代入の余りを、最も近い整数の商から求める"
+    },
+    {
+      "name": "rem-literal-swapped",
+      "kind": "source",
+      "case": "rem_lit_double",
+      "find": "v0 % v1",
+      "replace": "v1 % v0",
+      "why": "割られる数と割る数を入れ替える"
+    },
+    {
+      "name": "rem-integer-through-float",
+      "kind": "source",
+      "case": "rem_mix_long_double",
+      "find": "a % b",
+      "replace": "(a as float) % b",
+      "why": "`double` と混ぜた `long` の値を、`float` の精度へ丸めてから計算する"
+    }
+  ]
+}

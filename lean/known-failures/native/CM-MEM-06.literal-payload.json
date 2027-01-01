@@ -1,0 +1,17 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "literal_generic_function_ragged", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_generic_function_even", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_generic_function_hollow", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_generic_function_tall", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_payload_ragged", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_payload_even", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_payload_hollow", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_payload_tall", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_option_ragged", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_option_even", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_option_hollow", "opt": [0, 3], "issue": 386 },
+    { "case": "literal_option_tall", "opt": [0, 3], "issue": 386 }
+  ]
+}

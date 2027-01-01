@@ -23,10 +23,10 @@ declare noundef i32 @printf(ptr nocapture noundef readonly, ...) local_unnamed_a
 attributes #0 = { mustprogress nofree nounwind willreturn allockind("alloc,uninitialized") allocsize(0) memory(inaccessiblemem: readwrite) "alloc-family"="malloc" }
 ```
 
-`use libc` ブロック内のC風シグネチャは本体なしの `declare` になり、extern関数はマングリング対象外なので `@malloc` のような素の名前でモジュールに載る（実体はリンク段でlibcに解決される）。
+`use libc` ブロック内のC風シグネチャは本体なしの `declare` になり、Cmの関数名はマングリングされないため、extern関数も `@malloc` のような素の名前でモジュールに載る（実体はリンク段でlibcに解決される）。
 `void*`/`T*`/`string` はいずれもopaqueポインタ `ptr`、`long` は `i64` に対応し、`...` は関数型の可変長引数フラグになる。
 さらにO3では、LLVMがlibcの既知関数に対して `allockind`/`allocsize` などの属性を推論し、未使用の `malloc` 呼び出しの除去といったアロケーション最適化を可能にする。
-宣言のパースとマングリング除外の仕組みは[FFIとextern宣言のlowering](../../lowering/ffi-extern.md)を参照。
+宣言のパースから宣言のみの関数を発行するまでの仕組みは[FFIとextern宣言のlowering](../../lowering/ffi-extern.md)を参照。
 
 ### 呼び出しはそのまま `call` になる
 
@@ -40,6 +40,12 @@ puts("hello from Cm");
 
 extern関数の呼び出しはCmの通常関数と同じ `call` 命令であり、シグネチャ変換・引数マーシャリングの追加コードは挿入されない。
 Cm型からLLVM型への引数変換は宣言時に確定しているため、呼び出し側は宣言された型で値を渡すだけである。
+ただし、intより狭い整数の仮引数は宣言と呼び出しに `signext`（`tiny`・`short`）か `zeroext`（`utiny`・`ushort`・`char`・`bool`）が付き、ターゲットのC ABIが要求する場合はLLVMが渡す前に拡張する命令を挿入する。
+
+```llvm
+declare i32 @c_sum(i8 signext, i16 signext, i8 zeroext, i16 zeroext)
+%r = call i32 @c_sum(i8 signext %a, i16 signext %b, i8 zeroext %c, i16 zeroext %d)
+```
 
 ### string引数のchar*渡し
 

@@ -1,0 +1,88 @@
+// std::strings::parse: 整数版は戻り値型の表現範囲外をNoneで返し（ラップした誤値のSomeを返さない）、最小値・最大値の境界は正確にSomeで返す
+import std::io::println;
+import std::strings::parse::*;
+
+// unitをn回連結した文字列
+string repeat(string unit, int n) {
+    string s = "";
+    for (int k = 0; k < n; k++) {
+        s = s + unit;
+    }
+    return s;
+}
+
+int main() {
+    // parse_int: 最大値・最小値（負側は正側より絶対値が1大きい）と、その1つ外
+    int imax = parse_int("2147483647").unwrap_or(-1);
+    int imin = parse_int("-2147483648").unwrap_or(-1);
+    bool ip1 = parse_int("2147483648").is_none();
+    bool im1 = parse_int("-2147483649").is_none();
+    println("int: {imax} {imin} {ip1} {im1}");
+
+    // 桁数超過（掛け算の時点で溢れる）・符号付き・先頭ゼロ
+    bool i20 = parse_int("99999999999999999999").is_none();
+    bool i11 = parse_int("21474836470").is_none();
+    int iplus = parse_int("+2147483647").unwrap_or(-1);
+    bool iplus1 = parse_int("+2147483648").is_none();
+    int izero = parse_int("0002147483647").unwrap_or(-1);
+    int inzero = parse_int("-0002147483648").unwrap_or(-1);
+    int ineg0 = parse_int("-0").unwrap_or(-1);
+    println("int: {i20} {i11} {iplus} {iplus1} {izero} {inzero} {ineg0}");
+
+    // 先頭の数値部分だけをパースする規則でも、数値部分が範囲外ならNone
+    int itail = parse_int("2147483647x").unwrap_or(-1);
+    bool itail1 = parse_int("2147483648x").is_none();
+    println("int: {itail} {itail1}");
+
+    // parse_long: 最大値・最小値と、その1つ外・桁数超過
+    long lmax = parse_long("9223372036854775807").unwrap_or(-1 as long);
+    long lmin = parse_long("-9223372036854775808").unwrap_or(-1 as long);
+    bool lp1 = parse_long("9223372036854775808").is_none();
+    bool lm1 = parse_long("-9223372036854775809").is_none();
+    bool l20 = parse_long("99999999999999999999").is_none();
+    long lplus = parse_long("+0009223372036854775807").unwrap_or(-1 as long);
+    println("long: {lmax} {lmin} {lp1} {lm1} {l20} {lplus}");
+
+    // parse_int_radix: 基数16・8・2・36の境界
+    int h1 = parse_int_radix("7fffffff", 16).unwrap_or(-1);
+    int h2 = parse_int_radix("-80000000", 16).unwrap_or(-1);
+    bool h3 = parse_int_radix("80000000", 16).is_none();
+    bool h4 = parse_int_radix("-80000001", 16).is_none();
+    bool h5 = parse_int_radix("ffffffff", 16).is_none();
+    println("int16: {h1} {h2} {h3} {h4} {h5}");
+    int o1 = parse_int_radix("17777777777", 8).unwrap_or(-1);
+    int o2 = parse_int_radix("-20000000000", 8).unwrap_or(-1);
+    bool o3 = parse_int_radix("20000000000", 8).is_none();
+    println("int8: {o1} {o2} {o3}");
+    int b1 = parse_int_radix(repeat("1", 31), 2).unwrap_or(-1);
+    int b2 = parse_int_radix("-1" + repeat("0", 31), 2).unwrap_or(-1);
+    bool b3 = parse_int_radix(repeat("1", 32), 2).is_none();
+    println("int2: {b1} {b2} {b3}");
+    int z1 = parse_int_radix("zik0zj", 36).unwrap_or(-1);
+    int z2 = parse_int_radix("-zik0zk", 36).unwrap_or(-1);
+    bool z3 = parse_int_radix("zik0zk", 36).is_none();
+    bool z4 = parse_int_radix("-zik0zl", 36).is_none();
+    println("int36: {z1} {z2} {z3} {z4}");
+
+    // parse_long_radix: 基数16・8・2・36の境界
+    long lh1 = parse_long_radix("7fffffffffffffff", 16).unwrap_or(-1 as long);
+    long lh2 = parse_long_radix("-8000000000000000", 16).unwrap_or(-1 as long);
+    bool lh3 = parse_long_radix("8000000000000000", 16).is_none();
+    bool lh4 = parse_long_radix("-8000000000000001", 16).is_none();
+    bool lh5 = parse_long_radix("ffffffffffffffff", 16).is_none();
+    println("long16: {lh1} {lh2} {lh3} {lh4} {lh5}");
+    long lo1 = parse_long_radix("777777777777777777777", 8).unwrap_or(-1 as long);
+    long lo2 = parse_long_radix("-1000000000000000000000", 8).unwrap_or(-1 as long);
+    bool lo3 = parse_long_radix("1000000000000000000000", 8).is_none();
+    println("long8: {lo1} {lo2} {lo3}");
+    long lb1 = parse_long_radix(repeat("1", 63), 2).unwrap_or(-1 as long);
+    long lb2 = parse_long_radix("-1" + repeat("0", 63), 2).unwrap_or(-1 as long);
+    bool lb3 = parse_long_radix(repeat("1", 64), 2).is_none();
+    println("long2: {lb1} {lb2} {lb3}");
+    long lz1 = parse_long_radix("1y2p0ij32e8e7", 36).unwrap_or(-1 as long);
+    long lz2 = parse_long_radix("-1y2p0ij32e8e8", 36).unwrap_or(-1 as long);
+    bool lz3 = parse_long_radix("1y2p0ij32e8e8", 36).is_none();
+    bool lz4 = parse_long_radix("-1y2p0ij32e8e9", 36).is_none();
+    println("long36: {lz1} {lz2} {lz3} {lz4}");
+    return 0;
+}

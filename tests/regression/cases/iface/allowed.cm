@@ -1,0 +1,133 @@
+// ヒープの無い出力先でも寿命の中で使うインターフェース値（エラーにならない）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 1};
+
+Holder g_h = Holder{sh: Sq{s: 2}, k: 1};
+Shape[2] g_arr = [Sq{s: 3}, Sq{s: 4}];
+Shape g_copy = Sq{s: 9};
+
+long area_of(Shape x) {
+    return x.area();
+}
+
+// 引数で受け取った値は、呼び出し元の寿命の中にあるのでそのまま返せる
+Shape pick(Shape a, Shape b, bool c) {
+    if (c) {
+        return a;
+    }
+    return b;
+}
+
+// グローバル変数の値は静的な記憶域にあるので返せる
+Shape current() {
+    return g_sh;
+}
+
+// 引数の値をselfのフィールドへ格納するメソッド（呼び出し元で実引数と格納先の寿命を判定する）
+struct Kernel { Shape dev; }
+
+impl Kernel {
+    self(Shape d) {
+        self.dev = d;
+    }
+
+    void set_dev(Shape d) {
+        self.dev = d;
+    }
+
+    // 別のメソッドを通した格納も、呼び出し元で判定する
+    void init(Shape d) {
+        self.set_dev(d);
+    }
+}
+
+// 静的な記憶域を指すポインタのフィールドを持つオブジェクト（selfの指す先そのものへの格納は、ポインタのフィールドの指す先と区別する）
+struct Regs { long ctrl; }
+
+Regs g_regs = Regs{ctrl: 0};
+
+struct Driver { Shape handler; Regs* regs; }
+
+impl Driver {
+    void set_handler(Shape h) {
+        self.handler = h;
+    }
+}
+
+// 型引数がインターフェースの汎用の容器
+struct Cell<V> {
+    V value;
+}
+
+impl<V> Cell<V> {
+    void put(V v) {
+        self.value = v;
+    }
+}
+
+// 引数の値をグローバル変数へ格納する関数（静的な記憶域の値だけを渡す）
+void keep(Shape x) {
+    g_copy = x;
+}
+
+int main() {
+    long total = 0;
+    Sq s = Sq{s: 5};
+    Shape sh = s;
+    total = total + sh.area() + area_of(s) + area_of(sh);
+    Holder h = Holder{sh: s, k: 1};
+    total = total + h.sh.area();
+    Shape p = pick(sh, h.sh, true);
+    total = total + p.area();
+    g_copy = g_sh;
+    g_copy = current();
+    total = total + g_copy.area() + g_h.sh.area() + g_arr[1].area();
+    // 周回の中だけで使う変換（配列リテラル・構造体リテラルの一時を含む）
+    for (long i = 1; i <= 3; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        total = total + t.area();
+        Shape[2] pair = [q, q];
+        total = total + pair[1].area();
+        Holder hh = Holder{sh: q, k: i};
+        total = total + hh.sh.area();
+    }
+    // 周回の中で上書きしてから使う変数（ループの後には最後の周回の値が残る）
+    Shape cur = g_sh;
+    for (long j = 1; j <= 3; j++) {
+        Sq q2 = Sq{s: j};
+        cur = q2;
+        total = total + cur.area();
+    }
+    total = total + cur.area();
+    // 呼び出し元のローカルへの格納は、呼び出し元の寿命の中にある
+    Kernel k = Kernel(sh);
+    k.set_dev(s);
+    k.init(s);
+    total = total + k.dev.area();
+    Cell<Shape> cell = Cell<Shape>{value: g_sh};
+    cell.put(s);
+    total = total + cell.value.area();
+    Driver drv = Driver{handler: g_sh, regs: &g_regs};
+    drv.set_handler(s);
+    total = total + drv.handler.area();
+    // 静的な記憶域の値は、グローバル変数へ格納する関数へ渡せる
+    keep(g_sh);
+    keep(current());
+    total = total + g_copy.area();
+    // ポインタからの変換は元の記憶域を指すだけで、検査の対象外
+    Shape* ptr = &s;
+    total = total + (*ptr).area();
+    return total as int;
+}

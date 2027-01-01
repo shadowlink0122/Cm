@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-09",
+  "entries": [
+    { "case": "after_minus", "opt": [0, 3], "issue": 1164 },
+    { "case": "after_index", "opt": [0, 3], "issue": 1164 },
+    { "case": "after_call", "opt": [0, 3], "issue": 1164 }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "size_digit", "opt": [0, 3], "issue": 1087 },
+    { "case": "align_digit", "opt": [0, 3], "issue": 1087 },
+    { "case": "size_has_digit", "opt": [0, 3], "issue": 1087 },
+    { "case": "align_has_digit", "opt": [0, 3], "issue": 1087 }
+  ]
+}

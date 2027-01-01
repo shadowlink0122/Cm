@@ -1,0 +1,2 @@
+# HashMapがstd::memのvoid* allocに依存し、JSターゲットはvoid*を明示エラーにするためスキップ
+js

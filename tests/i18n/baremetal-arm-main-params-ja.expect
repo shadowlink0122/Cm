@@ -1,0 +1,3 @@
+--target=baremetal-arm では 'main' に仮引数を書けません
+firmware-params.cm:2:5
+!LLVM module verification failed

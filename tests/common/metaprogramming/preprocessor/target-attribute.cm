@@ -1,0 +1,36 @@
+// #[target(...)] の絞り込み: 各バックエンドでそのターゲット向けの宣言だけが残る
+// 期待値は native（jit・llvm）が .expect、js が .expect.js、wasm が .expect.llvm-wasm
+// 1つの属性の引数はOR条件、複数の属性はAND条件で、jit は native と同じターゲットを表す
+import std::io::println;
+
+#[target(native)]
+string which() {
+    return "native";
+}
+
+#[target(js)]
+string which() {
+    return "js";
+}
+
+#[target(wasm)]
+string which() {
+    return "wasm";
+}
+
+#[target(jit, wasm)]
+string group() {
+    return "llvm";
+}
+
+#[target(!jit)]
+#[target(!wasm)]
+string group() {
+    return "script";
+}
+
+int main() {
+    println(which());
+    println(group());
+    return 0;
+}

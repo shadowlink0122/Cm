@@ -1,0 +1,71 @@
+// 変数束縛アームの回帰テスト:
+// 旧: 式形式では変数束縛アームが記述順を無視して最後へ巻き上げられ、ガード（文形式）と式形式アーム本体から束縛変数を参照すると0として評価されていた
+import std::io::println;
+
+// チュートリアルの範囲チェック例（ガードから束縛変数を参照する文形式）
+void check_score(int score) {
+    match (score) {
+        s if s >= 90 => println("Grade: A"),
+        s if s >= 80 => println("Grade: B"),
+        _ => println("Grade: F"),
+    }
+}
+
+// チュートリアルのFizzBuzz例（ガード付き束縛の後ろに素の束縛を置く文形式）
+void fizzbuzz(int n) {
+    match (n) {
+        x if x % 15 == 0 => println("FizzBuzz"),
+        x if x % 3 == 0 => println("Fizz"),
+        x if x % 5 == 0 => println("Buzz"),
+        x => println("{x}"),
+    }
+}
+
+int twice(int x) {
+    return x * 2;
+}
+
+int main() {
+    check_score(95);
+    check_score(85);
+    check_score(10);
+    for (int i = 1; i <= 15; i++) {
+        fizzbuzz(i);
+    }
+
+    const int v = 7;
+    // 式形式: 束縛変数をアーム本体から参照できる
+    const int r1 = match (v) {
+        1 => 10,
+        x => x * 2,
+    };
+    println("r1={r1}");
+    const int r2 = match (v) {
+        x if x > 5 => twice(x) + 1,
+        _ => 0,
+    };
+    println("r2={r2}");
+    const string r3 = match (v) {
+        x if x > 100 => "big {x}",
+        x => "small {x}",
+    };
+    println("r3={r3}");
+
+    // 先頭の変数束縛は全ての値に一致し、後ろのアームには到達しない
+    const int r4 = match (v) {
+        x => x + 1000,
+        7 => 7,
+    };
+    println("r4={r4}");
+    match (v) {
+        x => { println("stmt first-binding {x}"); }
+        7 => { println("stmt seven"); }
+    }
+
+    // 文形式: ガードから束縛変数を参照できる
+    match (v) {
+        x if x > 5 => { println("stmt gt5 {x}"); }
+        x => { println("stmt other {x}"); }
+    }
+    return 0;
+}

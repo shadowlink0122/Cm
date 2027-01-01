@@ -1,0 +1,24 @@
+// 引数をグローバル変数へ格納する関数へ、関数の中で変換した値を渡す（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 1};
+
+void keep(Shape x) {
+    g_sh = x;
+}
+
+int main() {
+    Sq q = Sq{s: 4};
+    keep(q);  // <- 検出位置
+    return g_sh.area() as int;
+}

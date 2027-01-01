@@ -1,0 +1,7 @@
+int**: pp + 1 == &table[1]: true, **(pp + 2)=30, *pp[1]=20
+int**: *(last - 2)=20, last - pp=3
+int**: sum=100
+param: pp[1]=20, *(pp + 1)=20
+long**: **(lp + 1)=200, *lp[2]=300
+BigRef*: bp[1]->c=6, (*(bp + 1))->a=4
+int***: ppp + 1 == &rows[1]: true, *ppp[1][1]=40

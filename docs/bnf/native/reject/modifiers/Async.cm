@@ -1,0 +1,8 @@
+// modifiers.Async の例: async の関数を main から呼ぶ（呼ばない関数は、検査の前に取り除かれる）
+async int answer() {
+    return 42;
+}
+
+int main() {
+    return answer();
+}

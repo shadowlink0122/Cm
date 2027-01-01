@@ -1,0 +1,13 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {
+      "name": "text_cast_accepted",
+      "kind": "source",
+      "case": "reject_text_string_int",
+      "find": "string r = v as string;",
+      "replace": "string r = \"{v}\";",
+      "why": "整数から `string` への `as` を受理する誤り"
+    }
+  ]
+}

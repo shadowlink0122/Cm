@@ -1,0 +1,8 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    { "case": "global_element", "opt": [0, 3], "issue": 1215 },
+    { "case": "global_field", "opt": [0, 3], "issue": 1215 },
+    { "case": "global_whole", "opt": [0, 3], "issue": 1215 }
+  ]
+}

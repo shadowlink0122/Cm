@@ -5,8 +5,10 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace cm {
@@ -30,6 +32,14 @@ struct Symbol {
     // コンパイル時定数の値（const強化：配列サイズ等で使用）
     std::optional<int64_t> const_int_value;
 
+    // 利用者が宣言した変数（グローバル変数・ローカル変数・引数・for-inのループ変数・matchの束縛）か
+    // 同じスコープでの再宣言の検出対象で、型パラメータやselfなどコンパイラが登録する名前は含めない
+    bool is_user_variable = false;
+
+    // 再宣言の診断で以前の宣言として示す位置（空なら示さない）
+    // 引数はspanを空にして未使用変数の警告から外しているため、宣言の位置はspanと別に持つ
+    Span decl_span = Span::empty();
+
     // 関数の場合
     std::vector<ast::TypePtr> param_types;
     ast::TypePtr return_type;
@@ -51,6 +61,11 @@ class Scope {
                 bool is_static = false, Span span = Span{},
                 std::optional<int64_t> const_int_value = std::nullopt);
 
+    // 利用者が宣言した変数の登録（defineと同じ規則で登録し、同じスコープでの再宣言の検出対象として宣言の位置とともに記録する）
+    bool define_variable(const std::string& name, ast::TypePtr type, Span decl_span,
+                         bool is_const = false, bool is_static = false, Span span = Span{},
+                         std::optional<int64_t> const_int_value = std::nullopt);
+
     // 関数登録
     bool define_function(const std::string& name, std::vector<ast::TypePtr> params,
                          ast::TypePtr ret, size_t required_params = SIZE_MAX,
@@ -64,6 +79,9 @@ class Scope {
 
     // 現スコープのみ検索
     bool has_local(const std::string& name) const { return symbols_.count(name) > 0; }
+
+    // 現スコープのみで、利用者が宣言した同名の変数を検索（型パラメータやselfなどコンパイラが登録する名前は対象外）
+    const Symbol* find_local_variable(const std::string& name) const;
 
     // 変数を使用済みとしてマーク（未使用検出用）
     bool mark_used(const std::string& name);
@@ -89,6 +107,13 @@ class Scope {
     // 変数がmove済みかチェック
     bool is_moved(const std::string& name) const;
 
+    // このスコープで登録済みのdefer本体が参照する変数（名前と宣言スコープレベルの組）を記録する。
+    // deferはこのスコープの退出時に実行されるため、記録した変数は退出時点での使用として扱う
+    void add_deferred_use(const std::string& name, int decl_level);
+
+    // このスコープまたは祖先スコープに、指定の変数を参照する実行待ちのdeferがあるか
+    bool has_deferred_use(const std::string& name, int decl_level) const;
+
     // 親スコープ取得
     Scope* parent() const { return parent_; }
 
@@ -99,6 +124,8 @@ class Scope {
     Scope* parent_;
     int level_ = 0;
     std::unordered_map<std::string, Symbol> symbols_;
+    // 実行待ちのdefer本体が参照する変数（名前, 宣言スコープレベル）。スコープの破棄（退出）と同時に消える
+    std::set<std::pair<std::string, int>> deferred_uses_;
 };
 
 // ============================================================
@@ -123,6 +150,7 @@ class ScopeStack {
 
     // グローバルスコープ
     Scope& global() { return *scopes_.front(); }
+    const Scope& global() const { return *scopes_.front(); }
 
    private:
     std::vector<std::unique_ptr<Scope>> scopes_;

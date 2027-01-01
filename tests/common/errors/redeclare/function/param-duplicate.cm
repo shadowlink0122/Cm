@@ -1,0 +1,11 @@
+// 同名の引数を重複して宣言するとコンパイルエラーになる
+import std::io::println;
+
+int pick(int a, int a) {
+    return a;
+}
+
+int main() {
+    println(pick(1, 2));
+    return 0;
+}

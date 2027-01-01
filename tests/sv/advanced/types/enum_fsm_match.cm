@@ -1,0 +1,40 @@
+//! platform: sv
+import std::debug::assert;
+
+// matchで書いたenum FSMの回帰テスト:
+// 各腕が単一代入のmatchは条件演算子へ畳まれるが、iverilogは条件演算子の結果をenum型と認めないため、enum型の状態変数への代入は全体を型名キャスト State'(...) で包む必要がある。
+// #[test] からのenum比較（st == State::RUN）は、タグ参照 st.__tag ではなくenum値そのものとの比較として出力される
+
+enum State {
+    IDLE,
+    RUN,
+    DONE,
+}
+
+#[input] posedge clk;
+#[output] uint state_out = 0;
+
+State st = State::IDLE;
+
+async void fsm(posedge clk) {
+    match (st) {
+        State::IDLE => { st = State::RUN; }
+        State::RUN => { st = State::DONE; }
+        _ => { st = State::DONE; }
+    }
+    state_out = st as uint;
+}
+
+#[test]
+void tb() {
+    step(1);
+    assert(st == State::RUN, "IDLE -> RUN");
+    assert(state_out == 0, "state_out holds the previous state");
+    step(1);
+    assert(st == State::DONE, "RUN -> DONE");
+    assert(st != State::RUN, "left RUN");
+    assert(state_out == 1, "state_out follows one cycle later");
+    step(1);
+    assert(st == State::DONE, "DONE is absorbing");
+    assert(state_out == 2, "state_out reaches DONE");
+}

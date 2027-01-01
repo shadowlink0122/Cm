@@ -1,0 +1,7 @@
+{
+  "item": "NAT-LINK-02",
+  "entries": [
+    { "case": "run_use_atomic_function", "opt": [0, 1, 2, 3], "issue": 1333, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] },
+    { "case": "run_use_thread_atomic", "opt": [0, 1, 2, 3], "issue": 1333, "method": "tool", "platform": ["linux-x86_64", "linux-arm64"] }
+  ]
+}

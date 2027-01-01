@@ -1,0 +1,26 @@
+//! platform: sv
+//! test: cycles=1 -> state_out=0
+//! test: cycles=1 -> state_out=1
+//! test: cycles=1 -> state_out=2
+//! test: cycles=1 -> state_out=0
+//! test: cycles=1 -> state_out=1
+
+// チュートリアルの「enum + switch (FSM)」の回帰テスト:
+// enum型の状態変数の宣言初期値・代入が整数リテラル（32'sd1 等）で出力されると、enumへの暗黙変換としてiverilogは明示キャストを要求し、VerilatorはENUMVALUEで拒否する。
+// メンバ名（RUN 等）で出力されればそのまま検証でき、state_out はノンブロッキング代入のため1サイクル前の状態を示す
+
+enum State { IDLE, RUN, DONE, ERROR }
+
+#[input] posedge clk;
+#[output] uint state_out = 0;
+
+State current = State::IDLE;
+
+void fsm(posedge clk) {
+    switch (current) {
+        case(State::IDLE) { current = State::RUN; }
+        case(State::RUN) { current = State::DONE; }
+        else { current = State::IDLE; }
+    }
+    state_out = current as uint;
+}

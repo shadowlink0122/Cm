@@ -1,0 +1,8 @@
+{
+  "item": "CM-MEM-08",
+  "entries": [
+    { "case": "function_variable", "opt": [0, 3], "issue": 892 },
+    { "case": "function_element", "opt": [0, 3], "issue": 892 },
+    { "case": "function_field", "opt": [0, 3], "issue": 892 }
+  ]
+}

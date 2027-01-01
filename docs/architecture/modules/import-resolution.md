@@ -89,7 +89,7 @@ importの解決には2つの層がある。
 | src/internal/preprocessor/import/expand.cpp | import文の再帰展開・namespaceラップ・循環依存検出・ソースマップ生成 |
 | src/internal/preprocessor/module_resolve.cpp | モジュール名→ファイルパス解決・プロジェクトルート検出・エントリポイント探索 |
 | src/internal/module/resolver.cpp | HIR/MIR層の`ModuleResolver`（モジュールキャッシュ・export関数/構造体の検索） |
-| src/cmd/cm/build.cpp | コンパイル本流からの呼び出し（build.cpp:178-183） |
+| src/cmd/cm/build.cpp | コンパイル本流からの呼び出し（build.cpp:179-184） |
 
 ## 落とし穴とケア
 

@@ -125,6 +125,30 @@ void fsm(posedge clk) {
 }
 ```
 
+状態変数の初期値と各 `case` の代入は、typedef enum のメンバ名で出力されます（v0.18.0）。
+
+```systemverilog
+State current = IDLE;
+
+always @(posedge clk) begin : fsm_blk
+    unique case (current)
+        0: begin
+            current <= RUN;
+        end
+        1: begin
+            current <= DONE;
+        end
+        default: begin
+            current <= IDLE;
+        end
+    endcase
+end
+```
+
+- 整数の値を enum 型の変数へ代入する場合は、型名キャスト `State'(...)` で出力されます（[意味論保証](semantics.html)の5節を参照）
+- enum 型の入出力ポート（`#[output] State s` など）は、typedef がモジュール本体の中に出力されポート宣言から参照できないため使えません
+- 状態を外へ出すときは、内部の状態変数を `state_out = current as uint;` のように整数のポートへ代入します
+
 ---
 
 ## 配列とメモリ

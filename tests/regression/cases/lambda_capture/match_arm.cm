@@ -1,0 +1,19 @@
+// matchのscrutinee・アーム本体内でだけ外側変数を参照するラムダ
+enum Op {
+    Add,
+    Mul
+}
+
+int main() {
+    int k = 10;
+    Op op = Op::Add;
+    int*(int) f = (int x) => {
+        int r = 0;
+        match (op) {
+            Op::Add => { r = x + k; }
+            Op::Mul => { r = x * k; }
+        }
+        return r;
+    };
+    return 0;
+}

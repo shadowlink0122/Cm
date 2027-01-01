@@ -16,7 +16,7 @@ parent: Tutorials
 - ブラウザで実行可能
 - サーバーレス環境対応
 
-## サポート状況（v0.17.2）
+## サポート状況（v0.18.0）
 
 | 機能 | 状態 |
 |------|------|
@@ -97,4 +97,4 @@ wasmtime program.wasm
 ---
 
 <!-- nav -->
-← 前: [UEFIベアメタル開発チュートリアル](../native/uefi.html) ｜ [目次](../index.html) ｜ 次: [CmからJavaScriptへのコンパイル](../js/index.html) →
+← 前: [ベアメタル開発チュートリアル](../native/baremetal.html) ｜ [目次](../index.html) ｜ 次: [CmからJavaScriptへのコンパイル](../js/index.html) →

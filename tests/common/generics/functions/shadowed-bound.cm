@@ -1,0 +1,26 @@
+// 利用者が組み込み境界と同名のインターフェースNegを宣言した場合、境界<T: Neg>は宣言したインターフェースを指し、実装した構造体で呼び出せることを検証する
+import std::io::println;
+
+interface Neg {
+    int sign();
+}
+
+struct Debt {
+    int amount;
+}
+
+impl Debt for Neg {
+    int sign() {
+        return -1;
+    }
+}
+
+<T: Neg> int signed_amount(T x, int amount) {
+    return x.sign() * amount;
+}
+
+int main() {
+    Debt d = Debt { amount: 5 };
+    println("{signed_amount(d, d.amount)}");
+    return 0;
+}

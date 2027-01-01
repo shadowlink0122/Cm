@@ -1,0 +1,23 @@
+// 総称構造体と、その静的メソッドを総称本体から呼ぶ関数を公開するヘルパーモジュール
+module mbox;
+
+export struct MBox<T> {
+    T v;
+}
+
+export impl<T> MBox<T> {
+    static MBox<T> make(T x) {
+        MBox<T> b;
+        b.v = x;
+        return b;
+    }
+
+    T get() {
+        return self.v;
+    }
+}
+
+export <T> MBox<MBox<T>> double_wrap(T x) {
+    MBox<T> inner = MBox<T>::make(x);
+    return MBox<MBox<T>>::make(inner);
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "reject_field_init_lit_is_null", "opt": [0, 3], "issue": 465},
+    {"case": "reject_field_init_lit_il_text_refused", "opt": [0, 3], "issue": 465}
+  ]
+}

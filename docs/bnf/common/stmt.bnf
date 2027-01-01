@@ -1,0 +1,104 @@
+# Cmの文（全てのバックエンドで共通）
+# 文の構文解析の実装（src/internal/syntax/parser/stmt.cpp）が誤りなく読む文を表す
+@grammar common.stmt
+@import common.expr
+
+# ---- 式の規則に足す、ブロックを含む形 ----
+
+@extend lambda_body ::= @Block block
+
+@extend match_body ::= @Block block
+
+# ---- 文 ----
+
+block ::= @Block '{' statement* '}'
+
+statement ::= block
+            | @Return 'return' expr? ';'
+            | if_statement
+            | @While 'while' '(' expr ')' block
+            | @Must 'must' block
+            | @Switch case_modifier* 'switch' '(' expr ')' '{' switch_case* ( switch_else switch_case* )? '}'
+            | @Match case_modifier* match_expr
+            | @For 'for' '(' for_init expr? ';' expr? ')' block
+            | @ForIn 'for' '(' identifier 'in' expr ')' block
+            | @ForInTyped 'for' '(' for_in_type identifier 'in' expr ')' block
+            | @Break 'break' ';'
+            | @Continue 'continue' ';'
+            | @Defer 'defer' statement
+            | local_declaration
+            | @StaticVariable 'static' static_type identifier initializer? ';'
+            | @Expression expr ';'
+
+if_statement ::= @If 'if' '(' expr ')' block
+               | @IfElse 'if' '(' expr ')' block 'else' block
+               | @IfElseIf 'if' '(' expr ')' block 'else' if_statement
+
+# ---- switch ----
+
+# switch と match の文の直前に書ける属性（実装は、属性の名前の文字列で調べる。ほかの属性は、文には付けられない）
+case_modifier ::= @Priority '#' '[' 'sv' '::' 'priority' attribute_arguments? ']'
+                | @Unique0 '#' '[' 'sv' '::' 'unique0' attribute_arguments? ']'
+
+switch_case ::= @Case 'case' '(' switch_pattern ')' block
+
+# else は、1つの switch に1回だけ書ける
+switch_else ::= @Else 'else' block
+
+switch_pattern ::= switch_value
+                 | @Or switch_pattern '|' switch_value
+
+switch_value ::= primary
+               | @Range primary '...' primary
+
+# ---- for ----
+
+for_init ::= @Empty ';'
+           | local_declaration
+           | @Expression expr ';'
+
+# for ( 型 名前 in 式 ) の型
+for_in_type ::= @Primitive declared_primitive fixed_array* '*'*
+              | declared_named
+
+# ---- 変数の宣言 ----
+
+local_declaration ::= @Variable declared_type identifier initializer? ';'
+                    | @Constant 'const' union_type identifier initializer? ';'
+
+initializer ::= @Value '=' expr
+              | @Constructor '(' arguments? ')'
+
+# 宣言の先頭に書ける型（実装が、先頭の字句の並びから、宣言と決める形）
+# ジェネリクスの型の後ろの [ の次が識別子のときも、宣言と決める（GenericSized。for ( 型 名前 in 式 ) の型には書けない）
+declared_type ::= @Primitive declared_primitive pointer_tail? type_suffix* union_tail?
+                | @Bracket bracket_type type_suffix* union_tail?
+                | @Pointer '*' pointee
+                | @Reference '&' pointee
+                | @Typeof 'typeof' '(' expr ')' empty_suffix*
+                | @Paren '(' union_type ')' empty_suffix*
+                | @Qualified identifier ( '::' identifier )+ generic_args?
+                | declared_named
+                | @GenericSized identifier generic_args fixed_array* '[' identifier ']' plain_suffix*
+
+# 大きさの無い [ ] と *
+empty_suffix ::= @Slice '[' ']'
+               | @Pointer '*'
+
+# static の後ろの型（基本の型か、名前で始まる）
+static_type ::= @Primitive scoped_primitive pointer_tail? type_suffix* union_tail?
+              | @Named named_type type_suffix* union_tail?
+
+# ---- 属性の引数 ----
+
+attribute_arguments ::= @Arguments '(' attribute_argument ( ',' attribute_argument )* ')'
+
+attribute_argument ::= @Negated '!' identifier
+                     | @String string_literal
+                     | @Integer integer_literal
+                     | @Name identifier
+                     | @Pair identifier ':' attribute_value
+
+attribute_value ::= @String string_literal
+                  | @Integer integer_literal
+                  | @Name identifier

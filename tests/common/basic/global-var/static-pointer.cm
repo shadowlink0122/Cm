@@ -1,0 +1,33 @@
+// グローバル変数のアドレス・null・整数から変換したポインタを初期値に持つグローバル変数
+// これらはデータ領域の初期値になり（グローバル変数のアドレスはリンク時に解決される）、入口の関数の先頭で代入しなくても値が揃っている
+import std::io::println;
+
+struct Node {
+    int value;
+    Node* next;
+}
+
+int g_counter = 41;
+int* g_counter_ptr = &g_counter;
+Node g_tail = Node { value: 2, next: null };
+Node g_head = Node { value: 1, next: &g_tail };
+ulong* g_mmio = 0xFEE00000 as ulong*;
+// 条件が定数の三項演算子で選んだアドレス
+const int K = 3;
+int* g_pick_ptr = K > 2 ? (&g_counter) : (null as int*);
+
+int main() {
+    // アドレスの初期値は変数の実体を指す
+    *g_counter_ptr = *g_counter_ptr + 1;
+    println(g_counter);
+    println(*g_pick_ptr);
+
+    // 構造体のフィールドに置いたアドレスとnull
+    Node* second = g_head.next;
+    println(second->value);
+    println(second->next == null);
+
+    // 整数から変換したポインタ
+    println(g_mmio as ulong);
+    return 0;
+}

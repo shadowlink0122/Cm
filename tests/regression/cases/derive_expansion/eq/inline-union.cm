@@ -1,0 +1,8 @@
+// ユニオン型を直接書いたフィールドのEq導出は型検査・展開とも受理する
+struct Holder with Eq {
+    int | string v;
+}
+
+int main() {
+    return 0;
+}

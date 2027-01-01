@@ -1,0 +1,47 @@
+// オペランド付きの __asm__ が x86 の条件フラグを書き換えうることを、LLVMへクロバーとして伝えているかの確認用
+// 伝えないと、LLVMはループの終了判定の計算を __asm__ の前へ移し、__asm__ が書き換えたフラグで分岐する（znver3 などの命令スケジューリングでループが終わらなくなる）
+// オペランドの形ごとにLLVM IRの組み立てが分かれるため、形ごとに1つずつ置く
+
+// 読み書きのオペランド（+r）: ループの中で n 回 total に 2 を足す
+ulong count_up(int n) {
+    ulong total = 0;
+    int i = 0;
+    while (i < n) {
+        __asm__("addq $$2, ${+r:total}");
+        i = i + 1;
+    }
+    return total;
+}
+
+// 書き込みだけのオペランド（=r）
+ulong answer() {
+    ulong r = 0;
+    __asm__("movq $$42, ${=r:r}");
+    return r;
+}
+
+// 読み込みだけのオペランド（r）: 戻り値の無い __asm__ になる経路
+void probe(ulong x) {
+    __asm__("testq ${r:x}, ${r:x}");
+}
+
+// メモリの読み書きのオペランド（+m）
+ulong bump() {
+    ulong v = 1;
+    __asm__("addq $$3, ${+m:v}");
+    return v;
+}
+
+// must {} の中のオペランド付き __asm__
+ulong guarded() {
+    ulong r = 0;
+    must {
+        __asm__("movq $$9, ${=r:r}");
+    }
+    return r;
+}
+
+int main() {
+    probe(1 as ulong);
+    return (count_up(5) + answer() + bump() + guarded()) as int;
+}

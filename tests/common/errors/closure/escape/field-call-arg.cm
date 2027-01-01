@@ -1,0 +1,17 @@
+// 関数型フィールドの呼び出し（r.run(...)）へのキャプチャ付きクロージャ渡しも、関数引数渡しと同じく診断付きで拒否する
+import std::io::println;
+
+struct Runner {
+    int*(int*(int), int) run;
+}
+
+int run_impl(int*(int) f, int v) {
+    return f(v);
+}
+
+int main() {
+    int k = 5;
+    Runner r = Runner{run: run_impl};
+    println("{r.run((int x) => { return x + k; }, 1)}");
+    return 0;
+}

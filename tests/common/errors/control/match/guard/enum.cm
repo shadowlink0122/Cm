@@ -1,0 +1,18 @@
+// enumのバリアントを覆うアームにガードが付いていると、ガードが偽の値を取りこぼすため網羅的でない
+// 従来は全バリアントを書いていれば網羅的と判定されていた
+import std::io::println;
+
+enum Color {
+    Red,
+    Green,
+}
+
+int main() {
+    Color c = Color::Green;
+    bool warm = false;
+    match (c) {
+        Color::Red => { println("red"); }
+        Color::Green if warm => { println("warm green"); }
+    }
+    return 0;
+}

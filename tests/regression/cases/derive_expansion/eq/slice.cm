@@ -1,0 +1,10 @@
+// 動的スライスフィールドのEq導出は型検査・展開とも受理する
+struct Bag with Eq {
+    int id;
+    int[] items;
+    string[] names;
+}
+
+int main() {
+    return 0;
+}

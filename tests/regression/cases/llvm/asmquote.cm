@@ -1,0 +1,15 @@
+// 命令列の文字定数の中の '#' を x86 の注釈の始まりとみなさないことを確かめるケース（tests/regression/llvm/asm_test.cpp から読み込む）
+// 文字定数の後ろに直書きした %cl はクロバーになり、同じ行の ret は戻り命令として数える
+export ulong mix(ulong a, ulong d) {
+    ulong r = 0;
+    __asm__("movq ${r:a}, ${=r:r}; movb $$'#', %cl");
+    return r + d;
+}
+
+export void put_hash(ulong* p) {
+    __asm__("movq $$'#', (%rdi); ret");
+}
+
+int main() {
+    return 0;
+}

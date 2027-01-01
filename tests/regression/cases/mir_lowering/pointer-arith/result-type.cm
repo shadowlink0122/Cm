@@ -1,0 +1,33 @@
+// ポインタ演算の結果型（MIRの二項演算のresult_type）が型検査と一致することを確かめるケース
+// ポインタ ± 整数と整数 + ポインタはポインタ型、ポインタどうしの差はlongになる
+long* add_int(long* p, int k) {
+    return p + k;
+}
+
+long* add_long(long* p, long j) {
+    return p + j;
+}
+
+long* add_ulong(long* p, ulong j) {
+    return p + j;
+}
+
+long* sub_long(long* p, long j) {
+    return p - j;
+}
+
+long* add_left_int(int k, long* p) {
+    return k + p;
+}
+
+long* add_left_ulong(ulong k, long* p) {
+    return k + p;
+}
+
+long distance(long* e, long* p) {
+    return e - p;
+}
+
+int main() {
+    return 0;
+}

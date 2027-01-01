@@ -1,0 +1,15 @@
+// ペイロード付きバリアントの裸名は、同じenumの値以外との比較には使えない
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int)
+}
+
+int main() {
+    int k = 5;
+    if (k == Opt::Some) {
+        println("equal");
+    }
+    return 0;
+}

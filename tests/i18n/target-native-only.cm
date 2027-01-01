@@ -1,0 +1,15 @@
+// cm run（cm test のJITフローを含む）は wasm と sv を実行できないので、プログラムの中身によらず、ソースを処理する前に拒否の案内を出す
+// native の宣言しか持たないので、wasm や sv として宣言を絞り込むと main と helper が無くなる
+import std::debug::assert;
+
+#[target(native)]
+int helper() { return 1; }
+
+#[test]
+void helper_returns_one() { assert(helper() == 1, "helper() == 1"); }
+
+#[target(native)]
+int main() {
+    println("helper = {helper()}");
+    return 0;
+}

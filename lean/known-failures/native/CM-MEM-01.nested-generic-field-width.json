@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "store_local_wrap", "opt": [0, 3], "issue": 1089 },
+    { "case": "store_local_mix", "opt": [0, 3], "issue": 1089 },
+    { "case": "nested_direct_wrap", "opt": [3], "issue": 1089 },
+    { "case": "nested_direct_mix", "opt": [3], "issue": 1089 }
+  ]
+}

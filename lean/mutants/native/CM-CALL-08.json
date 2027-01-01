@@ -1,0 +1,14 @@
+{
+  "item": "CM-CALL-08",
+  "mutants": [
+    {"name": "library-result", "kind": "source", "case": "runtime_sin", "find": "double r0 = sin(src[0]);", "replace": "double r0 = 0.479425538604203;", "why": "利用者の関数の呼び出しが、Cライブラリの関数の結果に置き換わる（本体が実行されない）"},
+    {"name": "call-not-counted", "kind": "source", "case": "fn_malloc", "find": "int r1 = malloc(src[0], src[1]);", "replace": "int r1 = 1062;", "why": "戻り値は正しいが、本体が実行された回数が1回少ない"},
+    {"name": "string-equality-hijacked", "kind": "source", "case": "fn_cm_alloc", "find": "bool same = s == \"abcd\";", "replace": "bool same = s == \"abcz\";", "why": "同じプログラムの文字列の `==` が、利用者の関数に横取りされて、違う値になる"},
+    {"name": "output-lost", "kind": "source", "case": "fn_fwrite", "find": "println(\"plain\");", "replace": "", "why": "`fwrite` を定義すると、組み込みの出力の一部が消える"},
+    {"name": "prefix-function-called", "kind": "source", "case": "pair_integer_width", "find": "item(u);", "replace": "item_array(u);", "why": "「関数名_」で始まる、別の関数が呼ばれる"},
+    {"name": "static-shares-global", "kind": "source", "case": "gen_global_static_name", "find": "tock_n = 9;", "replace": "tock_n = 9; tock();", "why": "静的な変数の状態が、似た名前のグローバル変数への代入のところで変わる"},
+    {"name": "local-overwritten", "kind": "source", "case": "local_malloc", "find": "malloc = malloc + 1;", "replace": "malloc = malloc + 2;", "why": "組み込みと同じ名前のローカル変数の値が変わる"},
+    {"name": "reserved-accepted", "kind": "source", "case": "reserved_function", "find": "make__it", "replace": "make_it", "why": "予約された名前の関数を、コンパイラが受理する"},
+    {"name": "external-definition-accepted", "kind": "source", "case": "external_spec_example", "find": "double sin(double x) {", "replace": "double sine(double x) {", "why": "外部の関数と同じ名前の定義を、コンパイラが受理する"}
+  ]
+}

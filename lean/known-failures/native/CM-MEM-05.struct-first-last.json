@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-05",
+  "entries": [
+    {"case": "first_duo", "opt": [0, 3], "issue": 201},
+    {"case": "last_duo", "opt": [0, 3], "issue": 201},
+    {"case": "first_speak", "opt": [0, 3], "issue": 201},
+    {"case": "last_speak", "opt": [0, 3], "issue": 201}
+  ]
+}

@@ -1,0 +1,39 @@
+// ヒープの無い出力先でも、関数の中・引数・周回の中で使うインターフェース値はコンパイルできる
+// 値からの変換は変換箇所ごとの専用領域へ複製し、元の値と独立する
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+long area_of(Shape x) {
+    return x.area();
+}
+
+Shape pick(Shape a, Shape b, bool c) {
+    if (c) {
+        return a;
+    }
+    return b;
+}
+
+int main() {
+    Sq s = Sq{s: 5};
+    Shape sh = s;
+    s.s = 7;
+    Holder h = Holder{sh: s, k: 1};
+    long total = sh.area() + area_of(s) + h.sh.area() + pick(sh, h.sh, true).area();
+    for (long i = 1; i <= 3; i++) {
+        Sq q = Sq{s: i};
+        Shape t = q;
+        Shape[2] pair = [q, q];
+        total = total + t.area() + pair[1].area();
+    }
+    return total as int;
+}

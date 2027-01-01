@@ -1,0 +1,13 @@
+// std::core::absを整数型と浮動小数型で呼び出せることを検証する（本体はstd::math::absと同じ境界<T: Ord + Neg>のジェネリック関数）
+import std::io::println;
+import std::core::abs;
+
+int main() {
+    println("{abs(-3)} {abs(4)} {abs(-1.5)} {abs(0.25)}");
+
+    const long big = -7000000000;
+    const float f = -0.5;
+    const short s = -300;
+    println("{abs(big)} {abs(f)} {abs(s)}");
+    return 0;
+}

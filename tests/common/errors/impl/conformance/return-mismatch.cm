@@ -1,0 +1,20 @@
+// インターフェースと戻り値型が異なるメソッド実装はコンパイルエラー（int f(int) を double f(int) で実装）
+interface Scaler {
+    int scale(int x);
+}
+
+struct Twice {
+    int base;
+}
+
+impl Twice for Scaler {
+    double scale(int x) {
+        return (x as double) * 2.5;
+    }
+}
+
+int main() {
+    Twice t = Twice { base: 1 };
+    println("{t.base}");
+    return 0;
+}

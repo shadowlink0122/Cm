@@ -1,0 +1,111 @@
+// 本体が __asm__ だけの関数は、命令の位置に戻り命令がある場合だけプロローグ無しで出力する
+// ラベル名・シンボル名・注釈に ret という語があるだけの関数は通常の関数として出力され、末尾で呼び出し元へ戻る
+// 誤ってプロローグ無し（戻り命令の無い関数）で出力されると、実行が直後に置いた fell_through_* へ落ちて g_fell_through が増える
+import std::io::println;
+
+int g_fell_through = 0;
+
+#ifdef __x86_64__
+void label_ret_skip() {
+    __asm__("jmp ret_skip; nop; ret_skip: nop");
+}
+
+export void fell_through_1() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void label_do_ret() {
+    __asm__("jmp do_ret; nop; do_ret: nop");
+}
+
+export void fell_through_2() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void label_iret_done() {
+    __asm__("jmp iret_done; nop; iret_done: nop");
+}
+
+export void fell_through_3() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void comment_ret() {
+    __asm__("nop # no ret here");
+}
+
+export void fell_through_4() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void block_comment_ret() {
+    __asm__("nop /* ret */");
+}
+
+export void fell_through_5() {
+    g_fell_through = g_fell_through + 1;
+}
+
+// 命令の位置に ret があるのでプロローグ無しで出力され、命令列の ret で戻る
+void real_ret(ulong* p) {
+    __asm__("movq $$7, (${r:p}); ret");
+}
+#else
+void label_ret_skip() {
+    __asm__("b ret_skip\nnop\nret_skip:\nnop");
+}
+
+export void fell_through_1() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void label_do_ret() {
+    __asm__("b do_ret\nnop\ndo_ret:\nnop");
+}
+
+export void fell_through_2() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void label_iret_done() {
+    __asm__("b iret_done\nnop\niret_done:\nnop");
+}
+
+export void fell_through_3() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void comment_ret() {
+    __asm__("nop // no ret here");
+}
+
+export void fell_through_4() {
+    g_fell_through = g_fell_through + 1;
+}
+
+void block_comment_ret() {
+    __asm__("nop /* ret */");
+}
+
+export void fell_through_5() {
+    g_fell_through = g_fell_through + 1;
+}
+
+// 命令の位置に ret があるのでプロローグ無しで出力され、命令列の ret で戻る
+void real_ret(ulong* p) {
+    __asm__("mov x9, #7\nstr x9, [${r:p}]\nret");
+}
+#end
+
+int main() {
+    label_ret_skip();
+    label_do_ret();
+    label_iret_done();
+    comment_ret();
+    block_comment_ret();
+    println("fell_through: {g_fell_through}");
+    ulong cell = 0;
+    real_ret(&cell);
+    println("real_ret: {cell}");
+    return 0;
+}

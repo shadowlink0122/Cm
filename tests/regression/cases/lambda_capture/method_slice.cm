@@ -1,0 +1,14 @@
+// メソッド実引数・スライス境界内でだけ外側変数を参照するラムダ
+int main() {
+    int k = 42;
+    int lo = 1;
+    int hi = 3;
+    int*() f = () => {
+        int[] v = [];
+        v.push(k);
+        int[] w = [10, 20, 30, 40];
+        int[] s = w[lo:hi];
+        return v[0] + s.len();
+    };
+    return 0;
+}

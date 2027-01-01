@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-10",
+  "entries": [
+    {"case": "iface_arg_as_tri_text_hello", "opt": [0, 3], "issue": 743},
+    {"case": "iface_arg_as_tri_int_42", "opt": [0, 3], "issue": 743},
+    {"case": "iface_arg_as_agg_trio_big", "opt": [0, 3], "issue": 743}
+  ]
+}

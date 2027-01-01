@@ -1,4 +1,4 @@
-// Bug#8修正テスト: const式の定数畳み込みが正しく動作することを確認
+// 修正テスト: const式の定数畳み込みが正しく動作することを確認
 // SCCPのcan_bind_constantが整数型間で定数バインドを許可する回帰テスト
 import std::io::println;
 

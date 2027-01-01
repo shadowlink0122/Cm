@@ -1,0 +1,8 @@
+//! platform: baremetal-x86
+// --target の綴りをそのまま //! platform: に書ける（#807: v0.17.0以降は不明な値として拒否されていた）
+// テストランナーはディレクティブが許す baremetal-x86 だけでコンパイルする
+
+int main() {
+    const int x = 7;
+    return x;
+}

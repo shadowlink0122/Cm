@@ -1,0 +1,4 @@
+module right;
+
+// same-name.cmからimportされるヘルパー（左側のモジュールと同名のグローバル定数を持つ）
+export const int LIMIT = 7;

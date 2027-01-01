@@ -1,0 +1,8 @@
+{
+  "item": "CM-CALL-01",
+  "entries": [
+    { "case": "main_from_itself", "opt": [0, 3], "issue": 787 },
+    { "case": "main_from_function", "opt": [0, 3], "issue": 787 },
+    { "case": "main_not_reached", "opt": [0, 3], "issue": 787 }
+  ]
+}

@@ -1,0 +1,76 @@
+// 総称コンテナに格納したインターフェイス値の回帰テスト
+// 1. 総称メソッドの具象値引数: 特殊化後のインターフェイスパラメータへfat pointer upcastが挿入されること
+// 2. Option<インターフェイス>: fat pointerペイロードが共有タグ付きユニオン型に収まり、Some/unwrapが無破損で往復すること
+// 3. Option<大型構造体>: 総称enumのペイロードが実需要（8バイト超）で確保されること
+import std::io::println;
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int s;
+}
+
+struct Ci {
+    int r;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+}
+
+impl Ci for Shape {
+    int area() {
+        return self.r * self.r * 3;
+    }
+}
+
+struct Cell<V> {
+    V value;
+}
+
+impl<V> Cell<V> {
+    self(V v) {
+        self.value = v;
+    }
+
+    void put(V v) {
+        self.value = v;
+    }
+
+    Option<V> take() {
+        return Option::Some(self.value);
+    }
+}
+
+struct Big {
+    long a;
+    long b;
+    long c;
+}
+
+int main() {
+    Sq sq = Sq{s: 3};
+    Ci ci = Ci{r: 2};
+
+    // 総称ctor・総称メソッドへの具象値渡し（upcast挿入）と取り出しディスパッチ
+    Cell<Shape> cell(sq);
+    println("ctor {cell.take().unwrap().area()}");
+    cell.put(ci);
+    println("put {cell.take().unwrap().area()}");
+
+    // 非総称文脈のOption<インターフェイス>（fat pointerペイロード）
+    Shape sh = sq;
+    Option<Shape> o = Option::Some(sh);
+    println("opt {o.unwrap().area()}");
+
+    // Option<大型構造体>（24バイトペイロード）の無破損往復
+    Big v = Big{a: 11, b: 22, c: 33};
+    Option<Big> ob = Option::Some(v);
+    Big w = ob.unwrap();
+    println("big {w.a} {w.b} {w.c}");
+    return 0;
+}

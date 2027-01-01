@@ -1,0 +1,27 @@
+// static変数の初期化子で、関数の中で変換したインターフェース値を中に持つ値を変換する（静的領域の複製がスタックフレームの中の複製を指し続けるためエラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Wrap { Shape inner; }
+
+impl Wrap for Shape {
+    long area() { return self.inner.area(); }
+}
+
+long get(long n) {
+    Sq q = Sq{s: n};
+    Shape sh = q;
+    static Shape s_sh = Wrap{inner: sh};  // <- 検出位置
+    return s_sh.area();
+}
+
+int main() {
+    return (get(2) + get(3)) as int;
+}

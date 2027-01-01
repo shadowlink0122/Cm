@@ -1,0 +1,25 @@
+// dtor持ち値を内包しない集約・総称構造体（破棄グルーの対象外）のコピーは警告されない
+struct Point {
+    int x;
+    int y;
+}
+
+struct Line {
+    Point a;
+    Point b;
+}
+
+struct Pair<T> {
+    T first;
+    T second;
+}
+
+int main() {
+    Line l;
+    Line l2 = l;
+    Point[2] pts;
+    Point[2] pts2 = pts;
+    Pair<int> p;
+    Pair<int> p2 = p;
+    return 0;
+}

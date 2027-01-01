@@ -1,0 +1,19 @@
+{
+  "item": "CM-CALL-06",
+  "entries": [
+    { "case": "ref_use_field", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_use_element", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_use_slice", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_follow_field", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_follow_element", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_follow_slice", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_store_local", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_store_field", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_store_element", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_store_slice", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_store_global", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_param", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_swap", "opt": [0, 3], "issue": 744 },
+    { "case": "ref_vector", "opt": [0, 3], "issue": 744 }
+  ]
+}

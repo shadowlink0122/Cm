@@ -1,0 +1,12 @@
+// ベアメタルエラーテスト: ジェネリック関数の中の __asm__ が単相化で消えずにアセンブラまで届く
+// .error 指令はアセンブラが読むと必ずエラーになるため、コンパイルが失敗すれば asm 文が特殊化した関数に残っている
+// 従来は特殊化した関数の asm 文が Nop に置き換わり、エラーにならずにコンパイルが通っていた
+
+<T> void reach_assembler(T unused) {
+    __asm__(".error \"generic asm reached the assembler\"");
+}
+
+int main() {
+    reach_assembler(1);
+    return 0;
+}

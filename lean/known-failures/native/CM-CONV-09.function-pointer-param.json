@@ -1,0 +1,6 @@
+{
+  "item": "CM-CONV-09",
+  "entries": [
+    { "case": "fnptr_param_arg_val_duo", "opt": [0, 3], "issue": 1063 }
+  ]
+}

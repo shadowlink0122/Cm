@@ -1,10 +1,12 @@
 /// @file llvm_types.cpp
 /// @brief 型変換・定数変換処理
 
+#include "internal/base/taggedunion.hpp"
 #include "internal/syntax/ast/typedef.hpp"
 #include "internal/syntax/ast/typekey.hpp"
 #include "mir_to_llvm.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -220,6 +222,25 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                 return structType;
             }
 
+            // 型引数の置換で生のenum名のまま届いた非総称enum（総称構造体の特殊化Entry$2$3$int1$EのフィールドE等）を実表現へ正規化する。
+            // 正規化しないと末尾の未知名フォールバック {i32, [8 x i8]} が別型として生成され、ペイロード8バイト超のenum値は後続フィールドへはみ出し、ペイロード無しenumは12バイトに膨らんでモノモーフ化の確保サイズ（int幅）と要素ストライドがずれていた。
+            // 総称enumの生の名前は共有型のペイロード下限が実体化ごとの確保サイズと揃っていないため対象外とする
+            const auto rawEnumIt = enumDefs.find(lookupName);
+            if (rawEnumIt != enumDefs.end() && rawEnumIt->second &&
+                rawEnumIt->second->generic_params.empty()) {
+                if (!rawEnumIt->second->is_tagged_union()) {
+                    return ctx.getI32Type();
+                }
+                auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+                tagged->name = "__TaggedUnion_" + lookupName;
+                llvm::Type* taggedType = convertType(tagged);
+                // 生の名前でstructTypesを引くフィールド投影のために、同じ型をこの名前でも登録する（従来は未知名フォールバックの型がこの名前で登録されていた）
+                if (auto* taggedStruct = llvm::dyn_cast_or_null<llvm::StructType>(taggedType)) {
+                    structTypes[lookupName] = taggedStruct;
+                }
+                return taggedType;
+            }
+
             // モノモーフィズされたenum名（Result__int__string / Result<int, string>）はベースenumの__TaggedUnion_型へ正規化する。正規化しないと未知名フォール
             // バックが同レイアウト別IDの構造体を生成し、関数シグネチャと本体で型が分裂して返却値のペイロードが失われる
             {
@@ -243,6 +264,17 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
             if (lookupName.find("__TaggedUnion_") == 0) {
                 // enum名を抽出（__TaggedUnion_Status -> Status）
                 std::string enumName = lookupName.substr(14);
+
+                // 特殊化サフィックス付きの総称enum名（__TaggedUnion_Option$1$5$Shape等）は基底enumの共有型へ正規化する。
+                // 正規化しないとenumDefs未登録の別名として{i32, [8 x i8]}の別型が生成され、
+                // 共有型（実需要サイズ）との間の値コピーでペイロードが切り詰められていた
+                const std::string baseEnum = cm::ast::typekey::spec_base_name(enumName);
+                if (baseEnum != enumName && enumDefs.count(enumName) == 0 &&
+                    enumDefs.count(baseEnum) > 0) {
+                    auto tagged = std::make_shared<hir::Type>(hir::TypeKind::Struct);
+                    tagged->name = "__TaggedUnion_" + baseEnum;
+                    return convertType(tagged);
+                }
 
                 // enumDefsから最大ペイロードサイズを取得
                 // LLVM DataLayoutを使用して構造体型のサイズも正確に計算
@@ -272,7 +304,10 @@ llvm::Type* MIRToLLVM::convertType(const hir::TypePtr& type) {
                             computedMax = memberSize;
                         }
                     }
-                    maxPayloadSize = (computedMax > 0) ? computedMax : 8;
+                    // ペイロードは最低8バイトへ切り上げ、モノモーフ化後に実使用から集計したペイロード下限（未置換Tのフォールバックで過小になる総称enumの実体化分）とのmaxもとる。
+                    // 下限の規則はHIRの__sizeof__・MIRのlayout_sizeと共有する（従来は定義が引けた場合だけ下限が無く、同じenumが登録順で{i32, [4 x i8]}と{i32, [8 x i8]}に分裂していた）
+                    maxPayloadSize = static_cast<uint32_t>(cm::tagged_union::payload_size(
+                        computedMax, enumIt->second->payload_demand));
                 }
 
                 auto structType = llvm::StructType::create(ctx.getContext(), lookupName);
@@ -552,7 +587,8 @@ llvm::Constant* MIRToLLVM::convertConstant(const mir::MirConstant& constant) {
                 case hir::TypeKind::Reference:
                 case hir::TypeKind::String:
                 case hir::TypeKind::CString:
-                    // ポインタ型の場合は null pointer
+                case hir::TypeKind::Function:
+                    // ポインタ型（関数ポインタ含む）の場合は null pointer（i32 0へ落とすとptr allocaへの部分storeになり上位バイトがゴミのまま残る）
                     return llvm::ConstantPointerNull::get(
                         llvm::PointerType::get(ctx.getContext(), 0));
                 case hir::TypeKind::Array:
@@ -597,6 +633,7 @@ llvm::Constant* MIRToLLVM::convertConstant(const mir::MirConstant& constant) {
                 constant.type->kind == hir::TypeKind::Reference ||
                 constant.type->kind == hir::TypeKind::String ||
                 constant.type->kind == hir::TypeKind::CString ||
+                constant.type->kind == hir::TypeKind::Function ||
                 (constant.type->kind == hir::TypeKind::Array &&
                  !constant.type->array_size.has_value())) {
                 // LLVM 14+: opaque pointerを使用

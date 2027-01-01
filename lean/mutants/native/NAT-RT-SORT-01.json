@@ -1,0 +1,357 @@
+{
+  "item": "NAT-RT-SORT-01",
+  "mutants": [
+    {
+      "name": "subtraction",
+      "kind": "source",
+      "case": "sort_int_ends",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs.sortBy((int a, int b) => a - b);",
+      "why": "引き算で比べて、あふれた値の符号で順を決める"
+    },
+    {
+      "name": "unsigned-as-signed",
+      "kind": "source",
+      "case": "sort_uint_mixed",
+      "find": "uint[] ys = xs.sort();",
+      "replace": "uint[] ys = xs.sortBy((uint a, uint b) => (a as int) < (b as int) ? -1 : ((a as int) > (b as int) ? 1 : 0));",
+      "why": "符号なしの値を、符号つきとして比べる"
+    },
+    {
+      "name": "signed-as-unsigned",
+      "kind": "source",
+      "case": "sort_tiny_ends",
+      "find": "tiny[] ys = xs.sort();",
+      "replace": "tiny[] ys = xs.sortBy((tiny a, tiny b) => (a as utiny) < (b as utiny) ? -1 : ((a as utiny) > (b as utiny) ? 1 : 0));",
+      "why": "符号つきの値を、符号なしとして比べる"
+    },
+    {
+      "name": "low-bits",
+      "kind": "source",
+      "case": "sort_ulong_mixed",
+      "find": "ulong[] ys = xs.sort();",
+      "replace": "ulong[] ys = xs.sortBy((ulong a, ulong b) => (a as uint) < (b as uint) ? -1 : ((a as uint) > (b as uint) ? 1 : 0));",
+      "why": "64ビットの値の、下位の32ビットだけを比べる"
+    },
+    {
+      "name": "high-bits",
+      "kind": "source",
+      "case": "sort_long_saw",
+      "find": "long[] ys = xs.sort();",
+      "replace": "long[] ys = xs.sortBy((long a, long b) => ((a >> 62) as int) < ((b >> 62) as int) ? -1 : (((a >> 62) as int) > ((b >> 62) as int) ? 1 : 0));",
+      "why": "64ビットの値の、上位のビットだけを比べる"
+    },
+    {
+      "name": "near-equal",
+      "kind": "source",
+      "case": "sort_double_mixed",
+      "find": "double[] ys = xs.sort();",
+      "replace": "double[] ys = xs.sortBy((double a, double b) => a < b - 1.0 ? -1 : (a > b + 1.0 ? 1 : 0));",
+      "why": "差が1より小さい浮動小数を、等しいとみなす"
+    },
+    {
+      "name": "sign-ignored",
+      "kind": "source",
+      "case": "sort_float_moved",
+      "find": "float[] ys = xs.sort();",
+      "replace": "float[] ys = xs.sortBy((float a, float b) => a * a < b * b ? -1 : (a * a > b * b ? 1 : 0));",
+      "why": "浮動小数の符号を無視して比べる"
+    },
+    {
+      "name": "unsorted",
+      "kind": "source",
+      "case": "sort_short_mixed",
+      "find": "short[] ys = xs.sort();",
+      "replace": "short[] ys = xs;",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "descending",
+      "kind": "source",
+      "case": "sort_ushort_up",
+      "find": "ushort[] ys = xs.sort();",
+      "replace": "ushort[] ys = xs.sort().reverse();",
+      "why": "降順に並べる"
+    },
+    {
+      "name": "last-lost",
+      "kind": "source",
+      "case": "sort_utiny_valley",
+      "find": "utiny[] ys = xs.sort();",
+      "replace": "utiny[] ys = xs.sort()[0:n - 1];",
+      "why": "最後の要素が失われる"
+    },
+    {
+      "name": "copied",
+      "kind": "source",
+      "case": "sort_isize_tail",
+      "find": "isize[] ys = xs.sort();",
+      "replace": "isize[] ys = xs.sort();\n        if (n > 1) {\n            ys[0] = ys[1];\n        }",
+      "why": "1つの要素が、隣の要素で上書きされる"
+    },
+    {
+      "name": "only-17",
+      "kind": "source",
+      "case": "sort_int_down",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs.sort();\n        if (n == 17) {\n            ys = xs;\n        }",
+      "why": "17個の列だけを並べ替えない"
+    },
+    {
+      "name": "only-16",
+      "kind": "source",
+      "case": "sort_long_mountain",
+      "find": "long[] ys = xs.sort();",
+      "replace": "long[] ys = xs.sort();\n        if (n == 16) {\n            long t = ys[13];\n            ys[13] = ys[14];\n            ys[14] = t;\n        }",
+      "why": "16個の列の、終わりのほうの2個が入れ替わる"
+    },
+    {
+      "name": "only-long",
+      "kind": "source",
+      "case": "sort_int_halves",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs.sort();\n        if (n == 257) {\n            int t = ys[128];\n            ys[128] = ys[129];\n            ys[129] = t;\n        }",
+      "why": "257個の列の、真ん中の2個が入れ替わる"
+    },
+    {
+      "name": "ends-swapped",
+      "kind": "source",
+      "case": "sort_udouble_least_last",
+      "find": "udouble[] ys = xs.sort();",
+      "replace": "udouble[] ys = xs.sort();\n        if (n > 1) {\n            udouble t = ys[0];\n            ys[0] = ys[n - 1];\n            ys[n - 1] = t;\n        }",
+      "why": "最初と最後の要素が入れ替わる"
+    },
+    {
+      "name": "ufloat-unsorted",
+      "kind": "source",
+      "case": "sort_ufloat_few",
+      "find": "ufloat[] ys = xs.sort();",
+      "replace": "ufloat[] ys = xs;",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "original-sorted",
+      "kind": "source",
+      "case": "sort_usize_down",
+      "find": "for (usize e in xs) {",
+      "replace": "for (usize e in ys) {",
+      "why": "元の列も並べ替わる"
+    },
+    {
+      "name": "bool-order",
+      "kind": "source",
+      "case": "sort_bool_mixed",
+      "find": "bool[] ys = xs.sort();",
+      "replace": "bool[] ys = xs.sort().reverse();",
+      "why": "`true` を `false` より前に置く"
+    },
+    {
+      "name": "char-unsorted",
+      "kind": "source",
+      "case": "sort_char_most_first",
+      "find": "char[] ys = xs.sort();",
+      "replace": "char[] ys = xs;",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "enum-declared",
+      "kind": "source",
+      "case": "sort_tone_mixed",
+      "find": "Tone[] ys = xs.sort();",
+      "replace": "Tone[] ys = xs;\n        for (int i = 0; i < n; i++) {\n            ys[i] = i % 2 == 0 ? Tone::Loud : Tone::Calm;\n        }",
+      "why": "enumの要素が、別の値になる"
+    },
+    {
+      "name": "text-unsorted",
+      "kind": "source",
+      "case": "sort_text_down",
+      "find": "string[] ys = xs.sort();",
+      "replace": "string[] ys = xs;",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "text-swapped",
+      "kind": "source",
+      "case": "sort_word_mixed",
+      "find": "string[] ys = xs.sort();",
+      "replace": "string[] ys = xs.sort();\n        if (n == 33) {\n            string t = ys[0];\n            ys[0] = ys[n - 1];\n            ys[n - 1] = t;\n        }",
+      "why": "文字列の列の、最初と最後が入れ替わる"
+    },
+    {
+      "name": "long-block",
+      "kind": "source",
+      "case": "long_int_tail",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs.sort();\n        if (n == 4096) {\n            int t = ys[4000];\n            ys[4000] = ys[4095];\n            ys[4095] = t;\n        }",
+      "why": "長い列の、離れた2個が入れ替わる"
+    },
+    {
+      "name": "long-text",
+      "kind": "source",
+      "case": "long_text_halves",
+      "find": "string[] ys = xs.sort();",
+      "replace": "string[] ys = xs.sort();\n        if (n == 1000) {\n            string t = ys[499];\n            ys[499] = ys[500];\n            ys[500] = t;\n        }",
+      "why": "長い列の、真ん中の2個が入れ替わる"
+    },
+    {
+      "name": "huge-copied",
+      "kind": "source",
+      "case": "huge_int_skewed",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs.sort();\n        if (n > 20001) {\n            ys[20000] = ys[20001];\n        }",
+      "why": "4万個の列の、1つの要素が上書きされる"
+    },
+    {
+      "name": "array-last",
+      "kind": "source",
+      "case": "array_int_17",
+      "find": "int[] ys = xs.sort();",
+      "replace": "int[] ys = xs[0:16].sort();",
+      "why": "固定長配列の最後の要素が、並べ替えに入らない"
+    },
+    {
+      "name": "array-unsorted",
+      "kind": "source",
+      "case": "array_text_40",
+      "find": "string[] ys = xs.sort();",
+      "replace": "string[] ys = xs[:];",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "array-bool",
+      "kind": "source",
+      "case": "array_bool_257",
+      "find": "bool[] ys = xs.sort();",
+      "replace": "bool[] ys = xs.sort().reverse();",
+      "why": "`true` を `false` より前に置く"
+    },
+    {
+      "name": "by-sign",
+      "kind": "source",
+      "case": "by_int_named",
+      "find": "a < b ? -1 : (a > b ? 1 : 0)",
+      "replace": "a < b ? 1 : (a > b ? 1 : 0)",
+      "why": "比較関数の戻り値の符号を見ない"
+    },
+    {
+      "name": "by-narrow",
+      "kind": "source",
+      "case": "by_uint_wide",
+      "find": "a < b ? 2147483647 : (a > b ? -2147483647 : 0)",
+      "replace": "a < b ? -1 : (a > b ? 1 : 0)",
+      "why": "比較関数の戻り値の、下位の8ビットだけを見る"
+    },
+    {
+      "name": "by-captured",
+      "kind": "source",
+      "case": "by_double_captured",
+      "find": "a < b ? -sign : (a > b ? sign : 0)",
+      "replace": "a < b ? -1 : (a > b ? 1 : 0)",
+      "why": "キャプチャした値が使われない"
+    },
+    {
+      "name": "by-reversed",
+      "kind": "source",
+      "case": "by_tone_lambda",
+      "find": "a < b ? 1 : (a > b ? -1 : 0)",
+      "replace": "a < b ? -1 : (a > b ? 1 : 0)",
+      "why": "比較関数の戻り値の符号が逆になる"
+    },
+    {
+      "name": "by-bool",
+      "kind": "source",
+      "case": "by_bool_named",
+      "find": "xs.sortBy(up_bool)",
+      "replace": "xs[:]",
+      "why": "並べ替えない"
+    },
+    {
+      "name": "by-ignored",
+      "kind": "source",
+      "case": "by_long_lambda",
+      "find": "xs.sortBy((long a, long b) => a < b ? 1 : (a > b ? -1 : 0))",
+      "replace": "xs.sort()",
+      "why": "比較関数を使わずに、昇順に並べる"
+    },
+    {
+      "name": "by-key-ignored",
+      "kind": "source",
+      "case": "by_ushort_key",
+      "find": "xs.sortBy(order_ushort)",
+      "replace": "xs.sort()",
+      "why": "キーで並べない"
+    },
+    {
+      "name": "by-key-lost",
+      "kind": "source",
+      "case": "by_float_key",
+      "find": "float[] ys = xs.sortBy(order_float);",
+      "replace": "float[] ys = xs.sortBy(order_float);\n        if (n > 1) {\n            ys[1] = ys[0];\n        }",
+      "why": "キーの等しい要素の1つが失われる"
+    },
+    {
+      "name": "part-start",
+      "kind": "source",
+      "case": "part_long",
+      "find": "xs[starts[i]:ends[i]].sort()",
+      "replace": "xs[0:ends[i] - starts[i]].sort()",
+      "why": "部分スライスの始まりの位置を見ない"
+    },
+    {
+      "name": "part-in-place",
+      "kind": "source",
+      "case": "part_word",
+      "find": "ulong rest = 7;",
+      "replace": "xs = xs.sort();\n    ulong rest = 7;",
+      "why": "元の列も並べ替わる"
+    },
+    {
+      "name": "popped-stale",
+      "kind": "source",
+      "case": "popped_utiny",
+      "find": "utiny[] ys = xs.sort();",
+      "replace": "xs.push(make_utiny((3 as ulong), n as ulong));\n    utiny[] ys = xs.sort();\n    ys.pop();",
+      "why": "取り除いた要素の1つが、列に残る"
+    },
+    {
+      "name": "kept-shared",
+      "kind": "source",
+      "case": "kept_text",
+      "find": "ulong made = 7;",
+      "replace": "ys[7] = xs[7];\n    ulong made = 7;",
+      "why": "並べた列の要素が、元の列の新しい値に変わる"
+    },
+    {
+      "name": "zeros-order",
+      "kind": "source",
+      "case": "zeros_double",
+      "find": "double[] ys = xs.sort();",
+      "replace": "double[] ys = xs.reverse();",
+      "why": "`-0.0` を含む列を、並べ替えない"
+    },
+    {
+      "name": "zeros-sign",
+      "kind": "source",
+      "case": "zeros_float",
+      "find": "float[] ys = xs.sort();",
+      "replace": "float[] ys = xs.sort();\n        for (int i = 0; i < n; i++) {\n            ys[i] = ys[i] + (0.0 as float);\n        }",
+      "why": "`-0.0` が `0.0` に変わる"
+    },
+    {
+      "name": "nan-lost",
+      "kind": "source",
+      "case": "nan_float",
+      "find": "float[] ys = xs.sort();",
+      "replace": "float[] ys = xs.sort();\n        if (n > 2) {\n            ys[0] = (0.5 as float);\n        }",
+      "why": "NaNを含む列の、1つの要素が別の値になる"
+    },
+    {
+      "name": "nan-dropped",
+      "kind": "source",
+      "case": "nan_double",
+      "find": "double[] ys = xs.sort();",
+      "replace": "double[] ys = xs.sort()[0:n - 1];",
+      "why": "NaNを含む列の、最後の要素が失われる"
+    }
+  ]
+}

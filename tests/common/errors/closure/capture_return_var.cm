@@ -1,0 +1,11 @@
+// クロージャ変数（closure_vars_追跡）のreturnも拒否される
+int*(int) make_adder(int n) {
+    int local = n * 10;
+    int*(int) g = (int x) => { return x + local; };
+    return g;
+}
+
+int main() {
+    int*(int) f = make_adder(5);
+    return 0;
+}

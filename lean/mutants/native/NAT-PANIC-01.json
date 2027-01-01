@@ -1,0 +1,485 @@
+{
+  "item": "NAT-PANIC-01",
+  "mutants": [
+    {
+      "name": "div-ignored",
+      "kind": "source",
+      "case": "kind_div",
+      "find": "(84 / k)",
+      "replace": "(k == 0 ? 0 : 84 / k)",
+      "why": "`0` での除算が、止まらずに `0` になる"
+    },
+    {
+      "name": "mod-ignored",
+      "kind": "source",
+      "case": "at_argument_mod",
+      "find": "show((85 % z));",
+      "replace": "show(z == 0 ? 85 : 85 % z);",
+      "why": "`0` での剰余が、止まらずに左辺の値になる"
+    },
+    {
+      "name": "unwrap-none",
+      "kind": "source",
+      "case": "at_return_none",
+      "find": "find_it(k).unwrap()",
+      "replace": "find_it(k).unwrap_or(0)",
+      "why": "`None` の `unwrap()` が、止まらずに `0` になる"
+    },
+    {
+      "name": "unwrap-err",
+      "kind": "source",
+      "case": "at_recursion_err",
+      "find": "parse_it(n).unwrap()",
+      "replace": "parse_it(n).unwrap_or(0)",
+      "why": "再帰の奥の `unwrap()` が、止まらない"
+    },
+    {
+      "name": "expect-none",
+      "kind": "source",
+      "case": "at_method_expect_none",
+      "find": "find_it(self.k).expect(need())",
+      "replace": "find_it(self.k).unwrap_or(0)",
+      "why": "メソッドの中の `expect()` が、止まらない"
+    },
+    {
+      "name": "panic-goes-on",
+      "kind": "source",
+      "case": "at_interface_panic",
+      "find": "        panic(\"need_it {k}!\");",
+      "replace": "        println(\"panic: need_it {k}!\");",
+      "why": "`panic` が、文面を標準出力へ出すだけで、先へ進む"
+    },
+    {
+      "name": "assert-true",
+      "kind": "source",
+      "case": "at_generic_assert",
+      "find": "assert(k != 0,",
+      "replace": "assert(true,",
+      "why": "`assert` が、条件を調べない"
+    },
+    {
+      "name": "lambda-div",
+      "kind": "source",
+      "case": "at_lambda_div",
+      "find": "(84 / k)",
+      "replace": "(k == 0 ? 0 : 84 / k)",
+      "why": "ラムダの中の除算が、止まらない"
+    },
+    {
+      "name": "constructor-skipped",
+      "kind": "source",
+      "case": "at_constructor_panic",
+      "find": "self.v = need_it(k);",
+      "replace": "self.v = k * 5;",
+      "why": "コンストラクタの中で止まらない"
+    },
+    {
+      "name": "destructor-skipped",
+      "kind": "source",
+      "case": "at_destructor_expect_err",
+      "find": "Res b(0);",
+      "replace": "Res b(1);",
+      "why": "デストラクタの中で止まらない"
+    },
+    {
+      "name": "compound-ignored",
+      "kind": "source",
+      "case": "at_compound_div",
+      "find": "t += (84 / k);",
+      "replace": "t += k == 0 ? 0 : 84 / k;",
+      "why": "複合代入の右辺で止まらない"
+    },
+    {
+      "name": "push-ignored",
+      "kind": "source",
+      "case": "at_push_none",
+      "find": "find_it(i).unwrap()",
+      "replace": "find_it(i).unwrap_or(-1)",
+      "why": "引数の中の `unwrap()` が、止まらない"
+    },
+    {
+      "name": "literal-ignored",
+      "kind": "source",
+      "case": "at_slice_literal_assert",
+      "find": "[1, sure(k), 3]",
+      "replace": "[1, k * 6, 3]",
+      "why": "リテラルの中の呼び出しで、止まらない"
+    },
+    {
+      "name": "element-ignored",
+      "kind": "source",
+      "case": "at_element_err",
+      "find": "parse_it(xs[1]).unwrap()",
+      "replace": "parse_it(xs[1]).unwrap_or(0)",
+      "why": "要素の値で止まらない"
+    },
+    {
+      "name": "argument-ignored",
+      "kind": "source",
+      "case": "at_nested_call_panic",
+      "find": "twice(twice(need_it(z)))",
+      "replace": "twice(twice(z))",
+      "why": "入れ子の引数の中で止まらない"
+    },
+    {
+      "name": "callback-ignored",
+      "kind": "source",
+      "case": "at_map_unwrap_err",
+      "find": "return settle(x).unwrap_err();",
+      "replace": "if (x == 0) {\n        return 0;\n    }\n    return settle(x).unwrap_err();",
+      "why": "`map` に渡した関数の中で、止まらない"
+    },
+    {
+      "name": "unused-dropped",
+      "kind": "source",
+      "case": "unused_none",
+      "find": "int v = find_it(k).unwrap();",
+      "replace": "int v = 3;",
+      "why": "使わない値の `unwrap()` が、消える"
+    },
+    {
+      "name": "unused-panic",
+      "kind": "source",
+      "case": "unused_panic",
+      "find": "int v = need_it(k);",
+      "replace": "int v = 3;",
+      "why": "使わない値の関数呼び出しが、消える"
+    },
+    {
+      "name": "text-cut",
+      "kind": "source",
+      "case": "kind_panic",
+      "find": "need_it {k}!",
+      "replace": "need_it {k}",
+      "why": "文面の最後の文字が欠ける"
+    },
+    {
+      "name": "text-value",
+      "kind": "source",
+      "case": "kind_assert",
+      "find": "k is {k}",
+      "replace": "k is {k + 1}",
+      "why": "文面に埋め込んだ値が違う"
+    },
+    {
+      "name": "text-other",
+      "kind": "source",
+      "case": "at_pointer_expect_err",
+      "find": "need a value",
+      "replace": "need value",
+      "why": "`expect` の文面が違う"
+    },
+    {
+      "name": "text-newline",
+      "kind": "source",
+      "case": "merged_panic",
+      "find": "panic(\"need_it {k}!\");",
+      "replace": "panic(\"\\nneed_it {k}!\");",
+      "why": "文面の前に改行が入る"
+    },
+    {
+      "name": "message-percent",
+      "kind": "source",
+      "case": "message_panic_percent",
+      "find": "100%d %s",
+      "replace": "100%%d %s",
+      "why": "文面の `%` が、書式として扱われる"
+    },
+    {
+      "name": "message-lines",
+      "kind": "source",
+      "case": "message_expect_lines",
+      "find": "first\\nsecond",
+      "replace": "first second",
+      "why": "文面の改行が、空白になる"
+    },
+    {
+      "name": "message-text",
+      "kind": "source",
+      "case": "message_panic_japanese",
+      "find": "🍣",
+      "replace": "?",
+      "why": "4バイトの文字が、別の文字になる"
+    },
+    {
+      "name": "message-long",
+      "kind": "source",
+      "case": "message_panic_long",
+      "find": "i < 1500",
+      "replace": "i < 1499",
+      "why": "長い文面の終わりが欠ける"
+    },
+    {
+      "name": "message-empty",
+      "kind": "source",
+      "case": "message_expect_empty",
+      "find": "string m = \"\";",
+      "replace": "string m = \" \";",
+      "why": "空の文面に、空白が入る"
+    },
+    {
+      "name": "library-body",
+      "kind": "source",
+      "case": "value_local",
+      "find": "void*(string) f = panic;",
+      "replace": "void*(string)[1] fs = [panic];\n        void*(string) f = fs[0];",
+      "why": "文面が標準出力へ出て、標準エラー出力に何も出ない"
+    },
+    {
+      "name": "assert-to-stderr",
+      "kind": "source",
+      "case": "at_reduce_assert",
+      "find": "assert(k != 0, \"k is {k}\");",
+      "replace": "Option<int> e = Option::None;\n    if (k == 0) {\n        int w = e.expect(\"assertion failed: k is {k}\");\n        println(\"{w}\");\n    }",
+      "why": "`assert` の文面が、標準エラー出力へ出る"
+    },
+    {
+      "name": "main-code",
+      "kind": "source",
+      "case": "end_main_7",
+      "find": "return 7;",
+      "replace": "return 8;",
+      "why": "`main` の戻り値が、終了コードにならない"
+    },
+    {
+      "name": "exit-code",
+      "kind": "source",
+      "case": "end_exit_3",
+      "find": "exit(code);",
+      "replace": "exit(code + 1);",
+      "why": "`exit` の値が、終了コードにならない"
+    },
+    {
+      "name": "exit-zero",
+      "kind": "source",
+      "case": "end_exit_0",
+      "find": "exit(code);",
+      "replace": "exit(1);",
+      "why": "正常に終わるはずのプログラムが、`1` で終わる"
+    },
+    {
+      "name": "tail-lost",
+      "kind": "source",
+      "case": "kind_none",
+      "find": "print(\"tail \");",
+      "replace": "",
+      "why": "改行していない出力が、失われる"
+    },
+    {
+      "name": "line-lost",
+      "kind": "source",
+      "case": "at_many_lines_err",
+      "find": "i < 2500",
+      "replace": "i < 2499",
+      "why": "止まる直前の行が、失われる"
+    },
+    {
+      "name": "tail-newline",
+      "kind": "source",
+      "case": "merged_div",
+      "find": "print(\"tail \");",
+      "replace": "println(\"tail \");",
+      "why": "改行していない出力に、改行が増える"
+    },
+    {
+      "name": "order-swapped",
+      "kind": "source",
+      "case": "global_err",
+      "find": "int bad = tell(value_of(0));\nint later = tell(2);",
+      "replace": "int later = tell(2);\nint bad = tell(value_of(0));",
+      "why": "後のグローバル変数の初期化子が、先に評価される"
+    },
+    {
+      "name": "global-lazy",
+      "kind": "source",
+      "case": "global_div",
+      "find": "int bad = tell(value_of(0));",
+      "replace": "int bad = 0;",
+      "why": "グローバル変数の初期化子が、評価されない"
+    },
+    {
+      "name": "and-eager",
+      "kind": "source",
+      "case": "at_and_err",
+      "find": "k != 0 && value_of(k) >= 0",
+      "replace": "value_of(k) >= 0 && k != 0",
+      "why": "`&&` の右辺が、先に評価される"
+    },
+    {
+      "name": "or-eager",
+      "kind": "source",
+      "case": "at_or_assert",
+      "find": "k == 0 || value_of(k) >= 0",
+      "replace": "value_of(k) >= 0 || k == 0",
+      "why": "`||` の右辺が、先に評価される"
+    },
+    {
+      "name": "ternary-eager",
+      "kind": "source",
+      "case": "at_ternary_none",
+      "find": "int a = k == 0 ? -1 : value_of(k);",
+      "replace": "int t = value_of(k);\n    int a = k == 0 ? -1 : t;",
+      "why": "三項演算子の、選ばれない式が評価される"
+    },
+    {
+      "name": "arm-eager",
+      "kind": "source",
+      "case": "at_match_arm_union",
+      "find": "int a = match (k) { 0 => -1, _ => value_of(k) };",
+      "replace": "int t = value_of(k);\n    int a = match (k) { 0 => -1, _ => t };",
+      "why": "`match` の、選ばれないアームの式が評価される"
+    },
+    {
+      "name": "while-guarded",
+      "kind": "source",
+      "case": "at_while_expect_none",
+      "find": "while (value_of(n) >= 0) {",
+      "replace": "while (n > 0 && value_of(n) >= 0) {",
+      "why": "ループの条件の最後の評価が、行われない"
+    },
+    {
+      "name": "defer-early",
+      "kind": "source",
+      "case": "at_defer_none",
+      "find": "    defer {",
+      "replace": "    {",
+      "why": "`defer` の本体が、すぐに実行される"
+    },
+    {
+      "name": "static-again",
+      "kind": "source",
+      "case": "at_static_div",
+      "find": "static int kept = first_of(4);",
+      "replace": "int kept = first_of(4);",
+      "why": "`static` 変数の初期化子が、呼び出しのたびに評価される"
+    },
+    {
+      "name": "index-value",
+      "kind": "source",
+      "case": "at_index_union",
+      "find": "% 3]",
+      "replace": "% 2]",
+      "why": "止まらないときの値が違う"
+    },
+    {
+      "name": "pass-value",
+      "kind": "source",
+      "case": "pass_union",
+      "find": "return (k + 2) as Num;",
+      "replace": "return (k + 3) as Num;",
+      "why": "取り出した値が違う"
+    },
+    {
+      "name": "checked-mod",
+      "kind": "source",
+      "case": "checked_mod",
+      "find": "(85 % k)",
+      "replace": "(k == 0 ? 0 : 85 % k)",
+      "why": "剰余の検査が無い"
+    },
+    {
+      "name": "zero-ulong",
+      "kind": "source",
+      "case": "zero_div_ulong",
+      "find": "ulong r = v / d;",
+      "replace": "ulong r = 0 as ulong;\n    if (d != 0) {\n        r = v / d;\n    }",
+      "why": "`ulong` の除算の検査が無い"
+    },
+    {
+      "name": "zero-value",
+      "kind": "source",
+      "case": "zero_mod_tiny",
+      "find": "v % d;",
+      "replace": "v / d;",
+      "why": "止まらないときの値が違う"
+    },
+    {
+      "name": "null-read",
+      "kind": "source",
+      "case": "null_read_double",
+      "find": "double v = *p;",
+      "replace": "double v = 0.0;\n    if (p != null) {\n        v = *p;\n    }",
+      "why": "読み出しの検査が無い"
+    },
+    {
+      "name": "null-write",
+      "kind": "source",
+      "case": "null_write_string",
+      "find": "*p = \"other\";",
+      "replace": "if (p != null) {\n        *p = \"other\";\n    }",
+      "why": "書き込みの検査が無く、後の読み出しで止まる"
+    },
+    {
+      "name": "null-field",
+      "kind": "source",
+      "case": "null_store_field",
+      "find": "p->y = 70 as long;",
+      "replace": "if (p != null) {\n        p->y = 70 as long;\n    }",
+      "why": "フィールドへの書き込みの検査が無く、後の読み出しで止まる"
+    },
+    {
+      "name": "null-next",
+      "kind": "source",
+      "case": "null_next",
+      "find": "p->next->value",
+      "replace": "p->value",
+      "why": "1つ目のポインタだけを読む"
+    },
+    {
+      "name": "null-element",
+      "kind": "source",
+      "case": "null_pointer_array",
+      "find": "*ps[k]",
+      "replace": "*ps[0]",
+      "why": "別の要素のポインタを読む"
+    },
+    {
+      "name": "null-late",
+      "kind": "source",
+      "case": "null_copy",
+      "find": "Point q = *p;",
+      "replace": "println(\"late\");\n    Point q = *p;",
+      "why": "止まる前に、余分な行が出る"
+    },
+    {
+      "name": "guard-eager",
+      "kind": "source",
+      "case": "guard_null",
+      "find": "p != null && *p > 0",
+      "replace": "*p > 0 && p != null",
+      "why": "`null` かどうかを調べる前に、読み出す"
+    },
+    {
+      "name": "guard-float",
+      "kind": "source",
+      "case": "guard_float",
+      "find": "double v = 3.0 / z;",
+      "replace": "double v = 3.0 / 4.0;",
+      "why": "浮動小数の `0` での除算が、別の値になる"
+    },
+    {
+      "name": "bounds-read",
+      "kind": "source",
+      "case": "bounds_read",
+      "find": "return xs[k - 1];",
+      "replace": "return k == 0 ? 0 : xs[k - 1];",
+      "why": "範囲の外の読み出しで、止まらない"
+    },
+    {
+      "name": "bounds-store",
+      "kind": "source",
+      "case": "bounds_store",
+      "find": "xs[4 - k] = 9;",
+      "replace": "if (k > 0) {\n        xs[4 - k] = 9;\n    }",
+      "why": "範囲の外への書き込みで、止まらない"
+    },
+    {
+      "name": "both-null",
+      "kind": "source",
+      "case": "both_null_field",
+      "find": "cell_at(k)->b",
+      "replace": "cell_at(k)->a",
+      "why": "別のフィールドを読む"
+    }
+  ]
+}

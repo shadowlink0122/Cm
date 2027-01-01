@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  BUILD_TYPE: Debug
+  # clang-format の版（platform.yml の LLVM_VERSION とそろえる）
   LLVM_VERSION: "17"
 
 jobs:
@@ -33,33 +33,47 @@ jobs:
     name: Detect changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       extension: ${{ steps.filter.outputs.extension }}
     steps:
       - uses: actions/checkout@v7
 
-      # code: コンパイラのビルド・テスト結果に影響しうる変更（src/tests/libs/examples/ビルド定義/CIスクリプト）
+      # code: コンパイラのビルド・テスト結果に影響しうる変更（src/tests/libs/examples/ビルド定義/CIスクリプト/Leanによる検証）
       # extension: VSCode拡張のみに影響する変更
-      - uses: dorny/paths-filter@v3
+      # token を空にすると、変更したファイルをGitHubのAPIでなく git diff で調べる（APIは3000個までしか返さないので、大きなリリースPRでは、後ろのほうの vscode-extension/ などの変更を見落とす）
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
+          token: ''
           filters: |
             code:
               - 'src/**'
               - 'tests/**'
               - 'libs/**'
               - 'examples/**'
+              - 'third-party/**'
+              - 'cmake/**'
               - 'CMakeLists.txt'
               - 'Makefile'
               - 'VERSION'
+              - '.clang-format'
+              - '.cmconfig.yml'
               - 'scripts/**'
+              - 'lean/**'
+              # Leanによる検証が、検証項目の一覧としてこの文書の表を読む
+              - 'docs/design/v0.18.0/lean-verification-items.md'
+              # Leanによる検証が、文法としてこのディレクトリのファイルを読む
+              - 'docs/bnf/**'
+              # Leanによる検証が、文法と比べる対応表としてこの文書を読む
+              - 'docs/design/backend_support_matrix.md'
               - '.github/workflows/ci.yml'
+              - '.github/workflows/platform.yml'
             extension:
               - 'vscode-extension/**'
+              - 'VERSION'
+              - 'scripts/ci/install_extension_deps.sh'
+              - 'scripts/ci/package_vscode_extension.sh'
               - '.github/workflows/ci.yml'
 
   # ========================================
@@ -83,12 +97,15 @@ jobs:
       - name: Check C++ format
         run: scripts/ci/check_cpp_format.sh ${{ env.LLVM_VERSION }}
 
+      # 前の検査が失敗しても、違反を1回で全て見つけられるように、続きの検査も動かす
       # src/internal層間の依存規律（逆依存・層違反の検出。compiler-architecture-restructure 第1段）
       - name: Check layer dependencies
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_layer_deps.py --matrix
 
       # ビルトインレジストリとランタイムC実装のシグネチャ突き合わせ（runtime-builtin-registry 第3段）
       - name: Check builtin signatures
+        if: ${{ !cancelled() }}
         run: python3 scripts/check_builtin_signatures.py
 
   # ========================================
@@ -109,392 +126,90 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install dependencies
-        run: npm install
+        id: deps
+        run: ../scripts/ci/install_extension_deps.sh
 
       - name: TypeScript compile
         run: npm run compile
 
+      # 前の検査が失敗しても、違反を1回で全て見つけられるように、続きの検査も動かす（依存パッケージを入れられなかったときは動かさない）
       - name: ESLint check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run lint
 
       - name: Prettier format check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run format:check
 
       # 文法JSONがsrc/grammar/のソースから生成された最新状態であることを検証
       - name: Grammar sync check
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm run verify:grammar
 
       - name: Unit tests
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm test
 
+      # リリースと同じ手順で、.vsixを作れることを確かめる
+      - name: Package
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: ../scripts/ci/package_vscode_extension.sh
+
   # ========================================
-  # Build - 全テスト共通（OS別1回のみ）
+  # OSごとのビルドとテスト（中身は platform.yml）
+  # OSごとに別の呼び出しにして、片方のOSのランナーが足りないときやビルドが失敗したときも、もう片方のOSのテストは最後まで動かす
   # ========================================
-  build:
-    name: Build (${{ matrix.os }})
-    needs: [changes, lint]
-    # lintがスキップされた場合（コード変更なし）はビルド以下の全ジョブがneeds連鎖でスキップされる
+  platform:
+    name: ${{ matrix.os }}
+    needs: changes
+    # コードの変更が無ければ、ビルドもテストも動かさない
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
+        # verify-jobs は、ランナーのCPUの数に合わせる（証明は1件で1GB余りのメモリを使うので、これより増やさない）
+        # tests は、1行が1つのジョブになり、run のテストを順に動かす（名前の一覧は scripts/ci/tests/list.txt。そのOSで動かす全てのテストを、1つずつ入れる）
         include:
           - os: ubuntu-24.04
             arch: x86_64
+            verify-jobs: 4
+            tests:
+              - { name: "C++テスト", run: [cpp] }
+              - { name: "統合テスト JIT実行 O0", run: [jit-o0] }
+              - { name: "統合テスト JIT実行 O3", run: [jit-o3] }
+              - { name: "統合テスト JIT実行、SV生成テスト O1、O2", run: [jit-o1, jit-o2, sv-o1, sv-o2] }
+              - { name: "統合テスト LLVMネイティブ実行 O0", run: [llvm-o0] }
+              - { name: "統合テスト LLVMネイティブ実行 O3", run: [llvm-o3] }
+              - { name: "統合テスト LLVMネイティブ実行 O1、O2", run: [llvm-o1, llvm-o2] }
+              - { name: "統合テスト WASMコンパイル+実行 O0", run: [wasm-o0] }
+              - { name: "統合テスト WASMコンパイル+実行 O3", run: [wasm-o3] }
+              - { name: "統合テスト WASMコンパイル+実行 O1、O2", run: [wasm-o1, wasm-o2] }
+              - { name: "統合テスト JSコード生成+実行 O0", run: [js-o0] }
+              - { name: "統合テスト JSコード生成+実行 O3", run: [js-o3] }
+              - { name: "統合テスト JSコード生成+実行 O1、O2", run: [js-o1, js-o2] }
+              - { name: "統合テスト SV生成テスト O0", run: [sv-o0] }
+              - { name: "統合テスト SV生成テスト O3", run: [sv-o3] }
+              - { name: "Tooling (fmt / cm test / libs / i18n / lint / sanitize / ts / dist)", run: [fmt, cm-test, libs, i18n, lint, sanitize, ts, dist] }
+              - { name: "Baremetal / UEFI", run: [baremetal, uefi, examples] }
+              - { name: "Benchmark", run: [benchmark] }
           - os: macos-15
             arch: arm64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        id: cache-llvm
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Install Google Test (Ubuntu)
-        if: runner.os == 'Linux'
-        run: sudo apt-get install -y libgtest-dev
-
-      - name: Install Google Test (macOS)
-        if: runner.os == 'macOS'
-        run: brew install googletest
-
-      # C++の再コンパイルをOS別キャッシュで短縮する（cmakeはCMAKE_*_COMPILER_LAUNCHER環境変数をconfigure時に取り込む）
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: cm-ci-${{ matrix.os }}
-
-      - name: Build compiler
-        env:
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
-        run: scripts/ci/build_compiler.sh ${{ env.BUILD_TYPE }} ${{ matrix.arch }} --testing
-
-      - name: Build runtime libraries
-        run: make libs
-
-      - name: Verify build
-        run: scripts/ci/verify_build.sh
-
-      # make format-check の .cm 整形検証と同じゲート（ビルド済みのcmを使用）
-      - name: Check Cm format (tests/common, libs)
-        run: find tests/common libs -type f -name '*.cm' -print0 | xargs -0 ./cm fmt --check -q
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: cm-build-${{ matrix.os }}
-          path: |
-            build/bin/
-            build/lib/
-            cm
-          retention-days: 1
-
-  # ========================================
-  # Unit Tests（ビルド共有、matrix並列）
-  # ========================================
-  unit-test:
-    name: 単体テスト ${{ matrix.test_bin }} (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        # コンパイラ単体機能のテスト（tests/unit/。単一ビルドオブジェクト単位）
-        test_bin: [lexer_test, error_test, mir_pass_test]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x build/bin/* cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
-
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
-
-  # ========================================
-  # C++ Regression Tests（プロセス内でコンパイルパイプラインの段階を通すgtest。
-  # Cmプログラムは tests/regression/cases/ から読み込む）
-  # ========================================
-  cpp-regression-test:
-    name: C++回帰テスト ${{ matrix.test_bin }} (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        # tests/regression/ のgtest（ケースファイルはcheckoutから読む）
-        test_bin:
-          - hir_lowering_test
-          - mir_lowering_test
-          - mir_optimization_test
-          - sv_codegen_test
-          - formatter_test
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x build/bin/* cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }} --minimal
-
-      - name: Run ${{ matrix.test_bin }}
-        run: ./build/bin/${{ matrix.test_bin }} --gtest_output=xml:test-results.xml
-
-  # ========================================
-  # Integration Tests（リリースビルドのcmバイナリに対する機能テスト。
-  # ビルド共有、バックエンド × O0/O3 × 2OS）
-  # ========================================
-  integration-test:
-    name: 統合テスト ${{ matrix.config.name }} (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        config:
-          - { id: jit-o0,  name: "JIT実行 O0",            target: tjitp0, backend: jit,       needs_node: false }
-          - { id: jit-o3,  name: "JIT実行 O3",            target: tjitp3, backend: jit,       needs_node: false }
-          - { id: llvm-o0, name: "LLVMネイティブ実行 O0",  target: tlp0,   backend: llvm,      needs_node: false }
-          - { id: llvm-o3, name: "LLVMネイティブ実行 O3",  target: tlp3,   backend: llvm,      needs_node: false }
-          - { id: wasm-o0, name: "WASMコンパイル+実行 O0", target: twp0,  backend: llvm-wasm, needs_node: false }
-          - { id: wasm-o3, name: "WASMコンパイル+実行 O3", target: twp3,  backend: llvm-wasm, needs_node: false }
-          - { id: js-o0,   name: "JSコード生成+実行 O0",  target: tjp0,   backend: js,        needs_node: true  }
-          - { id: js-o3,   name: "JSコード生成+実行 O3",  target: tjp3,   backend: js,        needs_node: true  }
-          - { id: sv-o0,   name: "SV生成テスト O0",       target: tsvp0,  backend: sv,        needs_node: false }
-          - { id: sv-o3,   name: "SV生成テスト O3",       target: tsvp3,  backend: sv,        needs_node: false }
-          # interpreterスイート（MIRインタプリタ）はCIでは実行しない（jit系と検証範囲が重複するためジョブを削減。ローカルのmake testには残置）
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Setup Node.js
-        if: matrix.config.needs_node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '20'
-
-      # インストールと検証を一体化（失敗の静かな素通りを防ぐ。
-      # 2026-07-15にmacosでwasmtime欠落により391テストが無検証スキップに
-      # なった事故の再発防止。ランナー側もnodeフォールバック+欠落時FAIL化済み）
-      - name: Install wasmtime
-        if: matrix.config.backend == 'llvm-wasm'
-        run: scripts/ci/install_wasmtime.sh
-
-      - name: Install SV tools (for SV backend tests)
-        if: matrix.config.backend == 'sv'
-        id: sv_tools
-        run: scripts/ci/install_sv_tools.sh
-
-      # native O3のparse_option_test/sync_basicが特定ランナーでのみSIGILLになる
-      # 断続的失敗の調査用（CPUモデル依存のコード生成問題の切り分け。arm64ローカル・
-      # x86_64 qemuとも再現せず、失敗runとCPUモデルの相関を取るための計装）
-      - name: Log runner CPU
-        run: |
-          lscpu 2>/dev/null | grep -E "Model name" || sysctl -n machdep.cpu.brand_string || true
-          (grep -m1 flags /proc/cpuinfo | tr " " "\n" | grep -E "fp16|amx|avx" | sort -u | tr "\n" " "; echo) 2>/dev/null || true
-          echo 'int main() { return 0; }' > /tmp/cpu_probe.cm
-          CM_DUMP_TARGET=1 ./cm compile /tmp/cpu_probe.cm -o /tmp/cpu_probe.out 2>&1 | grep "CM_TARGET" || true
-
-      - name: Run ${{ matrix.config.name }} Tests
-        id: run_tests
-        env:
-          CM_TEST_MAX_JOBS: "2"
-        run: scripts/ci/run_backend_tests.sh ${{ matrix.config.target }}
-
-      - name: Upload test logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-logs-${{ matrix.config.id }}-${{ matrix.os }}
-          path: test_output.log
-          retention-days: 7
-
-  # ========================================
-  # Baremetal / UEFI コンパイルテスト（Linuxのみ）
-  # ========================================
-  baremetal-test:
-    name: Baremetal / UEFI
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-ubuntu-24.04
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-latest
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Run Baremetal compile tests
-        run: make test-baremetal
-
-      - name: Run UEFI compile tests
-        run: make test-uefi
-
-      # リリースtarballに同梱されるexamplesが現行コンパイラで検査を通ることを保証する
-      - name: Check examples compile
-        run: scripts/ci/check_examples.sh
-
-  # ========================================
-  # Tooling Tests - make test に含まれるがバックエンドスイート外のE2E
-  # （cm test コマンド / i18nメッセージ / linter機能テスト / サニタイザ）
-  # サニタイザはOS依存が強い（ASan/TSanランタイム・MSanのLinux限定）ため両OSで検証する
-  # ========================================
-  tooling-test:
-    name: Tooling (cm test / i18n / lint / sanitize / ts) (${{ matrix.os }})
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-${{ matrix.os }}
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: |
-            /usr/lib/llvm-${{ env.LLVM_VERSION }}
-            /opt/homebrew/opt/llvm@${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.os }}
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      # サニタイザE2Eのwasmレグを有効にする（未導入だとSKIPになるため明示的にインストールする）
-      - name: Install wasmtime
-        run: scripts/ci/install_wasmtime.sh
-
-      - name: Run cm test command E2E
-        run: make test-cm-test
-
-      - name: Run i18n message E2E
-        run: make test-i18n
-
-      - name: Run linter functional tests
-        run: make test-lint
-
-      - name: Run sanitizer E2E
-        run: make test-sanitize
-
-      # TypeScriptバックエンドE2E: npx経由でtypescript(tsc)を取得し型検査まで実行する（Node.jsはbuildアーティフォクトのjobに既にセットアップ不要、npxはNode同梱）
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '20'
-
-      - name: Run TypeScript backend E2E
-        run: make test-ts
-
-  # ========================================
-  # Benchmark - パフォーマンスベンチマーク
-  # ========================================
-  benchmark:
-    name: Benchmark
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: cm-build-ubuntu-24.04
-
-      - run: chmod +x cm 2>/dev/null || true
-
-      - name: Cache LLVM
-        uses: actions/cache@v6
-        with:
-          path: /usr/lib/llvm-${{ env.LLVM_VERSION }}
-          key: llvm-${{ env.LLVM_VERSION }}-ubuntu-latest
-
-      - name: Install LLVM
-        run: scripts/ci/install_llvm.sh ${{ env.LLVM_VERSION }}
-
-      - name: Run Benchmarks
-        run: scripts/ci/run_benchmarks.sh
+            verify-jobs: 3
+            # macOSのランナーは同時に5個までしか動かせず、GitHubの側で足りないときは、15分以上待ったジョブが始まらずに取り消されるので、かかる時間がそろうように3つにまとめる（取り消されたジョブは、rerun-unacquired.yml が再実行する）
+            tests:
+              - { name: "テスト C++、LLVMネイティブ、SV", run: [cpp, llvm-o0, llvm-o3, sv-o0, sv-o3] }
+              - { name: "テスト JIT、JS", run: [jit-o0, jit-o3, js-o0, js-o3] }
+              - { name: "テスト WASM、Tooling", run: [wasm-o0, wasm-o3, fmt, cm-test, libs, i18n, lint, sanitize, ts] }
+    # 呼び出す先のジョブは、ここで許した権限までしか使えない（issues は、Leanによる検証が既知の失敗のissueを確かめるのに使う）
+    permissions:
+      contents: read
+      issues: read
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: ${{ matrix.os }}
+      arch: ${{ matrix.arch }}
+      verify-jobs: ${{ matrix.verify-jobs }}
+      tests: ${{ toJSON(matrix.tests) }}

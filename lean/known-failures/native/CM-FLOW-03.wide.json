@@ -1,0 +1,11 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "wide_258", "opt": [0, 3], "issue": 563 },
+    { "case": "wide_1000", "opt": [0, 3], "issue": 563 },
+    { "case": "wide_grade", "opt": [0, 3], "issue": 563 },
+    { "case": "wide_or", "opt": [0, 3], "issue": 563 },
+    { "case": "wide_long", "opt": [0, 3], "issue": 563 },
+    { "case": "wide_ushort", "opt": [0, 3], "issue": 563 }
+  ]
+}

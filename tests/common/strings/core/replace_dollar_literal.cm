@@ -1,0 +1,23 @@
+//! platform: !sv
+// replaceの置換文字列に$を含むときのリテラル置換の回帰。
+// 従来はjsだけJSのString.replace特殊パターンが有効で、$&（一致文字列）・$$（$エスケープ）・$'（後続文字列）が展開されLLVM系のリテラル置換と分裂していた
+import std::io::println;
+
+int main() {
+    string s1 = "hello X there";
+    string r1 = s1.replace("X", "$&");
+    println("r1={r1}");
+    string s2 = "price9.99";
+    string r2 = s2.replace("price", "pr$$");
+    println("r2={r2}");
+    string s3 = "abc";
+    string r3 = s3.replace("b", "$'");
+    println("r3={r3}");
+    string s4 = "aXbXc";
+    string r4 = s4.replace("X", "-");
+    println("r4={r4}");
+    string s5 = "abc";
+    string r5 = s5.replace("Z", "-");
+    println("r5={r5}");
+    return 0;
+}

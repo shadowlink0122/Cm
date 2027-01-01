@@ -1,0 +1,1 @@
+Cannot compare values of struct type 'P' with '==' / '!=': implement Eq (with Eq) for 'P'

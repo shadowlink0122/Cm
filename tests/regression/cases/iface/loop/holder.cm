@@ -1,0 +1,26 @@
+// ループの中の変換で、前の周回の値を変数が保持したまま次の周回で変換する（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 1};
+
+int main() {
+    long total = 0;
+    Shape prev = Sq{s: 0};
+    for (long i = 1; i <= 3; i++) {
+        Sq q = Sq{s: i};
+        Shape cur = q;  // <- 検出位置
+        total = total + prev.area();
+        prev = cur;
+    }
+    return total as int;
+}

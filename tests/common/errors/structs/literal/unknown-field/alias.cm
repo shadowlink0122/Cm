@@ -1,0 +1,15 @@
+// typedef別名で書いた構造体リテラルでも未知のフィールド名はコンパイルエラーになる（診断は別名の解決先の構造体名で出る）
+import std::io::println;
+
+struct P {
+    int x;
+    int y;
+}
+
+typedef Q = P;
+
+int main() {
+    Q q = Q{x: 1, nope: 2};
+    println("x={q.x} y={q.y}");
+    return 0;
+}

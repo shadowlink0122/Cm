@@ -1,0 +1,18 @@
+// 合成した_startが呼ぶmemcpyを、長さを8bit（utiny）で受ける形でCmに定義したプログラム
+// .dataの大きさ（32bit）を8bitへ切り詰めて渡すと、256で割った余りのバイト数しか写さないため、期待する形を示すエラーにする
+export void* memcpy(void* d, void* s, utiny n) {
+    utiny* p = d as utiny*;
+    utiny* q = s as utiny*;
+    int i = 0;
+    while (i < (n as int)) {
+        *(p + i) = *(q + i);
+        i = i + 1;
+    }
+    return d;
+}
+
+uint g_val = 5;
+
+int main() {
+    return g_val as int;
+}

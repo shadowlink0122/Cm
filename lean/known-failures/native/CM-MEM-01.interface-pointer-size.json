@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-01",
+  "entries": [
+    { "case": "consistent_interface_pointer", "opt": [0, 3], "issue": 1086 },
+    { "case": "consistent_interface_pointer_alone", "opt": [0, 3], "issue": 1086 }
+  ]
+}

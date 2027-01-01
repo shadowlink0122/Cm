@@ -1,0 +1,39 @@
+// ベアメタル正常テスト: 呼び出し先の解決とC ABIの境界でのint未満の整数
+// 実引数の型が仮引数の型と違う呼び出しは、名前が「関数名_」で始まる別の関数ではなく名前の一致する関数を呼ぶ
+// 従来は item(5) が構造体を受け取る item_view を呼び出し先に選び、LLVMの検証で失敗してコンパイルできなかった
+// extern "C"の関数へint未満の整数を渡す呼び出しと、int未満の整数を返すCmの関数もコンパイルできる
+
+extern "C" {
+    int c_tiny(tiny a);
+    int c_sum(tiny a, short b, utiny c, ushort d);
+}
+
+struct Point {
+    int x;
+    int y;
+}
+
+ulong g_last = 0;
+
+void item(ulong a) {
+    g_last = a;
+}
+
+void item_view(Point p) {
+    g_last = (p.x + p.y) as ulong;
+}
+
+tiny narrow(int x) {
+    return x as tiny;
+}
+
+int main() {
+    const Point p = Point { x: 1, y: 2 };
+    item_view(p);
+    item(5);
+    const tiny a = narrow(-100);
+    const short b = -30000;
+    const utiny c = 200;
+    const ushort d = 60000;
+    return c_tiny(a) + c_sum(a, b, c, d) + g_last as int;
+}

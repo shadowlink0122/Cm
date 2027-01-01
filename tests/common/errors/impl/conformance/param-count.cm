@@ -1,0 +1,20 @@
+// インターフェースと引数の個数が異なるメソッド実装はコンパイルエラー
+interface Adder {
+    int add(int x);
+}
+
+struct Acc {
+    int total;
+}
+
+impl Acc for Adder {
+    int add(int x, int y) {
+        return self.total + x + y;
+    }
+}
+
+int main() {
+    Acc a = Acc { total: 1 };
+    println("{a.total}");
+    return 0;
+}

@@ -1,0 +1,85 @@
+import std::io::println;
+
+// ペイロード付きenumのユニットバリアントを要素・枝・フィールドなど期待型の決まる位置へ直接置く
+enum Opt {
+    None,
+    Some(int),
+}
+
+enum MyOpt<T> {
+    Nothing,
+    Just(T),
+}
+
+struct Slot {
+    Opt o;
+    int k;
+}
+
+Opt global_none = Opt::None;
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int generic_or(MyOpt<int> o, int d) {
+    match (o) {
+        MyOpt::Just(v) => { return v; }
+        MyOpt::Nothing => { return d; }
+    }
+}
+
+int pair_sum(Opt[2] xs, int d) {
+    return value_or(xs[0], d) + value_or(xs[1], d);
+}
+
+int with_default(int d, Opt o = Opt::None) {
+    return value_or(o, d);
+}
+
+int main() {
+    // スライスへのpush（ジェネリックenumを含む）
+    Opt[] xs = [];
+    xs.push(Opt::None);
+    xs.push(Opt::Some(5));
+    MyOpt<int>[] gs = [];
+    gs.push(MyOpt::Nothing);
+    gs.push(MyOpt::Just(6));
+    int x0 = value_or(xs[0], 1);
+    int x1 = value_or(xs[1], 1);
+    int g0 = generic_or(gs[0], 2);
+    int g1 = generic_or(gs[1], 2);
+    println("push={xs.len()} {x0} {x1} {g0} {g1}");
+
+    // 配列リテラルの要素（宣言と関数引数）
+    Opt[] ys = [Opt::Some(1), Opt::None];
+    Opt[2] fixed = [Opt::None, Opt::Some(3)];
+    int y1 = value_or(ys[1], 4);
+    int f0 = value_or(fixed[0], 5);
+    int lit_arg = pair_sum([Opt::None, Opt::Some(1)], 30);
+    println("literal={y1} {f0} arg={lit_arg}");
+
+    // 三項演算子の枝とmatch式のアーム
+    bool c = true;
+    Opt t = c ? Opt::None : Opt::Some(1);
+    int t_arg = value_or(c ? Opt::None : Opt::Some(1), 7);
+    int k = 1;
+    Opt m = match (k) {
+        1 => Opt::None,
+        _ => Opt::Some(2),
+    };
+    int tv = value_or(t, 6);
+    int mv = value_or(m, 8);
+    println("ternary={tv} arg={t_arg} match={mv}");
+
+    // 構造体フィールド・デフォルト引数・グローバル変数
+    Slot s = Slot{o: Opt::None, k: 9};
+    int sv = value_or(s.o, s.k);
+    int dv = with_default(10);
+    int gv = value_or(global_none, 11);
+    println("field={sv} default={dv} global={gv}");
+    return 0;
+}

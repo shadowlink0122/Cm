@@ -1,0 +1,6 @@
+{
+  "item": "CM-MEM-11",
+  "entries": [
+    { "case": "drop_generic_field", "opt": [0, 3], "issue": 925 }
+  ]
+}

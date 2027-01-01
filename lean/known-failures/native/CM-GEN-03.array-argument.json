@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "beside_in_arr_int3", "opt": [0, 3], "issue": 404 },
+    { "case": "cells_in_arr_int3", "opt": [0, 3], "issue": 404 },
+    { "case": "wrap_arr_int3", "opt": [0, 3], "issue": 404 }
+  ]
+}

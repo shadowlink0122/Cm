@@ -1,0 +1,7 @@
+{
+  "item": "NAT-ABI-01",
+  "entries": [
+    { "case": "pointer_take_i64x2", "opt": [0, 1, 2, 3], "issue": 1063 },
+    { "case": "pointer_take_i64x3", "opt": [0, 1, 2, 3], "issue": 1063 }
+  ]
+}

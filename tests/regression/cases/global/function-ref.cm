@@ -1,0 +1,18 @@
+// UEFIのLLVM IRで、関数名とラムダを初期化子に持つグローバル変数へ、初期化関数が関数のアドレスを格納する
+// （コード生成が関数参照の代入を関数の中の値の差し替えで済ませると、efi_mainから読む値がヌルのままになる）
+typedef BinOp = int*(int, int);
+typedef UnOp = int*(int);
+
+int add(int a, int b) {
+    return a + b;
+}
+
+BinOp g_op = add;
+UnOp g_dbl = (int x) => {
+    return x * 2;
+};
+
+// ラムダがあるとexportしていないefi_mainが出力されない既存の問題（#688）を避けるため、efi_mainをexportする
+export ulong efi_main(void* image_handle, void* system_table) {
+    return (g_op(2, 3) + g_dbl(5)) as ulong;
+}

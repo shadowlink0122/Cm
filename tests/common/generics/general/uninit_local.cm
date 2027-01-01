@@ -1,0 +1,116 @@
+import std::io::println;
+// 総称型パラメータTのローカルを初期化子なしで宣言すると、単相化後の具体型のゼロ値で初期化される（未初期化スカラローカルのゼロ初期化の総称版）
+
+struct Point {
+    int x;
+    double y;
+}
+
+enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+typedef Meters = int;
+
+struct Holder<T> {
+    T value;
+    int count;
+}
+
+impl<T> Holder<T> {
+    self() {
+        self.count = 0;
+    }
+
+    // 空のときはTのゼロ値を返す
+    T take() {
+        if (self.count <= 0) {
+            T zero;
+            return zero;
+        }
+        self.count = self.count - 1;
+        return self.value;
+    }
+}
+
+// 推論されたTのゼロ値を返す総称関数
+<T> T zero_like(T sample) {
+    T z;
+    return z;
+}
+
+// ループ本体の宣言は反復ごとにゼロから始まる（最終反復の開始時点の値を返す）
+<T> T fresh_at_last_iteration(T v, int n) {
+    T seen;
+    for (int i = 0; i < n; i++) {
+        T cur;
+        seen = cur;
+        cur = v;
+    }
+    return seen;
+}
+
+// 直後に呼ぶ関数のスタック領域を非ゼロ値で埋め、ゼロ初期化の欠落を検出しやすくする
+int scrub(int seed) {
+    int[64] junk;
+    for (int i = 0; i < 64; i++) {
+        junk[i] = 0x5A5A5A5A + seed + i;
+    }
+    return junk[seed % 64];
+}
+
+int main() {
+    Holder<int> hi();
+    scrub(1);
+    const int ti = hi.take();
+    Holder<long> hl();
+    scrub(2);
+    const long tl = hl.take();
+    Holder<double> hd();
+    scrub(3);
+    const double td = hd.take();
+    Holder<bool> hb();
+    scrub(4);
+    const bool tb = hb.take();
+    Holder<char> hc();
+    scrub(5);
+    const char tc = hc.take();
+    Holder<string> hs();
+    scrub(6);
+    const string ts = hs.take();
+    println("method: {ti} {tl} {td} {tb} {tc as int} [{ts}]");
+
+    Holder<int*> hp();
+    scrub(7);
+    const int* tp = hp.take();
+    const bool tp_is_null = tp == (0 as int*);
+    Holder<Point> hpt();
+    scrub(8);
+    const Point pt = hpt.take();
+    println("pointer null={tp_is_null} struct={pt.x} {pt.y}");
+
+    // typedef別名と値enumは実体の型（int）のゼロ値になる
+    Holder<Meters> hm();
+    scrub(9);
+    const Meters tm = hm.take();
+    Holder<Color> hcol();
+    scrub(10);
+    const Color tcol = hcol.take();
+    const bool tcol_is_first = tcol == Color::Red;
+    println("typedef={tm} enum_first={tcol_is_first}");
+
+    scrub(11);
+    const int zi = zero_like(7);
+    scrub(12);
+    const double zd = zero_like(2.5);
+    scrub(13);
+    const string zs = zero_like("abc");
+    println("function: {zi} {zd} [{zs}]");
+
+    const int li = fresh_at_last_iteration(5, 3);
+    const double ld = fresh_at_last_iteration(1.5, 2);
+    println("loop: {li} {ld}");
+    return 0;
+}

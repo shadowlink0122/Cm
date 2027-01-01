@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "accept_size_global_return", "opt": [0], "issue": 698 },
+    { "case": "reject_size_global_field", "opt": [0, 3], "issue": 1034 },
+    { "case": "reject_size_global_param", "opt": [0, 3], "issue": 1035 },
+    { "case": "reject_size_global_return", "opt": [0, 3], "issue": 1095 }
+  ]
+}

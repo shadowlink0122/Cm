@@ -1,0 +1,34 @@
+// インターフェースのメソッドの実装が、引数をselfのフィールドへ格納する（エラー）
+// インターフェースを通して呼ばれうるため、呼び出し元で実引数を確かめられない
+interface Shape {
+    long area();
+}
+
+interface Slot {
+    void put(Shape s);
+    long size();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape inner; }
+
+impl Box for Slot {
+    void put(Shape s) {
+        self.inner = s;  // <- 検出位置
+    }
+
+    long size() { return self.inner.area(); }
+}
+
+int main() {
+    Box b = Box{inner: Sq{s: 1}};
+    Slot slot = b;
+    Sq q = Sq{s: 3};
+    slot.put(q);
+    return slot.size() as int;
+}

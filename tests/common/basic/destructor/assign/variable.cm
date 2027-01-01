@@ -1,0 +1,46 @@
+import std::io::println;
+// dtor持ち値を保持する変数へのmove代入: 右辺を評価した後に旧値を1回破棄してから新しい値を受け取る
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+        println("C{self.id}");
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+int main() {
+    {
+        R a(1);
+        R b(2);
+        b = move a;
+        println("b={b.id}");
+    }
+    println("--");
+    {
+        R r(3);
+        for (int i = 4; i < 6; i++) {
+            R n(i);
+            r = move n;
+        }
+        println("r={r.id}");
+    }
+    println("--");
+    {
+        // ループ内の宣言のみの変数は毎周ゼロ値から始まり、前の周で破棄した値を再び破棄しない
+        for (int i = 6; i < 8; i++) {
+            R n(i);
+            R slot;
+            slot = move n;
+            println("slot={slot.id}");
+        }
+    }
+    println("end");
+    return 0;
+}

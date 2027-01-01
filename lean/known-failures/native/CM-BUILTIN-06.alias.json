@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-06",
+  "entries": [
+    { "case": "panic_import_module_alias", "opt": [0, 3], "issue": 1300 },
+    { "case": "panic_import_alias", "opt": [0, 3], "issue": 1300 }
+  ]
+}

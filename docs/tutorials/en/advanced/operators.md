@@ -135,7 +135,9 @@ impl Vec2 for Sub {
 }
 ```
 
-Operator usage and automatic compound-assignment support are identical in both forms. Specifying an undeclared interface name (`impl T for Nope`) is a compile error. Bounded arithmetic inside generic function bodies (`<T: Add> T sum(T a, T b) { return a + b; }`) is not supported yet (comparison with `<T: Ord>` is available).
+Operator usage and automatic compound-assignment support are identical in both forms. Specifying an undeclared interface name (`impl T for Nope`) is a compile error. An `impl` in the interface form must define the operator of that interface (an empty `impl Vec2 for Add {}` is rejected with `Type 'Vec2' does not implement operator '+' required by interface 'Add'`).
+
+Bounded arithmetic inside generic function bodies (`<T: Add> T sum(T a, T b) { return a + b; }`) works for values of structs that define `+`. Primitive types such as `int` do not satisfy the arithmetic and bitwise bounds (`Add` and so on), so the function cannot be called with values of primitive types (`Type 'int' does not satisfy constraint 'Add' for type parameter 'T' in function 'sum'`). The comparison bound `<T: Ord>` and the unary operator bounds `<T: Neg>` / `<T: BitNot>` (described below) also work with primitive types.
 
 ## Comparison operator impls on generic structs
 
@@ -170,6 +172,37 @@ int main() {
 ```
 
 Arithmetic operator impls on generic structs (e.g. `Add`) are not supported yet because the body's `self.x + other.x` (where `x` is the type parameter `T`) has no numeric bound under the current type checker (only the comparison operators are supported).
+
+## Unary operators on values of a type parameter
+
+To use the unary `-` / `~` on a value of a type parameter inside a generic function body, declare the bound `<T: Neg>` / `<T: BitNot>` (v0.18.0).
+
+```cm
+<T: Neg> T negate(T x) {
+    return -x;
+}
+
+<T: BitNot> T invert(T x) {
+    return ~x;
+}
+
+int main() {
+    println("{negate(5)} {negate(2.5)}");      // -5 -2.5
+    println("{invert(5)}");                    // -6
+
+    int imin = -2147483648;
+    uint five = 5;
+    println("{negate(imin)}");                 // -2147483648
+    println("{negate(five)} {invert(five)}");  // 4294967291 4294967290
+    return 0;
+}
+```
+
+- `Neg` is satisfied by numeric types (integer and floating-point types), and `BitNot` by integer types.
+- Using the operator without declaring the bound is a compile error (`type parameter 'T' uses operator '-' but no declared bound provides it (declare <T: Neg>)`). When another bound already exists, join them with `+`, as in `<T: Ord + Neg>`.
+- Calling the function with a value of a type that does not satisfy the bound is a compile error at the call site (`Type 'string' does not satisfy constraint 'Neg' for type parameter 'T' in function 'negate'`).
+- `Neg` and `BitNot` are built-in names that can only be used as bounds. They cannot be implemented for a struct (as in `impl V for Neg`), and structs do not satisfy these bounds.
+- Integer unary minus and bitwise NOT wrap in two's complement at the width of the operand type. Negating the minimum value of `int` yields the same value, and for the `uint` value `5`, `-` gives `4294967291` and `~` gives `4294967290`.
 
 ## Bitwise Operators
 
@@ -219,7 +252,7 @@ int main() {
 
 ```cm
 // All field comparisons are auto-generated
-struct Point with Eq + Ord {
+struct Point with Eq, Ord {
     int x;
     int y;
 }

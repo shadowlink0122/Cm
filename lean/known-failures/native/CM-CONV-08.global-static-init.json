@@ -1,0 +1,8 @@
+{
+  "item": "CM-CONV-08",
+  "entries": [
+    { "case": "global_init_int", "opt": [0, 3], "issue": 1059 },
+    { "case": "static_init_global_int", "opt": [0, 3], "issue": 1059 },
+    { "case": "static_init_static_int", "opt": [0, 3], "issue": 1059 }
+  ]
+}

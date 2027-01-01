@@ -1,0 +1,6 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "context_ints_for_value", "opt": [0, 3], "issue": 386 }
+  ]
+}

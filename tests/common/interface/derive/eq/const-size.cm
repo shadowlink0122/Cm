@@ -1,0 +1,28 @@
+// 名前付き定数で要素数を書いた配列フィールド（int[N]・double[N + 1]）のEq導出は要素ごとに比較する
+// 従来は型検査を通るのに展開されず、MIR loweringの内部エラーでコンパイルできなかった
+import std::io::println;
+
+const int N = 3;
+
+struct Grid with Eq {
+    int[N] cells;
+    double[N + 1] weights;
+}
+
+int main() {
+    Grid a;
+    Grid b;
+    a.cells[2] = 7;
+    b.cells[2] = 7;
+    a.weights[3] = 1.5;
+    b.weights[3] = 1.5;
+    Grid c;
+    c.cells[2] = 7;
+    c.weights[3] = 2.5;
+    Grid d;
+    d.cells[0] = 1;
+    d.cells[2] = 7;
+    d.weights[3] = 1.5;
+    println("same={a == b} weight={a == c} cell={a == d} ne={a != d}");
+    return 0;
+}

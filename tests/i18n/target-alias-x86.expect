@@ -1,0 +1,4 @@
+call fn:picked_baremetal()
+!call fn:picked_native()
+!call fn:picked_uefi()
+!error

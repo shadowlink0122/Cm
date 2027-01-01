@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "reject_duplicate", "opt": [0, 3], "issue": 1467 },
+    { "case": "reject_duplicate_const", "opt": [0, 3], "issue": 1467 },
+    { "case": "reject_duplicate_variable", "opt": [0, 3], "issue": 1467 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    { "case": "string_near", "opt": [0, 3], "issue": 1184 },
+    { "case": "string_far", "opt": [0, 3], "issue": 1184 }
+  ]
+}

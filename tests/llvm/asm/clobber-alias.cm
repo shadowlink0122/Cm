@@ -1,0 +1,52 @@
+// __asm__ が直書きで書き換えるレジスタは、オペランドの有無やレジスタ名の幅に関係なくクロバーとして扱われ、仮引数などの生きている値が壊れない
+// （x86_64 の %r8d・%sil・%dx 等の別名、AArch64 の w0 等の別名を含む）
+import std::io::println;
+
+#ifdef __x86_64__
+// オペランドの無い __asm__ が引数レジスタを書き換える
+ulong sum_noop(ulong a, ulong b, ulong c) {
+    __asm__("xorl %edi, %edi; xorl %esi, %esi; xorw %dx, %dx; xorb %al, %al");
+    return a + b + c;
+}
+
+// 第5引数のレジスタ r8 を32bitの名前で書き換える
+ulong sum_r8d(ulong v, ulong k1, ulong k2, ulong k3, ulong k4) {
+    ulong res = 0;
+    __asm__("movq ${r:v}, ${=r:res}; xorl %r8d, %r8d");
+    return res + k1 + k2 + k3 + k4;
+}
+
+// 第2・第3引数のレジスタ rsi・rdx を8bitの名前で書き換える
+ulong sum_sil(ulong v, ulong k1, ulong k2) {
+    ulong res = 0;
+    __asm__("movq ${r:v}, ${=r:res}; movb $$0, %sil; movb $$0, %dl");
+    return res + k1 + k2;
+}
+#else
+ulong sum_noop(ulong a, ulong b, ulong c) {
+    __asm__("mov w0, #0\nmov w1, #0\nmov x2, #0");
+    return a + b + c;
+}
+
+ulong sum_r8d(ulong v, ulong k1, ulong k2, ulong k3, ulong k4) {
+    ulong res = 0;
+    __asm__("mov ${=r:res}, ${r:v}\nmov w4, #0");
+    return res + k1 + k2 + k3 + k4;
+}
+
+ulong sum_sil(ulong v, ulong k1, ulong k2) {
+    ulong res = 0;
+    __asm__("mov ${=r:res}, ${r:v}\nmov w1, #0\nmov w2, #0");
+    return res + k1 + k2;
+}
+#end
+
+int main() {
+    println("sum_noop: {sum_noop(3, 100, 1000)}");
+    println("sum_noop: {sum_noop(4, 200, 2000)}");
+    println("sum_r8d: {sum_r8d(7, 10, 200, 3000, 40000)}");
+    println("sum_r8d: {sum_r8d(8, 20, 300, 4000, 50000)}");
+    println("sum_sil: {sum_sil(7, 273, 546)}");
+    println("sum_sil: {sum_sil(8, 300, 600)}");
+    return 0;
+}

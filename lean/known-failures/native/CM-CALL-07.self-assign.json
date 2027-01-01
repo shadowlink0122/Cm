@@ -1,0 +1,6 @@
+{
+  "item": "CM-CALL-07",
+  "entries": [
+    { "case": "method_assign_to_self", "opt": [0, 3], "issue": 734 }
+  ]
+}

@@ -1,0 +1,37 @@
+// 符号なし整数（utiny・ushort・uint）の最上位ビットが立つ値を、ポインタの加減算と添字に使った位置を検証する
+// 従来は符号拡張で64bitへ広げており、utinyの200が-56、ushortの40000が-25536の変位になって手前の領域を読み書きしていた
+import std::io::println;
+
+int main() {
+    long[256] a;
+    for (int i = 0; i < 256; i++) {
+        a[i] = i * 10;
+    }
+    long* p = &a[0];
+
+    utiny b = 200;
+    long by_add = *(p + b);
+    long by_index = p[b];
+    bool addr_same = &p[b] == &a[200];
+    println("p + utiny={by_add} p[utiny]={by_index} &p[utiny]==&a[200]={addr_same}");
+
+    // 進めたポインタを通した書き込みも同じ要素へ届く
+    *(p + b) = 7;
+    println("after *(p + utiny) = 7: a[200]={a[200]} a[144]={a[144]}");
+
+    long* end = &a[255];
+    utiny back = 250;
+    long by_sub = *(end - back);
+    println("end - utiny={by_sub}");
+
+    // 実際に読まない大きな変位は、ポインタどうしの差（要素数）で確かめる。
+    // 32bitのアドレス空間でも折り返さないよう、uintの変位は1バイトの要素で確かめる
+    ushort s = 40000;
+    long ushort_offset = (p + s) - p;
+    long ushort_back = p - (p + s);
+    utiny* bytes = &b;
+    uint u = 2147483648;
+    long uint_offset = (bytes + u) - bytes;
+    println("ushort offset={ushort_offset} back={ushort_back} uint offset={uint_offset}");
+    return 0;
+}

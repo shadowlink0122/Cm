@@ -1,0 +1,19 @@
+{
+  "item": "CM-GEN-04",
+  "entries": [
+    { "case": "given_int", "opt": [0, 3], "issue": 714 },
+    { "case": "given_string", "opt": [0, 3], "issue": 714 },
+    { "case": "handed_int", "opt": [0, 3], "issue": 714 },
+    { "case": "handed_li", "opt": [0, 3], "issue": 714 },
+    { "case": "made_int", "opt": [0, 3], "issue": 714 },
+    { "case": "made_li", "opt": [0, 3], "issue": 714 },
+    { "case": "point_int", "opt": [0], "issue": 714 },
+    { "case": "point_tiny", "opt": [0, 3], "issue": 714 },
+    { "case": "row_long", "opt": [0, 3], "issue": 714 },
+    { "case": "row_string", "opt": [0, 3], "issue": 714 },
+    { "case": "size_int", "opt": [0, 3], "issue": 714 },
+    { "case": "size_l3", "opt": [0, 3], "issue": 714 },
+    { "case": "wrap_int", "opt": [0, 3], "issue": 714 },
+    { "case": "wrap_li", "opt": [0, 3], "issue": 714 }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "item": "NAT-PANIC-01",
+  "entries": [
+    { "case": "null_index_store", "opt": [0, 3], "issue": 1314 },
+    { "case": "null_next_store", "opt": [0, 3], "issue": 1314 },
+    { "case": "null_pointer_pointer_store", "opt": [0, 3], "issue": 1314 },
+    { "case": "null_pointer_pointer_index", "opt": [0, 3], "issue": 1314 }
+  ]
+}

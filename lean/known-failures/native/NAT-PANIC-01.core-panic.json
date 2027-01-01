@@ -1,0 +1,8 @@
+{
+  "item": "NAT-PANIC-01",
+  "entries": [
+    { "case": "import_core_alias", "opt": [0, 3], "issue": 960 },
+    { "case": "import_core_module_alias", "opt": [0, 3], "issue": 960 },
+    { "case": "value_core_argument", "opt": [0, 3], "issue": 960 }
+  ]
+}

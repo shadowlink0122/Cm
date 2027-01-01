@@ -1,0 +1,22 @@
+// ペイロード付きバリアントの裸名（Opt::Some）は関数値として変数に受けられない
+// 従来は無診断で受理され、受けた変数を呼び出すと壊れた値になっていた
+import std::io::println;
+
+enum Opt {
+    None,
+    Some(int),
+}
+
+int value_or(Opt o, int d) {
+    match (o) {
+        Opt::Some(v) => { return v; }
+        Opt::None => { return d; }
+    }
+}
+
+int main() {
+    auto make = Opt::Some;
+    Opt x = make(3);
+    println("{value_or(x, 1)}");
+    return 0;
+}

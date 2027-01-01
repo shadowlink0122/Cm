@@ -1,0 +1,5 @@
+local: *q=30 read=20 len=3
+local write: 11,99,30
+param ptr: 1011,100,77,40 len=4
+param addr: len=4 first=1011
+param addr after: 1016,101,154

@@ -1,0 +1,37 @@
+// 呼び出す関数がローカルのアドレスをグローバル変数のポインタへ格納した後、そこからインターフェース値をグローバル変数へ写す関数を呼ぶ（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Box { Shape sh; }
+
+Shape g_sh = Sq{s: 1};
+Box g_box = Box{sh: Sq{s: 2}};
+Box* g_bp = &g_box;
+
+void expose(Box* b) {
+    g_bp = b;
+}
+
+void publish() {
+    g_sh = g_bp->sh;
+}
+
+void share(long n) {
+    Sq q = Sq{s: n};
+    Box local = Box{sh: q};
+    expose(&local);
+    publish();  // <- 検出位置
+    expose(&g_box);
+}
+
+int main() {
+    share(6);
+    return g_sh.area() as int;
+}

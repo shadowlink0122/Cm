@@ -4,7 +4,9 @@
 set -euo pipefail
 
 fail=0
+count=0
 while IFS= read -r file; do
+    count=$((count + 1))
     if ! ./cm check "$file" >/dev/null 2>&1; then
         echo "::error file=${file}::cm check failed: ${file}"
         ./cm check "$file" 2>&1 | head -20 || true
@@ -12,8 +14,12 @@ while IFS= read -r file; do
     fi
 done < <(find examples -name '*.cm' -not -path 'examples/uefi/util/*' -not -path 'examples/uefi/libs/*' -not -path 'examples/08_selfhost_parser/samples/error.cm')
 
+if [ "$count" -eq 0 ]; then
+    echo "::error::検査するサンプルが examples に1つもありません"
+    exit 1
+fi
 if [ "$fail" -eq 0 ]; then
-    echo "✅ examples check passed"
+    echo "✅ examples check passed (${count} files)"
 fi
 
 # セルフホスト素振り（セルフホスト準備 第4段）: OS連携API（args/read_bytes/split/bytes/write_bytes/process）の通し実行を

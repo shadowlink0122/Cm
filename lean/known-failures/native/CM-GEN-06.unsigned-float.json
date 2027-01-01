@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-06",
+  "entries": [
+    { "case": "debug_generic_ufloat", "opt": [0, 3], "issue": 1288 },
+    { "case": "display_generic_udouble", "opt": [0, 3], "issue": 1288 }
+  ]
+}

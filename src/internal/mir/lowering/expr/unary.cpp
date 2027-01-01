@@ -2,6 +2,7 @@
 
 #include "internal/base/debug.hpp"
 #include "internal/mir/lowering/expr.hpp"
+#include "internal/mir/lowering/stmt.hpp"
 
 #include <functional>
 #include <memory>
@@ -122,6 +123,10 @@ LocalId ExprLowering::lower_unary(const hir::HirUnary& unary, LoweringContext& c
         ctx.switch_to_block(propagate_block);
         ctx.push_statement(MirStatement::assign(
             MirPlace{ctx.func->return_local}, MirRvalue::use(MirOperand::copy(MirPlace{operand}))));
+        // 早期returnの前にreturn文と同じ退出クリーンアップ（defer展開→dtor呼び出し）を発行する（従来はエラー伝播経路でdefer・dtorが丸ごとスキップされていた）
+        if (stmt_lowering) {
+            stmt_lowering->emit_function_exit_cleanup(ctx);
+        }
         ctx.set_terminator(MirTerminator::return_value());
 
         // Ok/Some: ペイロード（field 1）を取り出して継続
@@ -281,6 +286,15 @@ LocalId ExprLowering::lower_unary(const hir::HirUnary& unary, LoweringContext& c
                     LocalId result = ctx.new_temp(unary.operand->type);
                     ctx.push_statement(MirStatement::assign(
                         MirPlace{result}, MirRvalue::use(MirOperand::copy(MirPlace{var_id}))));
+                    // キャプチャ付きクロージャ変数への&は変数のコピーと同じ値になるため、クロージャ情報も引き継ぐ（引き継がないと int*(int) g = &f; の g(1) がキャプチャ実引数なしで呼ばれてゴミ値になる。lower_var_refのコピーと同じ規則）
+                    if (var_id < ctx.func->locals.size() && ctx.func->locals[var_id].is_closure &&
+                        !ctx.func->locals[var_id].captured_locals.empty()) {
+                        const auto& src_decl = ctx.func->locals[var_id];
+                        auto& result_decl = ctx.func->locals[result];
+                        result_decl.is_closure = true;
+                        result_decl.closure_func_name = src_decl.closure_func_name;
+                        result_decl.captured_locals = src_decl.captured_locals;
+                    }
                     return result;
                 }
 

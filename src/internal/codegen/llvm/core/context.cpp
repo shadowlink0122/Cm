@@ -230,8 +230,10 @@ void LLVMContext::setupStd() {
     auto writeType = llvm::FunctionType::get(sizeTy, {i32Ty, ptrTy, sizeTy}, false);
     module->getOrInsertFunction("write", writeType);
 
-    // int open(const char* pathname, int flags, mode_t mode)
-    auto openType = llvm::FunctionType::get(i32Ty, {ptrTy, i32Ty, i32Ty}, false);
+    // int open(const char* pathname, int flags, ...)
+    // modeはCのプロトタイプどおり可変長引数で渡す（固定3引数で宣言すると、可変長引数をスタックで渡すarm64 Darwinではopenがスタック上のゴミをmodeとして読む）
+    // FFI宣言（use libc）は同名のこの宣言を再利用するため、利用者が固定3引数で宣言していても可変長引数として呼び出される
+    auto openType = llvm::FunctionType::get(i32Ty, {ptrTy, i32Ty}, true);
     module->getOrInsertFunction("open", openType);
 
     // int close(int fd)

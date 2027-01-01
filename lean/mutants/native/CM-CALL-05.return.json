@@ -1,0 +1,29 @@
+{
+  "item": "CM-CALL-05",
+  "mutants": [
+    {
+      "name": "return_type_of_last",
+      "kind": "source",
+      "case": "return_if_int_long",
+      "find": "if (c) { return x; }",
+      "replace": "if (c) { return x as long; }",
+      "why": "戻り値の型を、後の `return` の値の型とする誤り"
+    },
+    {
+      "name": "return_type_of_inner",
+      "kind": "source",
+      "case": "return_nested",
+      "find": "if (d > 1.0) { return k; }",
+      "replace": "if (d > 1.0) { return k as double; }",
+      "why": "内側のラムダの `return` の型を、外側のラムダの戻り値の型とする誤り"
+    },
+    {
+      "name": "return_mismatch_accepted",
+      "kind": "source",
+      "case": "reject_return_type_int_string",
+      "find": "return \"a\";",
+      "replace": "return 2;",
+      "why": "型の合わない後の `return` を受理する誤り"
+    }
+  ]
+}

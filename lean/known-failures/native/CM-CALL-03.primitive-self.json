@@ -1,0 +1,21 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "prim_wide_tiny", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_utiny", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_short", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_ushort", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_uint", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_isize", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_usize", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_ufloat", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_wide_udouble", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_text_tiny", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_text_short", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_text_uint", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_text_bool", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_text_char", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_constant_short", "opt": [0, 3], "issue": 623 },
+    { "case": "prim_constant_uint", "opt": [0, 3], "issue": 623 }
+  ]
+}

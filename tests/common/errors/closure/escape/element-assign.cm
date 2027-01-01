@@ -1,0 +1,15 @@
+// 関数ポインタ配列の要素へのキャプチャ付きクロージャ代入は、pushと同じく値として格納され環境を失うため診断付きで拒否する
+import std::io::println;
+
+int id(int x) {
+    return x;
+}
+
+int main() {
+    int k = 10;
+    int*(int)[2] fs = [id, id];
+    fs[0] = (int x) => { return x + k; };
+    int*(int) g = fs[0];
+    println("{g(1)}");
+    return 0;
+}

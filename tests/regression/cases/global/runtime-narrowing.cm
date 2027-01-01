@@ -1,0 +1,12 @@
+// 宣言型より広い整数の値になる実行時の初期化子は、格納の前に宣言型へ変換する
+// （変換しないと、tinyのg_cへusizeの値を格納して、後ろに置かれたg_zeroを上書きする）
+int base() {
+    return -1;
+}
+
+tiny g_c = (base() as tiny) | (0 as usize);
+ushort[2] g_zero = [0, 0];
+
+int main() {
+    return g_c as int;
+}

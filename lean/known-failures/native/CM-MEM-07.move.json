@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-07",
+  "entries": [
+    {"case": "inc_post", "opt": [0, 3], "issue": 557},
+    {"case": "inc_pre", "opt": [0, 3], "issue": 557},
+    {"case": "dec_post", "opt": [0, 3], "issue": 557},
+    {"case": "dec_pre", "opt": [0, 3], "issue": 557},
+    {"case": "add_assign", "opt": [0, 3], "issue": 557},
+    {"case": "sub_assign", "opt": [0, 3], "issue": 557},
+    {"case": "array_add", "opt": [0, 3], "issue": 557},
+    {"case": "doc_loop", "opt": [0, 3], "issue": 557}
+  ]
+}

@@ -227,6 +227,12 @@ def main():
                 f"[native/wasm] {name}: 二重実装のシグネチャが乖離（native={n_ret}({','.join(n_args)}), wasm={w_ret}({','.join(w_args)})）"
             )
 
+    # レジストリやCの宣言の書き方が変わって読み取れなくなると、何も照合しないまま通過するので、失敗にする
+    if not (checked and cross_checked and dup_checked):
+        errors.append(
+            f"照合する対象を読み取れません（レジストリ照合{checked}件・native/wasm突き合わせ{cross_checked}件・共通コア重複検査{dup_checked // 2}件）"
+        )
+
     for w in sorted(set(warnings)):
         print(f"警告: {w}")
     for e in errors:

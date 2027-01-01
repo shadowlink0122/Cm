@@ -1,0 +1,60 @@
+// 実引数の型が仮引数の型と違う呼び出し（整数の幅や符号の違い、整数から浮動小数点数）が、名前が「関数名_」で始まる別の関数ではなく、名前が一致する関数を呼ぶこと
+// 呼ばれた関数は、実引数を仮引数の型へ変換した値を受け取る
+import std::io::println;
+
+void item(ulong a) { println("item({a})"); }
+void item_array(ulong n) { println("item_array({n})"); }
+
+void put(ulong c) { println("put({c})"); }
+void put_hex(ulong v) { println("put_hex({v})"); }
+void put_dec(ulong v) { println("put_dec({v})"); }
+
+void fl(long a) { println("fl({a})"); }
+void fl_x(long a) { println("fl_x({a})"); }
+void fu(uint a) { println("fu({a})"); }
+void fu_x(uint a) { println("fu_x({a})"); }
+void fs(short a) { println("fs({a})"); }
+void fs_x(short a) { println("fs_x({a})"); }
+void fi(int a) { println("fi({a})"); }
+void fi_x(int a) { println("fi_x({a})"); }
+void fd(double a) { println("fd({a})"); }
+void fd_x(double a) { println("fd_x({a})"); }
+
+ulong uget(ulong a) { return a + 1; }
+ulong uget_all(ulong a) { return a + 100; }
+ulong uget_at(ulong a) { return a + 200; }
+
+int main() {
+    ulong u = 3;
+    long l = 1;
+    uint ui = 2;
+    short sh = -2;
+    int i = -4;
+    double d = 0.5;
+
+    // 「関数名_」で始まる関数もそれぞれ1回呼んでおく
+    item_array(u);
+    put_hex(u);
+    put_dec(u);
+    fl_x(l);
+    fu_x(ui);
+    fs_x(sh);
+    fi_x(i);
+    fd_x(d);
+    ulong keep = uget_all(u) + uget_at(u);
+
+    println("--");
+    item(5);
+    put(10);
+    fl(i);
+    fl(sh);
+    fl(4);
+    fu(4);
+    fs(4);
+    fi(sh);
+    fd(4);
+    fd(i);
+    println("uget(7) = {uget(7)}");
+    println("keep = {keep}");
+    return 0;
+}

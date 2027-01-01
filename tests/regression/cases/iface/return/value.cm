@@ -1,0 +1,23 @@
+// 関数の中で変換したインターフェース値をreturnする（エラー）
+interface Shape {
+    long area();
+}
+
+struct Sq { long s; }
+
+impl Sq for Shape {
+    long area() { return self.s * self.s; }
+}
+
+struct Holder { Shape sh; long k; }
+
+Shape g_sh = Sq{s: 1};
+
+Shape make(long n) {
+    Sq q = Sq{s: n};
+    return q;  // <- 検出位置
+}
+
+int main() {
+    return make(2).area() as int;
+}

@@ -1,0 +1,61 @@
+// HashMapのentries確保量がインターフェイス値（fat pointer）のEntry実サイズに基づくことの回帰テスト
+// 従来はEntry<K, V>のVがインターフェイスのときサイズ計算がフォールバックの8になり、確保不足でinsertがヒープ外へ書き込み、
+// さらに総称呼び出しの具象値→インターフェイスupcast欠落とOptionペイロード過小により、getがクラッシュ・None・破損値を返していた
+import std::io::println;
+import std::collections::HashMap;
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int s;
+}
+
+struct Ci {
+    int r;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+}
+
+impl Ci for Shape {
+    int area() {
+        return self.r * self.r * 3;
+    }
+}
+
+int main() {
+    HashMap<int, Shape> m();
+    Sq sq = Sq{s: 4};
+    Ci ci = Ci{r: 2};
+    m.insert(1, sq);
+    m.insert(2, ci);
+    println("len={m.len()}");
+
+    // Option経由の取り出し（fat pointerペイロードのSome/unwrap）
+    Shape a = m.get(1).unwrap();
+    Shape b = m.get(2).unwrap();
+    println("{a.area()} {b.area()}");
+
+    // grow()を跨ぐ再ハッシュでもfat pointer値が無破損で移動すること
+    for (int i = 3; i <= 40; i++) {
+        Ci c = Ci{r: i};
+        m.insert(i, c);
+    }
+    bool ok = true;
+    for (int i = 3; i <= 40; i++) {
+        Shape s = m.get(i).unwrap();
+        if (s.area() != i * i * 3) {
+            ok = false;
+            println("mismatch at {i}");
+        }
+    }
+    if (ok) {
+        println("all values ok");
+    }
+    return 0;
+}

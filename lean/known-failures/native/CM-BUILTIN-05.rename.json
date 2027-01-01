@@ -1,0 +1,6 @@
+{
+  "item": "CM-BUILTIN-05",
+  "entries": [
+    { "case": "call_renamed", "opt": [0, 3], "issue": 1299 }
+  ]
+}

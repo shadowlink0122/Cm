@@ -1,0 +1,51 @@
+// static変数の初期化子（初回到達時に1回だけ実行する初期化）に、宣言型への暗黙変換が挿入されることを検証する
+// 従来はインターフェース値のfat pointerが構築されずディスパッチでクラッシュし、ユニオンはタグ未設定・浮動小数は整数ビットの再解釈になっていた
+import std::io::println;
+
+typedef IntOrStr = int | string;
+
+interface Shape {
+    int area();
+}
+
+struct Sq {
+    int s;
+}
+
+impl Sq for Shape {
+    int area() {
+        return self.s * self.s;
+    }
+}
+
+int seven() {
+    return 7;
+}
+
+int static_area() {
+    static Shape sh = Sq{s: 5};
+    return sh.area();
+}
+
+double static_half() {
+    static double d = seven();
+    return d / 2.0;
+}
+
+bool static_is_int() {
+    static IntOrStr u = seven();
+    return u is int;
+}
+
+int main() {
+    println(static_area());
+    println(static_area());
+    double h = static_half();
+    println("h={h}");
+    if (static_is_int()) {
+        println("u is int");
+    } else {
+        println("u is not int");
+    }
+    return 0;
+}

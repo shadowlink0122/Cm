@@ -1,0 +1,4 @@
+error: cm run does not support direct execution of --target=wasm
+hint: run 'cm compile --emit-llvm --target=wasm -o out.wasm'
+!entry point 'main' not found
+!helper = 1

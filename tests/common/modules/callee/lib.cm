@@ -1,0 +1,16 @@
+// callee/qualified.cm と callee/selective.cm がimportするヘルパーモジュール
+// 名前が「関数名_」で始まる関数を対にして定義する
+export int put(ulong a) { return 1; }
+export int put_all(ulong a) { return 2; }
+export int get(ulong a) { return 1; }
+export int get_all(ulong a) { return 2; }
+export int set(ulong a) { return 1; }
+export int set_all(ulong a) { return 2; }
+export int add(ulong a) { return 1; }
+export int add_all(ulong a) { return 2; }
+export int emit(ulong a) { return 1; }
+export int emit_all(ulong a) { return 2; }
+export int show(ulong a) { return 1; }
+export int show_all(ulong a) { return 2; }
+export int begin(ulong a) { return 1; }
+export int begin_all(ulong a) { return 2; }

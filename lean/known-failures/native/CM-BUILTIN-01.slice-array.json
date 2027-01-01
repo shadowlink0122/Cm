@@ -1,0 +1,7 @@
+{
+  "item": "CM-BUILTIN-01",
+  "entries": [
+    { "case": "odd_reverse_array_nest", "opt": [0, 3], "issue": 1124 },
+    { "case": "odd_part_array_nest", "opt": [0, 3], "issue": 1124 }
+  ]
+}

@@ -1,0 +1,33 @@
+// 登録済みのdeferが参照する構造体変数のフィールドを後からmoveすると拒否される（フィールドのmoveは基底変数のmoveとして扱う）
+import std::io::println;
+
+struct R {
+    int id;
+}
+
+impl R {
+    self(int id) {
+        self.id = id;
+    }
+
+    ~self() {
+        println("D{self.id}");
+    }
+}
+
+struct Holder {
+    R inner;
+    int tag;
+}
+
+void sink(R r) {
+    println("sink {r.id}");
+}
+
+int main() {
+    R r(1);
+    Holder h = Holder{inner: move r, tag: 2};
+    defer println("defer sees {h.inner.id} tag {h.tag}");
+    sink(move h.inner);
+    return 0;
+}

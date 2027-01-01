@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "alias_argument", "opt": [0, 3], "issue": 1110 },
+    { "case": "alias_pointer", "opt": [0, 3], "issue": 1110 }
+  ]
+}

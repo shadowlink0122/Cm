@@ -17,7 +17,7 @@ int main() {
     string str = "Hello, World!";
 
     int len = str.len();
-    char first = str.charAt(0)  // コードポイント添字（ASCIIのみ値を返す。生バイトはbyte_at）;
+    char first = str.charAt(0);  // コードポイント添字（ASCIIのみ値を返す。生バイトはbyte_at）
     string sub1 = str.substring(0, 5);
     int pos = str.indexOf("World");
     string upper = str.toUpperCase();
@@ -28,6 +28,41 @@ int main() {
     bool contains = str.contains("World");
     string repeated = "Ha".repeat(3);
     string replaced = str.replace("World", "Cm");
+    return 0;
+}
+```
+
+### trim()・first()/last()・埋め込みNULの規則（v0.18.0で統一）
+
+次の3点は、全バックエンドで同じ結果になります。
+
+- `trim()` が両端から取り除くのは、スペースと `\t`・`\n`・`\v`・`\f`・`\r` の6種類のASCII空白だけです（`std::strings::chars::is_space` と同じ集合）。NBSP（U+00A0）や全角スペース（U+3000）などのUnicodeの空白は取り除きません
+- `first()` は先頭の文字、`last()` は末尾の文字を `char` で返します。`charAt(0)`・`charAt(len() - 1)` と同じ規則で、ASCIIの文字だけ値を返し、非ASCIIの文字と空文字列では `'\0'` になります。非ASCIIの値が必要な場合は `codepoint_at(i)` を使ってください
+- 埋め込みNUL（`\0`）を含む文字列は、NULの後ろまで保持されます。`toUpperCase()`・`replace()`・`repeat()`・`endsWith()` などのメソッド、補間、連結、`println` の出力のいずれもNULで打ち切られません
+
+```cm
+import std::io::println;
+
+int main() {
+    // trim(): ASCII空白の6種類だけを取り除く
+    string padded = " \t\v\f hi \r\n";
+    println("[{padded.trim()}]");            // [hi]
+    string nbsp = "\u00a0x";
+    println(nbsp.trim().len());              // 2（NBSPは残る）
+
+    // first() / last(): ASCIIの文字だけ値を返す
+    string ascii = "Hello";
+    println("{ascii.first()}{ascii.last()}");  // Ho
+    string mixed = "abあ";
+    char tail = mixed.last();
+    println(tail as int);                    // 0（非ASCIIは'\0'）
+    println(mixed.codepoint_at(mixed.len() - 1));  // 12354
+
+    // 埋め込みNUL: NULの後ろまで保持される
+    string nul = "A\0B";
+    string lower = nul.toLowerCase();
+    string joined = "<{nul}>";
+    println("{lower.byte_len()} {joined.byte_len()}");  // 3 5
     return 0;
 }
 ```
