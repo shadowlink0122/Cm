@@ -1,0 +1,12 @@
+{
+  "item": "CM-FLOW-04",
+  "mutants": [
+    {"name": "binding-zero", "kind": "source", "case": "lambda_option_block_map", "find": "x * 10 + n", "replace": "x * 10 + 0", "why": "束縛した値が渡らず、0になる"},
+    {"name": "binding-swapped", "kind": "source", "case": "lambda_error_stmt_map", "find": "x * 10 + n", "replace": "n * 10 + x", "why": "束縛した値と、ラムダの引数が入れ替わる"},
+    {"name": "text-lost", "kind": "source", "case": "lambda_string_block_map", "find": "(n.len() as int)", "replace": "0", "why": "文字列の束縛が、空の文字列になる"},
+    {"name": "fields-lost", "kind": "source", "case": "lambda_struct_stmt_map", "find": "n.x + n.y + n.z", "replace": "n.x + n.x + n.x", "why": "構造体の束縛の、2つ目からのフィールドが失われる"},
+    {"name": "guard-false", "kind": "source", "case": "lambda_option_guard_value_outer", "find": "+ k == 37", "replace": "+ k == 38", "why": "ガードのラムダの結果が偽になり、次のアームへ進む"},
+    {"name": "only-outer", "kind": "source", "case": "lambda_option_block_both", "find": "(k + n)", "replace": "k", "why": "外側の変数だけが渡り、束縛した値が渡らない"},
+    {"name": "inner-only", "kind": "source", "case": "lambda_nested_block", "find": "+ n + m", "replace": "+ m + m", "why": "外側の `match` の束縛が、内側の束縛の値になる"}
+  ]
+}

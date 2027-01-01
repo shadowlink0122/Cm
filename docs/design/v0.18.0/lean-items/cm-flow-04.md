@@ -1,7 +1,7 @@
 # CM-FLOW-04 `match` 文
 
 [検証の項目の一覧](../lean-verification-items.md) の `CM-FLOW-04` を、nativeバックエンドについて実装した内容を書く。
-枠組みは [nativeバックエンドの検証の実装](../lean-native.md) にある。
+枠組みは [nativeバックエンドの検証の実装](../lean-native.md) に、束縛した名前をいろいろな式とラムダの中で使う検査は [`match` で束縛した名前の使い方の検査](match-bindings.md) にある。
 
 ## 対象
 

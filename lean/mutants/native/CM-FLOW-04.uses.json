@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-04",
+  "mutants": [
+    {"name": "used-argument", "kind": "source", "case": "used_value_int_argument", "find": "twice(n)", "replace": "twice(n + 1)", "why": "関数に渡る束縛の値がずれる"},
+    {"name": "used-step-lost", "kind": "source", "case": "used_stmt_field_post", "find": "p->n++", "replace": "p->n + 0", "why": "式の値は正しいが、`++` が何も書き込まない"},
+    {"name": "used-put-copy", "kind": "source", "case": "used_block_field_element_put", "find": "r = put(&p->cells[2], 9);", "replace": "int t = p->cells[2]; r = put(&t, 9);", "why": "要素のアドレスが、写しのアドレスになる"},
+    {"name": "used-other-pointee", "kind": "source", "case": "used_block_pointer_put", "find": "put(p, 9)", "replace": "put(&w[0], 9)", "why": "束縛したポインタが、別の変数を指す"},
+    {"name": "used-guard-element", "kind": "source", "case": "used_guard_stmt_struct_element", "find": "c.cells[2]", "replace": "c.cells[1]", "why": "ガードの式が別の要素を読み、次のアームへ進む"},
+    {"name": "used-call-argument", "kind": "source", "case": "used_stmt_call", "find": "f(3)", "replace": "f(4)", "why": "束縛した関数ポインタの呼び出しに、違う引数が渡る"},
+    {"name": "used-text", "kind": "source", "case": "used_value_string_concat", "find": "s + \"!\"", "replace": "s", "why": "連結の結果でなく、束縛した文字列そのものになる"},
+    {"name": "used-shift", "kind": "source", "case": "used_guard_value_long_shift", "find": "k >> 1", "replace": "k >> 2", "why": "ガードの計算の結果が違い、次のアームへ進む"}
+  ]
+}
