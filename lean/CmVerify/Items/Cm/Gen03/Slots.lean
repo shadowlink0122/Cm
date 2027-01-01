@@ -152,6 +152,15 @@ def Use.result (u : Use) (s : Slot) (k : Kind) (n d : Nat) : Option Nat × Strin
   | .clear => (some 2, s.gone, s.gone)
   | .copy | .pass | .give | .pick | .hand | .push => (some 2, whole n, whole n)
 
+/--
+スタックを `0` でない値で埋めて、`n` を返す関数。
+
+今の `cm` は、フィールドと変数を比べるとき、値の外にある、初期化していない4バイトまで比べる。
+呼び出しの前に埋めておかないと、そこに残っていた値が `0` のときだけ、正しく動いたように見える。
+-/
+def stain : String :=
+  fn "int stain(int n)" (["int[48] marks;"] ++ (List.range 48).map (fun i => s!"marks[{i}] = n + {i + 1};") ++ ["return marks[n & 31] - (n & 31) - 1;"])
+
 /-- フィールドを使う関数かメソッドの宣言（先に置く補助の関数を含む）と、変数 `v` の構造体を渡す呼び出しの式 -/
 def slotFunction (p : Spot) (u : Use) (s : Slot) (k : Kind) : List String × (String → String) :=
   let written := fun (param actual : String) => if p.generic then param else actual
@@ -166,14 +175,18 @@ def slotFunction (p : Spot) (u : Use) (s : Slot) (k : Kind) : List String × (St
   let body := start ++ ["int x = one;", "int y = two;"] ++ code ++ [say "{x} {y}", if u == .give then s!"return {p.place};" else "return r;"]
   let params := s!"{part} d, int one, int two"
   let name := s!"{u.tag}_{p.tag}_{suffix}"
-  let helper := if u == .pass then [fn s!"{if p.generic && s.tag != "fixed" then "<U> " else ""}{whole} {through}({whole} o)" ["return o;"]] else []
+  let helper := match u with
+    | .pass => [fn s!"{if p.generic && s.tag != "fixed" then "<U> " else ""}{whole} {through}({whole} o)" ["return o;"]]
+    | .whole => [stain]
+    | _ => []
+  let args := if u == .whole then "d, stain(1), 2" else "d, 1, 2"
   let with' := fun (decl : String) (call : String → String) => (helper ++ [decl], call)
   match p with
-  | .self => with' (fn s!"impl<U> {holder}" [fn s!"{result} {name}({params})" body]) fun v => s!"{v}.{name}(d, 1, 2)"
-  | .open => with' (fn s!"<U> {result} {name}({holder} s, {params})" body) fun v => s!"{name}({v}, d, 1, 2)"
-  | .plain => with' (fn s!"{result} {name}({holder} s, {params})" body) fun v => s!"{name}({v}, d, 1, 2)"
-  | .arrow => with' (fn s!"{result} {name}({holder}* s, {params})" body) fun v => s!"{name}(&{v}, d, 1, 2)"
-  | .item => with' (fn s!"{result} {name}({holder} given, {params})" ([s!"{holder}[3] s;", "s[1] = given;"] ++ body)) fun v => s!"{name}({v}, d, 1, 2)"
+  | .self => with' (fn s!"impl<U> {holder}" [fn s!"{result} {name}({params})" body]) fun v => s!"{v}.{name}({args})"
+  | .open => with' (fn s!"<U> {result} {name}({holder} s, {params})" body) fun v => s!"{name}({v}, {args})"
+  | .plain => with' (fn s!"{result} {name}({holder} s, {params})" body) fun v => s!"{name}({v}, {args})"
+  | .arrow => with' (fn s!"{result} {name}({holder}* s, {params})" body) fun v => s!"{name}(&{v}, {args})"
+  | .item => with' (fn s!"{result} {name}({holder} given, {params})" ([s!"{holder}[3] s;", "s[1] = given;"] ++ body)) fun v => s!"{name}({v}, {args})"
 
 /-- 値のあるフィールドと、値の無いフィールドを、順に使う -/
 def slotCase (p : Spot) (u : Use) (s : Slot) (k : Kind) : ExecCase :=
