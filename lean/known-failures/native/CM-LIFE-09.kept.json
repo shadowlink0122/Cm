@@ -213,6 +213,16 @@
     {"case": "kept_given_format_returned", "opt": [0, 3], "issue": 1551},
     {"case": "kept_given_format_record", "opt": [0, 3], "issue": 1551},
     {"case": "kept_given_method_to_string", "opt": [0, 3], "issue": 1551},
-    {"case": "kept_given_method_put_to_string", "opt": [0, 3], "issue": 1551}
+    {"case": "kept_given_method_put_to_string", "opt": [0, 3], "issue": 1551},
+    {"case": "kept_passed_format_global_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_format_global_chain", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_format_slice_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_format_returned_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_format_record_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_slice_get_global_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_slice_get_global_chain", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_slice_get_slice_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_slice_get_returned_concat", "opt": [0, 3], "issue": 1570},
+    {"case": "kept_passed_slice_get_record_concat", "opt": [0, 3], "issue": 1570}
   ]
 }

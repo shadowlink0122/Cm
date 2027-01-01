@@ -11,6 +11,9 @@ import CmVerify.Spec.Mixed
 - `same_<演算>_<変数の型>_<狭い定数の型>_<広い定数の型>`: 狭い式を先に書く
 - `same_literal_<演算>_<変数の型>`: `int` より狭い型の変数と、同じ型の定数の式と、`int` のリテラルの式
 - 同じ名前に `_wide_first` を付けたもの: 広い式を先に書く
+
+広い式を先に書く順序では、四則の狭い式の値は、広い式の値の下の桁と同じになる。
+そのため、狭い式が広い式の値に置き換わる誤りを見つけられるのは、シフトの式だけである。
 -/
 
 namespace CmVerify.Items.Cm.Op07Same
@@ -60,7 +63,7 @@ def shapes : List Shape := [
   { tag := "add", op := .add, values := fun t => (t.v.maxVal, t.narrow.maxVal) },
   { tag := "sub", op := .sub, values := fun t => (t.v.minVal, t.narrow.maxVal) },
   { tag := "mul", op := .mul, values := fun t => (t.v.maxVal, t.narrow.maxVal) },
-  { tag := "shl", op := .shl, values := fun t => (t.v.maxVal, ((resultTy t.v t.narrow).width - 1 : Nat)) },
+  { tag := "shl", op := .shl, values := fun t => (t.v.maxVal, ((resultTy t.v t.narrow).width + 1 : Nat)) },
   { tag := "shr", op := .shr, values := fun t => (t.v.maxVal, ((resultTy t.v t.narrow).width + 1 : Nat)) },
   { tag := "shl_by", op := .shl, left := true, values := fun t => (((resultTy t.v t.narrow).width + 1 : Nat), 1) },
   { tag := "div", op := .div, values := fun t => (t.v.minVal, -1), ok := fun t => t.v.signed && t.narrow.signed && t.wide.signed && t.narrow.width ≤ t.v.width } ]
@@ -97,6 +100,15 @@ def distinct (s : Shape) (t : Types) : Bool :=
   let w := (resultTy t.v t.wide).width
   BitVec.ofInt w a != BitVec.ofInt w b
 
+/-- 広い式の結果を狭い型へ変換しても、狭い式の結果と違うかどうか -/
+def distinctBack (s : Shape) (t : Types) : Bool :=
+  let (a, b) := values2 s t
+  let w := (resultTy t.v t.narrow).width
+  BitVec.ofInt w a != BitVec.ofInt w b
+
+/-- シフトの式かどうか -/
+def Shape.shifts (s : Shape) : Bool := s.op == .shl || s.op == .shr
+
 /-- 符号の有無が混ざる組は、2つの結果が違う演算を、組ごとに1つ選ぶ -/
 def mixedSignCases : List ExecCase :=
   (allTypes.filter fun t => !t.sameSign).zipIdx.filterMap fun (t, i) =>
@@ -116,6 +128,8 @@ def literalCases : List ExecCase :=
         expect := [Line.exact s!"{ra} {rb}" "2つの式の値"] }
 
 #guard (allTypes.filter (·.sameSign)).all fun t => (shapes.filter fun s => s.ok t).all fun s => distinct s t
+-- シフトの式は、どちらの順序でも、取り違えを見つけられる
+#guard (allTypes.filter (·.sameSign)).all fun t => (shapes.filter fun s => s.ok t && s.shifts).all fun s => distinctBack s t
 #guard mixedSignCases.length == (allTypes.filter fun t => !t.sameSign).length
 
 end CmVerify.Items.Cm.Op07Same

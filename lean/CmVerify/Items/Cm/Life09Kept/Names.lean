@@ -9,6 +9,7 @@ import CmVerify.Items.Cm.Life09Kept.Base
 - `kept_named_<名前>_<返す文字列>`: 関数の名前と宣言の種類、返す文字列の全ての組
 - `kept_named_<名前>_then_<2つ目>`: 2つ目の代入の形
 - `kept_given_<名前>_<残す所>`: 渡された文字列を残す関数へ渡した後で、渡した変数へもう一度代入する
+- `kept_passed_<名前>_<残す所>_<式>`: 名前の無い文字列を、渡された文字列を残す関数へ渡す
 -/
 
 namespace CmVerify.Items.Cm.Life09Kept
@@ -73,12 +74,12 @@ def namedCases : List ExecCase :=
       named s!"kept_named_{c.tag}_{src.tag}_then_literal" c src (fun p _ => s!"{p} = \"literal-after-the-call\";") (fun _ => "literal-after-the-call"),
       named s!"kept_named_{c.tag}_{src.tag}_only_read" c src (fun p _ => s!"int size = {p}.len() as int;") id ])
 
-/-- 渡された文字列を残す関数（宣言、渡す文、残した値を読む式） -/
-def keepers : List (String × (String → String → List String) × (String → String → List String) × (String → String)) := [
-  ("global", fun s f => [s!"string seen_{s} = \"none\";", s!"void {f}(string v) \{ seen_{s} = v; }"], fun _ f => [s!"{f}(got);"], fun s => s!"seen_{s}"),
-  ("slice", fun s f => [s!"string[] rows_{s} = [];", s!"int {f}(string v) \{ rows_{s}.push(v); return rows_{s}.len() as int; }"], fun _ f => [s!"int k = {f}(got);"], fun s => s!"rows_{s}[0]"),
-  ("returned", fun _ f => [s!"string {f}(string v) \{ return v; }"], fun _ f => [s!"string kept = {f}(got);"], fun _ => "kept"),
-  ("record", fun s f => [s!"struct Rec_{s}x \{ string word; int k; }", s!"Rec_{s}x {f}(string v) \{ return Rec_{s}x\{word: v, k: 1}; }"], fun s f => [s!"Rec_{s}x held = {f}(got);"], fun _ => "held.word") ]
+/-- 渡された文字列を残す関数（宣言、文字列 `p` を渡す文、残した値を読む式） -/
+def keepers : List (String × (String → String → List String) × (String → String → String → List String) × (String → String)) := [
+  ("global", fun s f => [s!"string seen_{s} = \"none\";", s!"void {f}(string v) \{ seen_{s} = v; }"], fun _ f p => [s!"{f}({p});"], fun s => s!"seen_{s}"),
+  ("slice", fun s f => [s!"string[] rows_{s} = [];", s!"int {f}(string v) \{ rows_{s}.push(v); return rows_{s}.len() as int; }"], fun _ f p => [s!"int k = {f}({p});"], fun s => s!"rows_{s}[0]"),
+  ("returned", fun _ f => [s!"string {f}(string v) \{ return v; }"], fun _ f p => [s!"string kept = {f}({p});"], fun _ => "kept"),
+  ("record", fun s f => [s!"struct Rec_{s}x \{ string word; int k; }", s!"Rec_{s}x {f}(string v) \{ return Rec_{s}x\{word: v, k: 1}; }"], fun s f p => [s!"Rec_{s}x held = {f}({p});"], fun _ => "held.word") ]
 
 def keeperNames : List (String × (String → String)) := [
   ("suffix", fun s => s!"save_{s}_to_string"), ("middle", fun s => s!"save_{s}_to_string_short"), ("format", fun s => s!"cm_format_{s}"), ("plain", fun s => s!"save_{s}") ]
@@ -87,12 +88,37 @@ def givenCases : List ExecCase :=
   (keeperNames.flatMap fun (kn, f) => keepers.map fun (tag, ds, run, read) =>
     let name := s!"kept_given_{kn}_{tag}"
     ({ name, decls := [fillDecl] ++ ds name (f name)
-       body := ["int n = 7;", "string got = \"given-value-{n}\";"] ++ run name (f name) ++ [s!"got = \"later-value-\{n}\";", "int filled = kept_fill(n);", s!"string seen = {read name};", "println(seen);", "println(\"{got} {filled}\");"]
+       body := ["int n = 7;", "string got = \"given-value-{n}\";"] ++ run name (f name) "got" ++ [s!"got = \"later-value-\{n}\";", "int filled = kept_fill(n);", s!"string seen = {read name};", "println(seen);", "println(\"{got} {filled}\");"]
        expect := [.exact "given-value-7" "残した値", .exact "later-value-7 119" "変数の値と、埋めた領域の数"] } : ExecCase)) ++
   ([("to_string", "method_to_string"), ("keep", "method_keep"), ("put_to_string", "method_put_to_string")].map fun (m, tag) =>
     let name := s!"kept_given_{tag}"
     { name, decls := [fillDecl, s!"struct Box_{name}x \{ string word; int k; }", s!"impl Box_{name}x \{ void {m}(string v) \{ self.word = v; } }"]
       body := ["int n = 7;", s!"Box_{name}x box = Box_{name}x\{word: \"none\", k: 2};", "string got = \"given-value-{n}\";", s!"box.{m}(got);", "got = \"later-value-{n}\";", "int filled = kept_fill(n);", "string seen = box.word;", "println(seen);", "println(\"{got} {filled}\");"]
       expect := [.exact "given-value-7" "残した値", .exact "later-value-7 119" "変数の値と、埋めた領域の数"] })
+
+/-- 名前の無い文字列を受け取る関数の名前（ランタイムの関数の名前と、始まりが同じもの、途中までが同じもの、似ていないもの） -/
+def passedNames : List (String × (String → String)) := [
+  ("format", fun s => s!"cm_format_{s}"), ("slice_get", fun s => s!"cm_slice_get_{s}"), ("runtime", fun s => s!"cm_keep_{s}"), ("formatted", fun s => s!"cm_formatted_{s}"), ("plain", fun s => s!"keep_{s}") ]
+
+/-- 名前の無い文字列を作る式（名前、式、値） -/
+def passedTemps : List (String × String × String) := [
+  ("concat", "base + \"-added-to-the-base\"", "base-of-the-text-added-to-the-base"),
+  ("chain", "base + \"-\" + n + \"-\" + base", "base-of-the-text-7-base-of-the-text"),
+  ("interp", "\"<{base}>-{n}-interpolated\"", "<base-of-the-text>-7-interpolated"),
+  ("upper", "base.toUpperCase()", "BASE-OF-THE-TEXT"),
+  ("replace", "base.replace(\"text\", \"page-of-words\")", "base-of-the-page-of-words"),
+  ("call", "kept_make(n)", "made-by-function-7") ]
+
+def passed (name f : String) (t : String × String × String) (k : String × (String → String → List String) × (String → String → String → List String) × (String → String)) : ExecCase :=
+  let (_, e, v) := t
+  let (_, ds, run, read) := k
+  { name, decls := [fillDecl, makeDecl] ++ ds name f
+    body := ["int n = 7;", "string base = \"base-of-the-text\";"] ++ run name f e ++ ["int filled = kept_fill(n);", s!"string seen = {read name};", "println(seen);", "println(\"{base} {filled}\");"]
+    expect := [.exact v "残した値", .exact "base-of-the-text 119" "もとの変数の値と、埋めた領域の数"] }
+
+def passedCases : List ExecCase :=
+  passedNames.flatMap fun (kn, f) => keepers.zipIdx.flatMap fun (k, i) => (if i == 0 then passedTemps else passedTemps.take 1).map fun t =>
+    let name := s!"kept_passed_{kn}_{k.1}_{t.1}"
+    passed name (f name) t k
 
 end CmVerify.Items.Cm.Life09Kept

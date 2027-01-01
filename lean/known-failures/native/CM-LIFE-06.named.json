@@ -1,0 +1,32 @@
+{
+  "item": "CM-LIFE-06",
+  "entries": [
+    {"case": "named_runtime_method", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_field", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_discard", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_text", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_condition", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_argument", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_chain", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_returned", "opt": [0, 3], "issue": 1570},
+    {"case": "named_runtime_loop", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_method", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_field", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_discard", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_text", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_condition", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_argument", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_chain", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_returned", "opt": [0, 3], "issue": 1570},
+    {"case": "named_format_loop", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_method", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_field", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_discard", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_text", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_condition", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_argument", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_chain", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_returned", "opt": [0, 3], "issue": 1570},
+    {"case": "named_slice_loop", "opt": [0, 3], "issue": 1570}
+  ]
+}
