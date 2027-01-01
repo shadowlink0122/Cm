@@ -163,11 +163,8 @@ def width : ValTy → Nat
   | .int t => t.width
   | .flt t => t.width
 
-/-- 整数の8つの型 -/
-def ints : List ValTy := IntTy.arith.map .int
-
-/-- 整数の8つの型と `char` -/
-def ordered : List ValTy := IntTy.all.map .int
+/-- 整数の10の型（`isize` と `usize` を含む）と `char` -/
+def ordered : List ValTy := (IntTy.all ++ IntTy.sized).map .int
 
 /-- 浮動小数の4つの型 -/
 def floats : List ValTy := FTy.all.map .flt

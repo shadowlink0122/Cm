@@ -372,20 +372,17 @@ def proofCase (f : Fn) : ProofCase :=
 
 end Fn
 
-/-- `as` を書かずに変換する先の型（10.3節で、`int` からの変換が診断なしで受理される型） -/
-def implicitTypes : List IntTy := [.int, .long]
-
 /-- バリアントの名前を直接書く関数を作るenum（バリアントの数が少ないもの） -/
 def constEnum : EnumDecl := levelEnum
 
 /-- 変換だけを行う関数の全て -/
 def fns : List Fn :=
   -- `as` でenumから整数へ
-  (convEnums.flatMap fun e => IntTy.arith.map (toFn e)) ++
-  -- `as` を書かずにenumから `int` と `long` へ
+  (convEnums.flatMap fun e => intTypes.map (toFn e)) ++
+  -- `as` を書かずにenumから `int`、`long`、`isize` へ
   (convEnums.flatMap fun e => implicitTypes.flatMap fun t => [retFn e t, initFn e t, assignFn e t, argFn e t]) ++
   -- `as` で整数からenumへ
-  (convEnums.flatMap fun e => IntTy.arith.map (fromFn e)) ++
+  (convEnums.flatMap fun e => intTypes.map (fromFn e)) ++
   -- `as` を書かずに `int` からenumへ
   (convEnums.flatMap fun e => [impRetFn e, impInitFn e, impAssignFn e, impArgFn e]) ++
   -- 変換して戻す
@@ -393,7 +390,7 @@ def fns : List Fn :=
   -- 算術と比較の被演算子
   [addFn levelEnum, cmpFn levelEnum .lt, cmpFn levelEnum .eq, cmpFn edgeEnum .ge, cmpIntFn levelEnum .eq, cmpIntFn levelEnum .gt] ++
   -- バリアントの名前と、整数のリテラル
-  (constEnum.members.flatMap fun m => IntTy.arith.map (constFn constEnum m)) ++
+  (constEnum.members.flatMap fun m => intTypes.map (constFn constEnum m)) ++
   (constEnum.members.flatMap fun m => implicitTypes.map (constRetFn constEnum m)) ++
   (constEnum.members.flatMap fun m => [constFromFn constEnum m, constImpFn constEnum m])
 

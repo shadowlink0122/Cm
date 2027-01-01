@@ -14,8 +14,8 @@ import CmVerify.Spec.Enum.Test
 意味論の定義は `CmVerify/Spec/Enum.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-conv-05.md` にある。
 
 - 全ての入力についての証明（`CmVerify/Items/Cm/Conv05/Functions.lean`）
-  - enumの値を整数の8つの型へ変換する関数（`as` を書く形と、`int` と `long` へ `as` を書かずに変換する形）
-  - 整数の8つの型の値をenumへ変換する関数（`as` を書く形と、`int` の値を `as` を書かずに変換する形）
+  - enumの値を整数の10の型（`isize` と `usize` を含む）へ変換する関数（`as` を書く形と、`int`、`long`、`isize` へ `as` を書かずに変換する形）
+  - 整数の10の型の値をenumへ変換する関数（`as` を書く形と、`int` の値を `as` を書かずに変換する形）
   - 変換して元の型へ戻す関数
   - enumの値を、算術と比較の被演算子にする関数
   - バリアントの名前と、整数のリテラルを変換して返す関数
@@ -69,7 +69,7 @@ def quickCount : Nat := proofs.length + execCount (batches .quick 1)
 
 def item : Item :=
   { id := "CM-CONV-05"
-    minCases := 731
+    minCases := 851
     proof := proofs
     exec := batches }
 

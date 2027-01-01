@@ -37,7 +37,7 @@ open CmVerify.Spec
 def opsPart : List Group := opGroups
 
 /-- 演算ごとの式の他の、式のまとまり -/
-def restPart : List Group := convGroups ++ nestGroups ++ floatGroups ++ kindGroups
+def restPart : List Group := convGroups ++ nestGroups ++ sizedGroups ++ floatGroups ++ kindGroups
 
 /-- 1つの経路の検査を、プログラムにどう分けるか -/
 inductive Split where
@@ -89,7 +89,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
   (singleCases ++ hostCases).map fun c => { name := s!"single-{c.name}", cases := [c] }
 
 /-- 仮引数で計算する関数の証明にするまとまり -/
-def paramGroups : List Group := nestGroups ++ opGroups ++ convGroups
+def paramGroups : List Group := nestGroups ++ opGroups ++ convGroups ++ sizedGroups
 
 /-- 定数を返す関数の証明にするまとまり -/
 def constGroups : List Group := nestGroups
@@ -103,7 +103,7 @@ def quickCount : Nat := proofs.length + ((batches .quick 1).map (·.cases.length
 
 def item : Item :=
   { id := "CM-OP-16"
-    minCases := 1808
+    minCases := 2182
     proof := proofs
     exec := batches }
 
@@ -118,10 +118,10 @@ def item : Item :=
 -- コンパイラ自身の割り算で計算する場所に書く式には、その割り算が未定義の動作になる式が無い
 #guard (Route.all.filter (·.hostEvaluated)).all fun r =>
   ((opsPart ++ restPart).filter r.takes).all fun g => g.entries.all fun e => !hostDivisionTrap [] e.expr
--- その式を含むまとまりは、他の経路にはある（3つのまとまりで、11式）
+-- その式を含むまとまりは、他の経路にはある（6つのまとまりで、22式）
 #guard (((opsPart ++ restPart).filter fun g => g.entries.any fun e => hostDivisionTrap [] e.expr).map
   fun g => (g.name, (g.entries.filter fun e => hostDivisionTrap [] e.expr).length)) ==
-  [("divmod_long_wrap", 2), ("wrap_div_long", 3), ("wrap_keep_long", 6)]
+  [("divmod_long_wrap", 2), ("wrap_div_long", 3), ("wrap_keep_long", 6), ("divmod_isize_wrap", 2), ("wrap_div_isize", 3), ("wrap_keep_isize", 6)]
 -- 連鎖の宣言にも無い（連鎖は、グローバルの `const` と、関数の中の `const` に書く）
 #guard chains.all fun c => (List.range c.decls.length).all fun i =>
   match c.decls[i]? with

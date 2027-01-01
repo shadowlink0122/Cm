@@ -71,9 +71,9 @@ def counterValueCase (f : Fix) (d : Dir) (t : IntTy) : ExecCase :=
       lineOf s!"{t.name} のグローバル変数（値は {x.describe}）への {e} の式の値" (valued f d x),
       lineOf s!"{t.name} のグローバル変数（値は {x.describe}）への {e} の後の値" (stored d x) ] }
 
-/-- 検査の全て（整数の型8種 × 前置と後置 × 2つの向き × 文と式） -/
+/-- 検査の全て（整数の型10種 × 前置と後置 × 2つの向き × 文と式） -/
 def counterCases : List ExecCase :=
-  IntTy.arith.flatMap fun t =>
+  NumTy.intTypes.flatMap fun t =>
     Fix.all.flatMap fun f => Dir.all.flatMap fun d => [counterStmtCase f d t, counterValueCase f d t]
 
 -- 関数の形（演算を行う関数の中では、対象への書き込みが演算だけになる）
@@ -83,6 +83,6 @@ def counterCases : List ExecCase :=
   "void gc_post_inc_int_step() { gc_post_inc_int++; }",
   "int gc_post_inc_int_take() { int old = gc_post_inc_int++; return old; }",
   "int gc_post_inc_int_read() { return gc_post_inc_int; }" ]
-#guard counterCases.length == 64
+#guard counterCases.length == 80
 
 end CmVerify.Items.Cm.Op10

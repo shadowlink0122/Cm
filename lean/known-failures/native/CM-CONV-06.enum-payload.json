@@ -52,6 +52,14 @@
     {"case": "option_some_double_float", "opt": [0, 3], "issue": 453},
     {"case": "option_some_double_float_lit", "opt": [0, 3], "issue": 453},
     {"case": "option_some_float_udouble", "opt": [0, 3], "issue": 453},
-    {"case": "option_some_float_udouble_lit", "opt": [0, 3], "issue": 453}
+    {"case": "option_some_float_udouble_lit", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_int_isize", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_int_isize_lit", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_int_usize", "opt": [0, 3], "issue": 453},
+    {"case": "enum_payload_int_usize_lit", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_int_isize", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_int_isize_lit", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_int_usize", "opt": [0, 3], "issue": 453},
+    {"case": "option_some_int_usize_lit", "opt": [0, 3], "issue": 453}
   ]
 }

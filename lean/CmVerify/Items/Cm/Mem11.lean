@@ -38,13 +38,13 @@ def oddBatches : List Batch := oddCases.map fun c => { name := s!"odd-{c.name}",
 def randomBatches (level : Level) (seed : Nat) : List Batch := grouped "random" 12 ((List.range (randomCount level)).map (randomCase seed))
 
 /-- 検証項目（`minCases` は、全ての検査の数） -/
-def item : Item := { id := "CM-MEM-11", minCases := 398, exec := fun level seed => tableBatches ++ extraBatches ++ oddBatches ++ randomBatches level seed }
+def item : Item := { id := "CM-MEM-11", minCases := 422, exec := fun level seed => tableBatches ++ extraBatches ++ oddBatches ++ randomBatches level seed }
 
 /-- 全ての検査（疑似乱数の検査は、`quick` の、種が `1` のもの） -/
 def allCases : List ExecCase := (item.exec .quick 1).flatMap (·.cases)
 
 -- 件数とプログラムの数の上限
-#guard allCases.length = item.minCases && (item.exec .quick 1).length = 59
+#guard allCases.length = item.minCases && (item.exec .quick 1).length = 61
 -- 検査の名前は重ならない
 #guard (allCases.map (·.name)).eraseDups.length = allCases.length
 -- 期待する値を定められなかった検査は無い（疑似乱数の検査は、別の種でも確かめる）

@@ -59,6 +59,8 @@
     { "case": "size_ulong_shift", "opt": [0, 3], "issue": 1036 },
     { "case": "size_const_narrowed", "opt": [0, 3], "issue": 1036 },
     { "case": "size_const_sign_changed", "opt": [0, 3], "issue": 1036 },
-    { "case": "gchain_reread", "opt": [0, 3], "issue": 1037 }
+    { "case": "gchain_reread", "opt": [0, 3], "issue": 1037 },
+    {"case": "gconst_divmod_usize_top", "opt": [0, 3], "issue": 461},
+    {"case": "gvar_divmod_usize_top", "opt": [0, 3], "issue": 461}
   ]
 }

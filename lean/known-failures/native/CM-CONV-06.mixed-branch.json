@@ -68,6 +68,10 @@
     {"case": "ternary_mixed_rev_float_long", "opt": [0, 3], "issue": 724},
     {"case": "ternary_mixed_rev_float_long_lit", "opt": [0, 3], "issue": 724},
     {"case": "ternary_mixed_rev_double_uint", "opt": [0, 3], "issue": 724},
-    {"case": "ternary_mixed_rev_double_uint_lit", "opt": [0, 3], "issue": 724}
+    {"case": "ternary_mixed_rev_double_uint_lit", "opt": [0, 3], "issue": 724},
+    {"case": "match_mixed_int_isize", "opt": [0, 3], "issue": 724},
+    {"case": "match_mixed_int_isize_lit", "opt": [0, 3], "issue": 724},
+    {"case": "match_mixed_int_usize", "opt": [0, 3], "issue": 724},
+    {"case": "match_mixed_int_usize_lit", "opt": [0, 3], "issue": 724}
   ]
 }

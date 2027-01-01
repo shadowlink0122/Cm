@@ -8,7 +8,7 @@ import CmVerify.Spec.Float.Cast.Test
 意味論は `CmVerify/Spec/Float/Cast.lean` にあり、`docs/design/CANONICAL_SPEC.md` の10.2節、10.3節、10.19節と、チュートリアルの型の表から書き起こしている。
 
 - 型の組
-  - 整数（`tiny` から `ulong` までの8つの型）から浮動小数（`float`、`double`、`ufloat`、`udouble`）へ
+  - 整数（`tiny` から `ulong` までの8つの型と、`isize`、`usize`）から浮動小数（`float`、`double`、`ufloat`、`udouble`）へ
   - 浮動小数から整数へ
   - 型の違う浮動小数どうし
 - 変換を通す経路（`CmVerify/Items/Cm/Conv02/Cases.lean`）
@@ -28,8 +28,8 @@ open CmVerify.Gen
 open CmVerify.Spec
 open CmVerify.Spec.Float (FloatTy)
 
-/-- 変換元か変換先になる型（整数8つと浮動小数4つ） -/
-def numTypes : List NumTy := IntTy.arith.map NumTy.int ++ FloatTy.all.map NumTy.flt
+/-- 変換元か変換先になる型（整数10と浮動小数4つ） -/
+def numTypes : List NumTy := (IntTy.arith ++ IntTy.sized).map NumTy.int ++ FloatTy.all.map NumTy.flt
 
 /-- 整数と浮動小数の間の変換の対象になる型の組かどうか（整数どうしと、同じ型どうしは対象にしない） -/
 def inScope (a b : NumTy) : Bool :=
@@ -66,13 +66,13 @@ def batches (level : Level) (seed : Nat) : List Batch :=
 /--
 件数の下限は、次の合計である。
 
-- 1回だけ変換する並び76組（整数から浮動小数へ32組、浮動小数から整数へ32組、浮動小数どうし12組） × 経路8種
-- 倍精度を経由すると結果が変わる値の検査: `long` と `ulong` から `float` と `ufloat` への4組 × 定数を変換する経路7種
+- 1回だけ変換する並び92組（整数から浮動小数へ40組、浮動小数から整数へ40組、浮動小数どうし12組） × 経路8種
+- 倍精度を経由すると結果が変わる値の検査: 64ビットの整数4つから `float` と `ufloat` への8組 × 定数を変換する経路7種
 - 続けて変換する並び6組 × 経路8種
 -/
 def item : Item :=
   { id := "CM-CONV-02"
-    minCases := 684
+    minCases := 840
     exec := batches }
 
 end CmVerify.Items.Cm.Conv02

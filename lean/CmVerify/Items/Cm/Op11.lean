@@ -11,7 +11,7 @@ import CmVerify.Spec.Logic.Test
 意味論の定義は `CmVerify/Spec/Logic.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-op-11.md` にある。
 
 - 全ての入力についての証明
-  - 式を1つだけ返す関数（`bool`、整数の8つの型、`char`）
+  - 式を1つだけ返す関数（`bool`、整数の10の型、`char`）
   - 式の値を、変数の初期化、代入、実引数、`if` の条件、`switch`、文形式の `match`、ラムダの中で使う関数
   - 被演算子、条件、枝が、関数の呼び出しである関数
 - 実行の照合
@@ -71,7 +71,7 @@ def quickCount : Nat := proofs.length + ((batches .quick 1).map (·.cases.length
 
 def item : Item :=
   { id := "CM-OP-11"
-    minCases := 1177
+    minCases := 1241
     proof := proofs
     exec := batches }
 

@@ -123,13 +123,13 @@ def placeValues (t : NumTy) : List Operand :=
      else ["half", "ntwohalf", "nzero", "tenth", "bigdown"]).map (special ft)
 
 -- 境界の値は、型の範囲に収まる
-#guard IntTy.arith.all fun t => (intBoundaries t).all fun v => t.minVal ≤ v && v ≤ t.maxVal
+#guard NumTy.intTypes.all fun t => (intBoundaries t).all fun v => t.minVal ≤ v && v ≤ t.maxVal
 -- 狭い型の最大値をまたぐ値が入っている
 #guard (intBoundaries .long).contains 4294967295 && (intBoundaries .long).contains (-4294967296)
 #guard (intBoundaries .ulong).contains 9223372036854775807 && (intBoundaries .ulong).contains 9223372036854775808
 #guard (intBoundaries .tiny).length == 12
 -- 対象の置き場所ごとの検査の値は、`++` でも `--` でもあふれない
-#guard IntTy.arith.all fun t => (placeValues (.int t)).all fun x =>
+#guard NumTy.intTypes.all fun t => (placeValues (.int t)).all fun x =>
   !(stored .inc x).unspec && !(stored .dec x).unspec
 -- 名前の付いた値は、全て見つかる（見つからない名前は `0` になるので、ゼロ以外は `0` でないことを確かめる）
 #guard FTy.all.all fun t => (placeValues (.flt t)).all fun x =>
