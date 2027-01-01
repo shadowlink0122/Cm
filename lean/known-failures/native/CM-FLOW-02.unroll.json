@@ -1,0 +1,19 @@
+{
+  "item": "CM-FLOW-02",
+  "entries": [
+    { "case": "unroll_count_ulong_17", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_count_ulong_18", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_wrap_tiny_0", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_wrap_utiny_0", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_body_fresh_array", "opt": [0, 1, 2, 3], "issue": 718 },
+    { "case": "unroll_asm_induction", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_asm_sum", "opt": [1, 2, 3], "issue": 1533 },
+    { "case": "unroll_vary_step_if", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_step_else", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_step_continue", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_step_switch", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_step_found", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_init_outside", "opt": [0, 1, 2, 3], "issue": 1511 },
+    { "case": "unroll_vary_init_kept", "opt": [0, 1, 2, 3], "issue": 1511 }
+  ]
+}

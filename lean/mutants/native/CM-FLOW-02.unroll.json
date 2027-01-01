@@ -1,0 +1,27 @@
+{
+  "item": "CM-FLOW-02",
+  "mutants": [
+    {"name": "unroll-one-less", "kind": "source", "case": "unroll_count_int_0", "find": "i < 5;", "replace": "i < 4;", "why": "展開した本体の、最後の1回が抜ける"},
+    {"name": "unroll-one-more", "kind": "source", "case": "unroll_count_int_1", "find": "i <= 5;", "replace": "i < 7;", "why": "境界を含む比較で、1回多く展開する"},
+    {"name": "unroll-step", "kind": "source", "case": "unroll_count_int_2", "find": "i += 2", "replace": "i += 3", "why": "増分を、違う値で数える"},
+    {"name": "unroll-never", "kind": "source", "case": "unroll_count_int_10", "find": "i < 3;", "replace": "i <= 5;", "why": "1回も回らないループの本体を、1回実行する"},
+    {"name": "unroll-index", "kind": "source", "case": "unroll_write_for_post", "find": "seen = seen * 10 + i;", "replace": "seen = seen * 10 + n;", "why": "展開した本体が、ループの変数の違う値を読む"},
+    {"name": "unroll-break", "kind": "source", "case": "unroll_body_break", "find": "{ break; }", "replace": "{ continue; }", "why": "`break` が、展開した1回分だけを抜ける"},
+    {"name": "unroll-continue", "kind": "source", "case": "unroll_body_continue", "find": "{ continue; }", "replace": "{ break; }", "why": "`continue` が、残りの全ての回を飛ばす"},
+    {"name": "unroll-after", "kind": "source", "case": "unroll_body_after", "find": "println(\"{i}\");", "replace": "println(\"{i - 2}\");", "why": "ループの後の変数が、最後の増分の前の値になる"},
+    {"name": "unroll-fresh", "kind": "source", "case": "unroll_body_fresh_local", "find": "int k = 1;", "replace": "static int k = 1;", "why": "本体で宣言した変数が、前の回の値を引き継ぐ"},
+    {"name": "unroll-destructor", "kind": "source", "case": "unroll_body_destructor", "find": "~self() { println(\"closed {self.id}\"); }", "replace": "void close() { println(\"closed {self.id}\"); }", "why": "展開した本体で、デストラクタが呼ばれない"},
+    {"name": "unroll-defer", "kind": "source", "case": "unroll_body_defer", "find": "defer println(\"later {i}\");", "replace": "println(\"later {i}\");", "why": "`defer` の文を、その場で実行する"},
+    {"name": "unroll-address", "kind": "source", "case": "unroll_body_address_write", "find": "*p = *p + 1;", "replace": "int kept = *p + 1;", "why": "ポインタを通した、ループの変数への書き込みが失われる"},
+    {"name": "unroll-limit", "kind": "source", "case": "unroll_limit_65_64", "find": "i < 65;", "replace": "i < 64;", "why": "上限より1回多いループが、上限の回数で終わる"},
+    {"name": "unroll-vary-step", "kind": "source", "case": "unroll_vary_step_variable", "find": "k = k * 2;", "replace": "int kept = k * 2;", "why": "ループの中で変わる増分を、定数として数える"},
+    {"name": "unroll-vary-bound", "kind": "source", "case": "unroll_vary_bound_variable", "find": "last--; n++;", "replace": "n++;", "why": "ループの中で変わる境界を、定数として数える"},
+    {"name": "unroll-vary-start", "kind": "source", "case": "unroll_vary_init_skipped", "find": "for (; i < 4; i++)", "replace": "for (i = 0; i < 4; i++)", "why": "ループの前の代入と違う値から始まる"},
+    {"name": "motion-division", "kind": "source", "case": "motion_zero_division", "find": "int s = 0; for (int i = 0; i < n; i++) { s += a / z; }", "replace": "int s = 0; int q = a / z; for (int i = 0; i < n; i++) { s += q; }", "why": "1回も回らないループの除算を、ループの前で計算する"},
+    {"name": "motion-pointer", "kind": "source", "case": "motion_zero_pointer", "find": "int s = 0; for (int i = 0; i < n; i++) { s += *p; }", "replace": "int s = 0; if (p == null) { return 1; } for (int i = 0; i < n; i++) { s += *p; }", "why": "1回も回らないループでも、ポインタの先を使う"},
+    {"name": "motion-global", "kind": "source", "case": "motion_vary_global_call", "find": "int s = 0; for (int i = 0; i < n; i++) { s = s * 10 + level * 1;", "replace": "int s = 0; int k = level; for (int i = 0; i < n; i++) { s = s * 10 + k;", "why": "呼び出した関数が変えるグローバル変数を、ループの前で1回だけ読む"},
+    {"name": "motion-alias", "kind": "source", "case": "motion_vary_pointer_store", "find": "int s = 0; for (int i = 0; i < n; i++) { s = s * 10 + *p;", "replace": "int s = 0; int k = *p; for (int i = 0; i < n; i++) { s = s * 10 + k;", "why": "別のポインタを通した書き込みを、見落とす"},
+    {"name": "motion-self", "kind": "source", "case": "motion_vary_field_method", "find": "int s = 0; for (int i = 0; i < n; i++) { s = s * 10 + (self.v + 1);", "replace": "int s = 0; int k = self.v + 1; for (int i = 0; i < n; i++) { s = s * 10 + k;", "why": "メソッドが変えるフィールドを、ループの前で1回だけ読む"},
+    {"name": "motion-after", "kind": "source", "case": "motion_vary_after_loop_argument", "find": "for (int i = 0; i < n; i++) { d = k * 2; }", "replace": "d = k * 2;", "why": "1回も回らないループの中の代入を、ループの外で行う"}
+  ]
+}
