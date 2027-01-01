@@ -1,0 +1,8 @@
+{
+  "item": "CM-FLOW-03",
+  "entries": [
+    { "case": "text_from_cstring", "opt": [0, 3], "issue": 1485 },
+    { "case": "text_from_generic", "opt": [0, 3], "issue": 1485 },
+    { "case": "text_from_literals", "opt": [0, 3], "issue": 1485 }
+  ]
+}

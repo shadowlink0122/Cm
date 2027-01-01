@@ -1,4 +1,5 @@
 import CmVerify.Items.Cm.Mem08.Odd
+import CmVerify.Items.Cm.Mem08.Escapes
 import CmVerify.Str
 
 /-!
@@ -12,6 +13,7 @@ import CmVerify.Str
 - 場所ごとの検査（`Places.lean`）: 8つの場所と、全ての場所の型の組み合わせと、入れ子の場所
 - 表に入らない検査（`Extras.lean`）: 文書の例、仮引数の位置と関数の種類、式の形、最適化で古い値になりやすい形、複合代入、初期化子、コンパイルエラーになる形
 - 今の `cm` で誤る形の検査（`Odd.lean`）: 検査ごとに別のまとまり（別のプログラム）にする
+- ローカル変数のアドレスを、その変数より長く生きる場所へ持ち出す形の検査（`Escapes.lean`）
 -/
 
 namespace CmVerify.Items.Cm.Mem08
@@ -41,7 +43,8 @@ def extraBatches : List Batch := [
   { name := "flow", cases := flowCases },
   { name := "compound", cases := ["local", "global", "field", "element"].flatMap fun p => (kindsOf ["tiny", "ulong"]).map (compoundCase p) },
   { name := "global-init", cases := globalInitCases },
-  { name := "rejects", cases := rejectCases }]
+  { name := "rejects", cases := rejectCases },
+  { name := "escapes", cases := escapeCases }]
 
 /-- 今のコンパイラで誤る形の検査（1つのプログラムに1つ） -/
 def oddBatches : List Batch := oddCases.map fun c => { name := c.name.map fun ch => if ch == '_' then '-' else ch, cases := [c] }
@@ -50,7 +53,7 @@ def oddBatches : List Batch := oddCases.map fun c => { name := c.name.map fun ch
 def batches : List Batch := kindBatches ++ nestBatches ++ extraBatches ++ oddBatches
 
 /-- 検証項目 -/
-def item : Item := { id := "CM-MEM-08", minCases := 400, exec := fun _ _ => batches }
+def item : Item := { id := "CM-MEM-08", minCases := 498, exec := fun _ _ => batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := batches.flatMap (·.cases)

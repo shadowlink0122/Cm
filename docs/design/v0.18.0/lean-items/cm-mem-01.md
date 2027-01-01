@@ -8,6 +8,7 @@
 - `__sizeof__(T)` と `__alignof__(T)` の値が、文書の規則から求めた値と一致すること
 - 実際の配置（フィールドの位置、配列の要素の間隔、ポインタの進む量、アドレスの倍数）が、同じ規則から求めた値と一致すること
 - 構造体の配列のフィールドへ書いた値が、他のフィールド、隣の要素、前後の変数を変えないこと
+- `typeof(式)` を型として書いた宣言が、式の型を直接書いた宣言と同じ値と大きさになること
 
 方法は、`__sizeof__` か `__alignof__` を返すだけの関数の証明と、実行の照合である（実際の配置は、実行の照合だけで確かめる）。
 検査の作り方は `lean/CmVerify/Items/Cm/Mem01/` の各ファイルの先頭に、わざと壊した出力は `lean/mutants/native/CM-MEM-01.json` にある。
@@ -25,7 +26,7 @@
 | `docs/architecture/codegen/pointers-ffi/pointers.md` と `docs/tutorials/ja/basics/pointers.md` | 詰め物を含む大きさの例、ポインタの大きさと、要素単位の加算 |
 | `docs/architecture/interface/dynamic-dispatch.md` | インターフェース値はポインタ2個分 |
 | `docs/tutorials/ja/types/typedef.md` と `docs/architecture/types/union-types.md` | リテラル型の扱い |
-| `docs/tutorials/ja/basics/arrays.md` と `docs/design/cm_grammar.md` | `sizeof` に書ける型と式 |
+| `docs/tutorials/ja/basics/arrays.md` と `docs/design/cm_grammar.md` | `sizeof` に書ける型と式、型を書ける場所に書く `typeof(式)` |
 
 ### 仕様に明記が無く、定義で決めた点
 
@@ -47,7 +48,7 @@
 
 ## 組み合わせ
 
-1つの最適化レベルで1774件（証明が240件、実行の照合が1534件）である。
+1つの最適化レベルで1841件（証明が240件、実行の照合が1601件）である。
 型は197個で、そのうち125個が構造体である。
 
 | 検査の名前 | 件数 | 変えるもの |
@@ -60,6 +61,7 @@
 | `offset_`、`stride_`、`advance_` | 470 | フィールドの位置、要素の間隔、ポインタの進む量 |
 | `aligned_`、`aligned_global_` | 178 | ローカル変数とグローバル変数のアドレスの倍数 |
 | `store_`、`store_local_`、`nested_direct_` | 177 | 値の重なりと、フィールドの読み方 |
+| `typeof_` | 67 | `typeof` を書く18の場所と、式の型と、`typeof` の中の式の形 |
 | `consistent_`、`consistent_unused_` | 12 | 値を規定しない型と、値を作らない型の、大きさと間隔の一致 |
 
 ## 対象にしないもの
@@ -84,6 +86,7 @@
 
 | issue | 件数 | 内容 |
 |---|---|---|
+| #1463 | 30 | `typeof` を、フィールドの型と型引数に書くと `int` になり、仮引数、戻り値、`typedef`、固定長配列などに書くとコンパイルできない |
 | #1085 | 7 | スライスの `__alignof__` が要素のアライメントになり、スライスを持つ構造体の `__sizeof__` が実際より小さくなる |
 | #745 | 5 | ジェネリック構造体のフィールドの先を直接読むと、誤った値になる（`-O0` だけで失敗する） |
 | #926 | 4 | ジェネリック関数の中の `__sizeof__` が、`Elem` という名前の型パラメータと `T[4]` で、型引数によらない値を返す |

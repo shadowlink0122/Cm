@@ -136,6 +136,14 @@
       "find": "    *(s.at) = old;\n",
       "replace": "    long t = old;\n",
       "why": "複製した特殊化のポインタを通した書き込みが、元の変数へ届かない"
+    },
+    {
+      "name": "union-variant-still-null",
+      "kind": "source",
+      "case": "variant_result_nullable_long",
+      "find": "xs.push(5000000009);\n",
+      "replace": "",
+      "why": "型パラメータの変種に値を入れても、`null` の変種のままになる"
     }
   ]
 }

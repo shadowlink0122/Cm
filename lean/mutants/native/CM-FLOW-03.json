@@ -128,6 +128,14 @@
       "find": "case(599)",
       "replace": "case(1599)",
       "why": "`case` が多いときに、最後の `case` が表から抜ける"
+    },
+    {
+      "name": "text-field-not-compared",
+      "kind": "source",
+      "case": "text_from_field",
+      "find": "case(\"beta\") {",
+      "replace": "case(\"Beta\") {",
+      "why": "構造体のフィールドの文字列が、内容の同じ `case` に当たらない"
     }
   ]
 }

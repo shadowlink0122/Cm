@@ -2,6 +2,7 @@ import CmVerify.Items.Cm.Gen02.Aliases
 import CmVerify.Items.Cm.Gen02.Extras
 import CmVerify.Items.Cm.Gen02.Random
 import CmVerify.Items.Cm.Gen02.Rejects
+import CmVerify.Items.Cm.Gen02.Variants
 
 /-!
 # CM-GEN-02: ジェネリック構造体とメソッド（型の別名を型引数にするものを含む）
@@ -10,7 +11,7 @@ import CmVerify.Items.Cm.Gen02.Rejects
 意味論の定義は `CmVerify/Spec/GenericStruct.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-gen-02.md` にある。
 
 方法は、実行の照合だけである。
-検査の種類は、`Fields.lean`、`Methods.lean`、`Aliases.lean`、`Extras.lean`、`Random.lean`、`Rejects.lean` の先頭に書いてある。
+検査の種類は、`Fields.lean`、`Methods.lean`、`Aliases.lean`、`Extras.lean`、`Random.lean`、`Rejects.lean`、`Variants.lean` の先頭に書いてある。
 
 今の `cm` でコンパイルできない検査、異常終了する検査、ほかの変数を壊す検査は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
 -/
@@ -30,7 +31,7 @@ def heldCases : List ExecCase :=
 def breaking : List String :=
   let each (shape : String) (tags : List String) (after : String := "") := tags.map fun t => s!"{shape}_{t}{after}"
   let narrow := ["ushort", "ulong", "bool", "ref", "li", "l3", "ints", "arr_int3", "box_long"]
-  heldCases.map (·.name) ++ each "pass" ["either"] ++ each "place" ["field_either", "array_either", "slice_either", "pointer_either"] ++ ["from_either", "listed_ufloat"]
+  heldCases.map (·.name) ++ variantBreaking ++ each "pass" ["either"] ++ each "place" ["field_either", "array_either", "slice_either", "pointer_either"] ++ ["from_either", "listed_ufloat"]
     ++ each "static" ["ref", "ufloat", "udouble"] ++ each "refer" ["isize", "usize", "ufloat", "udouble"]
     ++ each "field" narrow "_alias1" ++ each "method" (narrow ++ ["string", "tone", "either"]) "_alias1" ++ each "method" ["long", "string"] "_alias2" ++ each "same" (narrow ++ ["either"])
     ++ each "inside" ["scalar", "text", "field", "slice", "back_argument", "spot_field", "static"] ++ each "param_like" ["alias", "enum", "payload", "generic"]
@@ -49,14 +50,14 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
     [(name, n, value.flatMap fun k => cases (plain k)), (name ++ "-address", n, address.flatMap fun k => cases (plain k))]
   split "fields" 40 fieldCases ++ split "methods" 36 methodCases ++ [("trio", 16, trioCases), ("held", 6, heldCases),
   ("alias", 36, aliasCases), ("same", 20, aliased.map sameCase), ("whole-name", 7, wholeNameCases), ("inside", 10, insideCases),
-  ("example", 1, exampleCases), ("extra", 28, extraCases), ("reject", 51, rejectCases), ("accept", 11, acceptCases),
+  ("example", 1, exampleCases), ("extra", 28, extraCases), ("variant", 25, variantCases), ("reject", 51, rejectCases), ("accept", 11, acceptCases),
   ("random", 10, Random.cases seed (match level with | .quick => 40 | .full => 200)) ]
 
 /-- 実行の照合のまとまり -/
 def batches (level : Level) (seed : Nat) : List Batch :=
   (groups level seed).flatMap fun (name, n, cs) => grouped name n (cs.filter (!alone ·)) ++ (cs.filter alone).map fun c => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }
 
-def item : Item := { id := "CM-GEN-02", minCases := 1685, exec := batches }
+def item : Item := { id := "CM-GEN-02", minCases := 1746, exec := batches }
 
 /-- `quick` の検査の数 -/
 def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0

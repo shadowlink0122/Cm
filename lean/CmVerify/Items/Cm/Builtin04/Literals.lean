@@ -8,6 +8,7 @@ import CmVerify.Items.Cm.Op12.Values
 
 - `escape_`: 通常のリテラルの、波括弧の重ね書き、`\` のエスケープ、式として読めないプレースホルダ
 - `raw_`: raw文字列（1行のものと、インデントを取り除く複数行のもの）
+- `dollar_`: 式として読めないプレースホルダを、`$` から書いたもの
 - `global_`: グローバル変数、グローバルの定数、関数の中の `static` の変数の初期化子
 - `value_`: 記号、改行、埋め込みのNUL、波括弧を含む値の埋め込み（波括弧を含む値の後ろのプレースホルダは、文書が制限としているので書かない）
 
@@ -68,6 +69,15 @@ def rawCases : List ExecCase := raws.map fun (tag, src) => literalCase s!"raw_{t
 
 #guard raws.all fun (_, src) => (Interp.evalRaw 0 litEnv src).isSome
 
+/-- 式として読めないプレースホルダを `$` から書いたもの（raw文字列か、中身、値）。書いたまま出力されるので、`$` も残る -/
+def dollars : List (String × Bool × String × String) := [
+  ("broken", false, "${x +}", "${x +}"), ("among", false, "${val} ${val +} ${name}", "42 ${val +} cm"), ("text", false, "cost: ${val val} yen", "cost: ${val val} yen"), ("two", false, "$${x +}", "$${x +}"),
+  ("double", false, "{{${x +}}}", "{${x +}}"), ("plain", false, "{x +} ${val}", "{x +} 42"), ("escaped", false, "\\${x +}", "${x +}"),
+  ("broken", true, "${x +}", "${x +}"), ("among", true, "${val} ${val +} ${name}", "42 ${val +} cm"), ("text", true, "<${val val}>", "<${val val}>"), ("around", true, "{${x +}}", "{${x +}}") ]
+
+def dollarCases : List ExecCase := dollars.map fun (tag, raw, src, v) =>
+  if raw then literalCase s!"dollar_raw_{tag}" s!"`{src}`" v else literalCase s!"dollar_{tag}" s!"\"{src}\"" v
+
 /-- 複数行のraw文字列（リテラルを書き始める行の字下げと、中身） -/
 def blocks : List (String × Nat × String) := [
   ("tutorial", 4, "result=${twice(v)}\n        indented line\n    literal braces: {v}  quote: \"q\"  backslash: \\n"), ("items", 4, "items:\n      - a\n      - b"),
@@ -122,6 +132,6 @@ def valueCases : List ExecCase :=
     { written s!"value_{tag}" litDecls (["int x = 7;"] ++ b.prelude ++ [s!"string v = {b.exprs.head!};", "string made = \"<{v}|{x}|{v}>\";", "show_sum(made);", "string raw = `<${v}|${x}|${v}>`;", "println(raw == made);"]) [sumLine whole, "true"] with imports := b.imports }) ++
   [ written "value_brace" litDecls ["int x = 7;", "string v = \"\\{x\\} \\{\\}\";", "string made = \"{x} <{v}>\";", "show_sum(made);", "println(\"{x} <{v}>\");"] [sumLine "7 <{x} {}>", "7 <{x} {}>"] ]
 
-def literalBatches : List Batch := [{ name := "escape", cases := escapeCases ++ charCases }, { name := "raw", cases := rawCases ++ blockCases }, { name := "global", cases := globalCases }, { name := "value", cases := valueCases }]
+def literalBatches : List Batch := [{ name := "escape", cases := escapeCases ++ charCases }, { name := "raw", cases := rawCases ++ blockCases }, { name := "dollar", cases := dollarCases }, { name := "global", cases := globalCases }, { name := "value", cases := valueCases }]
 
 end CmVerify.Items.Cm.Builtin04

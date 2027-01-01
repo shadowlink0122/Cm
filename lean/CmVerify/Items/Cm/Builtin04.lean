@@ -25,7 +25,7 @@ open CmVerify.Spec
 
 /-- 検証項目（`minCases` は、`quick` の全ての検査の数） -/
 def item : Item :=
-  { id := "CM-BUILTIN-04", minCases := 1360
+  { id := "CM-BUILTIN-04", minCases := 1371
     exec := fun level seed => exampleBatches ++ kindBatches ++ pathBatches ++ exprBatches ++ placeBatches ++ literalBatches ++ rejectBatches ++ randomBatches level seed }
 
 /-- 全ての検査（疑似乱数の検査は、`quick` の、種が `1` のもの） -/

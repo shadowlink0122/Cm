@@ -112,6 +112,14 @@
       "find": "string form, ...",
       "replace": "string form",
       "why": "宣言が受理される"
+    },
+    {
+      "name": "open-mode-changed",
+      "kind": "source",
+      "case": "open_fixed",
+      "find": "0x1E9",
+      "replace": "0x1A4",
+      "why": "固定の引数で宣言した `open` に、渡した `mode` と違う値が届く"
     }
   ]
 }

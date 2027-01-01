@@ -576,6 +576,14 @@
       "find": "a\\q",
       "replace": "a\\\\q",
       "why": "知らないエスケープを、受け付ける"
+    },
+    {
+      "name": "dollar-dropped",
+      "kind": "source",
+      "case": "dollar_escaped",
+      "find": "string made = \"\\${x +}\";",
+      "replace": "string made = \"{x +}\";",
+      "why": "式として読めないプレースホルダの前の `$` が消える"
     }
   ]
 }

@@ -1,5 +1,6 @@
 import CmVerify.Items.Cm.Mem01.Extras
 import CmVerify.Items.Cm.Mem01.Places
+import CmVerify.Items.Cm.Mem01.Typeof
 import CmVerify.Items.Cm.Mem01.Values
 
 /-!
@@ -16,12 +17,13 @@ import CmVerify.Items.Cm.Mem01.Values
   - フィールドの位置（`offset_`）、配列の要素の間隔（`stride_`）、ポインタの進む量（`advance_`）、アドレスがアライメントの倍数であること（`aligned_`）
   - フィールドと要素の値が重ならないこと（`store_`、`store_local_`、`nested_direct_`）
   - 大きさと実際の配置が食い違わないこと（`consistent_`）
+  - `typeof(式)` を型として書いた宣言の、値と大きさ（`typeof_`）
 
 次の検査は、検査ごとに別のまとまり（別のプログラム）にする。
 
 - ジェネリック構造体の具体化をフィールドに持つ構造体の、入れ子のフィールドを読む検査（`store_local_` の一部と `nested_direct_`）: 今の `cm` は、読み出しで、読み出す先の変数の外へ書き込むことがある
 - 型の値をどこでも作らない形の検査（`consistent_unused_`）: 同じ型のローカル変数が同じプログラムにあると、結果が変わる
-- `__alignof__` に型をそのまま書く検査（`align_direct_`）: 今の `cm` では構文エラーになり、同じプログラムの他の検査を動かせなくなる
+- `__alignof__` に型をそのまま書く検査（`align_direct_`）と、`typeof` を書けない場所の検査（`typeof_` の一部）: 今の `cm` ではコンパイルエラーになり、同じプログラムの他の検査を動かせなくなる
 -/
 
 namespace CmVerify.Items.Cm.Mem01
@@ -49,7 +51,7 @@ def probeCasesOf (ts : List CmTy) : List ExecCase :=
 
 /-- 検査ごとに別のまとまりにする検査 -/
 def soloCases : List ExecCase :=
-  casesOf "store_local" genericHolders storeLocalCases ++ nestedDirectCases ++ unusedCases ++ alignDirectCases
+  casesOf "store_local" genericHolders storeLocalCases ++ nestedDirectCases ++ unusedCases ++ alignDirectCases ++ typeofCases.filter typeofAlone
 
 /-- 幾つかの検査をまとめて動かすまとまり -/
 def sharedBatches : List Batch :=
@@ -101,7 +103,9 @@ def sharedBatches : List Batch :=
     { name := "store-local-records", cases := casesOf "store_local" records storeLocalCases },
     { name := "store-local-generics", cases := casesOf "store_local" genericInstances storeLocalCases },
     -- 大きさと実際の配置が食い違わないこと
-    { name := "consistent", cases := consistentCases } ]
+    { name := "consistent", cases := consistentCases },
+    -- `typeof(式)` を型として書いた宣言
+    { name := "typeof", cases := typeofCases.filter (!typeofAlone ·) } ]
 
 /-- 実行の照合のまとまり（検査は、検査の量と種によらない） -/
 def batches (_ : Level) (_ : Nat) : List Batch :=
@@ -115,7 +119,7 @@ def quickCount : Nat := proofCases.length + allCases.length
 
 def item : Item :=
   { id := "CM-MEM-01"
-    minCases := 1774
+    minCases := 1841
     proof := proofCases
     exec := batches }
 
@@ -158,12 +162,12 @@ def withoutKeywords (l : String) : String :=
 #guard allCases.all fun c => c.decls.all fun d =>
   ["struct ", "enum ", "interface ", "typedef "].all fun kw =>
     !d.startsWith kw || ((d.toList.drop kw.length).head?.map Char.isUpper).getD false
--- 入れ子のフィールドを読む検査、型の値を作らない検査、`__alignof__` に型をそのまま書く検査は、検査ごとに別のまとまりである
+-- 入れ子のフィールドを読む検査、型の値を作らない検査、`__alignof__` に型をそのまま書く検査、今はコンパイルできない場所の `typeof` は、検査ごとに別のまとまりである
 #guard (batches .quick 1).all fun b =>
   b.cases.length == 1 || b.cases.all fun c =>
     !c.name.startsWith "nested_direct_" && !c.name.startsWith "consistent_unused_" &&
-    !c.name.startsWith "align_direct_" &&
+    !c.name.startsWith "align_direct_" && !typeofAlone c &&
     !genericHolders.any fun t => c.name == s!"store_local_{t.tag}"
-#guard soloCases.length == 5 + 5 + 4 + 4
+#guard soloCases.length == 5 + 5 + 4 + 4 + 24
 
 end CmVerify.Items.Cm.Mem01

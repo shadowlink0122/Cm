@@ -104,6 +104,14 @@
       "find": "println(\"{fx[n]}\");",
       "replace": "println(\"{fx[2]}\");",
       "why": "固定長配列の範囲の外の読み出しで、止まらない"
+    },
+    {
+      "name": "own-option-end-off-by-one",
+      "kind": "source",
+      "case": "own_some_first_slice_int",
+      "find": "xs.get(i)",
+      "replace": "xs.get(i + 1)",
+      "why": "自分で宣言した `Option` があると、`get` の範囲の判定が1つずれる"
     }
   ]
 }
