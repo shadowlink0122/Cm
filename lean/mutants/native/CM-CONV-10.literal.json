@@ -1,0 +1,10 @@
+{
+  "item": "CM-CONV-10",
+  "mutants": [
+    {"name": "literal-variant-of-first", "kind": "source", "case": "row_declared_literals", "find": "[5, \"x\", -7, \"yz\"]", "replace": "[5, 0, -7, 0]", "why": "全ての要素を、1つ目の要素と同じ変種で格納する"},
+    {"name": "literal-values-swapped", "kind": "source", "case": "row_returned_values", "find": "[word, five, text, minus]", "replace": "[five, word, text, minus]", "why": "隣り合う2つの要素の値が、入れ替わる"},
+    {"name": "literal-assign-lost", "kind": "source", "case": "row_assigned_row_values", "find": "m[1] = [word, five, text, minus];", "replace": "int kept = 0;", "why": "行への配列リテラルの代入が効かず、前の値が残る"},
+    {"name": "literal-sign-lost", "kind": "source", "case": "row_field_same", "find": "[5, 6, -7, 8]", "replace": "[5, 6, 7, 8]", "why": "ユニオンへ格納した値の、符号を落とす"},
+    {"name": "record-variant-swapped", "kind": "source", "case": "record_assigned_casts", "find": "{p: five as RowNum, q: word as RowNum,", "replace": "{p: word as RowNum, q: five as RowNum,", "why": "構造体リテラルの2つのフィールドの、変種と値が入れ替わる"}
+  ]
+}

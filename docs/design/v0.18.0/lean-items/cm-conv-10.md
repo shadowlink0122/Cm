@@ -15,6 +15,7 @@
 
 方法は、実行の照合だけである。
 検査の作り方は `lean/CmVerify/Items/Cm/Conv10/` の各ファイルの先頭に、わざと壊した出力は `lean/mutants/native/CM-CONV-10.json` にある。
+配列リテラルと構造体リテラルの中の変換を、書く場所ごとに確かめる検査は、[リテラルの追加の検査](literal-rules.md) に書く。
 
 ## 期待値の根拠
 

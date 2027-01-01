@@ -1,0 +1,10 @@
+{
+  "item": "CM-CONV-09",
+  "mutants": [
+    {"name": "literal-implementation-swapped", "kind": "source", "case": "row_declared_mixed", "find": "[dog, cat, pup, tom]", "replace": "[dog, pup, cat, tom]", "why": "2つの要素が、互いの構造体の値と実装を指す"},
+    {"name": "literal-payload-shared", "kind": "source", "case": "row_declared_slice_dogs", "find": "[dog, pup, pup, dog]", "replace": "[dog, dog, dog, dog]", "why": "どの要素も、1つ目の要素の値を指す"},
+    {"name": "literal-assign-lost", "kind": "source", "case": "row_assigned_field_mixed", "find": "r.cells = [dog, cat, pup, tom];", "replace": "int kept = 0;", "why": "フィールドへの配列リテラルの代入が効かず、前の値が残る"},
+    {"name": "literal-last-other", "kind": "source", "case": "row_field_literals", "find": "RowCat{a: 1, b: 2, c: 3}", "replace": "RowDog{n: 1}", "why": "最後の要素が、別の構造体の実装を呼ぶ"},
+    {"name": "record-implementation-swapped", "kind": "source", "case": "record_returned_mixed", "find": "{p: dog, q: cat, r: pup, s: tom}", "replace": "{p: dog, q: pup, r: cat, s: tom}", "why": "構造体リテラルの2つのフィールドが、互いの構造体の値と実装を指す"}
+  ]
+}
