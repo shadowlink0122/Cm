@@ -136,6 +136,38 @@
       "find": "    b_cb.b.a = 7000000001;\n",
       "replace": "    b_cb.b.a = 7000000001;\n    b_cb.a = 1;\n",
       "why": "入れ子の形が違う特殊化を同じ型として扱い、フィールドの位置を取り違える"
+    },
+    {
+      "name": "field-read-lost",
+      "kind": "source",
+      "case": "slot_self_copy_option_int",
+      "find": "    r = self.v;\n",
+      "replace": "",
+      "why": "メソッドの中での、enumのフィールドの読み出しが失われる"
+    },
+    {
+      "name": "field-store-elsewhere",
+      "kind": "source",
+      "case": "slot_self_fill_result_int",
+      "find": "    self.v = Result::Ok(d);\n",
+      "replace": "    Result<U, string> lost = Result::Ok(d);\n",
+      "why": "enumのフィールドへの代入が、別の場所へ書かれる"
+    },
+    {
+      "name": "empty-arm-skipped",
+      "kind": "source",
+      "case": "slot_plain_branch_maybe_tiny",
+      "find": "y = 3;",
+      "replace": "y = y;",
+      "why": "フィールドを対象にした `match` で、値の無いバリアントの枝が実行されない"
+    },
+    {
+      "name": "field-of-wrong-element",
+      "kind": "source",
+      "case": "slot_item_push_option_int",
+      "find": "xs.push(s[1].v);",
+      "replace": "xs.push(s[0].v);",
+      "why": "配列の要素のフィールドを、別の要素から読む"
     }
   ]
 }

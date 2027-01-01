@@ -1,0 +1,25 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "slot_arrow_ask_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_arrow_expect_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_arrow_leave_option_int", "opt": [0], "issue": 1465 },
+    { "case": "slot_arrow_other_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_arrow_take_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_item_ask_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_item_expect_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_item_leave_option_int", "opt": [0], "issue": 1465 },
+    { "case": "slot_item_other_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_item_take_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_ask_fixed_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_ask_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_expect_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_expect_result_tiny", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_leave_option_int", "opt": [0], "issue": 1465 },
+    { "case": "slot_plain_leave_result_string", "opt": [0], "issue": 1465 },
+    { "case": "slot_plain_other_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_other_option_string", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_take_option_int", "opt": [0, 3], "issue": 1465 },
+    { "case": "slot_plain_take_result_double", "opt": [0, 3], "issue": 1465 }
+  ]
+}

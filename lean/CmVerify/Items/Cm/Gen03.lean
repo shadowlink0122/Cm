@@ -2,6 +2,7 @@ import CmVerify.Items.Cm.Gen03.Values
 import CmVerify.Items.Cm.Gen03.Derived
 import CmVerify.Items.Cm.Gen03.Payloads
 import CmVerify.Items.Cm.Gen03.Extras
+import CmVerify.Items.Cm.Gen03.Slots
 import CmVerify.Items.Cm.Gen03.Random
 import CmVerify.Items.Cm.Gen03.Rejects
 
@@ -12,7 +13,7 @@ import CmVerify.Items.Cm.Gen03.Rejects
 意味論の定義は `CmVerify/Spec/GenericNest.lean` にあり、検証項目の説明は `docs/design/v0.18.0/lean-items/cm-gen-03.md` にある。
 
 方法は、実行の照合だけである。
-検査の種類は、`Values.lean`、`Derived.lean`、`Payloads.lean`、`Extras.lean`、`Random.lean`、`Rejects.lean` の先頭に書いてある。
+検査の種類は、`Values.lean`、`Derived.lean`、`Payloads.lean`、`Extras.lean`、`Slots.lean`、`Random.lean`、`Rejects.lean` の先頭に書いてある。
 
 今の `cm` で、同じ原因で失敗する検査が多いもの（`represented` を付けたもの）は、代表だけを残す。
 コンパイルできない検査、異常終了する検査、ほかの変数を壊す検査は、同じプログラムの他の検査を巻き込むので、検査ごとに別のまとまりにする。
@@ -64,13 +65,23 @@ def besideKept : List String := ["beside_in_shape", "beside_in_o_int"]
 def unionKept : List String := ["pass_cc_either_int", "place_slice_cb_either_int"]
 def unionFails : List String := each "pass" ["cc_either", "cb_either"] ++ each "place" ["array_cc_either", "array_cb_either", "slice_cc_either", "slice_cb_either"]
 
+/-- enumのフィールドを直接使う形のうち、失敗する場所と使い方 -/
+def slotFails : List String :=
+  let on := fun (spots uses : List String) => spots.flatMap fun p => each s!"slot_{p}" (uses.map (· ++ "_"))
+  on ["self", "open", "plain", "arrow", "item"] ["ask", "take", "other", "expect", "choose"] ++ on ["plain", "arrow", "item"] ["leave", "whole"] ++ on ["arrow"] ["fill", "clear"]
+
+/-- その代表（全ての場所と使い方の `Option<int>` と、ほかの型を1つずつ） -/
+def slotKept : List String := slotFails.map (· ++ "option_int") ++
+  each "slot_self" ["ask_result_string", "take_fixed_int", "other_result_tiny", "expect_option_double", "choose_maybe_string"] ++
+  each "slot_plain" ["ask_fixed_int", "take_result_double", "other_option_string", "expect_result_tiny", "choose_maybe_double", "leave_result_string", "whole_result_int"]
+
 /-- 値の置き場所の検査（形、葉の型の組、場所の番号の和が偶数のものだけ） -/
 def placeCases (t : Nested) : List ExecCase :=
   let i := (nests.findIdx? (·.tag == t.tag)).getD 0
   ((places t).zipIdx.filter fun (_, j) => (i / pairs.length + i % pairs.length + j) % 2 == 0).map fun (p, _) => placeCase t p
 
 /-- 今の `cm` で、同じプログラムの他の検査を巻き込む検査の名前（値だけを間違えるものも、原因を分けるために含む） -/
-def breaking : List String := givenKept ++ staticKept ++ insideKept ++ readOutKept ++ partOutKept ++ builtKept ++ onlyKept ++ sliceKept ++ setKept ++ besideKept ++ unionKept
+def breaking : List String := givenKept ++ staticKept ++ insideKept ++ readOutKept ++ partOutKept ++ builtKept ++ onlyKept ++ sliceKept ++ setKept ++ besideKept ++ unionKept ++ slotKept
   ++ ["cells_in_arr_int3", "beside_in_arr_int3", "suffix_slice", "suffix_array", "suffix_pointer", "suffix_comma", "wide_o_li", "wide_r_li_string", "alias_pointer", "alias_argument", "spot_cells", "spot_both", "wrap_arr_int3", "wrap_o_cell_int", "wrap_o_both_tiny_long", "direct_cell_bare", "direct_cell_given", "direct_both_given",
     "inline_option_option", "inline_result_option", "inline_option_result", "inline_maybe_maybe"]
 
@@ -95,7 +106,7 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
       ++ represented ["part_out_"] partOutKept [partOutCase t] ++ represented (each "built" ["seg", "knot", "deep", "rows"]) builtKept [builtCase t])
     ++ kinds "payload" 30 payloads (fun k => [enumCase k] ++ (if opens k then [openCase k, tryCase k] else []) ++ represented (sliceFails ++ ["at_set_"]) (sliceKept ++ setKept) (atCases k))
     ++ kinds "wrap" 14 wrapped (fun k => [wrapCase k]) ++ kinds "built-in" 34 leafKinds (fun k => represented (each "beside_in" ["shape", "o_int", "r_int_string"]) besideKept (builtInCases k))
-    ++ [("spot", 2, spotCases), ("direct", 9, directCases), ("inline", 4, inlineCases), ("example", 1, exampleCases), ("suffix", 8, suffixCases), ("wide", 2, wideCases), ("rows", 3, rowsOfSlicesCases),
+    ++ [("slot", 40, represented slotFails slotKept slotCases), ("spot", 2, spotCases), ("direct", 9, directCases), ("inline", 4, inlineCases), ("example", 1, exampleCases), ("suffix", 8, suffixCases), ("wide", 2, wideCases), ("rows", 3, rowsOfSlicesCases),
       ("alias", 1, aliasCases), ("union", 12, represented unionFails unionKept unionCases), ("distinct", 1, distinctCases), ("random-value", 20, Random.cases Random.values "value" seed count), ("random-address", 20, Random.cases Random.addresses "address" (seed + 1) count),
       ("reject", 40, rejectCases), ("accept", 7, acceptCases)]
 
@@ -103,7 +114,7 @@ def groups (level : Level) (seed : Nat) : List (String × Nat × List ExecCase) 
 def batches (level : Level) (seed : Nat) : List Batch :=
   (groups level seed).flatMap fun (name, n, cs) => grouped name n (cs.filter (!alone ·)) ++ (cs.filter alone).map fun c => { name := "one-" ++ c.name.replace "_" "-", cases := [c] }
 
-def item : Item := { id := "CM-GEN-03", minCases := 1695, exec := batches }
+def item : Item := { id := "CM-GEN-03", minCases := 2113, exec := batches }
 
 /-- `quick` の全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
