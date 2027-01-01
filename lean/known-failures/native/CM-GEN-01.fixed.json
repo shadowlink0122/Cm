@@ -1,0 +1,17 @@
+{
+  "item": "CM-GEN-01",
+  "entries": [
+    { "case": "fixed_first_slice_array_literal", "opt": [0, 1, 2, 3], "issue": 386 },
+    { "case": "fixed_local_slice_array_literal", "opt": [0, 1, 2, 3], "issue": 386 },
+    { "case": "fixed_receiver_slice_array_literal", "opt": [0, 1, 2, 3], "issue": 386 },
+    { "case": "fixed_given_interface_struct_variable", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_alone_interface_struct_variable", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_given_interface_other_struct", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_alone_interface_other_struct", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_alone_interface_struct_literal", "opt": [0, 1, 2, 3], "issue": 1253 },
+    { "case": "fixed_given_interface_call", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_alone_interface_call", "opt": [0, 1, 2, 3], "issue": 1531 },
+    { "case": "fixed_first_option_none", "opt": [0, 1, 2, 3], "issue": 394 },
+    { "case": "fixed_local_option_none", "opt": [0, 1, 2, 3], "issue": 394 }
+  ]
+}

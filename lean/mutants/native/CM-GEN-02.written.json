@@ -1,0 +1,17 @@
+{
+  "item": "CM-GEN-02",
+  "mutants": [
+    {"name": "written-few", "kind": "source", "case": "reject_written_few_local", "find": "Pair<int> x;", "replace": "Pair<int, int> x;", "why": "足りない型引数を、受理する"},
+    {"name": "written-unknown", "kind": "source", "case": "reject_written_unknown_alias", "find": "typedef Bad = Pair<int, Nope>;", "replace": "typedef Bad = Pair<int, long>;", "why": "別名の中の、宣言の無い型を受理する"},
+    {"name": "written-inner", "kind": "source", "case": "reject_written_inner_many_field", "find": "Pair<int, Box<int, int>> x;", "replace": "Pair<int, Box<int>> x;", "why": "フィールドの型の内側の、多すぎる型引数を受理する"},
+    {"name": "written-plain", "kind": "source", "case": "reject_written_plain_struct_parameter", "find": "Spot<int> x", "replace": "Spot x", "why": "ジェネリックでない構造体に付けた型引数を、受理する"},
+    {"name": "written-enum", "kind": "source", "case": "reject_written_enum_unknown_result", "find": "Either<int, Nope> make() { Either<int, Nope> x; return x; }", "replace": "Either<int, long> make() { Either<int, long> x = Either::Left(1); return x; }", "why": "ジェネリックなenumの、宣言の無い型を受理する"},
+    {"name": "global-array", "kind": "source", "case": "global_array_short", "find": "{v: 32767, n: 4}", "replace": "{v: 0, n: 32767}", "why": "配列の2つ目の要素を、違う間隔で読む"},
+    {"name": "global-pair", "kind": "source", "case": "global_pair_long", "find": "{a: -7, b: 8}", "replace": "{a: 5000000000, b: 250}", "why": "配列の2つ目の要素に、1つ目の要素の値を読む"},
+    {"name": "global-nested", "kind": "source", "case": "global_nested_double", "find": "b: 2.5", "replace": "b: 0.0", "why": "入れ子の特殊化のフィールドが、`0` のままになる"},
+    {"name": "global-write", "kind": "source", "case": "global_write_string", "find": "held8x9[1].v = \"\";", "replace": "string kept = \"\";", "why": "グローバル変数の要素のフィールドへの代入が、消える"},
+    {"name": "global-size", "kind": "source", "case": "global_size_bool", "find": "sizeof(Cell7x8<bool>)", "replace": "sizeof(Cell7x8<long>)", "why": "グローバル変数の大きさが、別の型引数の大きさになる"},
+    {"name": "global-swapped", "kind": "source", "case": "global_swapped_int", "find": "{a: 8, b: 2147483647}", "replace": "{a: 255, b: -1}", "why": "幅の違う2つのフィールドの位置が、ずれる"},
+    {"name": "global-const", "kind": "source", "case": "global_direct_const", "find": "{v: 7, n: 3}", "replace": "{v: 0, n: 3}", "why": "`const` のグローバル変数のフィールドが、`0` のままになる"}
+  ]
+}

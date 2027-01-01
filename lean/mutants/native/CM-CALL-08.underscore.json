@@ -1,0 +1,23 @@
+{
+  "item": "CM-CALL-08",
+  "mutants": [
+    {"name": "underscore-write-lost", "kind": "source", "case": "underscore_struct_write_head", "find": "b.set(7);", "replace": "_Name11 c = b; c.set(7);", "why": "`self` への書き込みが、複製の側にだけ残る"},
+    {"name": "underscore-static-zero", "kind": "source", "case": "underscore_struct_static_tail", "find": "return 4;", "replace": "return 0;", "why": "静的メソッドの結果が `0` になる"},
+    {"name": "underscore-destructor-lost", "kind": "source", "case": "underscore_struct_destructor_middle", "find": "println(\"gone {self.v}\");", "replace": "int kept = self.v;", "why": "`_` を含む名前の型の、デストラクタが呼ばれない"},
+    {"name": "underscore-specialized-write", "kind": "source", "case": "underscore_generic_write_digit", "find": "b.set(7);", "replace": "b.set(5);", "why": "特殊化したメソッドの書き込みが、元の変数に届かない"},
+    {"name": "underscore-recursion", "kind": "source", "case": "underscore_function_recursive_both", "find": "_Name237_(x - 1)", "replace": "(x - 1)", "why": "再帰の呼び出しの結果の代わりに、引数の値を使う"},
+    {"name": "underscore-variant", "kind": "source", "case": "underscore_enum_variant_tail", "find": "c = Hue220x::Name220_;", "replace": "c = Hue220x::Red;", "why": "`_` で終わるバリアントが、1つ目のバリアントになる"},
+    {"name": "underscore-global", "kind": "source", "case": "underscore_global_tail", "find": "Name310_ = Name310_ + 2;", "replace": "int kept = Name310_ + 2;", "why": "`_` で終わるグローバル変数への代入が消える"},
+    {"name": "underscore-interface", "kind": "source", "case": "underscore_interface_value_middle", "find": "self.x + 100", "replace": "self.x", "why": "インターフェースの値から、別の関数を呼ぶ"},
+    {"name": "pair-struct", "kind": "source", "case": "pair_struct_tail", "find": "y.get()", "replace": "x.get()", "why": "端の `_` だけが違う型の、もう一方のメソッドを呼ぶ"},
+    {"name": "pair-method", "kind": "source", "case": "pair_method_head", "find": "p._Twin16()", "replace": "p.Twin16()", "why": "端の `_` だけが違うメソッドの、もう一方を呼ぶ"},
+    {"name": "pair-global", "kind": "source", "case": "pair_global_swap", "find": "_Twin47 = _Twin47 + Twin47_;", "replace": "Twin47_ = _Twin47 + Twin47_; _Twin47 = Twin47_;", "why": "端の `_` だけが違う2つのグローバル変数が、同じ場所を使う"},
+    {"name": "pair-variant", "kind": "source", "case": "pair_variant_head", "find": "Hue67Twin::_Twin67(8)", "replace": "Hue67Twin::Twin67(8)", "why": "端の `_` だけが違うバリアントが、同じ番号になる"},
+    {"name": "pair-specialized", "kind": "source", "case": "pair_generic_struct_head", "find": "impl<T> _Row7<T> { T get() { return self.w; } }", "replace": "impl<T> _Row7<T> { T get() { return self.v; } }", "why": "8組のうち1組だけ、もう一方のジェネリック構造体のメソッドを特殊化する"},
+    {"name": "join-table", "kind": "source", "case": "join_table_apart", "find": "y.id()", "replace": "x.id()", "why": "2つの型とインターフェースの組が、同じメソッドの表を使う"},
+    {"name": "join-method", "kind": "source", "case": "join_method_split", "find": "q.b()", "replace": "p.a_b()", "why": "型の名前とメソッドの名前の区切りが違う、別のメソッドを呼ぶ"},
+    {"name": "operator-hijacked", "kind": "source", "case": "operator_method_op_ne", "find": "bool c = a != b;", "replace": "bool c = a.op_ne(7) == 0;", "why": "演算子が、`op_` で始まる名前のメソッドを呼ぶ"},
+    {"name": "same-accepted", "kind": "source", "case": "reject_same_enum_namespace", "find": "namespace Holder9 {", "replace": "namespace Holder9b {", "why": "同じリンク時の名前になる2つの定義を、受理する"},
+    {"name": "apart-confused", "kind": "source", "case": "same_apart_method", "find": "h.destroy()", "replace": "h.construct()", "why": "`destroy` という名前のメソッドが、別のメソッドになる"}
+  ]
+}
