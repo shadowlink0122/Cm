@@ -1,0 +1,20 @@
+{
+  "item": "CM-MEM-02",
+  "entries": [
+    { "case": "reject_element_const_global_int_string", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_const_global_string_int", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_bool_int", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_char_int", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_char_string", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_double_bool", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_double_string", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_enum_string", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_int_bool", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_int_char", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_int_string", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_int_string_first", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_string_int", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_string_int_first", "opt": [0, 3], "issue": 462 },
+    { "case": "reject_element_global_struct_int", "opt": [0, 3], "issue": 462 }
+  ]
+}
