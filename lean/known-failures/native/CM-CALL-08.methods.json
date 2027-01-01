@@ -1,0 +1,25 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    { "case": "undecided_own_variable", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_alone", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_update", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_pointer", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_self", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_temporary", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_element", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_static", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_interface", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_bound", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_generic", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_enum", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "undecided_own_payload", "opt": [0, 1, 2, 3], "issue": 1587 },
+    { "case": "unasked_dtor_vector", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_interface", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_interface_loop", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_owner", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_owner_called", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_owner_nested", "opt": [0, 1, 2, 3], "issue": 1586 },
+    { "case": "unasked_dtor_owner_overwrite", "opt": [0, 1, 2, 3], "issue": 1586 }
+  ]
+}
