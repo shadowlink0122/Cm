@@ -1,0 +1,9 @@
+{
+  "item": "CM-CALL-03",
+  "mutants": [
+    {"name": "first-argument-shared", "kind": "source", "case": "first_small_other_variable_grow", "find": "::run(v);", "replace": "::run(v); v.x = r;", "why": "呼び出し先で変えた引数の値が、呼び出し元へ届く"},
+    {"name": "first-original-restored", "kind": "source", "case": "first_wide_second_pointer_poke", "find": "println(\"{r} {v.x}\");", "replace": "*p = Unit172{x: 1, y: 2, z: [7, 0, 0, 0, 0, 8]}; println(\"{r} {v.x}\");", "why": "呼び出しの後で、元の値が古い値に書き戻される"},
+    {"name": "first-argument-late", "kind": "source", "case": "first_payload_function_variable_poke", "find": "*q = Unit241::Near(9);", "replace": "*q = Unit241::Near(9); s = *q;", "why": "引数が複製されず、変えた後の元の値が読まれる"},
+    {"name": "first-change-lost", "kind": "source", "case": "first_generic_own_field_give", "find": "s.x = n;", "replace": "Item m = n;", "why": "呼び出し先で引数へ書いた値が失われる"}
+  ]
+}

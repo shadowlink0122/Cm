@@ -1,0 +1,22 @@
+{
+  "item": "CM-CALL-03",
+  "entries": [
+    { "case": "first_small_own_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_small_own_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_small_other_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_small_other_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_wide_own_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_wide_own_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_wide_other_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_wide_other_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_payload_own_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_payload_own_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_payload_other_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_payload_other_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_generic_own_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_generic_own_slice_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_generic_own_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_generic_other_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 },
+    { "case": "first_generic_other_element_pointer_poke", "opt": [0, 1, 2, 3], "issue": 1596 }
+  ]
+}
