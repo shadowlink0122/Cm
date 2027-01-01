@@ -1,0 +1,149 @@
+{
+  "item": "CM-MEM-02",
+  "mutants": [
+    {
+      "name": "deep-read-other-row",
+      "kind": "source",
+      "case": "deep_read_int_grid",
+      "find": "int v = g[1][0];",
+      "replace": "int v = g[0][0];",
+      "why": "外側の添字を落として、先頭の行を読む"
+    },
+    {
+      "name": "deep-write-other-element",
+      "kind": "source",
+      "case": "deep_write_long_cube",
+      "find": "g[1][0][1] = 4294967301;",
+      "replace": "g[1][1][0] = 4294967301;",
+      "why": "書き込む要素の、内側の2つの添字を入れ替える"
+    },
+    {
+      "name": "deep-copy-read-late",
+      "kind": "source",
+      "case": "deep_copy_string_rows",
+      "find": "{v} {g[1][0]}",
+      "replace": "{g[1][0]} {g[1][0]}",
+      "why": "要素の値を写さず、書き換えた後の値を見せる"
+    },
+    {
+      "name": "deep-ternary-other-branch",
+      "kind": "source",
+      "case": "deep_ternary_double_field",
+      "find": "flag ? h.cells[1][0] : 2.25",
+      "replace": "flag ? 2.25 : h.cells[1][0]",
+      "why": "三項演算子の枝の要素を使わない"
+    },
+    {
+      "name": "deep-runtime-index-swapped",
+      "kind": "source",
+      "case": "deep_argument_int_runtime",
+      "find": "(g[i][j])",
+      "replace": "(g[j - 1][i])",
+      "why": "実行時の値の添字の、列を取り違える"
+    },
+    {
+      "name": "deep-equal-always-true",
+      "kind": "source",
+      "case": "deep_equal_char_grid",
+      "find": "{g[1][0] == w}",
+      "replace": "{g[1][0] == v}",
+      "why": "違う値との比較も、真にする"
+    },
+    {
+      "name": "deep-pointer-write-lost",
+      "kind": "source",
+      "case": "deep_address_int_global",
+      "find": "*p = 7;",
+      "replace": "int lost = 7;",
+      "why": "要素へのポインタを通した書き込みが消える"
+    },
+    {
+      "name": "deep-match-other-element",
+      "kind": "source",
+      "case": "deep_statement_match_enum_grid",
+      "find": "match (g[1][0])",
+      "replace": "match (g[0][1])",
+      "why": "`match` の対象に、隣の行の要素を使う"
+    },
+    {
+      "name": "deep-guard-ignored",
+      "kind": "source",
+      "case": "deep_guard_bool_grid",
+      "find": "m if m == g[1][0]",
+      "replace": "m if m != g[1][0]",
+      "why": "ガードの比較の結果を、逆に使う"
+    },
+    {
+      "name": "deep-capture-default",
+      "kind": "source",
+      "case": "deep_capture_string_grid",
+      "find": "(int n) => v;",
+      "replace": "(int n) => g[0][0];",
+      "why": "ラムダが、別の要素を捕まえる"
+    },
+    {
+      "name": "deep-compound-lost",
+      "kind": "source",
+      "case": "deep_compound_int_parameter",
+      "find": "g[1][0] += 7;",
+      "replace": "g[1][0] + 7;",
+      "why": "仮引数の配列の要素への、複合代入の結果を書き戻さない"
+    },
+    {
+      "name": "deep-order-reversed",
+      "kind": "source",
+      "case": "deep_order_double_runtime",
+      "find": "{w > g[i][j]}",
+      "replace": "{w < g[i][j]}",
+      "why": "要素を右に書いた比較の、左右を取り違える"
+    },
+    {
+      "name": "deep-append-replaces",
+      "kind": "source",
+      "case": "deep_append_string_global",
+      "find": "[1][0] += \"?\";",
+      "replace": "[1][0] = \"?\";",
+      "why": "文字列の要素への `+=` が、元の値を捨てる"
+    },
+    {
+      "name": "deep-method-on-copy",
+      "kind": "source",
+      "case": "deep_method_change_struct_cube",
+      "find": "g[1][0][1].bump(3);",
+      "replace": "Spot taken = g[1][0][1]; taken.bump(3);",
+      "why": "要素のメソッドを、写した値について呼ぶ"
+    },
+    {
+      "name": "deep-pointer-element-other",
+      "kind": "source",
+      "case": "deep_follow_pointer_grid",
+      "find": "*(g[1][0]) = 9;",
+      "replace": "*(g[0][0]) = 9;",
+      "why": "ポインタの要素の、別の行を通して書く"
+    },
+    {
+      "name": "deep-function-element-other",
+      "kind": "source",
+      "case": "deep_take_function_grid",
+      "find": "Step f = g[1][0];",
+      "replace": "Step f = g[1][1];",
+      "why": "関数ポインタの要素の、隣の列を取り出す"
+    },
+    {
+      "name": "deep-payload-other",
+      "kind": "source",
+      "case": "deep_statement_match_payload_rows",
+      "find": "match (g[1][0])",
+      "replace": "match (g[1][1])",
+      "why": "ペイロードを持つ要素の、隣の要素を調べる"
+    },
+    {
+      "name": "deep-cast-default",
+      "kind": "source",
+      "case": "deep_cast_union_field",
+      "find": "h.cells[1][0] as int",
+      "replace": "0",
+      "why": "ユニオンの要素から取り出した値を、`0` にする"
+    }
+  ]
+}
