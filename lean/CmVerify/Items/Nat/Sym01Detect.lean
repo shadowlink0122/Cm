@@ -7,7 +7,8 @@ import CmVerify.Item
 `docs/tutorials/ja/compiler/common/sanitizer.md` は、見つける誤りと、異常終了することを説明している。
 
 - `address_` で始まる検査のうち `address_clean_` 以外は、誤りを1つ含むプログラムが、その種類の報告を標準エラー出力へ出して、異常終了すること
-- `address_clean_`: 誤りの無いプログラムが、計装を付けても正しく動くこと
+- `address_clean_`: 誤りの無いプログラムが、計装を付けても正しく動くこと（解放漏れの検査は、止めておく）
+- `address_default_`: 誤りの無いプログラムが、AddressSanitizerの設定を何も変えなくても、正しく終わること
 
 計装は最適化の後に行うので、最適化で消える書き込みの誤りは見つからない（値を使う読み出しと、二重の解放で確かめる）。
 
@@ -39,11 +40,19 @@ def cleanCases : List ExecCase := [
     body := ["Row[] rows = [];", "for (int i = 0; i < 20; i++) { rows.push(Row{name: \"r\", cells: [i, i + 1, i + 2]}); }", "string text = \"\";", "for (int i = 0; i < 20; i++) { text += rows[i].name; }", "println(\"{rows.len()} {rows[19].cells[2]} {text.len()}\");"]
     expect := [.exact "20 21 20" "スライス、構造体、文字列の値"] } ]
 
+/-- 設定を変えないときの検査（LinuxのAddressSanitizerは、初めの設定では、終わるときに解放漏れも調べる） -/
+def defaultCases : List ExecCase := [
+  { name := "address_default_text", decls := [], body := ["int n = 3;", "println(\"{n}\");"], expect := [.exact "3" "文字列の補間"] } ]
+
+/-- 解放漏れの検査を止める設定（ランタイムが、初めにこの関数を呼ぶ） -/
+def options : String := "const char *__asan_default_options(void) { return \"detect_leaks=0\"; }\n"
+
 def batches (_ : Gen.Level) (_ : Nat) : List Batch := [
-  { name := "address-clean", flags := ["--sanitize=address"], cases := cleanCases },
+  { name := "address-clean", flags := ["--sanitize=address"], cSources := [("options.c", options)], cases := cleanCases },
+  { name := "address-default", flags := ["--sanitize=address"], cases := defaultCases },
   { name := "address-fault", flags := ["--sanitize=address"], cases := faultCases } ]
 
-def item : Item := { id := "NAT-SYM-01", minCases := 7, exec := batches }
+def item : Item := { id := "NAT-SYM-01", minCases := 8, exec := batches }
 
 #guard item.minCases == ((batches .quick 1).map (·.cases.length)).foldl (· + ·) 0
 
