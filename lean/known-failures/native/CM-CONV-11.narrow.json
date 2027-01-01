@@ -1,0 +1,16 @@
+{
+  "item": "CM-CONV-11",
+  "entries": [
+    {"case": "reject_narrow_field_int", "opt": [0, 3], "issue": 465},
+    {"case": "reject_narrow_field_string", "opt": [0, 3], "issue": 465},
+    {"case": "reject_narrow_field_double", "opt": [0, 3], "issue": 465},
+    {"case": "reject_narrow_field_bool", "opt": [0, 3], "issue": 465},
+    {"case": "reject_narrow_field_struct", "opt": [0, 3], "issue": 465},
+    {"case": "reject_narrow_payload_int", "opt": [0, 3], "issue": 460},
+    {"case": "reject_narrow_payload_string", "opt": [0, 3], "issue": 460},
+    {"case": "reject_narrow_payload_double", "opt": [0, 3], "issue": 460},
+    {"case": "reject_narrow_payload_bool", "opt": [0, 3], "issue": 460},
+    {"case": "reject_narrow_payload_struct", "opt": [0, 3], "issue": 460},
+    {"case": "reject_narrow_compound_int", "opt": [0, 3], "issue": 1074}
+  ]
+}

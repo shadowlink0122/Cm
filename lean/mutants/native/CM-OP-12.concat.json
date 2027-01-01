@@ -1,0 +1,37 @@
+{
+  "item": "CM-OP-12",
+  "mutants": [
+    {
+      "name": "mixed_order",
+      "kind": "source",
+      "case": "mixed_left_int",
+      "find": "return v + s;",
+      "replace": "return s + v;",
+      "why": "左に書いた文字列でない値を、右につなぐ誤り"
+    },
+    {
+      "name": "mixed_sum_after_text",
+      "kind": "source",
+      "case": "mixed_sum_after_int",
+      "find": "return s + v + v;",
+      "replace": "return s + (v + v);",
+      "why": "文字列の後ろの2つの数値を、つなぐ前に足す誤り"
+    },
+    {
+      "name": "mixed_text_before_sum",
+      "kind": "source",
+      "case": "mixed_sum_before_long",
+      "find": "return v + v + s;",
+      "replace": "return v + (v + s);",
+      "why": "文字列の前の2つの数値を、足さずにつなぐ誤り"
+    },
+    {
+      "name": "mixed_lost_operand",
+      "kind": "source",
+      "case": "mixed_four_char",
+      "find": "return s + v + t + v;",
+      "replace": "return s + v + t;",
+      "why": "4個の連結の、最後の値を落とす誤り"
+    }
+  ]
+}

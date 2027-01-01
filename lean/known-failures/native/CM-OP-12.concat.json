@@ -1,0 +1,13 @@
+{
+  "item": "CM-OP-12",
+  "entries": [
+    {"case": "mixed_left_ufloat", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_left_udouble", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_right_ufloat", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_right_udouble", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_between_ufloat", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_between_udouble", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_sum_before_ufloat", "opt": [0, 3], "issue": 1129},
+    {"case": "mixed_sum_before_udouble", "opt": [0, 3], "issue": 1129}
+  ]
+}

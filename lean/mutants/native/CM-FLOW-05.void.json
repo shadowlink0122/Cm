@@ -1,0 +1,21 @@
+{
+  "item": "CM-FLOW-05",
+  "mutants": [
+    {
+      "name": "void_value_accepted",
+      "kind": "source",
+      "case": "reject_void_block_declare",
+      "find": "int r = match (n) { 1 => { println(\"one\"); } _ => { println(\"two\"); } };",
+      "replace": "int r = 0;",
+      "why": "ブロックのアームだけの `match` を、`0` の値として受理する誤り"
+    },
+    {
+      "name": "void_statement_lost",
+      "kind": "source",
+      "case": "accept_void_statement",
+      "find": "    match (n) { 1 => { println(\"one\"); } _ => { println(\"two\"); } }",
+      "replace": "    n = 1;",
+      "why": "ブロックのアームの `match` の文を実行しない誤り"
+    }
+  ]
+}

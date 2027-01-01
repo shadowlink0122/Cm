@@ -1,0 +1,37 @@
+{
+  "item": "CM-OP-11",
+  "mutants": [
+    {
+      "name": "mixed_keeps_then_type",
+      "kind": "source",
+      "case": "mixed_int_uint",
+      "find": "auto r = c ? x : y;",
+      "replace": "int r = c ? x : y;",
+      "why": "式の型を、符号なしの型でなく、then側の型とする誤り"
+    },
+    {
+      "name": "mixed_keeps_narrow_type",
+      "kind": "source",
+      "case": "mixed_tiny_long",
+      "find": "auto r = c ? x : y;",
+      "replace": "tiny r = c ? x : y;",
+      "why": "式の型を、幅の狭い方の型とする誤り"
+    },
+    {
+      "name": "mixed_float_type",
+      "kind": "source",
+      "case": "mixed_float_float_double",
+      "find": "auto r = c ? x : y;",
+      "replace": "float r = c ? x : y;",
+      "why": "`float` と `double` の枝を持つ式の型を、`float` とする誤り"
+    },
+    {
+      "name": "mixed_literal_type",
+      "kind": "source",
+      "case": "mixed_literal_zero_uint",
+      "find": "auto r = c ? 0 : v;",
+      "replace": "int r = c ? 0 : v;",
+      "why": "片方の枝が `int` のリテラルのときに、式の型を `int` とする誤り"
+    }
+  ]
+}
