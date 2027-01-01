@@ -79,6 +79,9 @@ def calls : List Place := [
     setup := fun k => [s!"{boxName k} o = {boxOf k k.source};"], src := fun _ => "o.v", copy := fun k i => ([s!"{k.type} b{i} = o.get();"], [s!"b{i}"]) },
   { name := "return_global", what := "グローバル変数を返した戻り値", allow := notGeneric, decls := fun k => [s!"{k.type} g_{k.tag} = {k.source};", fn s!"{k.type} give_{k.tag}()" [s!"return g_{k.tag};"]]
     setup := fun k => [s!"g_{k.tag} = {k.source};"], src := fun k => s!"g_{k.tag}", copy := fun k i => ([s!"{k.type} b{i} = give_{k.tag}();"], [s!"b{i}"]) },
+  { name := "default_value", what := "デフォルト引数の値に書いたグローバル変数から複製した値", allow := notGeneric
+    decls := fun k => [s!"{k.type} g_{k.tag} = {k.source};", fn s!"{k.type} kept_{k.tag}({k.type} v = g_{k.tag})" ["return v;"]]
+    setup := fun k => [s!"g_{k.tag} = {k.source};"], src := fun k => s!"g_{k.tag}", copy := fun k i => ([s!"{k.type} b{i} = kept_{k.tag}();"], [s!"b{i}"]) },
   { name := "method_store", what := "メソッドの実引数から、`self` のフィールドへ複製した値", decls := fun k => [boxDecl k, s!"impl {boxName k} \{ void put({k.type} v) \{ self.v = v; } }"]
     copy := fun k i => ([s!"{boxName k} b{i} = {boxOf k k.source};", s!"b{i}.put(a);"], [s!"b{i}.v"]) },
   { name := "method_store_array", what := "メソッドの実引数から、`self` の固定長配列の要素へ複製した値"
