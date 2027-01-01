@@ -1,0 +1,7 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "reject_parameter_type", "opt": [0, 3], "issue": 1468 },
+    { "case": "reject_parameter_count", "opt": [0, 3], "issue": 1468 }
+  ]
+}

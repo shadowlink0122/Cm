@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-07",
+  "entries": [
+    { "case": "fn_echo_isize", "opt": [0, 3], "issue": 1047 },
+    { "case": "fn_echo_usize", "opt": [0, 3], "issue": 1047 },
+    { "case": "fn_echo_ufloat", "opt": [0, 3], "issue": 1047 },
+    { "case": "fn_echo_udouble", "opt": [0, 3], "issue": 1047 },
+    { "case": "fn_convert_int_isize", "opt": [0, 3], "issue": 1047 }
+  ]
+}
