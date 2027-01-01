@@ -1,0 +1,9 @@
+{
+  "item": "CM-GEN-03",
+  "mutants": [
+    {"name": "measured-padding-lost", "kind": "source", "case": "measured_mid_int_function", "find": "return sizeof(Mid<T>);", "replace": "return sizeof(Mid<T>) - 3;", "why": "最後の詰め物を数えない"},
+    {"name": "measured-argument-fixed", "kind": "source", "case": "measured_node_big_dunder", "find": "__sizeof__(Node<T>)", "replace": "__sizeof__(Node<long>)", "why": "型引数によらず、8バイトの型として計算する"},
+    {"name": "measured-pointer-followed", "kind": "source", "case": "measured_node_pointer_big_variable", "find": "Node<T*> v;", "replace": "Node<T> v;", "why": "ポインタの大きさでなく、指す先の大きさを数える"},
+    {"name": "measured-field-lost", "kind": "source", "case": "measured_duo_last_string_method", "find": "return sizeof(Duo<int, T>);", "replace": "return sizeof(T);", "why": "1つ目のフィールドを数えない"}
+  ]
+}

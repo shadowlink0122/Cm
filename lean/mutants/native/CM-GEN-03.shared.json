@@ -1,0 +1,8 @@
+{
+  "item": "CM-GEN-03",
+  "mutants": [
+    {"name": "shared-result-lost", "kind": "source", "case": "shared_function_option", "find": "println(\"{last(6, 7)}\");", "replace": "println(\"{last(7, 6)}\");", "why": "同じ名前の型パラメータを持つジェネリックが、別の引数を返す"},
+    {"name": "shared-field-lost", "kind": "source", "case": "shared_none_slice", "find": "vs.push(v);", "replace": "Elem z; vs.push(z);", "why": "スライスに入れた構造体の値が失われる"},
+    {"name": "shared-fields-swapped", "kind": "source", "case": "shared_enum_static", "find": "Tool<Item>::of(Item{x: 3, y: 4})", "replace": "Tool<Item>::of(Item{x: 4, y: 3})", "why": "構造体の2つのフィールドが入れ替わる"}
+  ]
+}

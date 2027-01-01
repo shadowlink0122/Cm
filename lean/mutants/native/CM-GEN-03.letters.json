@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-03",
+  "mutants": [
+    {"name": "letter-first-lost", "kind": "source", "case": "letter_A_first", "find": "{ return v; }", "replace": "{ Elem z; return z; }", "why": "1つ目の型引数の値が失われる"},
+    {"name": "letter-call-lost", "kind": "source", "case": "letter_X_method_argument", "find": "t.put(X{x: 3, y: 4});", "replace": "X z = X{x: 3, y: 4};", "why": "特殊化したメソッドの呼び出しが消える"},
+    {"name": "letter-destructor-lost", "kind": "source", "case": "letter_Q_destructor", "find": "closed = closed + 3;", "replace": "closed = closed + 0;", "why": "特殊化したデストラクタの処理が消える"},
+    {"name": "letter-method-wrong", "kind": "source", "case": "letter_E_interface", "find": "return self.x;", "replace": "return self.y as int;", "why": "境界を通した呼び出しが、別の値を返す"},
+    {"name": "letter-size-wrong", "kind": "source", "case": "letter_Z_size", "find": "sizeof(Hold<Z>) == sizeof(Hold<Same>)", "replace": "sizeof(Hold<Z>) == sizeof(Hold<Same>) + 8", "why": "名前が1文字の構造体を型引数にすると、大きさが変わる"}
+  ]
+}
