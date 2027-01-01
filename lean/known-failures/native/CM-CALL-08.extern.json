@@ -1,0 +1,10 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    {"case": "types_double_int", "opt": [0, 3], "issue": 1488},
+    {"case": "types_double_float", "opt": [0, 3], "issue": 1488},
+    {"case": "types_int_double", "opt": [0, 3], "issue": 1488},
+    {"case": "library_getenv", "opt": [0, 3], "issue": 1488},
+    {"case": "library_write", "opt": [0, 3], "issue": 1488}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "item": "NAT-SYM-01",
+  "mutants": [
+    {
+      "name": "address-freed-read-missed",
+      "kind": "source",
+      "case": "address_freed_read",
+      "find": "free(p as void*);",
+      "replace": "",
+      "why": "解放した領域の読み出しを、見つけられない"
+    },
+    {
+      "name": "address-global-read-missed",
+      "kind": "source",
+      "case": "address_global_array",
+      "find": "shared_cells[hidden(4)]",
+      "replace": "shared_cells[hidden(0)]",
+      "why": "グローバル変数の配列の、範囲の外の読み出しを、見つけられない"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "item": "CM-CALL-01",
+  "mutants": [
+    {
+      "name": "args-shifted-by-one",
+      "kind": "source",
+      "case": "args_given",
+      "find": "println(\"[{a[i]}]\");",
+      "replace": "println(\"[{a[i - 1]}]\");",
+      "why": "引数の並びが1つずれる（実行ファイルの名前が先頭に現れる）"
+    }
+  ]
+}

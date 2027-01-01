@@ -1,0 +1,7 @@
+{
+  "item": "NAT-LIMIT-01",
+  "entries": [
+    {"case": "refused_level_ten", "opt": [0, 3], "issue": 627},
+    {"case": "refused_level_letter", "opt": [0, 3], "issue": 627}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "item": "CM-BUILTIN-04",
+  "mutants": [
+    {
+      "name": "union-struct-shown-as-unknown",
+      "kind": "source",
+      "case": "union_struct_call",
+      "find": "return \"[{v}]\";",
+      "replace": "return \"[<?>]\";",
+      "why": "有効な変種を見分けられず、いつも `<?>` を表示する"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "item": "CM-MEM-07",
+  "mutants": [
+    {
+      "name": "integer-step-reversed",
+      "kind": "source",
+      "case": "integer_step_int",
+      "find": "(base + i * 4)",
+      "replace": "(base + (3 - i) * 4)",
+      "why": "整数にしたアドレスに足す距離を取り違える"
+    },
+    {
+      "name": "integer-zero-not-null",
+      "kind": "source",
+      "case": "integer_null",
+      "find": "return n as void*;",
+      "replace": "return (n + 1) as void*;",
+      "why": "実行時の `0` を、`null` でないポインタへ変換する"
+    },
+    {
+      "name": "apart-rounds-down",
+      "kind": "source",
+      "case": "apart_ints3",
+      "find": "return p - q;",
+      "replace": "long d = (p as long) - (q as long); return d >= 0 ? d / 12 : (d - 11) / 12;",
+      "why": "負の差の端数を、`0` の方向でなく負の方向へ丸める"
+    }
+  ]
+}
