@@ -32,6 +32,8 @@ structure ExecConfig where
   env : List (String × String) := []
   /-- 一緒にリンクするオブジェクトファイル -/
   objects : List String := []
+  /-- `cm compile` を動かすフォルダ（無ければ、今のフォルダのままにする） -/
+  start : Option System.FilePath := none
   /-- 1つのプログラムの実行の上限（ミリ秒） -/
   timeoutMs : Nat := 20000
   /-- 動いているものの記録（無ければ、進み具合を出力しない） -/
@@ -159,13 +161,15 @@ def boundedStack (exe : String) (args : Array String := #[]) : String × Array S
 /-- プログラムをコンパイルして動かす -/
 def compileRun (cfg : ExecConfig) (name : String) (source : String) : IO RunOut := do
   IO.FS.createDirAll cfg.dir
-  let src := cfg.dir / s!"{fileName name}.cm"
-  let exe := cfg.dir / fileName name
+  -- 別のフォルダで動かす `cm` には、ファイルを絶対パスで渡す
+  let base ← if cfg.start.isSome then IO.FS.realPath cfg.dir else pure cfg.dir
+  let src := base / s!"{fileName name}.cm"
+  let exe := base / fileName name
   IO.FS.writeFile src source
   -- 前の実行ファイルが残っていても、コンパイルできなかったことが分かるようにする
   if ← exe.pathExists then IO.FS.removeFile exe
   let args := #["compile", s!"-O{cfg.opt}"] ++ cfg.flags.toArray ++ #["-o", exe.toString, src.toString]
-  let c ← runTracked cfg.track s!"{name} のコンパイル" cfg.cm args (timeoutMs := 120000) (env := compileEnv cfg)
+  let c ← runTracked cfg.track s!"{name} のコンパイル" cfg.cm args (cwd := cfg.start) (timeoutMs := 120000) (env := compileEnv cfg)
   let output := c.stderr ++ c.stdout
   -- `cm` は、診断のファイルを絶対パスで書く
   let brief := firstLines (withoutDir (← IO.FS.realPath cfg.dir) output)
