@@ -1,0 +1,157 @@
+{
+  "item": "CM-EXPR-01",
+  "mutants": [
+    {
+      "name": "add-before-mul",
+      "kind": "source",
+      "case": "pair_add_mul",
+      "find": "return a + b * c;",
+      "replace": "return (a + b) * c;",
+      "why": "足し算が、掛け算より先に結び付く"
+    },
+    {
+      "name": "sub-from-right",
+      "kind": "source",
+      "case": "pair_sub_sub",
+      "find": "return a - b - c;",
+      "replace": "return a - (b - c);",
+      "why": "引き算が、右から結び付く"
+    },
+    {
+      "name": "and-before-add",
+      "kind": "source",
+      "case": "pair_and_add",
+      "find": "return a & b + c;",
+      "replace": "return (a & b) + c;",
+      "why": "ビットの `&` が、足し算より先に結び付く"
+    },
+    {
+      "name": "or-before-and",
+      "kind": "source",
+      "case": "pair_lor_land",
+      "find": "return a || b && c;",
+      "replace": "return (a || b) && c;",
+      "why": "`||` が、`&&` より先に結び付く"
+    },
+    {
+      "name": "add-before-bnot",
+      "kind": "source",
+      "case": "front_bnot_add",
+      "find": "return ~a + b;",
+      "replace": "return ~(a + b);",
+      "why": "足し算が、単項の `~` より先に結び付く"
+    },
+    {
+      "name": "cast-after-add",
+      "kind": "source",
+      "case": "cast_back_add_utiny",
+      "find": "cast_back_add_utiny_gg(int a, int b) { return a + b as utiny; }",
+      "replace": "cast_back_add_utiny_gg(int a, int b) { return (a + b) as utiny; }",
+      "why": "`as` が、足し算の後に結び付く"
+    },
+    {
+      "name": "cast-before-bnot",
+      "kind": "source",
+      "case": "cast_of_bnot_ulong",
+      "find": "return ~a as ulong;",
+      "replace": "return ~(a as ulong);",
+      "why": "`as` が、単項の `~` より先に結び付く"
+    },
+    {
+      "name": "if-before-add",
+      "kind": "source",
+      "case": "if_back_add",
+      "find": "return a ? b : c + d;",
+      "replace": "return (a ? b : c) + d;",
+      "why": "三項演算子の最後の枝が、足し算の左までになる"
+    },
+    {
+      "name": "if-from-left",
+      "kind": "source",
+      "case": "if_nested_last_bool",
+      "find": "return a ? b : c ? d : e;",
+      "replace": "return (a ? b : c) ? d : e;",
+      "why": "三項演算子が、左から結び付く"
+    },
+    {
+      "name": "set-from-left",
+      "kind": "source",
+      "case": "set_sub",
+      "find": "a -= b - c;",
+      "replace": "a = a - b - c;",
+      "why": "複合代入の右辺が、最初の値だけになる"
+    },
+    {
+      "name": "add-before-deref",
+      "kind": "source",
+      "case": "near_int_deref_field",
+      "find": "int r6 = *s.p + a;",
+      "replace": "int r6 = *(s.p + 2);",
+      "why": "足し算が、間接参照より先に結び付く"
+    },
+    {
+      "name": "increment-before-read",
+      "kind": "source",
+      "case": "write_after_add",
+      "find": "int r = m++ + 1;",
+      "replace": "int r = ++m + 1;",
+      "why": "後置の `++` が、値を読む前に足す"
+    },
+    {
+      "name": "chain-from-left",
+      "kind": "source",
+      "case": "write_chain_set",
+      "find": "m = n *= a - 1;",
+      "replace": "m = n; n *= a - 1;",
+      "why": "代入の連鎖が、左から計算される"
+    },
+    {
+      "name": "mixed-operator-changed",
+      "kind": "source",
+      "case": "random_mixed_0",
+      "find": ") & (",
+      "replace": ") | (",
+      "why": "混ざった式の中の `&` が、`|` になる"
+    },
+    {
+      "name": "misread-accepted",
+      "kind": "source",
+      "case": "reject_pair_and_eq_iii",
+      "find": "auto r = a & b == c;",
+      "replace": "auto r = (a & b) == c;",
+      "why": "`&` が `==` より先に結び付いて、型の合わない式が受理される"
+    },
+    {
+      "name": "chained-compare-accepted",
+      "kind": "source",
+      "case": "reject_pair_lt_lt_iii",
+      "find": "auto r = a < b < c;",
+      "replace": "auto r = a < b && b < c;",
+      "why": "続けて書いた比較が、範囲の比較として受理される"
+    },
+    {
+      "name": "cast-star-other-value",
+      "kind": "source",
+      "case": "undecided_cast_mul",
+      "find": "auto r = a as long * b;",
+      "replace": "auto r = a as long + b;",
+      "why": "`as` の型の直後の `*` を受理して、掛け算でない値になる"
+    },
+    {
+      "name": "last-branch-added",
+      "kind": "ir",
+      "case": "prove_if_back_sub_biii",
+      "find": "sub i32",
+      "replace": "add i32",
+      "why": "三項演算子の最後の枝の引き算が、足し算になる"
+    },
+    {
+      "name": "compare-includes-equal",
+      "kind": "ir",
+      "case": "prove_pair_lt_land_iib",
+      "find": "icmp slt i32",
+      "replace": "icmp sle i32",
+      "why": "`&&` の左の `<` が、`<=` になる"
+    }
+  ]
+}
