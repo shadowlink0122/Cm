@@ -1,3 +1,4 @@
+import CmVerify.Gen.Leftover
 import CmVerify.Items.Cm.Call06.Places
 
 /-!
@@ -12,6 +13,7 @@ import CmVerify.Items.Cm.Call06.Places
 namespace CmVerify.Items.Cm.Call06
 
 open CmVerify.Gen
+open CmVerify.Gen.Leftover
 open CmVerify.Spec
 
 /-- 3つの型の値 -/
@@ -84,10 +86,20 @@ def payloadCases : List ExecCase :=
   let seen : Build Unit := Build.show' [.read (dot "src") "src" 3]
   let ptr : Build Unit := do declareThree; Build.code ["Meter* q = &te;"]; Build.attach "q" (.addr "te")
   let seenPtr : Build Unit := Build.show' [.obj "te"]
+  let lines := say (hole "m->read(1)" ++ " " ++ hole "m->label()")
   [ payload "payload_enum" [slotDecl "Slot" "Meter"] src "Slot held = Slot::Full(src);" (slotArms "Slot") (.value "src") (dot "m") seen,
     payload "payload_option" [] src "Option<Meter> held = Option::Some(src);" optionArms (.value "src") (dot "m") seen,
     payload "payload_enum_pointer" [slotDecl "SlotRef" "Meter*"] ptr "SlotRef held = SlotRef::Full(q);" (slotArms "SlotRef") (.value "q") (arrow "m") seenPtr,
-    payload "payload_option_pointer" [] ptr "Option<Meter*> held = Option::Some(q);" optionArms (.value "q") (arrow "m") seenPtr ]
+    -- 取り出した値の上位の32ビットに、前から残っていた値が入る不具合があるので、スタックを埋めてから、別の関数の中で包んで取り出す
+    Build.case (name := "payload_option_pointer")
+        (decls := carefulDecls ++ ["void use_held(Meter* q) {\n    Option<Meter*> held = Option::Some(q);\n    match (held) {\n" ++ String.join ((optionArms s!"m->add(2); {lines}").map ("        " ++ · ++ "\n")) ++ "    }\n}"]) do
+      ptr
+      Build.code (carefulCall "use_held(q)")
+      Build.muted do
+        Build.attach "m" (.value "q")
+        Build.add (arrow "m") "m" 2
+        Build.show' [.read (arrow "m") "m" 1, .label (arrow "m") "m"]
+      seenPtr ]
 
 /-- ユニオンの変種から取り出した値を呼ぶ -/
 def unionCase : ExecCase := Build.case (name := "union_variant") (decls := ["typedef Mixed = int | Meter;"]) do

@@ -1,3 +1,4 @@
+import CmVerify.Gen.Leftover
 import CmVerify.Items.Cm.Expr02.Wrapped
 
 /-!
@@ -8,6 +9,8 @@ import CmVerify.Items.Cm.Expr02.Wrapped
 -/
 
 namespace CmVerify.Items.Cm.Expr02
+
+open CmVerify.Gen.Leftover
 
 private def one (e : String) : List String := [s!"println(\"\{{e}}\");"]
 
@@ -134,6 +137,9 @@ def functionForms : List Form :=
     { tag := "match", expr := "match (k) { 1 => bump, _ => drop_one, }", setup := ["int k = 1;"], level := 4 },
     { tag := "match_name", expr := "match (k) { 1 => f, _ => g, }", setup := ["int k = 1;", "Step f = bump;", "Step g = drop_one;"], level := 4 } ]
 
+/-- スライスの2番目の関数を呼ぶ（上位の32ビットに、前から残っていた値が入る不具合があるので、スタックを埋めてから、別の関数の中で取り出す） -/
+private def secondDecls : List String := carefulDecls ++ ["string call_second(Step[] list) { Step got = list[1]; int n = got(4); return \"{n}\"; }"]
+
 def functionPlaces : List Place :=
   [ { tag := "declare", body := ["Step result = #E;"] ++ one "result(4)", want := ["5"] },
     { tag := "declare_typed", body := ["int*(int) result = #E;"] ++ one "result(4)", want := ["5"] },
@@ -145,9 +151,9 @@ def functionPlaces : List Place :=
     { tag := "argument", decls := ["int use_step(Step f) { return f(4); }"], body := ["int result = use_step(#E);"] ++ one "result", want := ["5"] },
     { tag := "argument_method", body := ["Work target = Work{k: 4, step: drop_one};", "int result = target.apply(#E);"] ++ one "result", want := ["5"] },
     { tag := "argument_builtin", body := ["int[] list = [4, 5];", "int[] result = list.map(#E);"] ++ one "result[0]", want := ["5"] },
-    { tag := "argument_push", body := ["Step[] target = [drop_one];", "target.push(#E);", "Step got = target[1];"] ++ one "got(4)", want := ["5"] },
+    { tag := "argument_push", decls := secondDecls, body := ["Step[] target = [drop_one];", "target.push(#E);"] ++ careful "call_second(target)", want := ["5"] },
     { tag := "element", body := ["Step[2] target = [drop_one, #E];", "Step got = target[1];"] ++ one "got(4)", want := ["5"] },
-    { tag := "element_slice", body := ["Step[] target = [drop_one, #E];", "Step got = target[1];"] ++ one "got(4)", want := ["5"] },
+    { tag := "element_slice", decls := secondDecls, body := ["Step[] target = [drop_one, #E];"] ++ careful "call_second(target)", want := ["5"] },
     { tag := "member", body := ["Work target = Work{k: 1, step: #E};", "Step got = target.step;"] ++ one "got(4)", want := ["5"] },
     { tag := "payload", body := ["Task target = Task::Run(#E);", "match (target) { Task::Run(x) => { println(\"{x(4)}\"); } _ => { println(\"other\"); } }"], want := ["5"] },
     { tag := "call", body := ["int result = #P(4);"] ++ one "result", want := ["5"] },
