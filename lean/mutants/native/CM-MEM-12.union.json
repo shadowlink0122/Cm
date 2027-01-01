@@ -1,0 +1,11 @@
+{
+  "item": "CM-MEM-12",
+  "mutants": [
+    {"name": "union-member-assigned", "kind": "source", "case": "union_int_same_first_assign", "find": "a = w;", "replace": "a = w.value;", "why": "代入で、`default` のメンバの値を入れる"},
+    {"name": "union-member-first", "kind": "source", "case": "union_int_other_last_argument", "find": "show_union_int_other_last(w);", "replace": "show_union_int_other_last(Wrap_int{before: w.value, value: 0, after: 0});", "why": "構造体の先頭に、`default` のメンバの値を書く"},
+    {"name": "union-member-returned", "kind": "source", "case": "union_string_same_last_return", "find": "return w;", "replace": "return w.value;", "why": "`return` で、`default` のメンバの値を返す"},
+    {"name": "union-member-pushed", "kind": "source", "case": "union_int_same_first_push", "find": "us.push(w);", "replace": "us.push(w.value);", "why": "`push` で、`default` のメンバの値を入れる"},
+    {"name": "union-plain-value", "kind": "source", "case": "plain_double_other_last_declare_variable", "find": " a = w;", "replace": " a = Plain_double{before: 1, value: 0.0, after: 3};", "why": "`default` の無い構造体の、途中のフィールドが失われる"},
+    {"name": "union-global-swapped", "kind": "source", "case": "union_int_other_first_global", "find": "value: 2, after: 3", "replace": "value: 3, after: 2", "why": "グローバル変数の初期化子で、2つのフィールドが入れ替わる"}
+  ]
+}

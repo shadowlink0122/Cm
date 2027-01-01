@@ -1,0 +1,11 @@
+{
+  "item": "CM-CONV-11",
+  "mutants": [
+    {"name": "shape-other-value", "kind": "source", "case": "shape_int_int_first_as", "find": "s = a as", "replace": "s = b as", "why": "取り出した構造体が、別のユニオンの値になる"},
+    {"name": "shape-always", "kind": "source", "case": "shape_long_ints_last_is", "find": "{(c is Cell_shape_long_ints_last_isx) as int}", "replace": "{(a is Cell_shape_long_ints_last_isx) as int}", "why": "`int` を入れたユニオンでも、`is` が真になる"},
+    {"name": "shape-field", "kind": "source", "case": "shape_int_ints_int_first_match", "find": "{s.m}", "replace": "{s.n}", "why": "型のパターンの束縛の、最後のフィールドが違う値になる"},
+    {"name": "shape-element", "kind": "source", "case": "shape_ints_int_last_element", "find": "us.push(b);", "replace": "us.push(a);", "why": "スライスの3つ目の要素が、1つ目と同じ値になる"},
+    {"name": "shape-kept", "kind": "source", "case": "shape_int_struct_first_field", "find": "h.u = b;", "replace": "h.u = a;", "why": "フィールドのユニオンへの代入の後も、前の構造体のままになる"},
+    {"name": "shape-variant", "kind": "source", "case": "shape_int_pointer_last_other", "find": "c = b;", "replace": "c = 52 as Mix_shape_int_pointer_last_otherx;", "why": "構造体を代入したのに、`int` の変種のままになる"}
+  ]
+}
