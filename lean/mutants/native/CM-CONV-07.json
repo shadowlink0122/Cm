@@ -112,6 +112,22 @@
       "find": "int[] both = kept + more;",
       "replace": "int[] both = kept;",
       "why": "スライスどうしの `+` を、診断なしで受理する"
+    },
+    {
+      "name": "branches-swapped",
+      "kind": "source",
+      "case": "branch_ternary_local_same_1",
+      "find": "k == 1 ? [1, 2] : [3, 4]",
+      "replace": "k == 1 ? [3, 4] : [1, 2]",
+      "why": "選んでいない枝の配列リテラルが、スライスになる"
+    },
+    {
+      "name": "slice-branch-lost",
+      "kind": "source",
+      "case": "branch_match_returned_slice_or_empty_1",
+      "find": "1 => base,",
+      "replace": "1 => [],",
+      "why": "スライスの変数の枝を選んでも、空のスライスになる"
     }
   ]
 }
