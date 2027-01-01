@@ -7,7 +7,7 @@ import CmVerify.Items.Cm.Diag01Types.Places
 
 宣言していない型の名前と、数の合わない型引数を、型を書ける場所ごとに1か所だけ書き、コンパイルエラーになることを確かめる。
 
-- `reject_type_<場所>_<誤り>`: 誤った型を書いたもの（宣言していない名前と、その名前の型引数では、診断が指す行も確かめる）
+- `reject_type_<場所>_<誤り>`: 誤った型を書いたもの（診断が、その型を書いた行を指すことも確かめる）
 - `accept_type_<場所>_<型>`: 同じ場所に、正しい型を書いたもの
 
 根拠は `docs/architecture/generics/instantiation-diagnostics.md` の「概要」と「型の妥当性検査での個数・存在の検証」（型引数の個数の不一致と、存在しない型引数は、型検査で診断付きのエラーにする。入れ子の型引数の中の名前も検出する）である。
@@ -25,9 +25,12 @@ def typeCase (p : Place) (kind : String) (t : Written) (ending : Ending) (expect
 
 def accepted : List ExecCase := places.flatMap fun p => p.rights.map (typeCase p "accept_type" · .normal [.exact "made" "最後まで実行した"])
 
+/-- 誤った型のどれかを含む行かどうか -/
+def faulty (l : String) : Bool := ["Nope", "Pair<int>", "Pair<int, int, int>", "Spot<int>"].any (contains l)
+
 def refused : List ExecCase := places.flatMap fun p => p.wrongs.map fun t =>
-  let c := typeCase p "reject_type" t (.reject refusedAnywhere) []
-  if t.1 == "unknown" || t.1 == "unknown_argument" then pointing c.name c (lineOf c (contains · "Nope")) else c
+  let c := typeCase p "reject_type" t .normal []
+  pointing c.name c (lineOf c faulty)
 
 def batches (_ : Level) (_ : Nat) : List Batch :=
   (List.range ((accepted.length + 29) / 30)).map (fun i => { name := s!"types-{i + 1}", cases := (accepted.drop (i * 30)).take 30 }) ++
@@ -35,7 +38,7 @@ def batches (_ : Level) (_ : Nat) : List Batch :=
 
 def item : Item :=
   { id := "CM-DIAG-01"
-    minCases := 615
+    minCases := 767
     exec := batches }
 
 -- 最低の組み合わせの数は、検査の数と同じである
@@ -43,6 +46,6 @@ def item : Item :=
 -- 検査の名前は重ならない
 #guard (dedup ((accepted ++ refused).map (·.name))).length == item.minCases
 -- 誤った型は、どのプログラムでも1行にだけ書いてある
-#guard refused.all fun c => ((programLines c).filter fun l => ["Nope", "Pair<int>", "Pair<int, int, int>", "Spot<int>"].any (contains l)).length == 1
+#guard refused.all fun c => ((programLines c).filter faulty).length == 1
 
 end CmVerify.Items.Cm.Diag01Types

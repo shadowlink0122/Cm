@@ -1,6 +1,7 @@
 import CmVerify.Gen.Basic
 import CmVerify.Items.Cm.Diag01.Places
 import CmVerify.Items.Cm.Diag01.Rules
+import CmVerify.Items.Cm.Diag01Where.Spread
 import CmVerify.Items.Cm.Diag01Where.Values
 
 /-!
@@ -8,6 +9,8 @@ import CmVerify.Items.Cm.Diag01Where.Values
 
 - `where_rule_<検査の名前>`: 決まりに反する形（`Names.lean` と `Rules.lean`）と、合わない値を書いた形（`Places.lean`）の診断
 - `where_value_<誤りの種類>_<式の形>`: 型の合わない値を、いろいろな形の式で書いたときの診断（`Values.lean`）
+- `where_spread_<形>_<誤り>`: 複数の行に分けて書いた宣言と式の、途中の行に書いた誤りの診断（`Spread.lean`）
+- `open_value_<誤りの種類>` と `open_spread_<形>`: 誤りの無い形。受理されて動く
 
 指すはずの行は、正しい形と最初に違う行である。
 `const` の変数への代入は、代入の行を、`for-in` で反復する構造体のメソッドの誤りは、`for` の行を指す。
@@ -56,11 +59,14 @@ def placeCases : List ExecCase :=
 
 def batches (_ : Level) (_ : Nat) : List Batch := [
   { name := "where-rule", cases := ruleCases ++ placeCases },
-  { name := "where-value", cases := valueCases }]
+  { name := "where-value", cases := valueCases },
+  { name := "where-spread", cases := spreadCases },
+  { name := "open-value", cases := openValueCases },
+  { name := "open-spread", cases := openSpreadCases }]
 
 def item : Item :=
   { id := "CM-DIAG-01"
-    minCases := 960
+    minCases := 1120
     exec := batches }
 
 -- 最低の組み合わせの数は、検査の数と同じである
@@ -69,9 +75,9 @@ def item : Item :=
 #guard
   let names := (batches .quick 1).flatMap (·.cases.map (·.name))
   (dedup names).length == names.length
--- どの検査でも、指すはずの行がプログラムの中にある
+-- 拒否の検査では、指すはずの行がプログラムの中にある
 #guard (batches .quick 1).all (·.cases.all fun c => match c.ending with
   | .reject diags => !(diags.any fun d => contains d ".cm:0:")
-  | _ => false)
+  | _ => c.name.startsWith "open_")
 
 end CmVerify.Items.Cm.Diag01Where
