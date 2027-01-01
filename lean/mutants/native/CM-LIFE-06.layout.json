@@ -1,0 +1,11 @@
+{
+  "item": "CM-LIFE-06",
+  "mutants": [
+    {"name": "elements-destroyed", "kind": "source", "case": "layout_items_size_3", "find": "ends_layout_items_size_3 = ends_layout_items_size_3 + 1;", "replace": "ends_layout_items_size_3 = ends_layout_items_size_3 + 1; drops_layout_items_size_3 = drops_layout_items_size_3 + self.size;", "why": "借りている要素も、破棄する"},
+    {"name": "element-twice", "kind": "source", "case": "layout_data_count_2", "find": "drops_layout_data_count_2 = drops_layout_data_count_2 + 1;", "replace": "drops_layout_data_count_2 = drops_layout_data_count_2 + 2;", "why": "要素のデストラクタが、2回呼ばれる"},
+    {"name": "owner-skipped", "kind": "source", "case": "layout_data_length_2", "find": "ends_layout_data_length_2 = ends_layout_data_length_2 + 1;", "replace": "ends_layout_data_length_2 = ends_layout_data_length_2 + 0;", "why": "構造体のデストラクタが、呼ばれない"},
+    {"name": "old-value-skipped", "kind": "source", "case": "layout_items_size_at_overwritten", "find": "view = View_layout_items_size_at_overwrittenx<Tok_layout_items_size_at_overwrittenx>{items: &toks[1], size: 2};", "replace": "int kept = 0;", "why": "再代入の前の値を、破棄しない"},
+    {"name": "moved-twice", "kind": "source", "case": "layout_items_size_at_moved", "find": "next = move view;", "replace": "next = view;", "why": "取り出した後の変数も、破棄する"},
+    {"name": "first-cleared", "kind": "source", "case": "layout_fixed_3", "find": "Tok_layout_fixed_3x* first = &toks[0];", "replace": "Tok_layout_fixed_3x* first = &toks[1];", "why": "破棄した後の要素の中身が、変わる"}
+  ]
+}
