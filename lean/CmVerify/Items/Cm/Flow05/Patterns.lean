@@ -117,9 +117,12 @@ def ownCases : List ExecCase := [
   -- 組み込みと逆の順に並べた宣言（自分の宣言が優先される）
   picked "own_option_reversed" "f" "Option<int>" ["Option::Some(n) => \"some {n}\"", "Option::None => \"none\""] [("full", "some 1"), ("none", "none")] ["enum Option<T> { None, Some(T) }"] ["Option<int> full = Option::Some(1);", "Option<int> none = Option::None;"] ]
 
+/-- 呼び出しを、並びを変えて3回繰り返す（前の呼び出しがメモリに残した値を読む不具合が、偶然に正しい結果にならないようにする） -/
+def again (calls : List α) : List α := calls ++ calls.reverse ++ calls
+
 /-- 浮動小数の値と整数のパターンの組と、その逆（1つずつ別のプログラムにする） -/
 def mixedCases : List ExecCase :=
-  let mixed := fun (name type : String) (arms : List String) (calls : List (String × String)) => { picked s!"undecided_{name}" "f" type arms calls with ending := .rejectOr ["error: "] }
+  let mixed := fun (name type : String) (arms : List String) (calls : List (String × String)) => { picked s!"undecided_{name}" "f" type arms (again calls) with ending := .rejectOr ["error: "] }
   let floats := ["double", "float", "udouble", "ufloat"]
   floats.map (fun t => mixed s!"{t}_literal" t ["0 => \"zero\"", "2 => \"two\"", "_ => \"rest\""] [(s!"0.0 as {t}", "zero"), (s!"2.0 as {t}", "two"), (s!"2.5 as {t}", "rest")]) ++
   floats.map (fun t => mixed s!"{t}_range" t ["1...5 => \"low\"", "_ => \"rest\""] [(s!"1.0 as {t}", "low"), (s!"2.5 as {t}", "low"), (s!"5.5 as {t}", "rest")]) ++
