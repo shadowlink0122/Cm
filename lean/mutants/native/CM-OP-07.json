@@ -12,7 +12,7 @@
     {
       "name": "zext-to-sext",
       "kind": "ir",
-      "case": "add_utiny_long",
+      "case": "add_utiny_isize",
       "find": "zext i8",
       "replace": "sext i8",
       "why": "符号なしの狭い被演算子を、ゼロ拡張せずに符号拡張する"
@@ -28,7 +28,7 @@
     {
       "name": "ashr-to-lshr",
       "kind": "ir",
-      "case": "shr_tiny_long",
+      "case": "shr_tiny_isize",
       "find": "ashr i64",
       "replace": "lshr i64",
       "why": "両方が符号付きの右シフトを、論理シフトにする"
@@ -104,6 +104,22 @@
       "find": "utiny y0 = 0;",
       "replace": "utiny y0 = 1;",
       "why": "ゼロ除算で止まらずに最後まで動く"
+    },
+    {
+      "name": "usize-result-narrowed",
+      "kind": "source",
+      "case": "add_ushort_usize",
+      "find": "return a + b;",
+      "replace": "return ((a + b) as uint) as usize;",
+      "why": "`ushort` と `usize` の演算の結果を、32ビットへ切り詰める"
+    },
+    {
+      "name": "isize-compared-unsigned",
+      "kind": "source",
+      "case": "lt_int_isize",
+      "find": "return a < b;",
+      "replace": "return (a as usize) < (b as usize);",
+      "why": "`int` と `isize` の比較を、符号なしで行う"
     },
     {
       "name": "double-computed-in-float",

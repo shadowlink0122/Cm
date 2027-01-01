@@ -66,7 +66,7 @@ def FloatPair.tag (p : FloatPair) : String := s!"{p.a.name}_{p.b.name}"
 
 /-- 整数と浮動小数の全ての組（両方の向き）と、型の違う浮動小数どうしの全ての組 -/
 def floatPairs : List FloatPair :=
-  let ints := IntTy.arith.map NumTy.int
+  let ints := numbers.map NumTy.int
   let flts := FloatTy.all.map NumTy.flt
   (ints.flatMap fun i => flts.map fun f => { a := i, b := f }) ++
   (flts.flatMap fun f => ints.map fun i => { a := f, b := i }) ++

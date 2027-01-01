@@ -15,6 +15,7 @@ import CmVerify.Gen.Compose.Test
 import CmVerify.Gen.Program
 import CmVerify.Proof.Norm
 import CmVerify.Proof.Emit
+import CmVerify.Proof.Emit.Test
 import CmVerify.Proof.Run
 import CmVerify.Proof.Run.Test
 import CmVerify.Backend.Process

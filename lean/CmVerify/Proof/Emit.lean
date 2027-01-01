@@ -17,7 +17,7 @@ import CmVerify.Target.Llvm.Translate
 証明は両方の定義を展開し、条件で場合を分けてから `bv_decide` に渡す。
 展開の後に、`if` の条件を判定するインスタンスの中も展開する（`dsimp +instances`）。
 これをしないと、インスタンスの中に展開の前の式が残り、`bv_decide` がその `if` を扱えずに、見かけだけの反例を出すことがある。
-`bv_decide` の前に、負の定数との乗算の符号を外へ出す（`Proof/Norm.lean`）。
+`bv_decide` の前に、時間切れになりやすい乗算と余りの式を書き換える（`Proof/Norm.lean`）。
 `bv_decide` はSATソルバの出したLRATの証明をLeanのカーネルで確かめる。
 -/
 
@@ -57,7 +57,7 @@ theorem correct {binders} :
   simp only [bad, exits, code, printed, ret, cm_spec, llvm_sem]
   try dsimp +instances only [cm_spec, llvm_sem]
   repeat' split
-  all_goals (try simp only [Proof.mulNegLit, BitVec.reduceSignExtend, Nat.reduceMul]) <;>
+  all_goals (try simp only [Proof.mulNegLit, Proof.signExtend_setWidth_srem, BitVec.reduceSignExtend, Nat.reduceMul, Nat.reduceLeDiff]) <;>
     bv_decide (config := \{ acNf := true, timeout := {timeout} })
 
 end {ns}
@@ -84,11 +84,20 @@ open CmVerify
 def assemble (thms : List Thm) : String :=
   header (dedup (thms.flatMap (·.case.imports))) ++ "\n" ++ "\n".intercalate (thms.map (·.text))
 
+/-- 1つの関数に並べる呼び出しの数（`main` に全て並べると、`-O1` から上のコンパイルの時間が、数の2乗で増える） -/
+def callsPerFn : Nat := 25
+
+/-- 呼び出しの文を `callsPerFn` 個ずつ並べた関数と、それを順に呼ぶ `main` -/
+def callers (calls : List String) : List String :=
+  let fns := (List.range ((calls.length + callsPerFn - 1) / callsPerFn)).map fun i =>
+    (s!"cmverify_calls_{i + 1}", (calls.drop (i * callsPerFn)).take callsPerFn)
+  fns.flatMap (fun (name, body) => [s!"void {name}() \{"] ++ body.map (s!"    {·}") ++ ["}", ""]) ++
+    ["int main() {"] ++ fns.map (s!"    {·.1}();") ++ ["    return 0;", "}", ""]
+
 /-- 証明に使うIRを作るためのプログラム（全ての関数を1回ずつ呼ぶ） -/
 def proofModule (cases : List ProofCase) : String :=
   "\n".intercalate (
-    [banner, "import std::io::println;", ""] ++ dedup (cases.flatMap (·.decls)) ++
-    ["", "int main() {"] ++ cases.map (s!"    {·.call}") ++ ["    return 0;", "}", ""])
+    [banner, "import std::io::println;", ""] ++ dedup (cases.flatMap (·.decls)) ++ [""] ++ callers (cases.map (·.call)))
 
 /-- ファイルの中で、それぞれの定理が始まる行と終わる行（1始まり）を探す -/
 def ranges (text : String) (thms : List Thm) : List (Thm × Nat × Nat) :=

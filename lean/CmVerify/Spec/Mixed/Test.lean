@@ -43,6 +43,11 @@ def gives (r : Res Bool) (v : Bool) : Bool := !r.panic && !r.unspec && r.val == 
 #guard intRule .char .utiny == { width := 8, result := .unsigned, eval := .unsigned }
 #guard intRule .char .tiny == { width := 8, result := .undecided, eval := .undecided }
 #guard intRule .long .char == { width := 64, result := .signed, eval := .undecided }
+#guard intRule .int .isize == { width := 64, result := .signed, eval := .signed }
+#guard intRule .int .usize == { width := 64, result := .unsigned, eval := .undecided }
+-- 幅も符号の有無も同じ組は、どちらの型でも値が同じなので、符号が決まる
+#guard intRule .long .isize == { width := 64, result := .signed, eval := .signed }
+#guard intRule .isize .ulong == { width := 64, result := .undecided, eval := .undecided }
 
 -- 10.1節: `int` の `-16` を `uint` の `2` で右シフトした結果は `1073741820`（どちらかが符号なしなら論理シフト）
 #guard uval (bin .shr .int .uint (-16) 2) == 1073741820

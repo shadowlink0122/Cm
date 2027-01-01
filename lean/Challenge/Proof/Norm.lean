@@ -10,5 +10,7 @@ namespace CmVerify.Proof
 
 open Lean Meta Simp
 theorem mul_eq_neg_mul_neg.stmt (x y : BitVec w) : x * y = -(x * -y) := sorry
+theorem signExtend_setWidth_srem.stmt {v w : Nat} (h : v ≤ w) (a : BitVec v) (b : BitVec w) :
+    (((a.signExtend w).srem b).setWidth v).signExtend w = (a.signExtend w).srem b := sorry
 
 end CmVerify.Proof
