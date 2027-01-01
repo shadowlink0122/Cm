@@ -1,0 +1,20 @@
+{
+  "item": "CM-EXPR-01",
+  "entries": [
+    { "case": "first_int_deref", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_int_deref_deref", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_int_deref_field", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_int_deref_arrow", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_int_deref_address", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_bool_deref", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_address", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_before", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_sizeof", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "first_self", "opt": [0, 1, 2, 3], "issue": 415 },
+    { "case": "plus_var", "opt": [0, 1, 2, 3], "issue": 673 },
+    { "case": "plus_literal", "opt": [0, 1, 2, 3], "issue": 673 },
+    { "case": "plus_front_mul", "opt": [0, 1, 2, 3], "issue": 673 },
+    { "case": "plus_back_sub", "opt": [0, 1, 2, 3], "issue": 673 },
+    { "case": "plus_neg", "opt": [0, 1, 2, 3], "issue": 673 }
+  ]
+}
