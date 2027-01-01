@@ -1,0 +1,13 @@
+{
+  "item": "CM-DIAG-01",
+  "entries": [
+    { "case": "reject_case_bool", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_char", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_const_global", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_const_local", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_global", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_int", "opt": [0, 3], "issue": 561 },
+    { "case": "reject_case_local", "opt": [0, 3], "issue": 561 },
+    { "case": "accept_base_text_switch", "opt": [0, 3], "issue": 1485 }
+  ]
+}
