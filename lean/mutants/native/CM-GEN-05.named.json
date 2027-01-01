@@ -1,0 +1,10 @@
+{
+  "item": "CM-GEN-05",
+  "mutants": [
+    {"name": "named-builtin", "kind": "source", "case": "named_Neg_primitive", "find": "return self + 100;", "replace": "return -self;", "why": "利用者のメソッドの代わりに、組み込みの `-` を使う"},
+    {"name": "named-other-type", "kind": "source", "case": "named_BitNot_two_types", "find": "call(w)", "replace": "call(v)", "why": "2つ目の型の呼び出しに、1つ目の型の特殊化を使う"},
+    {"name": "named-value", "kind": "source", "case": "named_BitNot_value", "find": "int n = i.turn();", "replace": "int n = ~v.x;", "why": "インターフェースの値のメソッドの代わりに、組み込みの `~` を使う"},
+    {"name": "named-unbound", "kind": "source", "case": "reject_named_Neg_int", "find": "<T: Neg> int call(T a) { return a.flip(); }", "replace": "<T> int call(T a) { return 1; }", "why": "実装の無い型が、利用者の宣言の境界を満たす"},
+    {"name": "named-operator", "kind": "source", "case": "reject_named_BitNot_operator_int", "find": "return ~a;", "replace": "return a;", "why": "利用者の宣言が隠した組み込みの境界の、演算子を使える"}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "item": "CM-GEN-01",
+  "mutants": [
+    {"name": "fixed-first-kept", "kind": "source", "case": "fixed_first_union_int_variable", "find": "second(base, v)", "replace": "first_of(base, v)", "why": "変換した値の代わりに、1つ目の引数の値を返す"},
+    {"name": "fixed-text", "kind": "source", "case": "fixed_given_union_text_literal", "find": "second<Num>(base, \"two\")", "replace": "second<Num>(base, 2)", "why": "ユニオンへ変換した値が、別の型の値になる"},
+    {"name": "fixed-slice", "kind": "source", "case": "fixed_receiver_slice_array_variable", "find": "cell.put(v);", "replace": "cell.put(base);", "why": "固定長配列から変換したスライスの、長さと中身が失われる"},
+    {"name": "fixed-null", "kind": "source", "case": "fixed_later_pointer_null", "find": "first_of(null, base)", "replace": "first_of(base, base)", "why": "先に渡した `null` が、ポインタの空の値にならない"},
+    {"name": "fixed-long", "kind": "source", "case": "fixed_first_long_big_literal", "find": "5000000000", "replace": "705032704", "why": "64ビットの引数に渡した値の、上の32ビットが失われる"},
+    {"name": "fixed-double", "kind": "source", "case": "fixed_alone_double_float_variable", "find": "double r = same<double>(v);", "replace": "float r = same<float>(v);", "why": "明示した型引数でなく、実引数の型で特殊化する"},
+    {"name": "fixed-table", "kind": "source", "case": "fixed_local_interface_struct_variable", "find": "Part v = Part{x: 7};", "replace": "Other v = Other{x: 7, y: 7};", "why": "インターフェースへ変換した値が、別の型のメソッドの表を持つ"},
+    {"name": "fixed-option", "kind": "source", "case": "fixed_receiver_option_variable", "find": "cell.put(v);", "replace": "cell.put(base);", "why": "`Option` の値の書き込みが失われる"},
+    {"name": "fixed-literal", "kind": "source", "case": "fixed_given_struct_unnamed_literal", "find": "{x: 5, y: 6}", "replace": "{x: 6, y: 5}", "why": "型名を省いた構造体リテラルの、フィールドの順番が入れ替わる"},
+    {"name": "fixed-struct-accepted", "kind": "source", "case": "reject_fixed_first_union_struct", "find": "second(base, v)", "replace": "second(base, v.v)", "why": "ユニオンに無い型の引数を、受理する"},
+    {"name": "fixed-element-accepted", "kind": "source", "case": "reject_fixed_first_slice_other_element", "find": "string[] v = [\"a\"];", "replace": "int[] v = [2];", "why": "要素の型が違うスライスを、受理する"},
+    {"name": "fixed-pointer-accepted", "kind": "source", "case": "reject_fixed_receiver_pointer_int", "find": "cell.put(v);", "replace": "cell.put(&v);", "why": "ポインタの引数に、整数を受理する"}
+  ]
+}
