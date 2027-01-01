@@ -120,6 +120,14 @@
       "find": "int w = self.k",
       "replace": "int w = 5",
       "why": "受理された `self` のデフォルト引数の値が、レシーバの値にならない"
+    },
+    {
+      "name": "default-value-narrowed",
+      "kind": "source",
+      "case": "default_value_global_long",
+      "find": "long w = kept_long",
+      "replace": "long w = (kept_long as int) as long",
+      "why": "メソッドのデフォルト引数の値が、32ビットへ切り詰められてから届く"
     }
   ]
 }
