@@ -1,0 +1,109 @@
+{
+  "item": "CM-DIAG-01",
+  "mutants": [
+    {
+      "name": "type-name-accepted",
+      "kind": "source",
+      "case": "reject_type_field_unknown",
+      "find": "Nope",
+      "replace": "Spot",
+      "why": "フィールドに書いた、宣言していない型の名前が受理される"
+    },
+    {
+      "name": "nested-argument-accepted",
+      "kind": "source",
+      "case": "reject_type_local_deep_argument",
+      "find": "Nope",
+      "replace": "Spot",
+      "why": "内側の型引数に書いた、宣言していない型の名前が受理される"
+    },
+    {
+      "name": "argument-count-accepted",
+      "kind": "source",
+      "case": "reject_type_field_few",
+      "find": "Pair<int> x",
+      "replace": "Pair<int, int> x",
+      "why": "型引数の足りない型が受理される"
+    },
+    {
+      "name": "type-line-shifted",
+      "kind": "source",
+      "case": "reject_type_function_parameter_unknown",
+      "find": "import std::io::println;",
+      "replace": "import std::io::println;\n",
+      "why": "仮引数の型の名前の診断が、別の行を指す"
+    },
+    {
+      "name": "right-type-lost",
+      "kind": "source",
+      "case": "accept_type_local_plain",
+      "find": "println(\"made\");",
+      "replace": "println(\"none\");",
+      "why": "正しい型を書いたプログラムの出力が変わる"
+    },
+    {
+      "name": "unused-generic-body-accepted",
+      "kind": "source",
+      "case": "reject_undefined_generic_body_unused_function",
+      "find": "nope()",
+      "replace": "one()",
+      "why": "呼ばれないジェネリック関数の本体の、宣言していない関数が受理される"
+    },
+    {
+      "name": "undefined-field-accepted",
+      "kind": "source",
+      "case": "reject_undefined_match_arm_field",
+      "find": "g_pin.nope",
+      "replace": "g_pin.n",
+      "why": "選ばれないアームの、定義に無いフィールドが受理される"
+    },
+    {
+      "name": "name-line-shifted",
+      "kind": "source",
+      "case": "reject_undefined_return_variable",
+      "find": "import std::io::println;",
+      "replace": "import std::io::println;\n",
+      "why": "宣言していない変数の診断が、別の行を指す"
+    },
+    {
+      "name": "declared-name-lost",
+      "kind": "source",
+      "case": "accept_undefined_shown",
+      "find": "println(one());",
+      "replace": "println(2);",
+      "why": "宣言した関数の呼び出しの値が変わる"
+    },
+    {
+      "name": "rule-line-shifted",
+      "kind": "source",
+      "case": "where_rule_again_local_if",
+      "find": "import std::io::println;",
+      "replace": "import std::io::println;\n",
+      "why": "再宣言の診断が、別の行を指す"
+    },
+    {
+      "name": "rule-accepted",
+      "kind": "source",
+      "case": "where_rule_again_local_if",
+      "find": "int v = 2;",
+      "replace": "int w = 2;",
+      "why": "入れ子のブロックの再宣言が受理される"
+    },
+    {
+      "name": "value-line-shifted",
+      "kind": "source",
+      "case": "where_value_argument_field",
+      "find": "import std::io::println;",
+      "replace": "import std::io::println;\n",
+      "why": "型の合わない実引数の診断が、別の行を指す"
+    },
+    {
+      "name": "value-accepted",
+      "kind": "source",
+      "case": "where_value_argument_field",
+      "find": "take_int(p.s);",
+      "replace": "take_int(p.n);",
+      "why": "型の合わない実引数が受理される"
+    }
+  ]
+}
