@@ -13,6 +13,7 @@
 
 方法は、実行の照合だけである。
 検査の作り方は `lean/CmVerify/Items/Cm/Flow02.lean` と、`lean/CmVerify/Items/Cm/Flow02/` の各ファイルの先頭に、わざと壊した出力は `lean/mutants/native/CM-FLOW-02.json` にある。
+ループの最適化（`--funroll-loops` など）の検査は、[ループの最適化の追加の検査](loop-rules.md) に書く。
 
 ## 期待値の根拠
 
