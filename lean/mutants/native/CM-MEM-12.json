@@ -1,0 +1,117 @@
+{
+  "item": "CM-MEM-12",
+  "mutants": [
+    {
+      "name": "default-write-to-first-member",
+      "kind": "source",
+      "case": "write_int_value",
+      "find": "w = 20;",
+      "replace": "w.before = 20;",
+      "why": "`default` のメンバでなく、先頭のメンバへ書く"
+    },
+    {
+      "name": "default-write-clears-others",
+      "kind": "source",
+      "case": "write_string_value",
+      "find": "w = \"new\";",
+      "replace": "w = make_string(0, \"new\");",
+      "why": "`default` のメンバ以外も、書き換わる"
+    },
+    {
+      "name": "default-write-lost-through-pointer",
+      "kind": "source",
+      "case": "place_write_plain_pointer_string",
+      "find": "*p = \"new\";",
+      "replace": "",
+      "why": "ポインタの先への書き込みが、失われる"
+    },
+    {
+      "name": "default-write-to-neighbor-element",
+      "kind": "source",
+      "case": "place_write_plain_array_int",
+      "find": "ws[1] = 20;",
+      "replace": "ws[2] = 20;",
+      "why": "隣の要素の構造体へ書く"
+    },
+    {
+      "name": "default-write-lost-in-self",
+      "kind": "source",
+      "case": "place_write_self_int",
+      "find": "self = 20;",
+      "replace": "",
+      "why": "`self` への書き込みが、失われる"
+    },
+    {
+      "name": "default-read-first-member",
+      "kind": "source",
+      "case": "read_long_declare",
+      "find": "long x = w;",
+      "replace": "long x = w.before;",
+      "why": "`default` のメンバでなく、先頭のメンバを読む"
+    },
+    {
+      "name": "default-static-read-again",
+      "kind": "source",
+      "case": "read_int_static",
+      "find": "static int x = w;",
+      "replace": "int x = w;",
+      "why": "`static` 変数の初期化を、呼び出しのたびに行う"
+    },
+    {
+      "name": "default-write-narrowed",
+      "kind": "source",
+      "case": "convert_write_long_uint",
+      "find": "w = v;",
+      "replace": "w = (v as int) as long;",
+      "why": "広げる変換の前に、`int` の幅で解釈する"
+    },
+    {
+      "name": "default-whole-copy-only-member",
+      "kind": "source",
+      "case": "whole_copy_int",
+      "find": "w = v;",
+      "replace": "w = v.value;",
+      "why": "構造体どうしの代入が、`default` のメンバだけを写す"
+    },
+    {
+      "name": "default-used-as-other-value",
+      "kind": "source",
+      "case": "undecided_member_add",
+      "find": "{w + 1}",
+      "replace": "{w.before + 1}",
+      "why": "演算に、`default` のメンバでない値を使う"
+    },
+    {
+      "name": "default-wrong-type-accepted",
+      "kind": "source",
+      "case": "reject_default_wrong_write",
+      "find": "w = \"text\";",
+      "replace": "w = 7;",
+      "why": "型の合わない値の代入を、受理する"
+    },
+    {
+      "name": "private-read-accepted",
+      "kind": "source",
+      "case": "reject_private_read",
+      "find": "private int pin;",
+      "replace": "int pin;",
+      "why": "`private` の指定を、調べない"
+    },
+    {
+      "name": "private-write-accepted-by-pointer",
+      "kind": "source",
+      "case": "reject_private_arrow_write",
+      "find": "private int pin;",
+      "replace": "int pin;",
+      "why": "ポインタを通した書き込みで、`private` の指定を調べない"
+    },
+    {
+      "name": "private-other-value-confused",
+      "kind": "source",
+      "case": "accept_private_other_value",
+      "find": "self.pin + o.pin",
+      "replace": "self.pin + self.pin",
+      "why": "同じ構造体の別の値の、`private` のメンバを取り違える"
+    }
+  ]
+}
