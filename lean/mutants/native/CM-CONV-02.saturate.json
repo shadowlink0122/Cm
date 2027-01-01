@@ -1,0 +1,53 @@
+{
+  "item": "CM-CONV-02",
+  "mutants": [
+    {
+      "name": "out-of-range-keeps-low-bits",
+      "kind": "source",
+      "case": "out_run_double_int",
+      "find": "return a as int;",
+      "replace": "return (a as long) as int;",
+      "why": "範囲の外の値を、端の値にせず、下位の32ビットだけを残す"
+    },
+    {
+      "name": "out-of-range-gives-minimum",
+      "kind": "source",
+      "case": "out_run_float_long",
+      "find": "return a as long;",
+      "replace": "if (a > 9000000000000000000.0) { return -9223372036854775808; } return a as long;",
+      "why": "最大値を超える値が、最小値になる（x86-64の変換の命令の結果）"
+    },
+    {
+      "name": "out-nan-gives-maximum",
+      "kind": "source",
+      "case": "out_arg_double_uint",
+      "find": "return a as uint;",
+      "replace": "if (a != a) { return 4294967295; } return a as uint;",
+      "why": "NaNが、`0` でなく最大値になる"
+    },
+    {
+      "name": "out-negative-to-unsigned-wraps",
+      "kind": "source",
+      "case": "out_store_double_utiny",
+      "find": "utiny r = a;",
+      "replace": "utiny r = (a as int) as utiny;",
+      "why": "`as` を書かない変換で、負の値が `0` にならずに折り返す"
+    },
+    {
+      "name": "out-constant-through-int",
+      "kind": "source",
+      "case": "out_const_double_short",
+      "find": "c0 as short",
+      "replace": "(c0 as int) as short",
+      "why": "定数の変換で、`int` にした値の下位の16ビットだけを残す"
+    },
+    {
+      "name": "out-round-trip-removed",
+      "kind": "source",
+      "case": "out_run_long_float_long",
+      "find": "return (a as float) as long;",
+      "replace": "return a;",
+      "why": "`float` へ丸めてから戻す2つの変換を、消してしまう"
+    }
+  ]
+}

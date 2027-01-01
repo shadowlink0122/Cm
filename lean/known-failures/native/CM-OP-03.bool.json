@@ -1,0 +1,11 @@
+{
+  "item": "CM-OP-03",
+  "entries": [
+    {"case": "bool_bit_and", "opt": [0, 3], "issue": 1490},
+    {"case": "bool_bit_or", "opt": [0, 3], "issue": 1490},
+    {"case": "bool_bit_xor", "opt": [0, 3], "issue": 1490},
+    {"case": "bool_bit_local", "opt": [0, 3], "issue": 1490},
+    {"case": "bool_bit_if", "opt": [0, 3], "issue": 1490},
+    {"case": "bool_bit_chain", "opt": [0, 3], "issue": 1490}
+  ]
+}
