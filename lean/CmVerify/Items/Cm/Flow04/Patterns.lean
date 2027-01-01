@@ -141,10 +141,13 @@ def ownCases : List ExecCase :=
     own "option_plain" "enum Option { On, Off }" "Option" [say "Option::On" "on", say "Option::Off" "off"] [] [("Option::On", "on"), ("Option::Off", "off")],
     own "option_same" "enum Option<T> { Some(T), None }" "Option<int>" [say "Option::Some(n)" "some {n}", say "Option::None" "none"] ["Option<int> full = Option::Some(1);", "Option<int> none = Option::None;"] [("full", "some 1"), ("none", "none")] ]
 
+/-- 呼び出しを、並びを変えて3回繰り返す（前の呼び出しがメモリに残した値を読む不具合が、偶然に正しい結果にならないようにする） -/
+def again (calls : List α) : List α := calls ++ calls.reverse ++ calls
+
 /-- 浮動小数の値と整数のパターンの組と、その逆（1つずつ別のプログラムにする） -/
 def mixedCases : List ExecCase :=
   let mixed := fun (name type : String) (arms : List String) (calls : List (String × String)) =>
-    { called s!"undecided_{name}" "f" (calls.map fun (v, l) => (v, [l])) [matching s!"void f({type} v)" "v" arms] with ending := .rejectOr ["error: "] }
+    { called s!"undecided_{name}" "f" ((again calls).map fun (v, l) => (v, [l])) [matching s!"void f({type} v)" "v" arms] with ending := .rejectOr ["error: "] }
   let floats := ["double", "float", "udouble", "ufloat"]
   floats.map (fun t => mixed s!"{t}_literal" t [say "0" "zero", say "2" "two", say "_" "rest"] [(s!"0.0 as {t}", "zero"), (s!"2.0 as {t}", "two"), (s!"2.5 as {t}", "rest")]) ++
   floats.map (fun t => mixed s!"{t}_range" t [say "1...5" "low", say "_" "rest"] [(s!"1.0 as {t}", "low"), (s!"2.5 as {t}", "low"), (s!"5.0 as {t}", "low"), (s!"5.5 as {t}", "rest")]) ++
