@@ -189,10 +189,39 @@ def callOnce (c : Ctx) (f : Fn) : R (List Stmt × Ctx) := do
     let y ← fresh "n"
     front := front ++ [.decl y (.obj s) (some (← rollSame c (.obj s) 1))]
     vars := local_ y (.obj s) :: vars
-    make := fun d => .invoke d (.var y) f.name args
+    make := fun d => .invoke d (.var y) s f.name args
   let some t := f.ret | return (front ++ [make .drop], { c with vars })
   let r ← fresh "r"
   return (front ++ [make (.decl r t)], { c with vars := local_ r t :: vars })
+
+/-- ジェネリック構造体のメソッドを、新しく宣言した変数に1回呼ぶ -/
+def callCell (c : Ctx) (p : Pure) : R (List Stmt × Ctx) := do
+  let some s := p.self | return ([], c)
+  let y ← fresh "n"
+  let r ← fresh "r"
+  let call : Expr := .meth (.var y) p.name (p.params.map (·.1)) p.body (← p.params.mapM fun (_, t) => rollSame c t 0)
+  return ([.decl y (.obj s) (some (← rollSame c (.obj s) 1)), .decl r p.ret (some call)], { c with vars := local_ r p.ret :: local_ y (.obj s) :: c.vars })
+
+/-- ジェネリック関数を、1回ずつ呼ぶ -/
+def callLibrary (c : Ctx) : R (List Stmt × Ctx) := do
+  let t ← match ← weighted [(4, 0), (1, 1), (1, 2), (1, 3), (whenever (!(plainStructs c).isEmpty) 2, 4)] with
+    | 1 => pure Ty.bool
+    | 2 => pure .str
+    | 3 => pure (.real (← rollFloat))
+    | 4 => pure (.obj (← oneOf (plainStructs c)))
+    | _ => pure (.num (← rollTy))
+  let n ← fresh "n"
+  let m ← fresh "n"
+  let r ← fresh "r"
+  let q ← fresh "r"
+  let get (x : String) : Expr := .get (.var x)
+  let front : List Stmt := [.decl n t (some (← rollSame c t 1)), .decl m t (some (← rollSame c t 1)),
+    .decl r t (some (.call s!"keep{c.tag}" ["x"] (get "x") [get n])),
+    .decl q t (some (.call s!"choose{c.tag}" ["b", "x", "y"] (.cond (get "b") (get "x") (get "y")) [← rollCond c 1, get n, get m])),
+    .call .drop s!"swap{c.tag}" [.addr (.var n), .addr (.var m)]]
+  hold (.var n)
+  hold (.var m)
+  return (front, { c with vars := [q, r, m, n].map (fun x => local_ x t) ++ c.vars })
 
 def rollProg (tag : String) : R Prog := do
   let mut ss : Structs := []
@@ -236,6 +265,15 @@ def rollProg (tag : String) : R Prog := do
   let (calls, c) ← twice.foldlM (init := (([] : List Stmt), { c with depth := 3, fns := base.fns })) fun (before, c) f => do
     let (now, c) ← callOnce c f
     return (before ++ now, c)
+  -- 式の中だけで呼ぶ関数とメソッドも、1回は呼ぶ
+  let inner := fns.filter fun f => !(base.fns.any fun g => g.name == f.name && g.self == f.self)
+  let (calls, c) ← inner.foldlM (init := (calls, c)) fun (before, c) f => do
+    let (now, c) ← callOnce c f
+    return (before ++ now, c)
+  let (calls, c) ← cps.foldlM (init := (calls, c)) fun (before, c) p => do
+    let (now, c) ← callCell c p
+    return (before ++ now, c)
+  let (general, c) ← if generics then callLibrary c else pure ([], c)
   let (main, c) ← rollStmts c 9
   let mix := s!"mix{tag}"
   return {
@@ -243,6 +281,6 @@ def rollProg (tag : String) : R Prog := do
     eqs, structs := all, enums := es, ifaces := is
     globals := gs ++ [(mix, .num .uint, .lit .uint 1)]
     fns := (if generics then library tag else []) ++ fns
-    main := head ++ calls ++ main ++ (← dump c) ++ [.print [.get (.var mix)]] }
+    main := head ++ calls ++ general ++ main ++ (← dump c) ++ [.print [.get (.var mix)]] }
 
 end CmVerify.Gen.Imp

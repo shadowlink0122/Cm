@@ -16,11 +16,11 @@ import CmVerify.Spec.Int
 - 構造体と固定長配列の代入、引数渡し、戻り値は、値の複製である（`docs/tutorials/ja/types/structs.md`、`docs/tutorials/ja/basics/arrays.md`）
 - `switch` は、一致した `case` だけを実行し、どれにも一致しなければ `else` を実行する（`docs/tutorials/ja/basics/control-flow.md`）
 - `for-in` は、対象の場所を開始時に1回だけ決め、長さを反復ごとに読み直し、変数は要素の複製である（`docs/tutorials/ja/basics/control-flow.md`、`docs/architecture/codegen/control-flow/for-in.md`）
-- `match` は、値を持つenumの一致したバリアントのアームだけを実行し、持っている値を変数に複製する（`docs/tutorials/ja/advanced/match.md`）
+- `match` は、値を持つenumの一致したバリアントのアームだけを実行し、持っている値を変数に複製する（`docs/tutorials/ja/advanced/match.md`、`docs/architecture/lowering/enums-and-match.md`）
 - 値を持つenumの `==` は、バリアントと値の両方を比べる（`docs/tutorials/ja/types/enums.md`）
 - `#[derive(Eq)]` の構造体の `==` は、全てのフィールドを比べる（`docs/tutorials/ja/advanced/with-keyword.md`）
 - `式?` は、`Some` なら中の値になり、`None` ならその関数から `None` を返す。返す前に、`defer` を実行する（`docs/tutorials/ja/types/enums.md`）
-- 文字列の比較は、コードポイントの順である（`docs/tutorials/ja/basics/operators.md`）
+- 文字列の比較は、コードポイントの順であり、`len()` は、コードポイントの数である（`docs/tutorials/ja/basics/operators.md`、`docs/tutorials/ja/stdlib/strings/length.md`）
 - `defer` は、宣言したブロックを抜けるときに、登録の逆順で実行する（`docs/design/CANONICAL_SPEC.md` の10.5節）。`return` の式は、`defer` より前に評価する（`docs/architecture/codegen/control-flow/return-defer-must.md`）
 - ラムダの本体は、外側の変数を、呼び出した時点の値で読む（`docs/tutorials/ja/advanced/lambda.md`）
 - 初期化子の無い宣言は、ゼロ値で始まる（`docs/design/CANONICAL_SPEC.md` の10.6節）
@@ -30,6 +30,7 @@ import CmVerify.Spec.Int
 次の場合は、評価できないもの（`none`）とし、検査に使わない。
 
 - 整数のゼロ除算、配列とスライスの範囲の外の添字、`null` の参照
+- NaNか、符号の違うゼロを持つenumの `==`（`docs/design/CANONICAL_SPEC.md` は、結果を規定していない）
 - 決めた回数（`fuel`）までに終わらないプログラムと、長くなりすぎる文字列
 
 式は副作用を持たないので、部分式の評価の順序は結果に関係しない。
@@ -166,8 +167,8 @@ inductive Stmt where
   | call (dst : Dst) (f : String) (args : List Expr)
   /-- `T x = f(…)?;` -/
   | try_ (x : String) (t : Ty) (f : String) (args : List Expr)
-  /-- メソッドの呼び出し（`self` は、`on` の場所そのものである） -/
-  | invoke (dst : Dst) (on : Place) (f : String) (args : List Expr)
+  /-- メソッドの呼び出し（`self` は、`on` の場所そのもので、`owner` は、その構造体の名前である） -/
+  | invoke (dst : Dst) (on : Place) (owner f : String) (args : List Expr)
   | push (p : Place) (e : Expr)
   | pop (p : Place)
   /-- 値を1行に出力する -/
@@ -326,18 +327,19 @@ def text : Val → Option String
   | _ => none
 
 mutual
-  def Val.eq : Val → Val → Bool
-    | .num a, .num b => a == b
-    | .real t a, .real _ b => Float.eq t.fmt a b
-    | .bool a, .bool b => a == b
-    | .str a, .str b => a == b
+  /-- 値が等しいか（NaNと、符号の違うゼロの比較は、結果が規定されていないので `none`） -/
+  def Val.eq : Val → Val → Option Bool
+    | .num a, .num b => some (a == b)
+    | .real t a, .real _ b => if Float.isNaN t.fmt a || Float.isNaN t.fmt b || (a != b && Float.eq t.fmt a b) then none else some (a == b)
+    | .bool a, .bool b => some (a == b)
+    | .str a, .str b => some (a == b)
     | .agg xs, .agg ys => Val.eqs xs ys
-    | .tag a xs, .tag b ys => a == b && Val.eqs xs ys
-    | _, _ => false
-  def Val.eqs : List Val → List Val → Bool
-    | [], [] => true
-    | x :: xs, y :: ys => Val.eq x y && Val.eqs xs ys
-    | _, _ => false
+    | .tag a xs, .tag b ys => if a == b then Val.eqs xs ys else some false
+    | _, _ => some false
+  def Val.eqs : List Val → List Val → Option Bool
+    | [], [] => some true
+    | x :: xs, y :: ys => do return (← Val.eq x y) && (← Val.eqs xs ys)
+    | _, _ => some false
 end
 
 mutual
@@ -418,7 +420,7 @@ mutual
     | .len p => do
       match ← s.read (← evalP ss s p) with
       | .agg xs => some (.num xs.length)
-      | .str x => some (.num x.utf8ByteSize)
+      | .str x => some (.num x.length)
       | _ => none
     | .addr p => do
       let (root, path) ← evalP ss s p
@@ -427,7 +429,7 @@ mutual
       some (.ptr root path)
     | .agg _ xs => do some (.agg (← evalEs ss s xs))
     | .mk _ v xs => do some (.tag v (← evalEs ss s xs))
-    | .same a b => do some (.bool (Val.eq (← evalE ss s a) (← evalE ss s b)))
+    | .same a b => do some (.bool (← Val.eq (← evalE ss s a) (← evalE ss s b)))
     | .isSome p => do
       match ← s.read (← evalP ss s p) with
       | .tag _ xs => some (.bool !xs.isEmpty)
@@ -600,10 +602,10 @@ mutual
         | some (.tag _ [v]) => bind x v; return .next
         | some (.tag v []) => return .ret (some (.tag v []))
         | _ => failure
-      | .invoke dst on f args => do
+      | .invoke dst on owner f args => do
         let vs ← args.mapM (expr p.structs)
         let l ← place p.structs on
-        let r ← enter p n f (some l) vs
+        let r ← enter p n f (some (owner, l)) vs
         assign p.structs dst r; return .next
       | .push q e => do
         let v ← expr p.structs e
@@ -671,14 +673,14 @@ mutual
       | .brk => return .next
       | .ret v => return .ret v
       | _ => while_ p n c body
-  /-- 関数に入る -/
-  def enter (p : Prog) : Nat → String → Option Loc → List Val → M (Option Val)
+  /-- 関数かメソッドに入る（同じ名前のメソッドは、構造体の名前で見分ける） -/
+  def enter (p : Prog) : Nat → String → Option (String × Loc) → List Val → M (Option Val)
     | 0, _, _, _ => failure
     | n + 1, name, self, args => do
-      let some f := p.fns.find? (·.name == name) | failure
+      let some f := p.fns.find? (fun f => f.name == name && f.self == self.map (·.1)) | failure
       if f.params.length != args.length then failure
       let env := (← get).env
-      modify fun s => { s with env := match self with | some l => [("self", l)] | none => [] }
+      modify fun s => { s with env := match self with | some (_, l) => [("self", l)] | none => [] }
       for (x, v) in f.params.zip args do bind x.1 v
       let r ← scope p n f.body
       modify fun s => { s with env }

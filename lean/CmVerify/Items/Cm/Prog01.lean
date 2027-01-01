@@ -10,7 +10,7 @@ import CmVerify.Items.Cm.Prog01.Written
 
 - `written_`: 文書の規則を1つずつ使う短いプログラム（期待する出力を手で書き、評価器も同じ出力になることを、ビルドのときに確かめる）
 - `plain_`: 疑似乱数で作ったプログラム
-- `unroll_`: 疑似乱数で作ったプログラムを、`--funroll-loops=16` を付けてコンパイルする（展開する反復の数を絞って、コンパイルの時間を抑える）
+- `unroll_`: 疑似乱数で作ったプログラムを、`--funroll-loops=16` を付けてコンパイルする（展開する反復の数を絞り、展開した後が長くなりすぎるプログラムは作り直して、コンパイルの時間を抑える）
 - `found_`: 疑似乱数のプログラムで見つけた不具合を、必要な構文だけに短くしたプログラム
 -/
 
@@ -22,11 +22,11 @@ def rolled (level : Gen.Level) (seed : Nat) : List Batch :=
     let number := seed * 100000 + i
     let unroll := i % 5 == 4
     let name := s!"{if unroll then "unroll" else "plain"}_{number}"
-    { name, cases := [Gen.Imp.rollCase name s!"_{number}" number 200], flags := if unroll then ["--funroll-loops=16"] else [] }
+    { name, cases := [Gen.Imp.rollCase name s!"_{number}" number (if unroll then 16 else 0) 200], flags := if unroll then ["--funroll-loops=16"] else [] }
 
 def batches (level : Gen.Level) (seed : Nat) : List Batch := { name := "written", cases := writtenCases } :: foundBatches ++ rolled level seed
 
-def item : Item := { id := "CM-PROG-01", minCases := 274, exec := batches }
+def item : Item := { id := "CM-PROG-01", minCases := 292, exec := batches }
 
 private def all : List ExecCase := (batches .quick 1).flatMap (·.cases)
 

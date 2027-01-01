@@ -151,7 +151,7 @@ mutual
     | .ret (some e) => [s!"return {exprText ss e};"]
     | .call dst f args => [s!"{dstText ss dst}{f}(" ++ ", ".intercalate (exprTexts ss args) ++ ");"]
     | .try_ x t f args => [s!"{tyText t} {x} = {f}(" ++ ", ".intercalate (exprTexts ss args) ++ ")?;"]
-    | .invoke dst on f args => [s!"{dstText ss dst}{placeText ss on}.{f}(" ++ ", ".intercalate (exprTexts ss args) ++ ");"]
+    | .invoke dst on _ f args => [s!"{dstText ss dst}{placeText ss on}.{f}(" ++ ", ".intercalate (exprTexts ss args) ++ ");"]
     | .push p e => [s!"{placeText ss p}.push({exprText ss e});"]
     | .pop p => [s!"{placeText ss p}.pop();"]
     | .print es => ["println(\"" ++ " ".intercalate (es.map fun e => "{" ++ exprText ss e ++ "}") ++ "\");"]

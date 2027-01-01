@@ -8,6 +8,7 @@ import CmVerify.Item
 
 - `found_bool_<置き場所>_<書き方>`: 構造体の `bool` のフィールドの出力
 - `found_step_<型>_<書き方>`: 型パラメータの型のフィールドの奥への `++` と `--`
+- `found_address_<型>_<書き方>`: 型パラメータの型のフィールドの奥を指すポインタを通した書き込み
 - `found_literal_<渡し方>_<リテラル>`: メソッドと関数の実引数に直接書く構造体リテラル
 -/
 
@@ -61,6 +62,20 @@ private def stepCases : List ExecCase :=
     let (_, body, want) ← (steps p).find? (·.1 == way)
     found s "変えた後の値" (s!"struct Count_{s}x \{ int hits; int[2] marks; }" :: decls) (make ++ body ++ ["println(\"{" ++ p ++ ".hits} {" ++ p ++ ".marks[1]}\");"]) [want]
 
+/-- ポインタを通して `7` を書く文と、その後の `hits`、`marks[1]` の値（初めは `1` と `5`） -/
+private def writes (s p : String) : List (String × List String × String) := [
+  ("field", [s!"int* q = &{p}.hits;", "*q = 7;"], "7 5"), ("argument", [s!"put_{s}(&{p}.hits);"], "7 5"), ("element", [s!"int* q = &{p}.marks[1];", "*q = 7;"], "1 7"),
+  ("whole", [s!"Count_{s}x* q = &{p};", "q->hits = 7;"], "7 5"), ("twice", [s!"Count_{s}x* q = &{p};", "int* r = &q->hits;", "*r = 7;"], "7 5") ]
+
+private def addressCases : List ExecCase :=
+  ["generic", "generic_pointer", "plain", "plain_pointer"].flatMap fun holder => ((writes "" "").map (·.1)).filterMap fun way => do
+    let s := s!"address_{holder}_{way}"
+    let (_, decls, make, p) ← (holders s).find? (holder.startsWith ·.1)
+    let ty := if holder.startsWith "generic" then s!"Box_{s}x<Count_{s}x>" else s!"Box_{s}x"
+    let (make, to) := if holder.endsWith "pointer" then (make ++ [s!"{ty}* to = &b;"], "to->value") else (make, p)
+    let (_, body, want) ← (writes s to).find? (·.1 == way)
+    found s "書いた後の値" (s!"struct Count_{s}x \{ int hits; int[2] marks; }" :: decls ++ [s!"void put_{s}(int* q) \{ *q = 7; }"]) (make ++ body ++ ["println(\"{" ++ p ++ ".hits} {" ++ p ++ ".marks[1]}\");"]) [want]
+
 /-- リテラルの渡し方（前に置く宣言、呼び出しの前の文、リテラル `v` を渡す式） -/
 private def passes (s ty : String) : List (String × List String × List String × (String → String)) := [
   ("method", [s!"struct Reader_{s}x \{ int base; }\nimpl Reader_{s}x \{ int read({ty} b) \{ return self.base + b.value; } }"], [s!"Reader_{s}x r = Reader_{s}x\{base: 10};"], fun v => s!"r.read({v})"),
@@ -70,6 +85,8 @@ private def passes (s ty : String) : List (String × List String × List String 
 private def literalCases : List ExecCase :=
   ["method", "static", "function"].flatMap fun how => ["generic", "generic_short", "plain", "plain_short", "generic_variable"].filterMap fun kind =>
     let s := s!"literal_{how}_{kind}"
+    -- 型名を省いたリテラルは、メソッドの実引数には書けない（`docs/tutorials/ja/types/structs.md`）
+    if how == "method" && kind.endsWith "short" then none else
     let generic := kind.startsWith "generic"
     let (ty, box) := if generic then (s!"Box_{s}x<int>", s!"struct Box_{s}x<T> \{ T value; int version; }") else (s!"Box_{s}x", s!"struct Box_{s}x \{ int value; int version; }")
     let fields := "{value: 4, version: 0}"
@@ -83,6 +100,6 @@ private def valueCases : List ExecCase :=
       [s!"{ty} b = {ty}\{value: Count_step_value_{k}x\{hits: 1, misses: 5}, version: 0};", "int old = b.value.hits++;", "int now = --b.value.misses;", "println(\"{old} {now} {b.value.hits} {b.value.misses}\");"] ["1 4 2 4"]
 
 /-- コンパイルできない形を分ける（同じ実行ファイルに入れると、ほかの検査も分けて動かすことになる） -/
-def foundBatches : List Batch := [{ name := "found", cases := boolCases ++ stepCases ++ valueCases }, { name := "found-literal", cases := literalCases }]
+def foundBatches : List Batch := [{ name := "found", cases := boolCases ++ stepCases ++ valueCases ++ addressCases }, { name := "found-literal", cases := literalCases }]
 
 end CmVerify.Items.Cm.Prog01

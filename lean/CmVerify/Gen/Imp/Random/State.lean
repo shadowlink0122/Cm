@@ -185,6 +185,10 @@ def isCell : Ty → Bool
   | .obj s => baseName s != s
   | _ => false
 
+/-- ジェネリック構造体のフィールドの、さらに先の場所かどうか（今のコンパイラは、そこへの `++` を捨て、そこのアドレスには、写しのアドレスを返す） -/
+def behindCell (vs : List Var) (p : Place) : Bool :=
+  (match p with | .var _ | .fld (.var _) _ => false | _ => true) && vs.any fun v => v.root == rootOf p && isCell v.ty
+
 /-- 初期化子の無い宣言で、値が決まる型 -/
 def blankable (ss : Structs) : Nat → Ty → Bool
   | 0, _ => false

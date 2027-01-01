@@ -200,7 +200,7 @@ mutual
         let v ← oneOf out
         let found ← if isScalar v.ty || (← chance 1 2) then find c [v] isScalar else some <$> rollPart c v
         let some (p, t) := found | declare c
-        if isCell t || (match t with | .arr _ _ | .tagged _ => true | _ => false) then return ← declare c
+        if isCell t || behindCell out p || (match t with | .arr _ _ | .tagged _ => true | _ => false) then return ← declare c
         let q ← fresh "p"
         hold p
         return ([.decl q (.ptr t) (some (.addr p))], { c with vars := { place := .deref (.var q), root := q, ty := t } :: c.vars })
@@ -250,7 +250,7 @@ mutual
         if out.isEmpty then return ← only (← rollSimple c)
         let (p, t) ← rollPart c (← oneOf out)
         let some (q, _) ← find c out (· == t) | only []
-        if (match t with | .arr _ _ | .tagged _ => true | _ => false) then return ← only (← rollSimple c)
+        if behindCell out p || behindCell out q || (match t with | .arr _ _ | .tagged _ => true | _ => false) then return ← only (← rollSimple c)
         hold p
         hold q
         only [.call .drop s!"swap{c.tag}" [.addr p, .addr q]]
@@ -314,9 +314,8 @@ mutual
         | _ => rollReal c s 1
       return [.updf p o s e]
     | 2, .num s => do
-      -- ジェネリック構造体のフィールドの先への `++` は、今のコンパイラが捨てるので、`+= 1` にする
-      let inside := (match p with | .fld (.var _) _ => false | _ => true) && out.any fun v => v.root == rootOf p && isCell v.ty
-      if inside then return [.upd p .add s (.lit s 1)]
+      -- 今のコンパイラは、`++` を捨てるので、`+= 1` にする
+      if behindCell out p then return [.upd p .add s (.lit s 1)]
       return [.step p s (← chance 1 2)]
     | 3, _ => do
       let vs := out.filter fun v => !isScalar v.ty
@@ -380,6 +379,7 @@ mutual
       match t with
       | .ptr u => do
         let some (p, _) ← find c out (· == u) | return ([], c)
+        if behindCell out p then return ([], c)
         args := args ++ [.addr p]
         held := p :: held
       | .num s => args := args ++ [← if x == "rest" then do pure (Expr.bin .band s (← rollExpr c s 1) (.lit s 7)) else rollExpr c s 1]
@@ -387,7 +387,7 @@ mutual
     let mut make : Dst → Stmt := fun d => .call d f.name args
     if let some s := f.self then
       let some (p, _) ← find c (out.filter fun v => !held.any fun p => rootOf p == v.root) (· == .obj s) | return ([], c)
-      make := fun d => .invoke d p f.name args
+      make := fun d => .invoke d p s f.name args
     for p in held do hold p
     match f.ret with
     | none => return ([make .drop], c)

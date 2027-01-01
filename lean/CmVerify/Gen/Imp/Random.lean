@@ -26,13 +26,41 @@ import CmVerify.Gen.Imp.Random.Prog
 
 namespace CmVerify.Gen.Imp
 
-/-- 評価でき、出力が長すぎないプログラムが見つかるまで、種を変えて作る（見つからないときは、必ず失敗する検査にする） -/
-def rollCase (name tag : String) (seed : Nat) : Nat → ExecCase
+open CmVerify.Spec CmVerify.Spec.Imp
+
+/-- リテラルの値 -/
+def litOf : Expr → Option Int
+  | .lit _ v => some v
+  | .cast _ _ a => litOf a
+  | _ => none
+
+/-- 始めの値と境界がリテラルの `for` の、反復の数（`most` より多ければ `none`） -/
+def trips (most : Nat) (start : Expr) (o : CmpOp) (bound : Expr) (by_ : Int) : Option Nat := do
+  let (first, last) := (← litOf start, ← litOf bound)
+  (List.range (most + 1)).find? fun n =>
+    let i := first + by_ * n
+    !(match o with | .lt => i < last | .le => i ≤ last | .gt => i > last | .ge => i ≥ last | .eq => i == last | .ne => i != last)
+
+/-- `most` 回までの反復を展開した後の、文の長さの目安（展開しない `for-in` は、3回分と数える） -/
+partial def spread (ss : Structs) (most : Nat) (body : List Stmt) : Nat :=
+  let go := spread ss most
+  (body.map fun
+    | .loop _ _ start o bound _ by_ b => 60 + max 1 ((trips most start o bound by_).getD 1) * (go b + 40)
+    | .forIn _ _ _ b => 60 + 3 * (go b + 40)
+    | .wh _ b => 60 + go b
+    | .ite _ a b => 40 + go a + go b
+    | .switch _ _ cs d => 60 + go (cs.flatMap (·.2)) + go d
+    | .arms _ _ cs d => 60 + go (cs.flatMap (·.2.2)) + go (d.getD [])
+    | .block b => go b
+    | s => ((stmtLines ss s).map String.length).sum).sum
+
+/-- 評価でき、出力とコンパイルの時間が長くなりすぎないプログラムが見つかるまで、種を変えて作る（見つからないときは、必ず失敗する検査にする）。`most` は、コンパイラがループを展開する反復の数の上限である -/
+def rollCase (name tag : String) (seed most : Nat) : Nat → ExecCase
   | 0 => { name, expect := [.exact "作れた" "プログラムを作れる"] }
   | tries + 1 =>
     let p := ((rollProg tag).run { seed := seed * 7919 + tries * 104729 + 17 }).1
     match toCase name "評価器で求めた値になる" p with
-    | some c => if c.expect.length ≤ 60 then c else rollCase name tag seed tries
-    | none => rollCase name tag seed tries
+    | some c => if c.expect.length ≤ 60 && spread p.structs most (p.fns.flatMap (·.body) ++ p.main) ≤ 30000 then c else rollCase name tag seed most tries
+    | none => rollCase name tag seed most tries
 
 end CmVerify.Gen.Imp
