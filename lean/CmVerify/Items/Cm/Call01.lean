@@ -1,4 +1,4 @@
-import CmVerify.Items.Cm.Call01.Extras
+import CmVerify.Items.Cm.Call01.Defaults
 
 /-!
 # CM-CALL-01: 関数の呼び出し
@@ -70,6 +70,7 @@ def batches (level : Level) (seed : Nat) : List Batch :=
     { name := "rejects", cases := rejectCases },
     { name := "rejects-default-type", cases := defaultTypeCases },
     { name := "main-calls", cases := mainCases } ] ++
+  chunk "default-value" 28 valueCases ++ [{ name := "rejects-default-param", cases := paramCases }] ++
   chunk "random" 12 (randomCases level seed)
 
 /-- 全ての検査 -/
@@ -77,7 +78,7 @@ def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
 def item : Item :=
   { id := "CM-CALL-01"
-    minCases := 401
+    minCases := 532
     exec := batches }
 
 /-- 検査のソースの全ての行 -/
