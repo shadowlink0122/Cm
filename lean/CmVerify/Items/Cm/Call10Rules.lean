@@ -2,29 +2,31 @@ import CmVerify.Items.Cm.Call10
 import CmVerify.Items.Cm.Call10Rules.Again
 import CmVerify.Items.Cm.Call10Rules.Attr
 import CmVerify.Items.Cm.Call10Rules.Find
+import CmVerify.Items.Cm.Call10Rules.Inner
 import CmVerify.Items.Cm.Call10Rules.Macro
 import CmVerify.Items.Cm.Call10Rules.Names
+import CmVerify.Items.Cm.Call10Rules.Shared
 import CmVerify.Items.Cm.Call10Rules.Where
 
 /-!
 # CM-CALL-10: モジュールの規則
 
-ファイルの探し方、公開していない型、名前の別名、再エクスポート、属性、条件付きコンパイル、マクロ、診断の位置を、複数のファイルに分けたプログラムで確かめる。
+ファイルの探し方、公開していない型、名前の別名、再エクスポート、2か所からの取り込み、属性、条件付きコンパイル、マクロ、診断の位置を、複数のファイルに分けたプログラムで確かめる。
 検査の説明は `docs/design/v0.18.0/lean-items/module-rules.md` にある。
 
 方法は、実行の照合だけである（確かめるのは名前の解決なので、証明の対象にしない）。
-検査の種類は、`Find.lean`、`Names.lean`、`Again.lean`、`Attr.lean`、`Macro.lean`、`Where.lean` の先頭に書いてある。
+検査の種類は、`Call10Rules/` の `Base.lean` を除くファイルの先頭に書いてある。
 -/
 
 namespace CmVerify.Items.Cm.Call10Rules
 
 open CmVerify.Gen
 
-def probes : List Probe := findCases ++ nameCases ++ keptCases ++ againCases ++ attrCases ++ macroCases ++ whereCases
+def probes : List Probe := findCases ++ nameCases ++ twinCases ++ keptCases ++ innerCases ++ againCases ++ shareCases ++ attrCases ++ macroCases ++ whereCases
 
 def batches (_ : Level) (_ : Nat) : List Batch := probes.map Probe.batch
 
-def item : Item := { id := "CM-CALL-10", minCases := 687, exec := batches }
+def item : Item := { id := "CM-CALL-10", minCases := 1093, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

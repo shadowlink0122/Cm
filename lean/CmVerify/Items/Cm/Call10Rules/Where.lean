@@ -43,7 +43,7 @@ def moduleCases : List Probe :=
     { name := s!"where_module_{n}_inner", files := [("shop", ["// 1行目", ""] ++ ls), ("user", ["// 1行目", "import ./shop::{broken};", "export int used() { return broken(); }"])], imports := ["./user::{used}"], body := [say "{used()}"], ending := .reject [s!"shop.cm:{2 + line}:"] },
     { name := s!"where_module_{n}_folder", files := [("lib/mod", ["// 1行目", ""] ++ ls)], imports := ["./lib::{broken}"], body := [say ("{" ++ use ++ "}")], ending := .reject [s!"lib/mod.cm:{2 + line}:"] } ]) ++ [
   { name := "where_module_method", files := [("shop", ["export struct Row { int n; }", "", "impl Row {", "    int good() { return self.n; }", "    int bad() { return self.missing; }", "}"])], imports := ["./shop::{Row}"], body := ["Row r = Row{n: 1};", say "{r.bad()}"], ending := .reject ["shop.cm:5:"] },
-  { name := "where_module_struct", files := [("shop", ["// 1行目", "export struct Row {", "    int n;", "    Missing m;", "}"])], imports := ["./shop::{Row}"], body := ["Row r;", say "{r.n}"], ending := .reject ["shop.cm:"] } ]
+  { name := "where_module_struct", files := [("shop", ["// 1行目", "export struct Row {", "    int n;", "    Missing m;", "}"])], imports := ["./shop::{Row}"], body := ["Row r;", say "{r.n}"], ending := .reject ["shop.cm:4:"] } ]
 
 /-- 取り込む側の、誤りの前に置く行 -/
 def ownAhead : List (String × List String) := [

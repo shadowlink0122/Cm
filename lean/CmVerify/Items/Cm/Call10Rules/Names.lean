@@ -4,7 +4,8 @@ import CmVerify.Items.Cm.Call10Rules.Base
 # CM-CALL-10: 取り込む名前の検査
 
 - `open_` — `export` を付けていない型と定数も、取り込んで使える（文書の、型の透過の規則）。付けた形と、同じ値になる
-- `renamed_` — `import ./shop::{X as Y};` の別名で、関数でない物も使える
+- `renamed_` — `import ./shop::{X as Y};` の別名で、関数でない物も使える。元の名前（`_free`）は、取り込む側の別の宣言に使える
+- `twins_` — 2つのモジュールの、同じ名前の物を、別名で区別して使う
 - `word_kept_` — 別名を付けた関数と同じ名前の、モジュールの中の別の物（フィールド、文字列など）は変わらない
 -/
 
@@ -73,10 +74,34 @@ def nameCases : List Probe := things.flatMap fun t =>
   (if t.free then [{ name := s!"open_{t.name}_single", files := [t.file false], imports := [s!"./shop::{t.word}"], body := t.body t.word, expect := t.expect }] else []) ++
   -- 別名（`other` を付けた名前）
   [ { name := s!"renamed_{t.name}", files := [t.file true], imports := ["./shop::{" ++ ", ".intercalate (s!"{t.word} as {t.word}Other" :: t.beside) ++ "}"], body := t.body (t.word ++ "Other"), expect := t.expect },
-    -- 別名を付けた名前は、取り込む側の別の宣言に使える
+    -- 元の名前の自分の宣言と、別名の物を、一緒に使う
     { name := s!"renamed_{t.name}_free", files := [t.file true], imports := ["./shop::{" ++ ", ".intercalate (s!"{t.word} as {t.word}Other" :: t.beside) ++ "}"]
       decls := [if t.word.front.isLower then s!"int {t.word}() \{ return 41; }" else s!"struct {t.word} \{ int own; }"]
-      body := (if t.word.front.isLower then [say ("{" ++ t.word ++ "()}")] else [s!"{t.word} mine = {t.word}\{own: 41};", say "{mine.own}"]), expect := ["41"] } ]
+      body := (if t.word.front.isLower then [say ("{" ++ t.word ++ "()}")] else [s!"{t.word} mine = {t.word}\{own: 41};", say "{mine.own}"]) ++ t.body (t.word ++ "Other"), expect := "41" :: t.expect } ]
+
+/-- 2つのモジュールの同じ名前の物（名前、`first` と `second` の宣言、使う文、出力。`@1` と `@2` が、取り込む側で使う名前になる） -/
+def twins : List (String × String × String × String × List String × List String) := [
+  ("function", "area", "int area(int n) { return n * 2; }", "int area(int n) { return n * 5; }", [say "{@1(3)} {@2(3)}"], ["6 15"]),
+  ("generic", "pick", "<T> T pick(T a, T b) { return a; }", "<T> T pick(T a, T b) { return b; }", [say "{@1(3, 4)} {@2(3, 4)}"], ["3 4"]),
+  ("constant", "LIMIT", "const int LIMIT = 10;", "const int LIMIT = 20;", [say "{@1} {@2}"], ["10 20"]),
+  ("variable", "level", "int level = 10;", "int level = 20;", ["@1 += 1;", say "{@1} {@2}"], ["11 20"]),
+  ("struct", "Spot", "struct Spot { int x; }", "struct Spot { long x; long y; }", ["@1 a = @1{x: 3};", "@2 b = @2{x: 5000000000, y: 7};", say "{a.x} {b.x} {b.y}"], ["3 5000000000 7"]),
+  ("struct_size", "Spot", "struct Spot { int x; }", "struct Spot { long x; long y; }", ["@1 a = @1{x: 3};", "ulong n = sizeof(@1);", say "{a.x} {n}"], ["3 4"]),
+  ("enum", "Hue", "enum Hue { Red = 2, Blue = 3 }", "enum Hue { Red = 22, Blue = 33 }", ["@1 a = @1::Blue;", "@2 b = @2::Blue;", say "{a as int} {b as int}"], ["3 33"]),
+  ("typedef", "Num", "typedef Num = int;", "typedef Num = long;", ["@1 a = 3;", "@2 b = 5000000000;", say "{a} {b}"], ["3 5000000000"]),
+  ("macro", "SIZE", "macro int SIZE = 4;", "macro int SIZE = 8;", [say "{@1} {@2}"], ["4 8"]),
+  ("generic_struct", "Box", "struct Box<T> { T v; }", "struct Box<T> { int k; T v; }", ["@1<long> a = @1<long>{v: 5000000000};", "@2<long> b = @2<long>{k: 2, v: 6000000000};", say "{a.v} {b.k} {b.v}"], ["5000000000 2 6000000000"]) ]
+
+/-- 1つ目を元の名前で、2つ目を別名で取り込む形（2つの順序）と、両方に別名を付ける形 -/
+def twinCases : List Probe := twins.flatMap fun (n, word, first, second, use, expect) =>
+  let files := [("first", ["export " ++ first]), ("second", ["export " ++ second])]
+  let plain := "./first::{" ++ word ++ "}"
+  let other := "./second::{" ++ word ++ " as " ++ word ++ "Other}"
+  let named := "./first::{" ++ word ++ " as " ++ word ++ "Own}"
+  let put (one : String) := use.map fun (l : String) => (l.replace "@1" one).replace "@2" (word ++ "Other")
+  [ { name := s!"twins_{n}_plain_first", files, imports := [plain, other], body := put word, expect },
+    { name := s!"twins_{n}_alias_first", files, imports := [other, plain], body := put word, expect },
+    { name := s!"twins_{n}_both", files, imports := [named, other], body := put (word ++ "Own"), expect } ]
 
 /-- 関数 `area` と同じ名前の物（名前、宣言、取り込む名前、使う式、値） -/
 def sameWords : List (String × List String × String × String × String) := [
