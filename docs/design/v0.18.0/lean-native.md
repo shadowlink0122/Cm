@@ -136,7 +136,8 @@ def item : Item :=
   - CIは `ubuntu-24.04`（`linux-x86_64`）と `macos-15`（`macos-arm64`）で動かすので、片方だけで失敗する組み合わせを登録できないと、もう片方で「予期しない成功」になる
 - 登録する検査は、同じ種類の機械なら、どれでも失敗する形にする（成功する機械があると、CIがその機械に当たったときに「予期しない成功」になる）
   - 最適化のしかたは、CPUの種類で変わる（CIのUbuntuは、`generic`、`znver3`、`graniterapids` などのどれかになる）。実行するまで決まらない値（`rand` の結果など）を使い、`CM_TARGET_CPU` を変えて確かめる
-  - 初期化していない値を読む不具合では、読む直前に、スタックとレジスタを決まった値で埋める（例は `lean/CmVerify/Items/Cm/Mem05/Odd.lean` の `careful`）
+  - 初期化していない値を読む不具合では、読む直前に、スタックとレジスタを決まった値で埋める（`lean/CmVerify/Gen/Leftover.lean` の `careful` と `carefulCall`）
+  - 残っていた値がそのまま結果になる不具合では、正しい結果の違う演算や呼び出しを、順序を変えて並べる（例は `lean/CmVerify/Items/Cm/Flow05/Patterns.lean` の `again`）
 
 ## `make` のターゲット
 

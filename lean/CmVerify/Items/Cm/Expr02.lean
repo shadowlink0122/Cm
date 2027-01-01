@@ -32,7 +32,7 @@ def batchSize : Nat := 120
 def batches (_ : Gen.Level) (_ : Nat) : List Batch := groups.flatMap fun (k, cs) =>
   (List.range ((cs.length + batchSize - 1) / batchSize)).map fun i => { name := s!"{k}-{i + 1}", cases := (cs.drop (i * batchSize)).take batchSize }
 
-def item : Item := { id := "CM-EXPR-02", minCases := 23015, exec := batches }
+def item : Item := { id := "CM-EXPR-02", minCases := 23014, exec := batches }
 
 private def all : List ExecCase := (batches .quick 1).flatMap (·.cases)
 

@@ -1,3 +1,4 @@
+import CmVerify.Gen.Leftover
 import CmVerify.Items.Cm.Mem05.Script
 
 /-!
@@ -17,36 +18,8 @@ import CmVerify.Items.Cm.Mem05.Script
 namespace CmVerify.Items.Cm.Mem05
 
 open CmVerify.Gen
+open CmVerify.Gen.Leftover
 open CmVerify.Spec
-
-/-- スタックを `v` で埋める関数（8バイトより小さい一時変数ができると、その場所だけ別の値が残るので、`long` の値の写しだけで書く） -/
-def scrub : String :=
-  "long scrub(long v) {\n" ++ String.join ((List.range 40).map fun i => s!"    long a{i} = v;\n") ++
-    "    return " ++ " | ".intercalate ((List.range 40).map fun i => s!"a{i}") ++ ";\n}"
-
-/-- スタックとレジスタを埋める値（アドレスの上位の32ビットに入ると、指す先が必ず無くなる値にする） -/
-def filler : Nat := 0x1111111111111111
-
-/-- スタックを埋める文 -/
-def scrubCall : String := s!"long z = scrub({filler});"
-
-/-- 呼び出しをまたいで使う変数の数（呼び出し先が元に戻す約束のレジスタは、arm64で10個、x86-64で6個なので、それより多くする） -/
-def heldCount : Nat := 16
-
-/-- レジスタを埋める文（`rand` は負の値を返さないので値は変わらないが、最適化はそれを知らないので、変数を定数に置き換えない） -/
-def hold : List String :=
-  (List.range heldCount).flatMap fun i => [s!"long h{i} = {filler};", s!"if (rand() < 0) \{ h{i} = {i}; }"]
-
-/-- レジスタを埋めた変数を、呼び出しの後で使う文（同じ値が偶数個なので、`^` の結果は0になる） -/
-def heldUse : List String :=
-  [s!"long h = {" ^ ".intercalate ((List.range heldCount).map fun i => s!"h{i}")};", "if (h != 0) { println(\"held\"); }"]
-
-/-- 取り出した値を使う前後の文（`use` は、取り出して文字列にする関数の呼び出し） -/
-def careful (use : String) : List String :=
-  hold ++ [scrubCall, s!"string r = {use};"] ++ heldUse ++ ["println(r);", "if (z == 0) { println(\"zero\"); }"]
-
-/-- `careful` の文が使う宣言 -/
-def carefulDecls : List String := ["use libc { int rand(); }", scrub]
 
 /-- 番号 `k` の関数の、引数 `5` での値 -/
 def applied (k : Nat) : Int := match k % 3 with

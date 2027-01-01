@@ -69,7 +69,7 @@ def countRows : List Row := [
   once "for_made" ["macro int N_@ = 90 + 10;"] ["int s = 0;", "for (int N_@ = 0; N_@ < 4; N_@++) { s += N_@; }", "println(\"{s} {N_@}\");"] ["6 100"],
   once "counter_int" ["macro int N_@ = 100;"] ["int N_@ = 1;", "N_@ += 2;", "N_@++;", "println(\"{N_@}\");"] ["4"],
   once "counter_made" ["macro int N_@ = 90 + 10;"] ["int N_@ = 1;", "N_@ += 2;", "N_@++;", "println(\"{N_@}\");"] ["4"],
-  once "operator_int" ["macro int o_@ = 100;", "struct Host_@ { int v; }", "impl Host_@ for Add { operator Host_@ +(Host_@ o_@) { return Host_@{v: self.v + o_@.v}; } }"] ["Host_@ a = Host_@{v: 1};", "Host_@ b = Host_@{v: 2};", "Host_@ c = a + b;", "println(\"{c.v} {o_@}\");"] ["3 100"],
+  once "operator_int" ["macro int o_@ = 100;", "struct Host_@ { int v; }", "impl Host_@ for Add { operator Host_@ +(Host_@ o_@) { return Host_@{v: self.v + o_@.v}; } }"] ["Host_@ a = Host_@{v: 1};", "Host_@ b = Host_@{v: 2};", "Host_@ c = a + b;", "Host_@ d = a + a;", "Host_@ e = b + b;", "println(\"{c.v} {d.v} {e.v} {o_@}\");"] ["3 2 4 100"],
   once "before_macro" ["int f_@(int N_@) { return N_@; }", "macro int N_@ = 100;"] ["println(\"{f_@(3)} {N_@}\");"] ["3 100"] ]
 
 /-- 変数でない名前 -/
