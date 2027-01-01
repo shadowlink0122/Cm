@@ -104,6 +104,70 @@
       "find": "take_int(p.s);",
       "replace": "take_int(p.n);",
       "why": "型の合わない実引数が受理される"
+    },
+    {
+      "name": "interface-name-accepted",
+      "kind": "source",
+      "case": "reject_type_implemented_unknown",
+      "find": "for Nope {",
+      "replace": "for Face_implemented_unknown {",
+      "why": "宣言していないインターフェースの実装が受理される"
+    },
+    {
+      "name": "derived-name-accepted",
+      "kind": "source",
+      "case": "reject_type_derive_unknown",
+      "find": "Nope",
+      "replace": "Ord",
+      "why": "`#[derive]` に書いた、宣言していない名前が受理される"
+    },
+    {
+      "name": "async-type-accepted",
+      "kind": "source",
+      "case": "reject_type_function_async_unknown",
+      "find": "Nope",
+      "replace": "Spot",
+      "why": "`async` の関数の仮引数に書いた、宣言していない型の名前が受理される"
+    },
+    {
+      "name": "right-value-changed",
+      "kind": "source",
+      "case": "open_value_argument",
+      "find": "take_int(v);",
+      "replace": "take_int(v + 1);",
+      "why": "型の合う値を渡した関数の結果が変わる"
+    },
+    {
+      "name": "spread-line-shifted",
+      "kind": "source",
+      "case": "where_spread_call_name",
+      "find": "import std::io::println;",
+      "replace": "import std::io::println;\n",
+      "why": "複数の行に分けた呼び出しの診断が、別の行を指す"
+    },
+    {
+      "name": "spread-name-accepted",
+      "kind": "source",
+      "case": "where_spread_match_arm_name",
+      "find": "nope",
+      "replace": "2",
+      "why": "複数の行に分けた `match` に書いた、宣言していない名前が受理される"
+    },
+    {
+      "name": "spread-type-accepted",
+      "kind": "source",
+      "case": "where_spread_struct_literal_name",
+      "find": "b: nope",
+      "replace": "b: 2",
+      "why": "複数の行に分けた構造体リテラルに書いた、宣言していない名前が受理される"
+    },
+    {
+      "name": "spread-output-changed",
+      "kind": "source",
+      "case": "open_spread_for_limit",
+      "find": "i < 2;",
+      "replace": "i < 3;",
+      "why": "複数の行に分けた `for` の繰り返しの回数が変わる"
     }
   ]
 }
