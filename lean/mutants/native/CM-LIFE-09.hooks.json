@@ -1,0 +1,29 @@
+{
+  "item": "CM-LIFE-09",
+  "mutants": [
+    {
+      "name": "hooks_ignored",
+      "kind": "source",
+      "case": "hooks_use_slice_push",
+      "find": "hook_on();",
+      "replace": "hook_made = 0;",
+      "why": "登録した関数を、スライスの確保が通らない誤り"
+    },
+    {
+      "name": "hooks_partly_set",
+      "kind": "source",
+      "case": "hooks_null_011",
+      "find": "set_allocator_fns(0 as void*, hook_free as void*, hook_realloc as void*);",
+      "replace": "hook_on();",
+      "why": "`null` を含む登録が、有効になる誤り"
+    },
+    {
+      "name": "hooks_kept",
+      "kind": "source",
+      "case": "hooks_reset",
+      "find": "void* p = alloc(16);",
+      "replace": "hook_on(); void* p = alloc(16);",
+      "why": "`reset_allocator` の後も、登録した関数を使う誤り"
+    }
+  ]
+}

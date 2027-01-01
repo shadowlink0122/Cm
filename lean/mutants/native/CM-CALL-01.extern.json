@@ -1,0 +1,29 @@
+{
+  "item": "CM-CALL-01",
+  "mutants": [
+    {
+      "name": "foreign_extra_dropped",
+      "kind": "source",
+      "case": "reject_foreign_use_more",
+      "find": "int got = abs(n, n);",
+      "replace": "int got = abs(n);",
+      "why": "余分な実引数を捨てて、受理する誤り"
+    },
+    {
+      "name": "foreign_converted",
+      "kind": "source",
+      "case": "reject_foreign_prefix_pointer",
+      "find": "int got = abs(&n);",
+      "replace": "int got = abs(n);",
+      "why": "型の合わない実引数を、変換して受理する誤り"
+    },
+    {
+      "name": "variadic_short",
+      "kind": "source",
+      "case": "reject_variadic_use_two",
+      "find": "snprintf(room, 16)",
+      "replace": "snprintf(room, 16, form)",
+      "why": "固定の部分の、足りない実引数を補って受理する誤り"
+    }
+  ]
+}

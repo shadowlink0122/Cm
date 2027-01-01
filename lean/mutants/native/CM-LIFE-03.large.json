@@ -1,0 +1,29 @@
+{
+  "item": "CM-LIFE-03",
+  "mutants": [
+    {
+      "name": "large_part_copied",
+      "kind": "source",
+      "case": "large_4096_assign",
+      "find": "b = a;",
+      "replace": "b.cells[0] = a.cells[0]; b.tail = a.tail;",
+      "why": "大きな構造体の、一部だけを写す誤り"
+    },
+    {
+      "name": "large_shared",
+      "kind": "source",
+      "case": "large_16384_declare",
+      "find": "println(look_16384(&a));",
+      "replace": "println(look_16384(&b));",
+      "why": "複製が、元の構造体と同じ領域を指す誤り"
+    },
+    {
+      "name": "large_argument_shared",
+      "kind": "source",
+      "case": "large_1000_argument",
+      "find": "println(\"{poke_1000(a)}\");",
+      "replace": "println(\"{poke_1000(a)}\"); a.tail = -2;",
+      "why": "実引数の変更が、元の構造体に及ぶ誤り"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "item": "CM-CALL-03",
+  "mutants": [
+    {
+      "name": "element_first",
+      "kind": "source",
+      "case": "element_call_slice_small_read",
+      "find": "listPeg(4)[2].sum()",
+      "replace": "listPeg(4)[0].sum()",
+      "why": "呼び出しの結果の添字を無視する誤り"
+    },
+    {
+      "name": "element_index_twice",
+      "kind": "source",
+      "case": "element_method_array_big_twice",
+      "find": "element_step(1)",
+      "replace": "element_step(element_step(1))",
+      "why": "添字の式を、2回評価する誤り"
+    },
+    {
+      "name": "element_source_changed",
+      "kind": "source",
+      "case": "element_method_slice_text_bump",
+      "find": "road.all()[at].bump(3)",
+      "replace": "road.list[at].bump(3)",
+      "why": "一時的な値でなく、元の要素を変える誤り"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "item": "CM-CALL-08",
+  "entries": [
+    {"case": "alias_path", "opt": [0, 3], "issue": 1508},
+    {"case": "alias_package", "opt": [0, 3], "issue": 1508}
+  ]
+}

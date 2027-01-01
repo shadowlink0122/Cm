@@ -1,0 +1,29 @@
+{
+  "item": "CM-MEM-05",
+  "mutants": [
+    {
+      "name": "returned_push_lost",
+      "kind": "source",
+      "case": "reject_returned_call_push",
+      "find": "made().push(4);",
+      "replace": "c.items.push(4);",
+      "why": "一時的なスライスへの `push` を受理する誤り"
+    },
+    {
+      "name": "returned_clear_lost",
+      "kind": "source",
+      "case": "reject_returned_field_of_call_clear",
+      "find": "c.same().items.clear();",
+      "replace": "c.items.clear();",
+      "why": "呼び出しの結果のフィールドの `clear` を受理する誤り"
+    },
+    {
+      "name": "returned_source_changed",
+      "kind": "source",
+      "case": "returned_method",
+      "find": "int[] back = c.all().reverse();",
+      "replace": "c.items.clear(); int[] back = c.all().reverse();",
+      "why": "読み出すだけのメソッドが、元のスライスを変える誤り"
+    }
+  ]
+}

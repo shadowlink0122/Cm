@@ -1,0 +1,29 @@
+{
+  "item": "CM-FLOW-07",
+  "mutants": [
+    {
+      "name": "text_last_first",
+      "kind": "source",
+      "case": "text_left_same_3",
+      "find": "println(tell(\"a\") + tell(\"b\") + tell(\"c\"));",
+      "replace": "string r = tell(\"c\"); println(tell(\"a\") + tell(\"b\") + r);",
+      "why": "最後の値を、先に評価する誤り"
+    },
+    {
+      "name": "text_twice",
+      "kind": "source",
+      "case": "text_right_same_4",
+      "find": "(tell(\"c\") + tell(\"d\"))",
+      "replace": "(tell(\"c\") + tell(tell(\"d\")))",
+      "why": "つなぐ値を、2回評価する誤り"
+    },
+    {
+      "name": "text_short_ignored",
+      "kind": "source",
+      "case": "text_place_short",
+      "find": "if (no && tell(\"a\")",
+      "replace": "if (tell(\"a\") == \"a\" && no && tell(\"a\")",
+      "why": "評価しない側の連結を、評価する誤り"
+    }
+  ]
+}

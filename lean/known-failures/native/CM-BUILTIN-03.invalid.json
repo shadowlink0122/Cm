@@ -1,0 +1,10 @@
+{
+  "item": "CM-BUILTIN-03",
+  "entries": [
+    {"case": "invalid_chars_stray_0", "opt": [0, 3], "issue": 1524},
+    {"case": "invalid_chars_stray_1", "opt": [0, 3], "issue": 1524},
+    {"case": "invalid_chars_stray_2", "opt": [0, 3], "issue": 1524},
+    {"case": "invalid_chars_stray_3", "opt": [0, 3], "issue": 1524},
+    {"case": "invalid_chars_stray_4", "opt": [0, 3], "issue": 1524}
+  ]
+}

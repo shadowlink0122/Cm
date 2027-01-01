@@ -1,0 +1,21 @@
+{
+  "item": "CM-LIFE-06",
+  "mutants": [
+    {
+      "name": "vector_twice",
+      "kind": "source",
+      "case": "vector_3_function",
+      "find": "closed_function3 = closed_function3 + 1;",
+      "replace": "closed_function3 = closed_function3 + 2;",
+      "why": "一番内側の要素のデストラクタを、2回実行する誤り"
+    },
+    {
+      "name": "vector_part",
+      "kind": "source",
+      "case": "vector_wide_3_5",
+      "find": "closed_sum_wide35 = closed_sum_wide35 + self.id;",
+      "replace": "if (self.id % 2 == 0) { closed_sum_wide35 = closed_sum_wide35 + self.id; }",
+      "why": "一部の要素を、破棄しない誤り"
+    }
+  ]
+}
