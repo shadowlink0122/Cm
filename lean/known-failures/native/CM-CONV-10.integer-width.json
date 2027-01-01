@@ -43,6 +43,25 @@
     {"case": "field_init_val_sl_uint_4294967295", "opt": [0, 3], "issue": 753},
     {"case": "field_init_val_si_tiny_m3", "opt": [0, 3], "issue": 753},
     {"case": "field_init_val_si_short_m301", "opt": [0, 3], "issue": 753},
-    {"case": "field_init_val_si_ushort_65535", "opt": [0, 3], "issue": 753}
+    {"case": "field_init_val_si_ushort_65535", "opt": [0, 3], "issue": 753},
+    {"case": "init_val_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "init_as_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "init_lit_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "init_val_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "init_as_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "init_val_zu_uint_4294967293", "opt": [0, 3], "issue": 753},
+    {"case": "init_as_zu_uint_4294967293", "opt": [0, 3], "issue": 753},
+    {"case": "assign_val_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "assign_val_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "assign_val_zu_uint_4294967293", "opt": [0, 3], "issue": 753},
+    {"case": "arg_val_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "arg_val_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "arg_val_zu_uint_4294967293", "opt": [0, 3], "issue": 753},
+    {"case": "ret_val_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "ret_val_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "ret_val_zu_uint_4294967293", "opt": [0, 3], "issue": 753},
+    {"case": "field_init_val_zi_int_m13", "opt": [0, 3], "issue": 753},
+    {"case": "field_init_val_zi_uint_4294967294", "opt": [0, 3], "issue": 753},
+    {"case": "field_init_val_zu_uint_4294967293", "opt": [0, 3], "issue": 753}
   ]
 }

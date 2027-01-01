@@ -52,7 +52,7 @@ def quickCount : Nat := ((batches .quick 1).map (·.cases.length)).foldl (· + �
 
 def item : Item :=
   { id := "CM-CONV-10"
-    minCases := 1204
+    minCases := 1281
     exec := batches }
 
 /-- 全ての検査 -/

@@ -437,6 +437,21 @@ def uFs : Subject :=
   { name := "Fs", arms := [.float .float, .text], shy := true,
     seedA := sText "seed_fs" "seed-fs", seedB := sFloat .float "2p5" "2.5" bitsF25 }
 
+/-- `typedef Sz = isize | usize | string;`（ポインタと同じ幅の整数の変種） -/
+def uSz : Subject :=
+  { name := "Sz", arms := [.int .isize, .int .usize, .text],
+    seedA := sText "seed_sz" "seed-sz", seedB := sInt .usize 5234567890123 }
+
+/-- `typedef Zi = string | isize;`（数値の変種が `isize` だけで、先頭でない位置にある） -/
+def uZi : Subject :=
+  { name := "Zi", arms := [.text, .int .isize], shy := true,
+    seedA := sText "seed_zi" "seed-zi", seedB := sInt .isize 6234567890123 }
+
+/-- `typedef Zu = string | usize;`（数値の変種が `usize` だけで、先頭でない位置にある） -/
+def uZu : Subject :=
+  { name := "Zu", arms := [.text, .int .usize], shy := true,
+    seedA := sText "seed_zu" "seed-zu", seedB := sInt .usize 7234567890123 }
+
 /-- `typedef Ni = Named | int;`（インターフェースの変種。10.18節） -/
 def uNi : Subject :=
   { name := "Ni", arms := [.face "Named", .int .int], seedA := sInt .int 6161, seedB := sNamed "spare" 44 }
@@ -522,7 +537,9 @@ def exactAll : List (Subject × Sample) :=
     (uAgg, sPt (-3) 2000000000), (uAgg, sTrio "big" (-1) 5000000000 9223372036854775807),
     (uAgg, sSlice "three" [7, 8, 9]), (uAgg, sSlice "none" []), (uAgg, sPointer 77), (uAgg, sNull),
     (uNu, sInt .int 9), (uNu, sNull),
-    (uIl, sInt .int 10), (uIl, sInt .int (-7)), (uIl, sInt .long 5000000000), (uIl, sInt .long (-8)) ]
+    (uIl, sInt .int 10), (uIl, sInt .int (-7)), (uIl, sInt .long 5000000000), (uIl, sInt .long (-8)),
+    (uSz, sInt .isize (-9223372036854775807)), (uSz, sInt .isize 5000000001),
+    (uSz, sInt .usize 18446744073709551614), (uSz, sInt .usize 12) ]
 
 /-- 型が変種と一致する値の組（変種の型ごとに1つ。代入と実引数で使う） -/
 def exactTypes : List (Subject × Sample) :=
@@ -536,7 +553,8 @@ def exactTypes : List (Subject × Sample) :=
     (uUf, sFloat .float "2p5" "2.5" bitsF25), (uUf, sFloat .udouble "4p5" "4.5" bitsD45),
     (uAgg, sPt (-3) 2000000000), (uAgg, sTrio "big" (-1) 5000000000 9223372036854775807),
     (uAgg, sSlice "three" [7, 8, 9]), (uAgg, sPointer 77), (uAgg, sNull),
-    (uNu, sInt .int 9), (uNu, sNull), (uIl, sInt .int (-7)), (uIl, sInt .long 5000000000) ]
+    (uNu, sInt .int 9), (uNu, sNull), (uIl, sInt .int (-7)), (uIl, sInt .long 5000000000),
+    (uSz, sInt .isize (-9223372036854775807)), (uSz, sInt .usize 18446744073709551614) ]
 
 /--
 型が変種と一致する値の組（少数。文書が変換を書いていない場所で使う）。
@@ -569,7 +587,11 @@ def widenAll : List (Subject × Sample) :=
   [ (uSl, sInt .int (-9)), (uSl, sInt .short (-300)), (uSl, sInt .tiny (-5)), (uSl, sInt .uint 4294967295),
     (uSi, sInt .tiny (-3)), (uSi, sInt .short (-301)), (uSi, sInt .ushort 65535),
     (uDs, sInt .int (-11)), (uDs, sFloat .float "1p5" "1.5" bitsF15), (uDs, sInt .long 9007199254740993),
-    (uFs, sInt .int 16777217) ]
+    (uFs, sInt .int 16777217),
+    (uDs, sInt .isize (-9007199254740993)), (uDs, sInt .usize 18446744073709551615),
+    (uFs, sInt .isize (-16777217)), (uFs, sInt .usize 16777219),
+    (uSl, sInt .isize (-5000000009)), (uZi, sInt .long (-5000000011)), (uZi, sInt .int (-13)), (uZi, sInt .uint 4294967294),
+    (uZu, sInt .ulong 18446744073709551613), (uZu, sInt .uint 4294967293) ]
 
 /-- 固定長の配列を、スライスの変種へ入れる組 -/
 def arrayToSlice : List (Subject × Sample) := [(uAgg, sArray "three" [7, 8, 9])]
@@ -624,8 +646,8 @@ def everyPair : List (Subject × Sample) :=
 
 /-- 検査で使う全てのユニオンの型 -/
 def subjects : List Subject :=
-  [ uTri, uNum, uMix, uUf, uAgg, uNu, uIl, uSl, uSi, uIs, uDs, uFs, uNi, uAv, uEc, uEs, uFl, uSn, uSb, uCs, uInN, uInT,
-    uInH, uAk, uAn, uAl, uAp ]
+  [ uTri, uNum, uMix, uUf, uAgg, uNu, uIl, uSl, uSi, uIs, uDs, uFs, uSz, uZi, uZu, uNi, uAv, uEc, uEs, uFl, uSn, uSb, uCs,
+    uInN, uInT, uInH, uAk, uAn, uAl, uAp ]
 
 /-- 定数として見たときの値（整数、`char`、`null`、`bool`、文字列、浮動小数のビット列。定数で書けない値は `none`） -/
 def constKey : Val → Option String
@@ -704,6 +726,10 @@ def constKey : Val → Option String
 #guard wantOf uDs (sInt .long 9007199254740993) == some ("double=" ++ toString (0x4340000000000000 : Nat) ++ ";")
 #guard wantOf uDs (sFloat .float "1p5" "1.5" bitsF15) == some ("double=" ++ toString (0x3FF8000000000000 : Nat) ++ ";")
 #guard wantOf uFs (sInt .int 16777217) == some ("float=" ++ toString (0x4B800000 : Nat) ++ ";")
+#guard wantOf uDs (sInt .isize (-9007199254740993)) == some ("double=" ++ toString (0xC340000000000000 : Nat) ++ ";")
+#guard wantOf uDs (sInt .usize 18446744073709551615) == some ("double=" ++ toString (0x43F0000000000000 : Nat) ++ ";")
+#guard wantOf uFs (sInt .usize 16777219) == some ("float=" ++ toString (0x4B800002 : Nat) ++ ";")
+#guard wantOf uZi (sInt .int (-13)) == some "isize=-13;" && wantOf uZu (sInt .uint 4294967293) == some "usize=4294967293;"
 #guard wantOf uNi (sNamed "holder" 33) == some "Named=33;" && wantOf uAv (sArray "exact" [5, 6, 7]) == some "int[3]=5,6,7;"
 #guard wantOf uEc (sColor "Green" 5) == some "Color=5;" && wantOf uEs (sShape 2 none) == some "Shape=Empty;"
 #guard wantOf uEs (sShape 1 (some (.long, 123456789012))) == some "Shape=Square(123456789012);"
