@@ -69,6 +69,9 @@
     { "case": "head_body_lambda", "opt": [1, 2, 3], "issue": 1554 },
     { "case": "head_body_in_method", "opt": [1, 2, 3], "issue": 1554 },
     { "case": "head_body_in_generic", "opt": [1, 2, 3], "issue": 1554 },
-    { "case": "head_body_in_deferred", "opt": [1, 2, 3], "issue": 1554 }
+    { "case": "head_body_in_deferred", "opt": [1, 2, 3], "issue": 1554 },
+    { "case": "head_body_inner_sum", "opt": [1, 2, 3], "issue": 1554 },
+    { "case": "head_body_changed_always", "opt": [1, 2, 3], "issue": 1554 },
+    { "case": "head_body_with_continue", "opt": [1, 2, 3], "issue": 1554 }
   ]
 }

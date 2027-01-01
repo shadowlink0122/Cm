@@ -1,0 +1,7 @@
+{
+  "item": "CM-LIFE-06",
+  "mutants": [
+    {"name": "named-method-kept", "kind": "source", "case": "named_plain_method", "find": "~self() { println(\"close {self.n}\"); }", "replace": "~self() { if (self.n == 9) { println(\"close {self.n}\"); } }", "why": "関数が返した一時の値の、デストラクタが動かない"},
+    {"name": "named-condition-late", "kind": "source", "case": "named_middle_condition", "find": "if (open_cm_named_middle_condition(5).twice() > 9) { println(\"yes\"); }", "replace": "Res_named_middle_conditionx kept = open_cm_named_middle_condition(5); if (kept.twice() > 9) { println(\"yes\"); }", "why": "条件の一時の値が、条件の後でなく、ブロックの終わりで破棄される"}
+  ]
+}

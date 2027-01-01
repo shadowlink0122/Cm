@@ -1,6 +1,5 @@
 import CmVerify.Gen.Batches
-import CmVerify.Item
-import CmVerify.Spec.Float
+import CmVerify.Items.Cm.Op08Near.Whole
 
 /-!
 # CM-OP-08 への追加: 値の近い2つの定数の式
@@ -12,8 +11,10 @@ import CmVerify.Spec.Float
 - `near_<型>_<演算>_<組の番号>`: 同じ変数と、近い2つの定数の式を、続けて書く（`_left` は、定数を演算子の左に書く）
 - `near_<型>_compare_<組の番号>`: 比較の6つの演算子を、2つの定数について並べる
 - `near_form_`: 定数の書き方と、式を書く場所
+- `whole_`: 整数から作った小数の定数どうしの計算（`Op08Near/Whole.lean`）
 
 結果は、ビット列で比べる。
+2つの定数の結果が同じになる式では、取り違えを見つけられないので、変数の値は、結果が違うものを選ぶ。
 -/
 
 namespace CmVerify.Items.Cm.Op08Near
@@ -41,32 +42,32 @@ structure Ty where
 def double : Ty := { name := "double", fmt := Float.binary64, bits := "ulong" }
 def float : Ty := { name := "float", fmt := Float.binary32, bits := "uint" }
 
-/-- 近い2つの定数と、変数の値 -/
+/-- 近い2つの定数と、変数の値（前から順に試し、2つの結果が違うものを使う） -/
 structure Pair where
   a : Dec
   b : Dec
-  x : Dec
+  xs : List Dec
   deriving Inhabited
 
 /-- `double` の組（有効数字6桁まで同じ組と、6桁までに違いがある組） -/
 def doublePairs : List Pair := [
-  { a := ⟨"3.14159", 314159, -5⟩, b := ⟨"3.14159265359", 314159265359, -11⟩, x := ⟨"10.0", 10, 0⟩ },
-  { a := ⟨"1.0000001", 10000001, -7⟩, b := ⟨"1.0", 1, 0⟩, x := ⟨"3.0", 3, 0⟩ },
-  { a := ⟨"1234567.0", 1234567, 0⟩, b := ⟨"1234568.0", 1234568, 0⟩, x := ⟨"7.0", 7, 0⟩ },
-  { a := ⟨"0.333333", 333333, -6⟩, b := ⟨"0.3333333333", 3333333333, -10⟩, x := ⟨"9.0", 9, 0⟩ },
-  { a := ⟨"6.02214e23", 602214, 18⟩, b := ⟨"6.02214076e23", 602214076, 15⟩, x := ⟨"2.5", 25, -1⟩ },
-  { a := ⟨"0.00000012", 12, -8⟩, b := ⟨"0.00000012000001", 12000001, -14⟩, x := ⟨"1.5", 15, -1⟩ },
-  { a := ⟨"-2.5", -25, -1⟩, b := ⟨"-2.5000000001", -25000000001, -10⟩, x := ⟨"4.0", 4, 0⟩ },
-  { a := ⟨"3.1415", 31415, -4⟩, b := ⟨"3.14159", 314159, -5⟩, x := ⟨"10.0", 10, 0⟩ },
-  { a := ⟨"1.0", 1, 0⟩, b := ⟨"-1.0", -1, 0⟩, x := ⟨"6.0", 6, 0⟩ },
-  { a := ⟨"0.0", 0, 0⟩, b := ⟨"-0.0", 0, 0⟩, x := ⟨"5.0", 5, 0⟩ } ]
+  { a := ⟨"3.14159", 314159, -5⟩, b := ⟨"3.14159265359", 314159265359, -11⟩, xs := [⟨"10.0", 10, 0⟩] },
+  { a := ⟨"1.0000001", 10000001, -7⟩, b := ⟨"1.0", 1, 0⟩, xs := [⟨"3.0", 3, 0⟩] },
+  { a := ⟨"1234567.0", 1234567, 0⟩, b := ⟨"1234568.0", 1234568, 0⟩, xs := [⟨"7.0", 7, 0⟩] },
+  { a := ⟨"0.333333", 333333, -6⟩, b := ⟨"0.3333333333", 3333333333, -10⟩, xs := [⟨"9.0", 9, 0⟩] },
+  { a := ⟨"6.02214e23", 602214, 18⟩, b := ⟨"6.02214076e23", 602214076, 15⟩, xs := [⟨"2.5", 25, -1⟩] },
+  { a := ⟨"0.00000012", 12, -8⟩, b := ⟨"0.00000012000001", 12000001, -14⟩, xs := [⟨"1.5", 15, -1⟩] },
+  { a := ⟨"-2.5", -25, -1⟩, b := ⟨"-2.5000000001", -25000000001, -10⟩, xs := [⟨"4.0", 4, 0⟩] },
+  { a := ⟨"3.1415", 31415, -4⟩, b := ⟨"3.14159", 314159, -5⟩, xs := [⟨"10.0", 10, 0⟩] },
+  { a := ⟨"1.0", 1, 0⟩, b := ⟨"-1.0", -1, 0⟩, xs := [⟨"6.0", 6, 0⟩] },
+  { a := ⟨"0.0", 0, 0⟩, b := ⟨"-0.0", 0, 0⟩, xs := [⟨"5.0", 5, 0⟩, ⟨"-0.0", 0, 0⟩, ⟨"0.0", 0, 0⟩] } ]
 
 /-- `float` の組 -/
 def floatPairs : List Pair := [
-  { a := ⟨"1.000001", 1000001, -6⟩, b := ⟨"1.000002", 1000002, -6⟩, x := ⟨"3.0", 3, 0⟩ },
-  { a := ⟨"16777215.0", 16777215, 0⟩, b := ⟨"16777214.0", 16777214, 0⟩, x := ⟨"0.5", 5, -1⟩ },
-  { a := ⟨"3.14159", 314159, -5⟩, b := ⟨"3.141592", 3141592, -6⟩, x := ⟨"8.0", 8, 0⟩ },
-  { a := ⟨"0.5", 5, -1⟩, b := ⟨"0.25", 25, -2⟩, x := ⟨"3.0", 3, 0⟩ } ]
+  { a := ⟨"1.000001", 1000001, -6⟩, b := ⟨"1.000002", 1000002, -6⟩, xs := [⟨"3.0", 3, 0⟩] },
+  { a := ⟨"16777215.0", 16777215, 0⟩, b := ⟨"16777214.0", 16777214, 0⟩, xs := [⟨"0.5", 5, -1⟩, ⟨"3.0", 3, 0⟩] },
+  { a := ⟨"3.14159", 314159, -5⟩, b := ⟨"3.141592", 3141592, -6⟩, xs := [⟨"8.0", 8, 0⟩] },
+  { a := ⟨"0.5", 5, -1⟩, b := ⟨"0.25", 25, -2⟩, xs := [⟨"3.0", 3, 0⟩] } ]
 
 /-- 算術の演算（名前、記号、計算） -/
 def ops : List (String × String × (Float.Format → Nat → Nat → Nat)) :=
@@ -79,27 +80,30 @@ def compares : List (String × (Float.Format → Nat → Nat → Bool)) :=
 def bitsDecl (t : Ty) : String := s!"{t.bits} near_bits_{t.name}({t.name} d) \{ {t.bits}* p = (&d) as {t.bits}*; return *p; }"
 def getDecl (t : Ty) : String := s!"{t.name} near_get_{t.name}({t.name} d) \{ return d; }"
 
-def arithCase (t : Ty) (i : Nat) (p : Pair) (left : Bool) (op : String × String × (Float.Format → Nat → Nat → Nat)) : ExecCase :=
+def arithCase (t : Ty) (i : Nat) (p : Pair) (left : Bool) (op : String × String × (Float.Format → Nat → Nat → Nat)) : Option ExecCase :=
   let (name, sym, go) := op
   let e (d : Dec) : String := if left then s!"({d.text}) {sym} r" else s!"r {sym} ({d.text})"
-  let v (d : Dec) : Nat := if left then go t.fmt (d.bits t.fmt) (p.x.bits t.fmt) else go t.fmt (p.x.bits t.fmt) (d.bits t.fmt)
+  let v (x d : Dec) : Nat := if left then go t.fmt (d.bits t.fmt) (x.bits t.fmt) else go t.fmt (x.bits t.fmt) (d.bits t.fmt)
+  (p.xs.find? fun x => v x p.a != v x p.b).map fun x =>
   { name := s!"near_{t.name}_{name}_{i}{if left then "_left" else ""}", decls := [bitsDecl t, getDecl t]
-    body := [s!"{t.name} r = near_get_{t.name}({p.x.text});", s!"{t.name} a = {e p.a};", s!"{t.name} b = {e p.b};", s!"println(\"\{near_bits_{t.name}(a)} \{near_bits_{t.name}(b)}\");"]
-    expect := [Line.exact s!"{v p.a} {v p.b}" "2つの式の値のビット列"] }
+    body := [s!"{t.name} r = near_get_{t.name}({x.text});", s!"{t.name} a = {e p.a};", s!"{t.name} b = {e p.b};", s!"println(\"\{near_bits_{t.name}(a)} \{near_bits_{t.name}(b)}\");"]
+    expect := [Line.exact s!"{v x p.a} {v x p.b}" "2つの式の値のビット列"] }
 
-/-- 変数の値を2つの定数のそれぞれにして、6つの比較を、2つの定数について並べる -/
-def compareCase (t : Ty) (i : Nat) (p : Pair) (first : Bool) : ExecCase :=
+/-- 変数の値を2つの定数のそれぞれにして、6つの比較を、2つの定数について並べる（`0.0` と `-0.0` は、比較では区別できないので、除く） -/
+def compareCase (t : Ty) (i : Nat) (p : Pair) (first : Bool) : Option ExecCase :=
   let x := if first then p.a else p.b
+  if Spec.Float.eq t.fmt (p.a.bits t.fmt) (p.b.bits t.fmt) then none else
   let word (d : Dec) : String := " ".intercalate (compares.map fun (_, go) => if go t.fmt (x.bits t.fmt) (d.bits t.fmt) then "1" else "0")
   let lines := compares.zipIdx.flatMap fun ((sym, _), k) => [s!"bool a{k} = r {sym} ({p.a.text});", s!"bool b{k} = r {sym} ({p.b.text});"]
-  let show_ (c : String) : String := " ".intercalate ((List.range compares.length).map fun k => "{" ++ s!"{c}{k} as int" ++ "}")
+  let show_ (c : String) : String := "println(\"" ++ " ".intercalate ((List.range compares.length).map fun k => "{" ++ s!"{c}{k} as int" ++ "}") ++ "\");"
+  some <|
   { name := s!"near_{t.name}_compare_{i}{if first then "" else "_second"}", decls := [getDecl t]
-    body := [s!"{t.name} r = near_get_{t.name}({x.text});"] ++ lines ++ [s!"println(\"{show_ "a"}\");", s!"println(\"{show_ "b"}\");"]
+    body := [s!"{t.name} r = near_get_{t.name}({x.text});"] ++ lines ++ [show_ "a", show_ "b"]
     expect := [Line.exact (word p.a) "1つ目の定数との比較", Line.exact (word p.b) "2つ目の定数との比較"] }
 
 def pairCases : List ExecCase :=
   [(double, doublePairs), (float, floatPairs)].flatMap fun (t, ps) => ps.zipIdx.flatMap fun (p, i) =>
-    (ops.flatMap fun op => [arithCase t i p false op, arithCase t i p true op]) ++ [compareCase t i p true, compareCase t i p false]
+    ((ops.flatMap fun op => [arithCase t i p false op, arithCase t i p true op]) ++ [compareCase t i p true, compareCase t i p false]).filterMap id
 
 /-- 定数の書き方と、式を書く場所（前に置く宣言、本体、出力） -/
 def forms (s : String) : List (String × List String × List String × List String) :=
@@ -125,11 +129,13 @@ def formCases : List ExecCase := ((forms "").map (·.1)).filterMap fun tag =>
     { name := s!"near_form_{tag}", decls := getDecl double :: decls, body := "double r = near_get_double(1.0);" :: body, expect := want.map fun w => Line.exact w "2つの式の値" }
 
 def batches (_ : Gen.Level) (_ : Nat) : List Batch :=
-  Gen.batched "near-pair" 80 pairCases ++ Gen.batched "near-form" 80 formCases
+  Gen.batched "near-pair" 80 pairCases ++ Gen.batched "near-form" 80 formCases ++ Gen.batched "near-whole" 80 wholeCases
 
 /-- 検証項目（`minCases` は、全ての検査の数） -/
-def item : Item := { id := "CM-OP-08", minCases := 155, exec := batches }
+def item : Item := { id := "CM-OP-08", minCases := 307, exec := batches }
 
 #guard Gen.batchesOk (batches .quick 1) item.minCases
+-- 結果の違う変数の値が、全ての組と演算で見つかる
+#guard pairCases.length == (doublePairs.length + floatPairs.length) * (2 * ops.length + 2) - 2
 
 end CmVerify.Items.Cm.Op08Near

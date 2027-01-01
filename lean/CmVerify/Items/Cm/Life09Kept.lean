@@ -17,7 +17,7 @@ import CmVerify.Items.Cm.Life09Kept.Temps
 | `kept_reset_` | 2つの代入の間に、呼んだ関数が変数の値を変える |
 | `kept_flow_` | 2つ目の代入を、分岐、ループ、関数、メソッドの中に書く |
 | `kept_temp_` | 名前の無い文字列を、変数へ入れるか、関数やメソッドへ渡して残す |
-| `kept_named_`、`kept_given_` | 文字列を返す関数と、受け取って残す関数の名前（`to_string` などの、ランタイムの関数に似た名前を含む） |
+| `kept_named_`、`kept_given_`、`kept_passed_` | 文字列を返す関数と、受け取って残す関数の名前（`to_string` などの、ランタイムの関数に似た名前を含む） |
 -/
 
 namespace CmVerify.Items.Cm.Life09Kept
@@ -28,14 +28,14 @@ def chunks (n : Nat) (cs : List ExecCase) : List (List ExecCase) :=
 
 def groups : List (String × List ExecCase) := [
   ("kept-direct", directCases), ("kept-call", callCases), ("kept-ways", wayCases), ("kept-reset", resetCases), ("kept-flow", flowCases),
-  ("kept-temp", tempCases), ("kept-named", namedCases), ("kept-given", givenCases) ]
+  ("kept-temp", tempCases), ("kept-named", namedCases), ("kept-given", givenCases), ("kept-passed", passedCases) ]
 
 def batches (_ : Gen.Level) (_ : Nat) : List Batch :=
   groups.flatMap fun (name, cases) => (chunks 96 cases).zipIdx.map fun (cs, i) => { name := s!"{name}-{i}", cases := cs }
 
 def cases : List ExecCase := (batches .quick 1).flatMap (·.cases)
 
-def item : Item := { id := "CM-LIFE-09", minCases := 987, exec := batches }
+def item : Item := { id := "CM-LIFE-09", minCases := 1032, exec := batches }
 
 #guard item.minCases == cases.length
 #guard (groups.map (·.2.length)).foldl (· + ·) 0 == item.minCases

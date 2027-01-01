@@ -8,6 +8,10 @@
     {"name": "near-quotient-reused", "kind": "source", "case": "near_float_div_3", "find": "float b = r / (0.25);", "replace": "float b = a;", "why": "`float` の定数だけが違う商を、同じ式と見なす"},
     {"name": "near-condition-digits", "kind": "source", "case": "near_form_conditions", "find": "if (r < 1.0) {", "replace": "if (r < 1.0000001) {", "why": "2つ目の条件が、1つ目の条件の定数と比べる"},
     {"name": "near-compound-digits", "kind": "source", "case": "near_form_compound", "find": "b += 1234568.0;", "replace": "b += 1234567.0;", "why": "複合代入の定数が、先の定数になる"},
-    {"name": "near-else-digits", "kind": "source", "case": "near_form_else_branch", "find": "else if (r < 1.0000001)", "replace": "else if (r < 1.0)", "why": "`else if` の条件が、先の条件の定数と比べる"}
+    {"name": "near-else-digits", "kind": "source", "case": "near_form_else_branch", "find": "else if (r < 1.0000001)", "replace": "else if (r < 1.0)", "why": "`else if` の条件が、先の条件の定数と比べる"},
+    {"name": "whole-folded-wide", "kind": "source", "case": "whole_to_long_add", "find": "long r = (a + b) as long;", "replace": "long r = ((a as double) + (b as double)) as long;", "why": "`float` の定数の和が、倍精度で計算される"},
+    {"name": "whole-field-wide", "kind": "source", "case": "whole_form_field", "find": "println(\"{next - whole} {next > whole}\");", "replace": "println(\"{next - whole} {(two.a as double) + (two.b as double) > (whole as double)}\");", "why": "フィールドから読んだ `float` の和が、倍精度で計算される"},
+    {"name": "whole-product-narrowed", "kind": "source", "case": "whole_double_mul_div_0", "find": "double r = (a * b) / c;", "replace": "double r = (((a * b) as float) as double) / c;", "why": "`double` の途中の積が、単精度に丸められる"},
+    {"name": "near-difference-sign-reused", "kind": "source", "case": "near_double_sub_9_left", "find": "double b = (-0.0) - r;", "replace": "double b = a;", "why": "`0.0` と `-0.0` から引いた差を、同じ式と見なす"}
   ]
 }

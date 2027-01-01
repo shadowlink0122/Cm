@@ -14,6 +14,9 @@
     {"name": "same-again-old", "kind": "source", "case": "same_again_compound", "find": "int z = x + 1;", "replace": "int z = 5 + 1;", "why": "複合代入の後の式が、代入の前の値で計算される"},
     {"name": "same-pointee-reused", "kind": "source", "case": "same_spot_pointer", "find": "int q = *r + 1;", "replace": "int q = p;", "why": "ポインタの先を変えた後の式が、先の値になる"},
     {"name": "same-element-reused", "kind": "source", "case": "same_spot_slice_element", "find": "int q = a[0] + 1;", "replace": "int q = p;", "why": "スライスの要素を変えた後の式が、先の値になる"},
-    {"name": "same-sign-ignored", "kind": "source", "case": "same_spot_unsigned_division", "find": "int q = i / 2;", "replace": "int q = p as int;", "why": "符号の有無だけが違う除算を、同じ式と見なす"}
+    {"name": "same-sign-ignored", "kind": "source", "case": "same_spot_unsigned_division", "find": "int q = i / 2;", "replace": "int q = p as int;", "why": "符号の有無だけが違う除算を、同じ式と見なす"},
+    {"name": "same-char-reused", "kind": "source", "case": "same_char_eq_global_const", "find": "bool b = c == SECOND_same_char_eq_global_const;", "replace": "bool b = a;", "why": "数から作った `char` の定数との2つ目の比較が、1つ目の比較の結果になる"},
+    {"name": "same-char-either-reused", "kind": "source", "case": "same_char_in_either", "find": "bool any = c == (97 as char) || c == (98 as char);", "replace": "bool any = c == (97 as char) || c == (97 as char);", "why": "1つの式の中の2つ目の比較が、1つ目の比較の結果になる"},
+    {"name": "same-char-union-reused", "kind": "source", "case": "same_char_union_letter", "find": "Flag_same g = 'b' as Flag_same;", "replace": "Flag_same g = f;", "why": "`char` の定数から作った2つ目のユニオンの値が、1つ目の値になる"}
   ]
 }
