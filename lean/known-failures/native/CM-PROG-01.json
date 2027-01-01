@@ -1,0 +1,27 @@
+{
+  "item": "CM-PROG-01",
+  "entries": [
+    { "case": "found_bool_array_plain", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_text", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_concat", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_two_plain", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_two_text", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_two_concat", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_set_plain", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_set_text", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_bool_array_set_concat", "opt": [1, 2, 3], "issue": 1537, "platform": ["macos-arm64"] },
+    { "case": "found_step_generic_post_up", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_step_generic_pre_up", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_step_generic_post_down", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_step_generic_pre_down", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_step_generic_element", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_step_value_generic", "opt": [0, 1, 2, 3], "issue": 1538 },
+    { "case": "found_literal_method_generic", "opt": [0, 1, 2, 3], "issue": 1539 },
+    { "case": "found_address_generic_field", "opt": [0, 1, 2, 3], "issue": 1575 },
+    { "case": "found_address_generic_argument", "opt": [0, 1, 2, 3], "issue": 1575 },
+    { "case": "found_address_generic_element", "opt": [0, 1, 2, 3], "issue": 1575 },
+    { "case": "found_address_generic_pointer_field", "opt": [0, 1, 2, 3], "issue": 1575 },
+    { "case": "found_address_generic_pointer_argument", "opt": [0, 1, 2, 3], "issue": 1575 },
+    { "case": "found_address_generic_pointer_element", "opt": [0, 1, 2, 3], "issue": 1575 }
+  ]
+}
