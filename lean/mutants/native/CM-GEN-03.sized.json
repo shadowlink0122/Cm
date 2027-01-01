@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-03",
+  "mutants": [
+    {"name": "sized-last-lost", "kind": "source", "case": "sized_long_direct_option", "find": "after: 2}", "replace": "after: 0}", "why": "最後のフィールドが失われる"},
+    {"name": "sized-element-copied", "kind": "source", "case": "sized_string_direct_push", "find": "xs.push(y);", "replace": "xs.push(x);", "why": "2つ目の要素が、1つ目の要素の値になる"},
+    {"name": "sized-index-lost", "kind": "source", "case": "sized_big_direct_many", "find": "return self.xs[k];", "replace": "return self.xs[0];", "why": "固定長配列の2つ目の要素の位置がずれ、1つ目の要素を読む"},
+    {"name": "sized-size-wrong", "kind": "source", "case": "sized_int_direct_size", "find": "sizeof(T) == n", "replace": "sizeof(T) == n + 1", "why": "ジェネリック関数の中の大きさが、要素の間隔と違う"},
+    {"name": "sized-fields-swapped", "kind": "source", "case": "sized_double_direct_result", "find": "a: 1.5, b: -2.25, after: 2", "replace": "a: -2.25, b: 1.5, after: 2", "why": "2つのフィールドの位置がずれる"},
+    {"name": "sized-neighbor-broken", "kind": "source", "case": "sized_pair_direct_box_slice", "find": "{n: 73, v:", "replace": "{n: 72, v:", "why": "前の要素の書き込みで、次の要素の先頭が壊れる"},
+    {"name": "sized-swap-lost", "kind": "source", "case": "sized_texts_direct_swapped", "find": "*y = t;", "replace": "*y = *x;", "why": "入れ替えの途中の値が失われる"},
+    {"name": "sized-default-wrong", "kind": "source", "case": "sized_usize_direct_option_or", "find": "if (k == 0) { return Option::None; }", "replace": "if (k == 9) { return Option::None; }", "why": "値の無い `Option` が、値を持つものとして扱われる"}
+  ]
+}

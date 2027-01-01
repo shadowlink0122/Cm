@@ -1,7 +1,7 @@
 # CM-GEN-03 ジェネリックな型の入れ子
 
 [検証の項目の一覧](../lean-verification-items.md) の `CM-GEN-03` を、nativeバックエンドについて実装した内容を書く。
-枠組みは [nativeバックエンドの検証の実装](../lean-native.md) にある。
+枠組みは [nativeバックエンドの検証の実装](../lean-native.md) に、型引数にする型の大きさと名前の検査は [ジェネリックの型引数にする型の検査](type-arguments.md) にある。
 
 ## 対象
 

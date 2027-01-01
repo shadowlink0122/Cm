@@ -1,0 +1,29 @@
+{
+  "item": "CM-GEN-03",
+  "entries": [
+    { "case": "letter_K_first", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_middle", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_method", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_method_argument", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_constructor", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_static", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_nested", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_K_destructor", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_first", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_middle", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_method", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_method_argument", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_constructor", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_static", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_nested", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_T_destructor", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_first", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_middle", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_method", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_method_argument", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_constructor", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_static", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_nested", "opt": [0, 1, 2, 3], "issue": 1584 },
+    { "case": "letter_V_destructor", "opt": [0, 1, 2, 3], "issue": 1584 }
+  ]
+}
