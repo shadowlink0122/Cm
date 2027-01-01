@@ -1,0 +1,6 @@
+{
+  "item": "NAT-SYM-01",
+  "entries": [
+    {"case": "address_default_text", "opt": [0, 3], "issue": 1541, "platform": ["linux-x86_64"]}
+  ]
+}

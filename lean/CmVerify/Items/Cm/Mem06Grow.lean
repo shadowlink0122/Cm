@@ -34,11 +34,17 @@ structure Kind where
   want : String
   deriving Inhabited
 
+/--
+外側のスライスの領域（16バイトの要素が4個か3個）と同じ大きさの確保。
+解放された領域がすぐに使い直され、前の中身が残らないので、古い場所を読む誤りが、どのOSでも現れる。
+-/
+def reuse (i : String) : List String := [("wall", 16), ("fence", 12)].map fun (n, k) => s!"int[] {n} = [" ++ ", ".intercalate (List.replicate k i) ++ "];"
+
 def kinds : List Kind := [
   { name := "push", elem := "int[]", make := fun i => [s!"int[] e = [{i}];"], call := "@.push(#)", seen := "{@.len()} {@[@.len() - 1]}", want := "2 7" },
   { name := "method", elem := "Tally", make := fun i => [s!"int[] wall = [{i}];", s!"Tally e = Tally\{sum: {i}, count: 1};"], decls := ["struct Tally { int sum; int count; }", "impl Tally { void add(int n) { self.sum = self.sum + n; self.count = self.count + 1; } }"]
     call := "@.add(#)", seen := "{@.sum} {@.count}", want := "8 2" },
-  { name := "kids", elem := "Knot", make := fun i => [s!"Knot e = Knot\{id: {i}, kids: []};"], decls := ["struct Knot { int id; int[] kids; }"], call := "@.kids.push(#)", seen := "{@.id} {@.kids.len()} {@.kids[0]}", want := "1 1 7" } ]
+  { name := "kids", elem := "Knot", make := fun i => reuse i ++ [s!"Knot e = Knot\{id: {i}, kids: []};"], decls := ["struct Knot { int id; int[] kids; }"], call := "@.kids.push(#)", seen := "{@.id} {@.kids.len()} {@.kids[0]}", want := "1 1 7" } ]
 
 /-- 外側のスライス `p` へ200個の要素を足して `7` を返す関数 -/
 def grow (fn elem : String) (make : String → List String) : String :=
