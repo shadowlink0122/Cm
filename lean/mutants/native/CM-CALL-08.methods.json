@@ -1,0 +1,11 @@
+{
+  "item": "CM-CALL-08",
+  "mutants": [
+    {"name": "methods-call-lost", "kind": "source", "case": "named_len_update", "find": "p.len(4);", "replace": "int z = 4;", "why": "組み込みと同じ名前のメソッドの呼び出しが消える"},
+    {"name": "methods-table-mixed", "kind": "source", "case": "named_unwrap_interface", "find": "{s.other()} {s.unwrap()}", "replace": "{s.unwrap()} {s.unwrap()}", "why": "インターフェースのメソッドの表の項目が入れ替わる"},
+    {"name": "methods-static-mixed", "kind": "source", "case": "named_op_add_static", "find": "return k + 1;", "replace": "return k + k;", "why": "演算子の名前に似た静的メソッドが、別の計算になる"},
+    {"name": "methods-clone-replaced", "kind": "source", "case": "named_clone_temporary", "find": "return self.x * k;", "replace": "return self.x;", "why": "`clone` という名前のメソッドが、値の複製と取り違えられる"},
+    {"name": "methods-called-unasked", "kind": "source", "case": "unasked_drop_interface", "find": "{s.say()}\");", "replace": "{s.say()}\"); p.drop();", "why": "呼んでいないメソッドが、スコープの終わりで実行される"},
+    {"name": "methods-field-kept", "kind": "source", "case": "unasked_close_owner", "find": "println(\"closed {self.id}\");", "replace": "self.id = 0;", "why": "フィールドのデストラクタの処理が失われる"}
+  ]
+}
