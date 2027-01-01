@@ -163,7 +163,7 @@ def levelSum : Sum :=
 
 /-- 今の `cm` で、初期化していないメモリを読んで、正しい結果になることも、ならないこともある組（値の型、式の形、場所） -/
 private def unsteady : List (String × String × String) :=
-  [("option", "field_generic", "question"), ("option", "ternary", "receiver_is_some"), ("result", "field_generic", "question"), ("result", "ternary", "receiver_is_ok"), ("result", "ternary", "receiver_is_err")]
+  [("option", "field_generic", "question"), ("option", "ternary", "receiver_is_some"), ("option", "ternary", "receiver_is_none"), ("result", "field_generic", "question"), ("result", "ternary", "receiver_is_ok"), ("result", "ternary", "receiver_is_err")]
 
 private def kindOf (k : Sum) (own : List Place) : Kind :=
   { tag := k.tag, prelude := prelude k, forms := sumForms k, places := sumPlaces k ++ own
