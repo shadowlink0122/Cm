@@ -136,6 +136,30 @@
       "find": "int k = 5; println(\"{k}\");",
       "replace": "int j = 5; println(\"{j}\");",
       "why": "アームの本体で、束縛と同じ名前の変数を宣言できる"
+    },
+    {
+      "name": "variant-confused",
+      "kind": "source",
+      "case": "accepted_pattern_foreign_payload",
+      "find": "Shape::Circle(k) =>",
+      "replace": "Shape::Name(k) =>",
+      "why": "値と違うバリアントのアームになり、束縛の値が出力されない"
+    },
+    {
+      "name": "unknown-name-accepted",
+      "kind": "source",
+      "case": "refused_pattern_unknown_enum",
+      "find": "Colour::Red =>",
+      "replace": "Color::Red =>",
+      "why": "宣言していないenumの名前のパターンが、受け付けられる"
+    },
+    {
+      "name": "pattern-type-unchecked",
+      "kind": "source",
+      "case": "refused_pattern_kind_int_string",
+      "find": "\"1\" =>",
+      "replace": "1 =>",
+      "why": "判別する値と型の違うリテラルのパターンが、受け付けられる"
     }
   ]
 }

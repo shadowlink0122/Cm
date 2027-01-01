@@ -1,0 +1,32 @@
+{
+  "item": "CM-FLOW-04",
+  "entries": [
+    { "case": "refused_pattern_foreign_one", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_all", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_or", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_second", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_guard", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_unit", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_payload", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_ignored", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_generic", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_option", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_result", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_foreign_none", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_one", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_or", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_guard", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_unit", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_payload", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_option", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_result", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_generic", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_unknown_int", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_string_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_struct_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_bool_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_double_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_union_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_pattern_kind_int_payload", "opt": [0, 3], "issue": 1453 }
+  ]
+}
