@@ -1,0 +1,12 @@
+{
+  "item": "CM-GEN-05",
+  "entries": [
+    {"case": "reject_bound_unknown", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_struct_colon", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_struct_where", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_impl_colon", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_interface_colon", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_interface_where", "opt": [0, 3], "issue": 436},
+    {"case": "reject_bound_interface_order", "opt": [0, 3], "issue": 436}
+  ]
+}

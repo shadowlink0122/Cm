@@ -1,0 +1,13 @@
+{
+  "item": "NAT-PANIC-01",
+  "mutants": [
+    {
+      "name": "unwrap-continues",
+      "kind": "source",
+      "case": "unwrap_text_int_string",
+      "find": "make_int_string(0).unwrap()",
+      "replace": "make_int_string(1).unwrap()",
+      "why": "`Err` の値の `unwrap()` が、止まらずに値を返す"
+    }
+  ]
+}

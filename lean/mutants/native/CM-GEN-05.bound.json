@@ -1,0 +1,13 @@
+{
+  "item": "CM-GEN-05",
+  "mutants": [
+    {
+      "name": "bound-method-of-other-value",
+      "kind": "source",
+      "case": "accept_bound_impl_colon",
+      "find": "self.v.tell()",
+      "replace": "self.v.tell() + 1",
+      "why": "境界のメソッドの呼び出しが、違う値を返す"
+    }
+  ]
+}

@@ -22,7 +22,7 @@
 | 止まる原因 | 文面 | 出力先 | 根拠 |
 |---|---|---|---|
 | `panic(msg)`、`expect(msg)` | `panic: <msg>` | 標準エラー出力 | `docs/releases/v0.15.1.md`、`docs/tutorials/ja/types/enums.md` |
-| `unwrap()`、`unwrap_err()` | `panic: ` で始まる | 標準エラー出力 | `docs/releases/v0.16.0.md`、`docs/tutorials/ja/types/enums.md` |
+| `unwrap()`、`unwrap_err()` | `panic: ` で始まる（`Err` の値の `unwrap()` の全文は、[足した検査](call-memory-rules.md)で確かめる） | 標準エラー出力 | `docs/releases/v0.16.0.md`、`docs/tutorials/ja/types/enums.md` |
 | `assert(cond, msg)` | `assertion failed: <msg>` | 標準出力 | `docs/tutorials/ja/compiler/sv/state-sim.md` |
 | 整数の `/` と `%` の右辺の `0` | `integer division by zero` | 標準出力 | `docs/design/CANONICAL_SPEC.md` の10.10節 |
 | ユニオンの変種の不一致 | `invalid union cast` で始まる | 標準出力 | `docs/architecture/codegen/enums-unions/union-types.md` |
