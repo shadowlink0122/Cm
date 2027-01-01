@@ -12,6 +12,7 @@
 
 方法は、実行の照合だけである（値はビット列で受け渡し、文字列にした結果は比べない）。
 検査の作り方は `lean/CmVerify/Items/Cm/Op08.lean` と `lean/CmVerify/Items/Cm/Op08/Rejects.lean` の先頭に、わざと壊した出力は `lean/mutants/native/CM-OP-08.json` にある。
+値の近い定数との式が続くときの検査は、[最適化の追加の検査](optimizer-rules.md) に書く。
 
 ## 期待値の根拠
 

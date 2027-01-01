@@ -1,0 +1,13 @@
+{
+  "item": "CM-OP-08",
+  "mutants": [
+    {"name": "near-product-reused", "kind": "source", "case": "near_double_mul_7", "find": "double b = r * (3.14159);", "replace": "double b = a;", "why": "近い定数との積を、同じ式と見なす"},
+    {"name": "near-sign-reused", "kind": "source", "case": "near_double_add_8", "find": "double b = r + (-1.0);", "replace": "double b = a;", "why": "符号だけが違う定数との和を、同じ式と見なす"},
+    {"name": "near-zero-sign-reused", "kind": "source", "case": "near_double_mul_9", "find": "double b = r * (-0.0);", "replace": "double b = a;", "why": "`0.0` と `-0.0` との積を、同じ式と見なす"},
+    {"name": "near-compare-reused", "kind": "source", "case": "near_double_compare_8", "find": "bool b4 = r == (-1.0);", "replace": "bool b4 = a4;", "why": "定数だけが違う比較を、同じ式と見なす"},
+    {"name": "near-quotient-reused", "kind": "source", "case": "near_float_div_3", "find": "float b = r / (0.25);", "replace": "float b = a;", "why": "`float` の定数だけが違う商を、同じ式と見なす"},
+    {"name": "near-condition-digits", "kind": "source", "case": "near_form_conditions", "find": "if (r < 1.0) {", "replace": "if (r < 1.0000001) {", "why": "2つ目の条件が、1つ目の条件の定数と比べる"},
+    {"name": "near-compound-digits", "kind": "source", "case": "near_form_compound", "find": "b += 1234568.0;", "replace": "b += 1234567.0;", "why": "複合代入の定数が、先の定数になる"},
+    {"name": "near-else-digits", "kind": "source", "case": "near_form_else_branch", "find": "else if (r < 1.0000001)", "replace": "else if (r < 1.0)", "why": "`else if` の条件が、先の条件の定数と比べる"}
+  ]
+}

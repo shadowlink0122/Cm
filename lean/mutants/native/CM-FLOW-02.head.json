@@ -1,0 +1,15 @@
+{
+  "item": "CM-FLOW-02",
+  "mutants": [
+    {"name": "head-set-once", "kind": "source", "case": "head_set_while_true", "find": "x = 5;", "replace": "if (k == 0) { x = 5; }", "why": "本体の先頭の代入が、1回目にだけ動く"},
+    {"name": "head-text-once", "kind": "source", "case": "head_text_for_less", "find": "string x = \"waiting\";", "replace": "static string x = \"waiting\";", "why": "本体で宣言した変数の初期化が、1回目にだけ動く"},
+    {"name": "head-element-once", "kind": "source", "case": "head_element_while_true", "find": "xs[0] = 1;", "replace": "if (k == 0) { xs[0] = 1; }", "why": "配列の要素への代入が、1回目にだけ動く"},
+    {"name": "head-global-once", "kind": "source", "case": "head_global_while_true", "find": "state_head_global_while_true = 1;", "replace": "if (k == 0) { state_head_global_while_true = 1; }", "why": "グローバル変数への代入が、1回目にだけ動く"},
+    {"name": "head-pointee-once", "kind": "source", "case": "head_pointer_while_true", "find": "*q = 1;", "replace": "if (k == 0) { *q = 1; }", "why": "ポインタの先への代入が、1回目にだけ動く"},
+    {"name": "head-sum-kept", "kind": "source", "case": "head_body_inner_sum", "find": "int sum = 0;", "replace": "static int sum = 0;", "why": "入れ子のループの前の初期化が、1回目にだけ動く"},
+    {"name": "head-set-early", "kind": "source", "case": "head_body_read_later", "find": "int x = head_get(1);", "replace": "int x = 5;", "why": "読み出しの後の代入が、ループの前に動く"},
+    {"name": "head-step-skipped", "kind": "source", "case": "head_body_step", "find": "x = 5)", "replace": "x = x)", "why": "`for` の最後の式の代入が、動かない"},
+    {"name": "head-match-once", "kind": "source", "case": "head_body_match_value", "find": "match (k)", "replace": "match (0)", "why": "`match` の値が、1回目の値のままになる"},
+    {"name": "head-counter-once", "kind": "source", "case": "head_body_from_counter", "find": "int x = k * 10;", "replace": "static int x = 0;", "why": "数える変数の式が、1回目の値のままになる"}
+  ]
+}

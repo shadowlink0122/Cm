@@ -1,0 +1,13 @@
+{
+  "item": "CM-FLOW-01",
+  "mutants": [
+    {"name": "merge-first-kept", "kind": "source", "case": "merge_double_sign_if", "find": "z = -1.5;", "replace": "z = 1.5;", "why": "分岐の中の代入が消え、初めの値が残る"},
+    {"name": "merge-zero-sign-lost", "kind": "source", "case": "merge_double_zero_returns", "find": "return -0.0;", "replace": "return 0.0;", "why": "`-0.0` が `0.0` になる"},
+    {"name": "merge-ternary-same", "kind": "source", "case": "merge_int_ternary", "find": "? -1 : 0", "replace": "? 0 : 0", "why": "三項演算子の2つの値が、同じ値になる"},
+    {"name": "merge-loop-skipped", "kind": "source", "case": "merge_long_for", "find": "z = 4294967297;", "replace": "z = 1;", "why": "ループの中の代入が消え、初めの値が残る"},
+    {"name": "merge-switch-skipped", "kind": "source", "case": "merge_text_switch", "find": "z = \"right\";", "replace": "z = \"left\";", "why": "`switch` の節の代入が消え、初めの値が残る"},
+    {"name": "merge-match-same", "kind": "source", "case": "merge_text_match_value", "find": "1 => \"right\"", "replace": "1 => \"left\"", "why": "`match` の2つの節の値が、同じ値になる"},
+    {"name": "merge-field-skipped", "kind": "source", "case": "merge_float_zero_field", "find": "spot.z = -0.0;", "replace": "spot.z = 0.0;", "why": "フィールドへの代入が消え、初めの値が残る"},
+    {"name": "merge-constant-same", "kind": "source", "case": "merge_double_zero_constant", "find": "z = SECOND_merge_double_zero_constant;", "replace": "z = 0.0;", "why": "定数から入れた `-0.0` が `0.0` になる"}
+  ]
+}

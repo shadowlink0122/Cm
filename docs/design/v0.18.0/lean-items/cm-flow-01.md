@@ -12,6 +12,7 @@
 
 方法は、実行の照合だけである。
 検査の作り方は `lean/CmVerify/Items/Cm/Flow01.lean` の先頭に、わざと壊した出力は `lean/mutants/native/CM-FLOW-01.json` にある。
+分岐が合流した後の値の検査は、[最適化の追加の検査](optimizer-rules.md) に書く。
 
 ## 期待値の根拠
 

@@ -1,0 +1,19 @@
+{
+  "item": "CM-OP-07",
+  "mutants": [
+    {"name": "same-wide-from-narrow", "kind": "source", "case": "same_add_int_int_long_wide_first", "find": "long b = n + q;", "replace": "long b = n + p;", "why": "広い式の値が、幅の狭い同じ字面の式の値になる"},
+    {"name": "same-product-from-narrow", "kind": "source", "case": "same_mul_uint_uint_ulong_wide_first", "find": "ulong b = n * q;", "replace": "ulong b = n * p;", "why": "広い積が、幅の狭い積の値になる"},
+    {"name": "same-shift-from-narrow", "kind": "source", "case": "same_shl_int_int_long_wide_first", "find": "long b = n << q;", "replace": "long b = n << p;", "why": "広いシフトが、幅の狭いシフトの値になる"},
+    {"name": "same-literal-as-narrow", "kind": "source", "case": "same_literal_add_tiny_wide_first", "find": "int b = n + 127;", "replace": "int b = n + p;", "why": "リテラルとの式が、狭い定数との式の値になる"},
+    {"name": "same-static-reused", "kind": "source", "case": "same_from_static_add", "find": "long b = n + wide;", "replace": "long b = a;", "why": "`static` の変数の式が、先の式の値を使い回す"},
+    {"name": "same-call-reused", "kind": "source", "case": "same_with_call", "find": "long b = n + one;", "replace": "long b = a;", "why": "間に呼び出しがある式が、先の式の値を使い回す"},
+    {"name": "same-change-missed", "kind": "source", "case": "same_with_changed", "find": "long b = n + one;", "replace": "long b = (n + 9) + one;", "why": "変数を変えた後の式が、変える前の値で計算される"},
+    {"name": "same-condition-reused", "kind": "source", "case": "same_in_conditions", "find": "if ((n + one) > 0)", "replace": "if ((n + 1) > 0)", "why": "2つ目の条件が、1つ目の条件の値になる"},
+    {"name": "same-around-reused", "kind": "source", "case": "same_around_plus", "find": "int z = x + 1;", "replace": "int z = a;", "why": "変数を変えた後の同じ式が、変える前の値になる"},
+    {"name": "same-call-change-missed", "kind": "source", "case": "same_around_by_pointer_call", "find": "int z = x + 1;", "replace": "int z = a;", "why": "ポインタを通した変更の後の同じ式が、変える前の値になる"},
+    {"name": "same-again-old", "kind": "source", "case": "same_again_compound", "find": "int z = x + 1;", "replace": "int z = 5 + 1;", "why": "複合代入の後の式が、代入の前の値で計算される"},
+    {"name": "same-pointee-reused", "kind": "source", "case": "same_spot_pointer", "find": "int q = *r + 1;", "replace": "int q = p;", "why": "ポインタの先を変えた後の式が、先の値になる"},
+    {"name": "same-element-reused", "kind": "source", "case": "same_spot_slice_element", "find": "int q = a[0] + 1;", "replace": "int q = p;", "why": "スライスの要素を変えた後の式が、先の値になる"},
+    {"name": "same-sign-ignored", "kind": "source", "case": "same_spot_unsigned_division", "find": "int q = i / 2;", "replace": "int q = p as int;", "why": "符号の有無だけが違う除算を、同じ式と見なす"}
+  ]
+}
