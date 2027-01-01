@@ -1,0 +1,45 @@
+{
+  "item": "CM-CALL-10",
+  "mutants": [
+    {
+      "name": "same-file-name-merged",
+      "kind": "source",
+      "case": "place_twin_alias",
+      "find": "import ./b/util as y;",
+      "replace": "import ./a/util as y;",
+      "why": "別々のフォルダの同じ名前のファイルを、1つのモジュールとして扱う誤りと同じ出力にする"
+    },
+    {
+      "name": "module-state-split",
+      "kind": "source",
+      "case": "state_indirect",
+      "find": "int b = again();",
+      "replace": "int b = 1;",
+      "why": "別の書き方で取り込んだモジュールの変数が、別々の変数になる誤りと同じ出力にする"
+    },
+    {
+      "name": "module-function-called",
+      "kind": "source",
+      "case": "same_function_star",
+      "find": "return n + 20;",
+      "replace": "return n + 10;",
+      "why": "取り込む側の関数の代わりに、モジュールの公開していない同じ名前の関数が呼ばれる誤りと同じ出力にする"
+    },
+    {
+      "name": "undecided-constant-merged",
+      "kind": "source",
+      "case": "undecided_same_constant_alias",
+      "find": "const int same = 20;",
+      "replace": "const int same = 10;",
+      "why": "同じ名前の定数を受理したうえで、モジュールの定数の値になる"
+    },
+    {
+      "name": "missing-name-accepted",
+      "kind": "source",
+      "case": "reject_missing_member",
+      "find": "shop::nothing()",
+      "replace": "shop::code()",
+      "why": "モジュールに無い名前が、診断されずに受理される誤りと同じ結果にする"
+    }
+  ]
+}

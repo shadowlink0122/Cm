@@ -1,0 +1,31 @@
+{
+  "item": "CM-CALL-10",
+  "entries": [
+    {"case": "inner_star_alias_function", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_state", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_variable_write", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_struct_result", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_struct_nested", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_interface", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_enum", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_payload", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_union", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_generic_function", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_function_pointer", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_pointer_variable_value", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_alias_default_argument", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_function", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_state", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_variable_write", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_struct_result", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_struct_nested", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_interface", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_enum", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_payload", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_union", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_generic_function", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_function_pointer", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_pointer_variable_value", "opt": [0, 3], "issue": 1441},
+    {"case": "inner_star_rename_default_argument", "opt": [0, 3], "issue": 1441}
+  ]
+}

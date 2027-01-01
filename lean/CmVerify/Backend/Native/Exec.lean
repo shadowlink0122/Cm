@@ -11,6 +11,7 @@ import CmVerify.Report.Known
   - 分けると全て一致するときは、まとまりの失敗として報告する（検査どうしで宣言の名前が重なっているか、まとめたときだけ起きる不具合なので、見逃さないため）
 - 途中でプロセスが終わる検査（実行時エラーなど）と、プログラムの全体を指定した検査は、単独で動かす
 - まとまりにCのソースがあれば、先にオブジェクトファイルにして、まとまりの全てのプログラムと一緒にリンクする
+- まとまりにCmのモジュールがあれば、先に専用のフォルダへ書いて、まとまりの全てのプログラムを同じフォルダに置く
 - 既知の失敗に登録した検査は、他の検査と分けて動かす
 - 1つのまとまりで、時間か出力の量の上限に何度も達したら、残りの検査は動かさずに失敗にする（分け直すたびに上限まで待つと、とても長くなるため）
   - 回数は、まとめて動かす検査、単独で動かす検査、既知の失敗で分けて数える（ある種類の時間切れで、別の種類の検査が動かなくならないようにするため）
@@ -204,10 +205,27 @@ def splitRow (item : String) (opt : Nat) (name why : String) : Row :=
   { item, case := s!"{fileName name}.cm", opt, method := .exec, outcome := .fail
     detail := s!"まとめると最後まで動かないのに、分けると全ての検査が一致する（検査どうしの宣言の名前の重なりを調べる）: {why}" }
 
-/-- まとまりを動かす設定を作る（Cのソースがあれば、フォルダ `cdir` でオブジェクトファイルにする。できなければ理由を返す） -/
-def prepareBatch (cfg0 : ExecConfig) (b : Batch) (cdir : String := s!"{fileName b.name}-c") : IO (Except String ExecConfig) := do
-  match ← compileC (cfg0.dir / cdir) b.cSources cfg0.track with
-  | .ok objects => pure (.ok { cfg0 with flags := b.flags, env := b.env, objects })
+/-- まとまりのモジュールをフォルダに書く（前に動かしたときのモジュールが残っていると、無いはずのファイルを取り込めてしまうので、消してから書く） -/
+def writeModules (dir : System.FilePath) (modules : List (String × String)) : IO Unit := do
+  if ← dir.pathExists then IO.FS.removeDirAll dir
+  for (path, text) in modules do
+    let file := dir / path
+    if let some parent := file.parent then IO.FS.createDirAll parent
+    IO.FS.writeFile file text
+
+/--
+まとまりを動かす設定を作る（`tag` は、このまとまりのためのフォルダの名前の、先頭の部分）。
+
+- Cmのモジュールがあれば、フォルダ `<tag>-m` に置いて、検査のプログラムも同じフォルダに置く
+- Cのソースがあれば、フォルダ `<tag>-c` でオブジェクトファイルにする（できなければ理由を返す）
+-/
+def prepareBatch (cfg0 : ExecConfig) (b : Batch) (tag : String := fileName b.name) : IO (Except String ExecConfig) := do
+  let mut cfg := { cfg0 with flags := b.flags, env := b.env }
+  if !b.modules.isEmpty then
+    cfg := { cfg with dir := cfg0.dir / s!"{tag}-m" }
+    writeModules cfg.dir b.modules
+  match ← compileC (cfg0.dir / s!"{tag}-c") b.cSources cfg0.track with
+  | .ok objects => pure (.ok { cfg with objects })
   | .error why => pure (.error why)
 
 /-- 1つのまとまりを動かす（`known` は既知の失敗に登録した検査の名前） -/
@@ -260,7 +278,7 @@ def runSourceMutant (cfg0 : ExecConfig) (batches : List Batch) (m : Mutant) : IO
   | none => pure (false, s!"検査 {m.case} が無い")
   | some (b, c) =>
     -- 同じまとまりの検査を壊すものどうしを同時に動かしても、同じファイルに書かないように、フォルダを分ける
-    let cfg ← match ← prepareBatch cfg0 b s!"mutant-{fileName m.name}-c" with
+    let cfg ← match ← prepareBatch cfg0 b s!"mutant-{fileName m.name}" with
       | .ok cfg => pure cfg
       | .error why => return (false, why)
     let src := compose [c]

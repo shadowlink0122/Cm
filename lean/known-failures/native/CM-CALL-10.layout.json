@@ -1,0 +1,26 @@
+{
+  "item": "CM-CALL-10",
+  "entries": [
+    {"case": "layout_import_end_block", "opt": [0, 3], "issue": 1389},
+    {"case": "layout_file_select_export_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_export_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_alias_export_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_inline_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_inline_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_alias_inline_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_alias_type_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_same_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_same_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_same_line_variable", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_same_line_variable", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_same_line_struct", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_same_line_struct", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_same_line_interface", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_same_line_interface", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_end_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_end_line", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_select_same_line_destructor", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_file_star_same_line_destructor", "opt": [0, 3], "issue": 1435},
+    {"case": "layout_import_same_line", "opt": [0, 3], "issue": 1435}
+  ]
+}
