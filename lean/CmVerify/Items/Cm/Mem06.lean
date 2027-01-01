@@ -1,3 +1,4 @@
+import CmVerify.Items.Cm.Mem06.Literals
 import CmVerify.Items.Cm.Mem06.Odd
 import CmVerify.Str
 
@@ -5,13 +6,14 @@ import CmVerify.Str
 # CM-MEM-06: 入れ子のスライス、配列のスライス、スライスの配列
 
 期待する値は `Spec/Nested.lean`（要素が木の形の値の、読み書きと、個数の変化と、複製）から求める。
-検査は次の6種類に分ける。
+検査は次の7種類に分ける。
 
 - 要素の型の全てについて、スライスのスライス、固定長配列のスライス、スライスの固定長配列の、要素と行の読み書き（`Script.lean`）
 - 入れ子を置く場所ごとの読み書き（`Script.lean`）
 - 3段の入れ子（`Script.lean`、`Extras.lean`）
 - 複合代入、`++` と `--`、要素のフィールドとメソッド、添字の型、大きい個数（`Extras.lean`）
 - 文書の例と、直っているはずの不具合の再現プログラム（`Extras.lean`）
+- 入れ子のリテラルを書く場所（`Literals.lean`）
 - 今の `cm` が誤る形（`Odd.lean`）
 -/
 
@@ -29,11 +31,11 @@ def spotBatches : List Batch := [long, mixed].map fun k => { name := "spot-" ++ 
 /-- 3段の入れ子の検査 -/
 def deepBatches : List Batch := [{ name := "deep", cases := [tiny, int, long, text, mixed].flatMap deepCases }]
 
-def batches : List Batch := kindBatches ++ spotBatches ++ deepBatches ++ extraBatches ++ oddBatches
+def batches : List Batch := kindBatches ++ spotBatches ++ deepBatches ++ extraBatches ++ literalBatches ++ oddBatches
 
 def allCases : List ExecCase := batches.flatMap (·.cases)
 
-def item : Item := { id := "CM-MEM-06", minCases := 372, exec := fun _ _ => batches }
+def item : Item := { id := "CM-MEM-06", minCases := 516, exec := fun _ _ => batches }
 
 #guard allCases.length == item.minCases
 -- 検査の名前は重ならない

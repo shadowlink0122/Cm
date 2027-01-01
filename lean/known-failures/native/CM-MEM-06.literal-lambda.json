@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "literal_lambda_ragged", "opt": [0, 3], "issue": 1054 },
+    { "case": "literal_lambda_even", "opt": [0, 3], "issue": 1054 },
+    { "case": "literal_lambda_hollow", "opt": [0, 3], "issue": 1054 },
+    { "case": "literal_lambda_tall", "opt": [0, 3], "issue": 1054 }
+  ]
+}

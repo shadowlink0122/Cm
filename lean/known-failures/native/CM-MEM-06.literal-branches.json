@@ -1,0 +1,13 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "literal_ternary_ragged", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_ternary_even", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_ternary_hollow", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_ternary_tall", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_match_ragged", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_match_even", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_match_hollow", "opt": [0, 3], "issue": 1446 },
+    { "case": "literal_match_tall", "opt": [0, 3], "issue": 1446 }
+  ]
+}

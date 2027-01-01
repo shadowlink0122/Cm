@@ -1,0 +1,7 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "undecided_for_in_ragged", "opt": [0, 3], "issue": 719 },
+    { "case": "undecided_for_in_hollow", "opt": [0, 3], "issue": 719 }
+  ]
+}

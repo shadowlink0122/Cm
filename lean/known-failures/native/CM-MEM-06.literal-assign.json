@@ -1,0 +1,9 @@
+{
+  "item": "CM-MEM-06",
+  "entries": [
+    { "case": "literal_assign_ragged", "opt": [0, 3], "issue": 390 },
+    { "case": "literal_assign_even", "opt": [0, 3], "issue": 390 },
+    { "case": "literal_assign_hollow", "opt": [0, 3], "issue": 390 },
+    { "case": "literal_assign_tall", "opt": [0, 3], "issue": 390 }
+  ]
+}
