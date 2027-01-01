@@ -1,6 +1,8 @@
 import CmVerify.Gen.Flow.Random
 import CmVerify.Items.Cm.Flow05.Heads
+import CmVerify.Items.Cm.Flow05.Nested
 import CmVerify.Items.Cm.Flow05.Once
+import CmVerify.Items.Cm.Flow05.Patterns
 import CmVerify.Items.Cm.Flow05.Places
 import CmVerify.Items.Cm.Flow05.Receivers
 import CmVerify.Items.Cm.Flow05.Refused
@@ -21,6 +23,8 @@ import CmVerify.Str
 | `arms_*` | アームの数 | `Once.lean` |
 | `step_*`、`method_*` | `++` を含む判別式と、`Option` と `Result` のメソッドのレシーバ | `Receivers.lean` |
 | `refused_*` | コンパイルエラーになる形 | `Refused.lean` |
+| `refused_name_*`、`accepted_name_*`、`alias_*`、`own_*`、`undecided_*` | パターンに書く名前とリテラル | `Patterns.lean` |
+| `undecided_nested_*`、`nested_block_*` | アームの値の中に書いた `match` | `Nested.lean` |
 | `random_*` | 疑似乱数で作った関数 | このファイル |
 -/
 
@@ -53,11 +57,13 @@ def batches (level : Level) (seed : Nat) : List Batch :=
   scenes.flatMap (fun (name, n, ps) => grouped name n (ps.filterMap (·.toCase))) ++
   [{ name := "steps", cases := stepCases }, { name := "methods", cases := methodCases ++ methodStepCases }, { name := "methods-inside", cases := methodInsideCases },
     { name := "refused", cases := refusedCases }] ++
+  grouped "names" 13 nameCases ++ grouped "aliases" 1 aliasCases ++ grouped "own" 1 ownCases ++
+  grouped "nested-block" 1 nestedBlocks ++ [{ name := "names-refused", cases := nameRefusals ++ mixedCases ++ nestedCases }] ++
   grouped "random" 20 ((randoms level seed).filterMap (·.toCase))
 
 def item : Item :=
   { id := "CM-FLOW-05"
-    minCases := 290
+    minCases := 393
     exec := batches }
 
 -- 手で書いたプログラムは、全て評価できる

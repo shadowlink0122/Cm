@@ -1,0 +1,15 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "undecided_double_literal", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_double_range", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_float_literal", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_float_range", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_int_literal", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_int_range", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_udouble_literal", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_udouble_range", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_ufloat_literal", "opt": [0, 3], "issue": 1473 },
+    { "case": "undecided_ufloat_range", "opt": [0, 3], "issue": 1473 }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "item": "CM-FLOW-05",
+  "entries": [
+    { "case": "refused_name_foreign_all", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_guard", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_one", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_option", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_or", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_payload", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_result", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_foreign_unit", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_kind_bool_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_kind_int_payload", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_kind_string_enum", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_unknown_one", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_unknown_option", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_unknown_or", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_unknown_payload", "opt": [0, 3], "issue": 1453 },
+    { "case": "refused_name_unknown_result", "opt": [0, 3], "issue": 1453 }
+  ]
+}
