@@ -1,0 +1,16 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {"name": "literal-neighbour-swapped", "kind": "source", "case": "row_declared_int_long", "find": "[x, (11 as long), x, (22 as long)]", "replace": "[(11 as long), x, x, (22 as long)]", "why": "隣り合う2つの要素の値が、入れ替わる"},
+    {"name": "literal-third-narrowed", "kind": "source", "case": "row_returned_int_long", "find": "[x, (11 as long), x, (22 as long)]", "replace": "[x, (11 as long), (x as short), (22 as long)]", "why": "3つ目の要素だけ、狭い型を経由して変換する"},
+    {"name": "literal-through-single", "kind": "source", "case": "row_field_int_double", "find": "[x, 11.0, x, 22.0]", "replace": "[(x as float), 11.0, x, 22.0]", "why": "`int` の要素を、`float` を経由して `double` へ変換し、精度を落とす"},
+    {"name": "literal-through-double", "kind": "source", "case": "row_passed_long_float", "find": "[x, (11.0 as float), x, (22.0 as float)]", "replace": "[(x as double), (11.0 as float), x, (22.0 as float)]", "why": "`long` の要素を、`double` を経由して `float` へ変換し、2回丸める"},
+    {"name": "literal-assign-lost", "kind": "source", "case": "row_assigned_field_int_long", "find": "r.cells = [x, (11 as long), x, (22 as long)];", "replace": "int kept = 0;", "why": "配列リテラルの代入が効かず、前の値が残る"},
+    {"name": "literal-other-row", "kind": "source", "case": "row_assigned_row_int_long", "find": "m[1] = [x, (11 as long), x, (22 as long)];", "replace": "m[0] = [x, (11 as long), x, (22 as long)];", "why": "多次元配列の、別の行に書き込む"},
+    {"name": "literal-last-kept", "kind": "source", "case": "row_assigned_self_int_long", "find": "self.cells = [x, (11 as long), x, (22 as long)];", "replace": "self.cells = [x, (11 as long), x, (11 as long)];", "why": "最後の要素だけ書き込まれず、前の値が残る"},
+    {"name": "literal-other-branch", "kind": "source", "case": "row_ternary_int_uint", "find": "k == 4 ?", "replace": "k != 4 ?", "why": "三項演算子が、もう一方の枝のリテラルを選ぶ"},
+    {"name": "literal-sign-lost", "kind": "source", "case": "row_declared_global_plain_double", "find": "[1, -2, 3, 4]", "replace": "[1, 2, 3, 4]", "why": "整数のリテラルを小数へ変換するときに、符号を落とす"},
+    {"name": "record-field-swapped", "kind": "source", "case": "record_passed_method_int_double", "find": "{p: x, q: 11.0, r: x, s: 22.0}", "replace": "{p: 11.0, q: x, r: x, s: 22.0}", "why": "構造体リテラルの、2つのフィールドの値が入れ替わる"},
+    {"name": "record-assign-lost", "kind": "source", "case": "record_assigned_int_double", "find": "a = Four_record_assigned_int_doublex{p: x, q: 11.0, r: x, s: 22.0};", "replace": "int kept = 0;", "why": "構造体リテラルの代入が効かず、前の値が残る"}
+  ]
+}
