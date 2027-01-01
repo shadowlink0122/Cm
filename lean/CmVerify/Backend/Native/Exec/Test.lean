@@ -222,6 +222,28 @@ b-a.cm: まとめると最後まで動かないのに、分けると全ての検
 -/
 #guard_msgs in #eval runClashing
 
+/-- どの検査も、コンパイルしたフォルダの名前を出力する実行ファイルを作る `cm` -/
+def placed : String :=
+  "#!/bin/sh
+for last; do :; done
+while [ \"$1\" != -o ]; do shift; done
+here=$(basename \"$PWD\")
+{ echo '#!/bin/sh'; sed -n \"s/^    println(\\\"\\(#[0-9]*\\)\\\");$/echo \\\"\\1\\\"; echo $here/p\" \"$last\"; echo 'echo \"#end\"'; } > \"$2\"
+chmod +x \"$2\"
+"
+
+/-- `placed` を、フォルダ `start` で動かす（出力の照合に合った件数を返す） -/
+def runPlaced (start : String) (expect : String) : IO Nat := IO.FS.withTempDir fun dir => do
+  let cm := dir / "cm"
+  IO.FS.writeFile cm placed
+  IO.setAccessRights cm { user := { read := true, write := true, execution := true } }
+  let rows ← runBatch { cm := cm.toString, dir := dir / "out", opt := 0 } "X" [] { name := "b", cases := [{ name := "c", expect := [Line.exact expect] }], modules := [("home/a.cm", "")], start := some start }
+  pure (rows.filter (·.outcome == .pass)).length
+
+-- コンパイラは、指定したフォルダで動く（無いフォルダは作る）
+/-- info: [1, 1, 0] -/
+#guard_msgs in #eval do pure [← runPlaced "home" "home", ← runPlaced "home/work" "work", ← runPlaced "home/work" "home"]
+
 -- 時間か出力の量の上限に達したときは、まとまりの失敗にしない
 #guard (whyIncomplete (cut .time)).isNone
 #guard whyIncomplete (ran (some 139) "#1\n") == some "最後まで実行されなかった（終了コード 139（128 + シグナル 11））"

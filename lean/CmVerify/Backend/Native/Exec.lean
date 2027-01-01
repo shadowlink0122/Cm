@@ -217,6 +217,7 @@ def writeModules (dir : System.FilePath) (modules : List (String × String)) : I
 まとまりを動かす設定を作る（`tag` は、このまとまりのためのフォルダの名前の、先頭の部分）。
 
 - Cmのモジュールがあれば、フォルダ `<tag>-m` に置いて、検査のプログラムも同じフォルダに置く
+- `cm` を動かすフォルダの指定があれば、そのフォルダを作る
 - Cのソースがあれば、フォルダ `<tag>-c` でオブジェクトファイルにする（できなければ理由を返す）
 -/
 def prepareBatch (cfg0 : ExecConfig) (b : Batch) (tag : String := fileName b.name) : IO (Except String ExecConfig) := do
@@ -224,6 +225,9 @@ def prepareBatch (cfg0 : ExecConfig) (b : Batch) (tag : String := fileName b.nam
   if !b.modules.isEmpty then
     cfg := { cfg with dir := cfg0.dir / s!"{tag}-m" }
     writeModules cfg.dir b.modules
+  if let some start := b.start then
+    cfg := { cfg with start := some (cfg.dir / start) }
+    IO.FS.createDirAll (cfg.dir / start)
   match ← compileC (cfg0.dir / s!"{tag}-c") b.cSources cfg0.track with
   | .ok objects => pure (.ok { cfg with objects })
   | .error why => pure (.error why)

@@ -134,6 +134,11 @@ structure Batch where
   モジュールのあるまとまりのプログラムは、専用のフォルダに置く（ほかのまとまりのモジュールと、名前が重ならないようにするため）。
   -/
   modules : List (String × String) := []
+  /--
+  `cm compile` を動かすフォルダ（`modules` を置くフォルダからの相対パス。無ければ、検証を動かしたフォルダのままにする）。
+  プロジェクトのルートと設定ファイルは、このフォルダから上へ探される。
+  -/
+  start : Option String := none
   deriving Inhabited
 
 /--
