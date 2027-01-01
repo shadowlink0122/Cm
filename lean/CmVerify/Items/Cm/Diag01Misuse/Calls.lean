@@ -116,6 +116,8 @@ def callAccepted : List ExecCase := calls.map fun c =>
 
 def callRefused : List ExecCase := calls.flatMap fun c =>
   (callSlips.filter fun (_, _, first, few) => !(c.free && first) && !(c.optional && few)).map fun (slip, args, _, _) =>
+    -- 呼び出しを別の関数の中に書く形では、`main` の変数 `z` が見えないので、構造体のリテラルを渡す
+    let args := if ["self_method", "bound", "pointer_parameter"].contains c.name then args.map fun a => if a == "z" then "Spot{x: 1}" else a else args
     -- 型パラメータの関数では、入れ替えた実引数のうち、2つ目だけが誤りになる
     let (line, decls, body) := c.parted args false
     refused s!"reject_call_{c.name}_{slip}" (if c.name == "later" then decls else spot :: decls) body line

@@ -11,8 +11,8 @@ import CmVerify.Items.Cm.Diag01Misuse.Programs
 
 - `accept_method_*`、`reject_method_*`: 組み込みメソッドの実引数と名前（`Methods.lean`）
 - `accept_call_*`、`reject_call_*`: 利用者が書いた関数の実引数（`Calls.lean`）
-- `accept_form_*`、`reject_form_*`: 文と式（`Forms.lean`）
-- `accept_decl_*`、`reject_decl_*`: 宣言（`Decls.lean`）
+- `accept_form_*`、`reject_form_*`、`undecided_form_*`: 文と式（`Forms.lean`）
+- `accept_decl_*`、`reject_decl_*`、`undecided_decl_*`: 宣言（`Decls.lean`）
 - `accept_import_*`、`reject_import_*`、`reject_main_*`: `import` と `main`（`Programs.lean`）
 
 根拠は `docs/design/error_handling_policy.md` の「エラーの分類と扱い」（利用者の入力が原因のエラーには、必ず位置を付ける）と、それぞれのファイルに書いた文書である。
@@ -36,14 +36,17 @@ def refusedBatches : List Batch := [
   { name := "misuse-program-refused", cases := importRefused ++ mainRefused },
   { name := "misuse-test-refused", cases := declRefused testDecls, flags := ["--test"] }]
 
-def batches (_ : Level) (_ : Nat) : List Batch := acceptedBatches ++ refusedBatches
+/-- 受理するかどうかを文書が決めていない書き方（拒否するか、決めた値になる） -/
+def undecidedBatch : Batch := { name := "misuse-undecided", cases := formUndecided ++ declUndecided }
+
+def batches (_ : Level) (_ : Nat) : List Batch := acceptedBatches ++ refusedBatches ++ [undecidedBatch]
 
 def item : Item :=
   { id := "CM-DIAG-01"
-    minCases := 1814
+    minCases := 1811
     exec := batches }
 
-#guard batchesOk acceptedBatches 346
+#guard batchesOk acceptedBatches 345
 -- 最低の組み合わせの数は、検査の数と同じである
 #guard ((batches .quick 1).map (·.cases.length)).sum == item.minCases
 -- 検査の名前は重ならない

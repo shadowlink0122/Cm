@@ -27,6 +27,11 @@
     { "name": "decl-field-accepted", "kind": "source", "case": "reject_decl_field_bare", "find": "return x;", "replace": "return self.x;", "why": "`self.` の無いフィールドの名前が受理される" },
     { "name": "import-accepted", "kind": "source", "case": "reject_import_dots", "find": "import ..nope;", "replace": "import std::math;", "why": "`import` の構文の誤りが受理される" },
     { "name": "import-value-lost", "kind": "source", "case": "accept_import_renamed", "find": "(12, 18)", "replace": "(12, 20)", "why": "別名で取り込んだ関数の結果が変わる" },
-    { "name": "main-accepted", "kind": "source", "case": "reject_main_export", "find": "export int main", "replace": "int main", "why": "`export` を付けた main が受理される" }
+    { "name": "main-accepted", "kind": "source", "case": "reject_main_export", "find": "export int main", "replace": "int main", "why": "`export` を付けた main が受理される" },
+    { "name": "call-bound-accepted", "kind": "source", "case": "reject_call_bound_first_struct", "find": "t.put(Spot{x: 1}, ", "replace": "t.put(4, ", "why": "型パラメータの境界のメソッドの、型の合わない実引数が受理される" },
+    { "name": "call-parameter-accepted", "kind": "source", "case": "reject_call_pointer_parameter_second_struct", "find": "f(4, Spot{x: 1})", "replace": "f(4, \"ab\")", "why": "仮引数の関数ポインタの、型の合わない実引数が受理される" },
+    { "name": "call-self-accepted", "kind": "source", "case": "reject_call_self_method_first_struct", "find": "self.put(Spot{x: 1}, ", "replace": "self.put(4, ", "why": "メソッドの中から呼ぶメソッドの、型の合わない実引数が受理される" },
+    { "name": "undecided-deref-changed", "kind": "source", "case": "undecided_form_pointer_deref_array", "find": "int r = *f;", "replace": "int r = f[1];", "why": "配列の `*` が受理されて、最初の要素でない値になる" },
+    { "name": "undecided-global-changed", "kind": "source", "case": "undecided_decl_global_itself", "find": "int dd = dd + 1;", "replace": "int dd = 2;", "why": "自分を読むグローバル変数の初期化子が受理されて、違う値になる" }
   ]
 }

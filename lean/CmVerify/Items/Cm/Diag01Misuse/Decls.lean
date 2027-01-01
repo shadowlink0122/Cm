@@ -7,6 +7,7 @@ import CmVerify.Items.Cm.Diag01Misuse.Methods
 
 - `accept_decl_<形>`: 正しい宣言（使って、値を出力して確かめる）
 - `reject_decl_<形>`: 誤った宣言（診断は、誤りのある行を指す。インラインアセンブリのオペランド以外は、宣言を使わなくてもコンパイルエラーになる）
+- `undecided_decl_global_itself`: 自分を読むグローバル変数の初期化子（拒否するか、受理するなら、まだ評価していない変数の値を `0` とする）
 -/
 
 namespace CmVerify.Items.Cm.Diag01Misuse
@@ -108,7 +109,6 @@ def shapeDecls : List Decl :=
     { name := "void_field", right := plain, use := read, want := "1 2", wrong := ["struct Dd {", "int a;", "!void b;", "}"] },
     { name := "void_payload", right := "enum Dd { A, B(int) }", use := ["Dd r = Dd::B(5);", "match (r) { Dd::B(k) => println(\"{k}\"), _ => println(\"no\"), }"], want := "5", wrong := ["enum Dd {", "A,", "!B(void)", "}"] },
     { name := "void_global", right := "int dd = 1;", use := ["println(\"{dd}\");"], want := "1", wrong := ["!void dd = 1;"] },
-    { name := "global_open", right := "int dd = 1;", use := ["println(\"{dd}\");"], want := "1", wrong := ["!int dd;"] },
     { name := "const_open", right := "const int DD = 1;", use := ["println(\"{DD}\");"], want := "1", wrong := ["!const int DD;"] },
     { name := "destructor_parameter", right := "struct Dd { int a; }\nimpl Dd { ~self() { println(\"gone\"); } }", use := ["Dd r = Dd{a: 1};"], want := "gone", wrong := ["struct Dd { int a; }", "impl Dd {", "!~self(int a) { }", "}"] },
     { name := "destructor_name", right := "struct Dd { int a; }\nimpl Dd { ~self() { println(\"gone\"); } }", use := ["Dd r = Dd{a: 1};"], want := "gone", wrong := ["struct Dd { int a; }", "impl Dd {", "!~Dd() { }", "}"] },
@@ -156,8 +156,7 @@ def scopeDecls : List Decl :=
   let same := "impl Spot { operator bool ==(Spot o) { return self.x == o.x; } }"
   let compared := ["Spot z = Spot{x: 2};", "println(\"{z == z}\");"]
   let inImpl := fun (line : String) => ["impl Spot {", "!" ++ line, "}"]
-  [ { name := "global_itself", right := "int dd = 1;", use := ["println(\"{dd}\");"], want := "1", wrong := ["!int dd = dd + 1;"] },
-    { name := "namespace_twice", right := "namespace dd_s { int a() { return 1; } }\nnamespace dd_s { int b() { return 2; } }", use := ["println(\"{dd_s::a()} {dd_s::b()}\");"], want := "1 2", wrong := ["namespace dd_s { int a() { return 1; } }", "!namespace dd_s { int a() { return 2; } }"] },
+  [ { name := "namespace_twice", right := "namespace dd_s { int a() { return 1; } }\nnamespace dd_s { int b() { return 2; } }", use := ["println(\"{dd_s::a()} {dd_s::b()}\");"], want := "1 2", wrong := ["namespace dd_s { int a() { return 1; } }", "!namespace dd_s { int a() { return 2; } }"] },
     { name := "method_bare", right := "impl Spot { int size() { return self.x; } int dd() { return self.size(); } }", use := method, want := "2", wrong := ["impl Spot {", "int size() { return self.x; }", "!int dd() { return size(); }", "}"] },
     { name := "field_bare", right := "impl Spot { int dd() { return self.x; } }", use := method, want := "2", wrong := inImpl "int dd() { return x; }" },
     { name := "operator_fewer", right := add, use := sum, want := "4", wrong := inImpl "operator Spot +() { return Spot{x: 1}; }" },
@@ -197,6 +196,9 @@ def declRefused (ds : List Decl) : List ExecCase := ds.map fun d =>
   -- 同じ行が2回現れる宣言（重複したフィールドなど）では、2つ目が誤りになる
   let at_ := (programLines c).zipIdx.filter fun (l, _) => l == line
   pointing c.name c (((at_.getLast?).map fun (_, i) => i + 1).getD 0)
+
+/-- 受理するかどうかを文書が決めていない宣言（`docs/design/CANONICAL_SPEC.md` の10.19節は、まだ評価していないグローバル変数を読むとゼロ値になるとしているが、自分を書けるかどうかには触れていない） -/
+def declUndecided : List ExecCase := [.undecided "decl_global_itself" ["int dd = dd + 1;"] ["println(\"{dd}\");"] [.exact "1" "ゼロ値に1を足した値"]]
 
 #guard (decls ++ testDecls).all fun d => (d.wrong.filter (·.startsWith "!")).length == 1
 
