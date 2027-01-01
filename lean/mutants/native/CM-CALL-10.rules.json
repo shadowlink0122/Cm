@@ -29,6 +29,17 @@
     {"name": "macro-two", "kind": "source", "case": "macro_own_two", "find": "{right(3)}", "replace": "{left(3)}", "why": "2つのモジュールの、同じ名前のマクロの値が混ざる"},
     {"name": "macro-text", "kind": "source", "case": "macro_hidden_text", "find": "println(\"SCALE {1 + 1}\");", "replace": "println(\"7 {1 + 1}\");", "why": "文字列の中の名前が、マクロの値に置き換わる"},
     {"name": "where-own-shifted", "kind": "source", "case": "where_own_type_select", "find": "int broken() {", "replace": "// ずらす行\nint broken() {", "why": "自分のファイルの行の番号が、1つずれる"},
-    {"name": "where-module-silent", "kind": "source", "case": "where_module_type_second", "find": "./shop::{broken}", "replace": "./base::{two as broken}", "why": "モジュールの中の誤りを報告しない"}
+    {"name": "where-module-silent", "kind": "source", "case": "where_module_type_second", "find": "./shop::{broken}", "replace": "./base::{two as broken}", "why": "モジュールの中の誤りを報告しない"},
+    {"name": "split-value-lost", "kind": "source", "case": "split_modules_select_star", "find": "prepare();", "replace": "int kept = 3;", "why": "2つのモジュールが、変数の別々の写しを使う"},
+    {"name": "split-file-lost", "kind": "source", "case": "split_file_select_star", "find": "set_level(3);", "replace": "int kept = 3;", "why": "1つのファイルの2つの取り込みが、変数の別々の写しを使う"},
+    {"name": "start-twice", "kind": "source", "case": "start_one_select", "find": "{ticks()}", "replace": "{ticks() + 1}", "why": "モジュールの変数の初期化子を、2回評価する"},
+    {"name": "shared-destructor-lost", "kind": "source", "case": "shared_destructor_two_select_star", "find": "int b = two();", "replace": "int b = 16;", "why": "2つ目のモジュールから使った構造体の、デストラクタが動かない"},
+    {"name": "block-value", "kind": "source", "case": "block_lines_alone", "find": "return first() + 5;", "replace": "return first();", "why": "名前空間の中の関数の、行に分けた本体の一部が消える"},
+    {"name": "derived-equal", "kind": "source", "case": "derived_derive_eq_star", "find": "{answer()}", "replace": "{answer() + 1}", "why": "#[derive(Eq)] の == が、違う値も等しいとする"},
+    {"name": "foreign-strlen", "kind": "source", "case": "foreign_strlen_select", "find": "int v = strlen(4);", "replace": "int v = 1;", "why": "取り込んだ strlen の代わりに、Cの strlen を呼ぶ"},
+    {"name": "twins-same", "kind": "source", "case": "twins_function_plain_first", "find": "{areaOther(3)}", "replace": "{area(3)}", "why": "別名の関数が、もう1つのモジュールの関数になる"},
+    {"name": "twins-size", "kind": "source", "case": "twins_struct_size_alias_first", "find": "ulong n = sizeof(Spot);", "replace": "ulong n = 16;", "why": "元の名前の構造体が、別名を付けたほうの構造体になる"},
+    {"name": "own-variable-lost", "kind": "source", "case": "again_own_variable_alias", "find": "other::level += 2;", "replace": "int kept = 2;", "why": "別名で修飾した変数への代入が失われる"},
+    {"name": "define-chain-other", "kind": "source", "case": "define_plain_chain", "find": "{both()}", "replace": "{both() + 3200}", "why": "別のモジュールを通すと、-D の定義が変わる"}
   ]
 }

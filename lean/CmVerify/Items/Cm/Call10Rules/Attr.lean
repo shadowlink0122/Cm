@@ -82,9 +82,9 @@ def defineCases : List Probe :=
     (styles "./part" ["size", "who", "third"]).map fun (tag, imp, pre) =>
       { name := s!"define_{n}_{tag}", files := [part], flags, imports := [imp], body := [say ("{" ++ pre ++ "size()} {" ++ pre ++ "who()} {" ++ pre ++ "third()}")], expect := [want] }) ++
   -- 間に別のモジュールがある
-  ([("plain", ([] : List String), "32 4"), ("wide", ["-D", "WIDE"], "64 15")].map fun (n, flags, want) =>
+  ([("plain", ([] : List String), "3204 4"), ("wide", ["-D", "WIDE"], "6415 15")].map fun (n, flags, want) =>
     { name := s!"define_{n}_chain", files := [part, ("user", ["import ./part as p;", "export int both() { return p::size() * 100 + p::third(); }"])], flags, imports := ["./user::{both}", "./part::{third}"]
-      body := [say "{both() / 100} {third()}"], expect := [want] }) ++ [
+      body := [say "{both()} {third()}"], expect := [want] }) ++ [
   -- `import` を囲む
   { name := "define_import_off", files := [("lib", [gives "code" 14])], whole := ["import std::io::println;", "#ifdef NOTHING", "import ./lib::{code};", "#end", "", "int code() { return 5; }", "", "int main() {", "    " ++ say "{code()}", "    return 0;", "}"], expect := ["5"] },
   { name := "define_import_on", files := [("lib", [gives "code" 14])], whole := ["import std::io::println;", "#ifdef __CM__", "import ./lib::{code};", "#end", "", "int main() {", "    " ++ say "{code()}", "    return 0;", "}"], expect := ["14"] },

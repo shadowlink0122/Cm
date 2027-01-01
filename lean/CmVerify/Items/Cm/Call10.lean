@@ -26,7 +26,7 @@ def programs (level : Level) (seed : Nat) : List Program := sameCases ++ placeCa
 /-- 実行の照合のまとまり -/
 def batches (level : Level) (seed : Nat) : List Batch := useBatches ++ innerBatches ++ (programs level seed).map Program.batch
 
-def item : Item := { id := "CM-CALL-10", minCases := 1471, exec := batches }
+def item : Item := { id := "CM-CALL-10", minCases := 1472, exec := batches }
 
 /-- 全ての検査 -/
 def allCases : List ExecCase := (batches .quick 1).flatMap (·.cases)

@@ -41,9 +41,10 @@
     {"case": "word_select_debug", "opt": [0, 3], "issue": 1434},
     {"case": "word_star_debug", "opt": [0, 3], "issue": 1434},
     {"case": "word_whole_debug", "opt": [0, 3], "issue": 1434},
-    {"case": "word_select_namespace", "opt": [0, 3], "issue": 1434},
-    {"case": "word_star_namespace", "opt": [0, 3], "issue": 1434},
-    {"case": "word_whole_namespace", "opt": [0, 3], "issue": 1434},
+    {"case": "word_select_namespace", "opt": [0, 3], "issue": 1566},
+    {"case": "word_star_namespace", "opt": [0, 3], "issue": 1566},
+    {"case": "word_whole_namespace", "opt": [0, 3], "issue": 1566},
+    {"case": "word_alias_namespace", "opt": [0, 3], "issue": 1566},
     {"case": "word_select_text_brace", "opt": [0, 3], "issue": 1434},
     {"case": "word_star_text_brace", "opt": [0, 3], "issue": 1434},
     {"case": "word_whole_text_brace", "opt": [0, 3], "issue": 1434}

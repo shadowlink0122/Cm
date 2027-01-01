@@ -4,7 +4,7 @@ import CmVerify.Items.Cm.Call10Rules.Names
 # CM-CALL-10: 再エクスポートの検査
 
 - `again_form_` — 再エクスポートの書き方（5つ）と、取り込みの書き方と、置き場所（フォルダの `mod.cm` か、1つのファイル）
-- `again_thing_` — 関数でない物の再エクスポート
+- `again_thing_` — いろいろな種類の物の再エクスポート（`whole` と `alias` は、直接取り込むと修飾して使える物だけを確かめる）
 - `again_chain_` — 再エクスポートしたモジュールを、もう一度再エクスポートする
 -/
 
@@ -35,10 +35,19 @@ def thingCases : List Probe := things.flatMap fun t =>
     [("select", "./shop::{" ++ ", ".intercalate names ++ "}"), ("star", "./shop::*")].map fun (how, from_) =>
       { name := s!"again_thing_{t.name}_{how}_{tag}", files := [t.file true, ("pack", ["export import " ++ from_ ++ ";", gives "three" 3])], imports := [imp], body := t.body t.word, expect := t.expect }
 
+/-- 自分のモジュールの物なら、`shop::X` と修飾して使える物 -/
+def qualified : List String := ["struct", "array_field", "constant", "text_constant", "function", "recursive", "generic", "variable", "array_variable"]
+
+def qualifiedCases : List Probe := (things.filter fun t => qualified.contains t.name).flatMap fun t =>
+  (styles "./pack" [t.word]).filter (·.2.2 != "") |>.flatMap fun (tag, imp, pre) =>
+    { name := s!"again_own_{t.name}_{tag}", files := [("pack", (t.file true).2)], imports := [imp], body := t.body (pre ++ t.word), expect := t.expect } ::
+    [("select", "./shop::{" ++ t.word ++ "}"), ("star", "./shop::*")].map fun (how, from_) =>
+      { name := s!"again_thing_{t.name}_{how}_{tag}", files := [t.file true, ("pack", ["export import " ++ from_ ++ ";", gives "three" 3])], imports := [imp], body := t.body (pre ++ t.word), expect := t.expect }
+
 def chainCases : List Probe := (styles "./outer" ["one", "three"]).map fun (tag, imp, pre) =>
   { name := s!"again_chain_{tag}", files := [("first", [gives "one" 1]), ("inner", ["export import ./first::{one};", gives "two" 2]), ("outer", ["export import ./inner::{one, two};", gives "three" 3])]
     imports := [imp], body := [say ("{" ++ pre ++ "one()} {" ++ pre ++ "three()}")], expect := ["1 3"] }
 
-def againCases : List Probe := formCases ++ thingCases ++ chainCases
+def againCases : List Probe := formCases ++ thingCases ++ qualifiedCases ++ chainCases
 
 end CmVerify.Items.Cm.Call10Rules
