@@ -1,0 +1,12 @@
+{
+  "item": "CM-CONV-06",
+  "mutants": [
+    {"name": "callee-operator-narrow", "kind": "source", "case": "operator_add_uint_long", "find": "operator Op_long +(long k)", "replace": "operator Op_long +(int k)", "why": "演算子の右の値を、`long` でなく `int` で受け取る"},
+    {"name": "callee-operator-other", "kind": "source", "case": "operator_less_int_long", "find": "bool b = a < x;", "replace": "bool b = a == x;", "why": "`<` の代わりに `==` の本体を呼ぶ"},
+    {"name": "callee-operator-assign-dropped", "kind": "source", "case": "operator_assign_int_double", "find": "a += x;", "replace": "a = a;", "why": "複合代入の演算子を呼ばない"},
+    {"name": "callee-fixed-sign", "kind": "source", "case": "fixed_method_uint_long", "find": "g.put(x)", "replace": "g.put((x as int))", "why": "ジェネリック構造体のメソッドの実引数を、符号付きとして広げる"},
+    {"name": "callee-fixed-constructor", "kind": "source", "case": "fixed_constructor_int_double", "find": "g(1, x);", "replace": "g(1, 7.0);", "why": "コンストラクタの実引数に、別の値を渡す"},
+    {"name": "callee-large-changed", "kind": "source", "case": "large_last_int_long", "find": "Lg_long{got: k, b: 1, c: 2}", "replace": "Lg_long{got: 1, b: k, c: 2}", "why": "大きい構造体の戻り値の、フィールドの位置を取り違える"},
+    {"name": "callee-return-zero-extended", "kind": "source", "case": "return_wide_function_negative_int", "find": "(s, 3)", "replace": "(((s as uint) as long), 3)", "why": "`int` の負の数を、符号なしとして広げる"}
+  ]
+}
