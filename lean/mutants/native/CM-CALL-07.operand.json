@@ -1,0 +1,12 @@
+{
+  "item": "CM-CALL-07",
+  "mutants": [
+    {"name": "operand-other-operator", "kind": "source", "case": "operand_int_variable_add", "find": "x = a + r;", "replace": "x = a - r;", "why": "`+` の代わりに `-` の本体を呼ぶ"},
+    {"name": "operand-assign-lost", "kind": "source", "case": "operand_slice_variable_mul_assign", "find": "a *= r;", "replace": "a = a;", "why": "複合代入の結果を、左辺へ書き戻さない"},
+    {"name": "operand-fields-swapped", "kind": "source", "case": "operand_struct_literal_shl", "find": "Side{z: 1, h: 7}", "replace": "Side{z: 7, h: 1}", "why": "右の構造体の、フィールドの位置を取り違える"},
+    {"name": "operand-payload-lost", "kind": "source", "case": "operand_payload_value_sub", "find": "x = a - Load::Count(7);", "replace": "x = a - Load::Empty;", "why": "右のenumのペイロードを落とす"},
+    {"name": "operand-compare-derived", "kind": "source", "case": "undecided_other_int_variable_lt", "find": "bool t = b >= r;", "replace": "bool t = b < r;", "why": "導かれる `>=` が、`<` の結果を反転しない"},
+    {"name": "operand-compare-left", "kind": "source", "case": "undecided_left_pointer_string_literal_eq", "find": "bool s = *pa != ", "replace": "bool s = *pb != ", "why": "導かれる `!=` の左の値を取り違える"},
+    {"name": "operand-compare-right", "kind": "source", "case": "undecided_right_field_int_variable_eq", "find": "bool q = b == h.r;", "replace": "bool q = b == h.y;", "why": "右の構造体のフィールドの位置を取り違える"}
+  ]
+}
